@@ -1,0 +1,10 @@
+build/
+snip/
+*.aux
+*.fls
+*.fdb_latexmk
+*.log
+!trace.log
+*.out
+*.toc
+*.synctex*

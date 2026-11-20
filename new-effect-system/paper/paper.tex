@@ -1,0 +1,1531 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amsthm,amssymb}
+\usepackage{newtxtext}
+\usepackage[varvw]{newtxmath}
+\usepackage[scaled=0.92]{inconsolata}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{mathpartir}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{upquote}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+% ---------------------------------------------------------------- listings
+\definecolor{kw}{HTML}{7A1F5C}
+\definecolor{cm}{HTML}{6A737D}
+\lstdefinelanguage{ray}{
+  morekeywords={pub,def,trait,inst,type,eff,run,with,given,where,return,for,if,else,struct,let},
+  morecomment=[l]{\#},
+  sensitive=true
+}
+\lstset{
+  language=ray,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cm}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=1.5em,
+  aboveskip=0.7em,
+  belowskip=0.5em
+}
+\lstdefinestyle{out}{language={},basicstyle=\ttfamily\footnotesize,xleftmargin=1.5em}
+\newcommand{\code}[1]{\lstinline[basicstyle=\ttfamily]@#1@}
+
+% ---------------------------------------------------------------- notation
+\newcommand{\lt}[1]{\text{\texttt{\textquotesingle #1}}}
+\newcommand{\ltm}[1]{\text{\texttt{\textquotesingle}}#1}
+\newcommand{\Ef}[1]{\mathsf{#1}}
+\newcommand{\crow}[1]{\{#1\}}
+\newcommand{\gd}{\setminus}
+\newcommand{\agree}{\sim}
+\newcommand{\capt}{\mathrel{\triangleleft}}
+\newcommand{\under}{\mathbin{\triangleright}}
+\newcommand{\same}{\approx}
+\newcommand{\apart}{\mathrel{\#}}
+\newcommand{\erase}[1]{\lfloor #1 \rfloor}
+\newcommand{\low}{\mathit{low}}
+\newcommand{\gives}{\rightsquigarrow}
+\newcommand{\sem}[1]{[\![ #1 ]\!]}
+\newcommand{\ol}[1]{\overline{#1}}
+\newcommand{\covers}{\sqsupseteq}
+\newcommand{\rn}[1]{\textsc{#1}}
+\newcommand{\wf}{\ \mathsf{wf}}
+\newcommand{\dom}{\mathrm{dom}}
+\newcommand{\nf}{\mathit{nf}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\setlist{itemsep=0.15em,topsep=0.35em}
+\captionsetup{font=small,labelfont=bf}
+
+\title{\textbf{Effect Rows as Handler Records}\\[0.3em]
+\large Composable effect rows with union, difference and lifetime variance,\\
+stable under substitution}
+\author{Simmypeet\\[0.2em]\small The Ray language project}
+\date{\small Design draft, November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Ray's effect rows follow Koka: a row is a list of labels with at most one
+tail, and two rows are related by unification. A row therefore has room for
+one thing the checker cannot see into, and a function that calls through two
+trait instances, each with an associated effect, has no row it can declare.
+An earlier redesign for Ray made a row a set of labels and opaque atoms. It
+composed, but it let one row hold the same effect instance at several
+lifetimes, and its relations then stopped being stable under substitution:
+instantiating a generic signature could demand lifetime constraints that the
+signature did not show.
+
+This paper describes a design that composes and does not have that problem.
+A row is the type of a \emph{record of handlers}: a finite map from effect
+instances to labels, so one instance never has two labels. Rows are built
+with a merge $\varepsilon_1 + \varepsilon_2$ and a difference
+$\varepsilon - \ell$, and have a normal form made of \emph{guarded entries}
+$x \gd K$ that is closed under substitution. The merge has one side
+condition, \emph{agreement}, which a signature implies and a caller proves;
+the same condition is what lets a handler receive the operations of a row it
+cannot see into, so the residual of a handler is a difference, as in Flix,
+and no $\mathsf{lacks}$ predicate is needed. Labels keep their lifetimes and
+are related by variance. We give the relations, the typing rules, an
+inference algorithm that asks for an annotation where a row has no least
+solution, and the matching of instance heads, whose answer commutes with
+substitution. The design is validated by a prototype checker and a property
+test of substitution stability over $338{,}800$ combinations of rows,
+handlers and substitutions. It is not implemented in the Ray compiler, and
+its soundness argument is informal.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+
+The motivating program is short. A trait has an associated effect, and a
+function calls two instances of it:
+
+\begin{lstlisting}
+pub trait Reader[a]:
+    type Eff: Effect
+    def read(self: a) -> int32 \ this.Eff
+
+pub inst FileReader for Reader[File]:      type Eff = {FileSystem}
+pub inst NetworkReader for Reader[Socket]: type Eff = {Network}
+
+pub def readFromReaders(readerA: a, readerB: b)
+    given (rA: Reader[a], rB: Reader[b]) -> int32 \ rA.Eff + rB.Eff:
+    rA.read(readerA)
+    rB.read(readerB)
+\end{lstlisting}
+
+\noindent
+In Ray today the row after \code{\\} is a list of labels with one tail. The
+two projections \code{rA.Eff} and \code{rB.Eff} are both opaque, and one tail
+cannot name both. The workaround is to give \code{Reader} an effect parameter
+and to \emph{widen} every reader to one shared row, so that
+\code{FileReader.read} is typed as performing \code{Network} although it never
+does. That loses precision, clutters trait signatures with one effect
+parameter per method, and gives the code generator rows that are larger than
+what runs.
+
+\paragraph{Requirements.} The replacement must (1) compose any two rows,
+opaque or not; (2) keep lifetime variance, so that
+$\crow{\Ef{Reader}[\&\lt{a}\,T]}$ can be performed where
+$\crow{\Ef{Reader}[\&\lt{b}\,T]}$ is allowed when $\lt{a}: \lt{b}$; (3) be
+allowed to ask for an annotation where inference cannot decide; and (4) say
+how rows are unified, in particular how the head of an instance is matched
+against a goal. Type inference keeps ignoring lifetimes, which the borrow
+checker re-derives on the IR; that split is fixed.
+
+\paragraph{The earlier attempt, and what broke.} A first redesign
+(\emph{effect rows as sets}) made a row a set of labels and atoms joined by
+union, checked by inclusion. Label identity ignored lifetimes, so a row could
+list one instance several times, as in $\crow{\Ef{Log}[\lt{x}],
+\Ef{Log}[\lt{y}]}$, and its rule was that an entry is related to \emph{every}
+entry it matches. A substitution can create new matches, and each new match
+then adds constraints:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Generic judgment & Instantiated with & Constraints after \\
+\midrule
+$a + b = a + b$ \quad gives nothing
+  & $a := \crow{\Ef{Log}[\lt{x}]},\ b := \crow{\Ef{Log}[\lt{y}]}$
+  & $\lt{x}: \lt{y},\ \lt{y}: \lt{x}$ \\
+$\crow{\Ef{Log}[\lt{x}]} \le \crow{\Ef{Log}[\lt{y}]} + e$ \quad gives $\lt{x}: \lt{y}$
+  & $e := \crow{\Ef{Log}[\lt{z}]}$
+  & $\lt{x}: \lt{y},\ \lt{x}: \lt{z}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+In both lines the instantiated judgment needs something that the generic
+judgment did not produce and that no signature states. A proposed repair gave
+a set of copies the meaning of their least upper bound, which needs meets and
+joins of lifetimes in the borrow checker and still leaves invariant effects
+unsolved. The design also needed a $\mathsf{lacks}$ predicate on every
+opaque row that passes a handler.
+
+\paragraph{This design.} We remove the cause instead of repairing the rule.
+The observation is that the runtime already passes one handler for each
+effect instance, with lifetimes erased. A row is the type of that record of
+handlers, and a record has one field for a name:
+
+\begin{itemize}
+\item \textbf{A row is a finite map from instances to labels}
+  (\S\ref{sec:rows}). There are no copies. Rows are built with a merge $+$
+  and a difference $-$, and every row has a normal form of guarded entries
+  $x \gd K$: a label or an atom $x$, without the instances in $K$.
+\item \textbf{Agreement is the one side condition} (\S\ref{sec:relations}).
+  $\varepsilon_1 + \varepsilon_2$ is defined when the operands give the same
+  label to every instance they share, written
+  $\varepsilon_1 \agree \varepsilon_2$. A signature that writes a merge
+  implies the agreement; a caller proves it, usually by an equality between
+  two inferred regions. Where the earlier design discovered a constraint
+  after the fact, this one has it in the where clause.
+\item \textbf{A handler takes its instance out of whatever its body
+  performs} (\S\ref{sec:typing}). A body is checked against an \emph{ambient
+  row}, and \code{run ... with} $\ell$ changes the ambient row $A$ into
+  $\crow{\ell} + (A - \ell)$. The residual of a handler around an opaque row
+  $e$ is $e - \ell$, as in Flix. The handler may receive the operations of
+  $e$ exactly when $e \agree \crow{\ell}$, which is free whenever $\ell$ has
+  no lifetime in it.
+\item \textbf{Relations are stable under substitution}
+  (\S\ref{sec:stability}). A judgment proved in generic code holds for every
+  instantiation that satisfies the where clause, and its constraints follow
+  from the generic ones and from the where clause.
+\item \textbf{Inference computes least rows} (\S\ref{sec:inference}), and
+  \textbf{matching an instance head has one answer}
+  (\S\ref{sec:matching}): the rest of a head row is the goal minus the head's
+  labels, which exists for opaque goals too and commutes with substitution.
+\end{itemize}
+
+\noindent
+A prototype checker in the style of \emph{Typing Haskell in
+Haskell}~\cite{jones99}, written in Flix, implements all of it
+(\S\ref{sec:prototype}).
+
+\paragraph{Notation.}
+$E$ is an effect declaration; $\tau, \upsilon$ are types; $\ell = E[\ol\tau]$
+is a label; $\iota$ is an instance; $e$ is an effect variable; $\pi =
+d.A[\ol\tau]$ is an associated effect, a projection through the instance $d$;
+$\rho$ is an effect inference variable; an atom $a$ is one of $e$, $\pi$,
+$\rho$; a generator $x$ is a label or an atom; $K$ is a finite set of
+instances; $\varepsilon$ is a row; $\sigma$ is a substitution; $\Gamma$ is
+the where clause in scope with its implied bounds; $C$ is a set of outlives
+constraints. $\lt{a}: \lt{b}$ reads ``$\lt{a}$ outlives $\lt{b}$''.
+$\erase{\tau}$ is $\tau$ with its lifetimes erased. $x \equiv y$ stands for
+the constraints that make the corresponding lifetimes of $x$ and $y$ equal.
+
+% =====================================================================
+\section{Rows}
+\label{sec:rows}
+
+\subsection{Syntax}
+
+The surface syntax has three ways to write a row, and one new predicate:
+
+\begin{lstlisting}[language={}]
+effect    ::= term (('+' | '-') term)*      # left associative; the right operand of '-' is a label
+term      ::= path                          # an effect variable or an associated effect
+            | '{' [label (',' label)*] '}'
+            | '(' effect ')'
+label     ::= path                          # an effect with its arguments
+predicate ::= ... | effect '~' effect
+\end{lstlisting}
+
+\begin{lstlisting}
+\ rA.Eff + rB.Eff
+\ e - Transform
+\ {Log, Fs} + first.Effect + second.Effect - Yield[int32]
+type Eff = {Fs} + inner.Eff
+\end{lstlisting}
+
+\noindent
+Internally a row has one form, a set of \emph{guarded entries}:
+\[
+\varepsilon ::= \crow{g_1, \dots, g_n}
+\qquad
+g ::= x \gd K
+\qquad
+x ::= \ell \mid a
+\qquad
+a ::= e \mid \pi \mid \rho
+\]
+The \emph{guard} $K$ is a finite set of instances, and $x \gd K$ stands for
+what $x$ stands for, without the instances in $K$. We write $x$ for
+$x \gd \emptyset$. The types have no union node and no difference node: $+$
+and $-$ are operations that build a normal form (\S\ref{sec:nf}).
+
+\subsection{Instances and label identity}
+
+An \emph{instance} is a label with its lifetimes erased: $\iota =
+\erase{\ell}$. It is what a handler handles and what the runtime passes a
+handler for. $\Ef{Yield}[\Ef{int32}]$ and $\Ef{Yield}[\Ef{bool}]$ are two
+instances; $\Ef{Yield}[\&\lt{a}\,\Ef{int32}]$ and
+$\Ef{Yield}[\&\lt{b}\,\Ef{int32}]$ are one.
+
+Comparing two labels has four outcomes, all of which ignore lifetimes:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+same      & $\ell_1 \same \ell_2$ & $\erase{\ell_1} = \erase{\ell_2}$ \\
+apart     & $\ell_1 \apart \ell_2$ & no substitution makes the erasures equal \\
+unifiable &  & not the same yet, but solving inference variables can make them the same \\
+blocked   &  & neither: they coincide only if a type variable or a projection is instantiated a certain way \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Apartness is structural: two labels of different effects are apart, and so
+are two labels with a pair of arguments built from different type
+constructors. A type variable and an irreducible projection are never apart
+from anything. For example $\Ef{Yield}[t]$ and $\Ef{Yield}[\Ef{int32}]$ are
+blocked. \emph{Same} and \emph{apart} are stable: they survive every
+substitution. A blocked pair stays blocked for as long as the code is generic.
+The earlier design rejected programs that met a blocked pair at a handler. A
+guard records it instead.
+
+\begin{definition}[Plain]
+A label is \emph{plain} when it has no type variable, no projection, no
+inference variable and no place for a lifetime, as $\Ef{Fs}$ and
+$\Ef{Yield}[\Ef{int32}]$ are, and $\Ef{Yield}[t]$, $\Ef{Log}[\lt{a}]$ and
+$\Ef{Yield}[\&\lt{a}\,\Ef{int32}]$ are not.
+\end{definition}
+
+\noindent
+A plain label has one spelling: any label with the same instance is equal to
+it, lifetimes included, and no substitution changes it.
+
+\subsection{Meaning: a record of handlers}
+\label{sec:meaning}
+
+At runtime a function receives one handler for every instance of its row,
+and a \code{run} replaces one of them for its body. A row is the type of that
+record.
+
+\begin{definition}[Record]
+A \emph{record} $R$ is a finite partial map from ground instances to ground
+labels, with $\erase{R(\iota)} = \iota$. $R_1$ and $R_2$ \emph{agree} when
+$R_1(\iota) = R_2(\iota)$ for every $\iota$ in both domains.
+\end{definition}
+
+A valuation $\eta$ gives a ground type to every type variable, a region to
+every lifetime variable, and a record to every atom, in a way that respects
+the instances in scope. Then
+\begin{align*}
+\sem{\ell}\eta &= \{\, \erase{\eta\ell} \mapsto \eta\ell \,\}
+& \sem{x \gd K}\eta &= \sem{x}\eta \text{ restricted to the instances not in } \eta K \\
+\sem{a}\eta &= \eta(a)
+& \sem{\crow{g_1, \dots, g_n}}\eta &= \sem{g_1}\eta \cup \dots \cup \sem{g_n}\eta
+\end{align*}
+The union is defined when the records agree pairwise. A row is \emph{well
+formed} under $\Gamma$ when it is defined for every valuation that satisfies
+$\Gamma$ (\S\ref{sec:wf}); everything below is about well-formed rows.
+
+Records are ordered pointwise. A label is below another when it can be
+performed under a handler of the other, which is the variance of the effect's
+parameters, as in Ray today:
+\[
+R_1 \sqsubseteq R_2 \iff \dom\,R_1 \subseteq \dom\,R_2 \text{ and } R_1(\iota) \le R_2(\iota) \text{ for every } \iota \in \dom\,R_1 .
+\]
+$\varepsilon_1 \le \varepsilon_2$, ``$\varepsilon_1$ may be performed where
+$\varepsilon_2$ is allowed'', means $\sem{\varepsilon_1}\eta \sqsubseteq
+\sem{\varepsilon_2}\eta$ for every $\eta$ that satisfies $\Gamma$. The
+relations of \S\ref{sec:relations} are a sound way to decide it.
+
+\paragraph{Why not a least upper bound.} One could let
+$\crow{\Ef{Log}[\lt{x}]} + \crow{\Ef{Log}[\lt{y}]}$ mean one label at the meet
+of the two lifetimes. That is what one shared handler needs, and it is where
+the repair of the earlier design ended up. It makes lifetimes a lattice,
+adds a constraint form that region inference does not have, and has no
+answer when the effect is invariant. Agreement asks for equality instead, and
+leaves the weakening to subtyping at the places where the operands are
+chosen (\S\ref{sec:lifetimes}), which is how Rust treats \code{fn pick<T>(a: T, b: T)}.
+Meets and joins remain a compatible extension: they would accept more
+programs and change none.
+
+\subsection{Normal form}
+\label{sec:nf}
+
+A set of guarded entries is brought into normal form by five rules.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\rn{N-Splice} & $\crow{\dots,\ \crow{g_1, \dots, g_n} \gd K,\ \dots}$
+  & $\longrightarrow\ \crow{\dots,\ g_1 \gd K, \dots, g_n \gd K,\ \dots}$ \\
+\rn{N-Same}   & $\ell \gd K$ with $\iota \in K$ and $\ell \same \iota$
+  & $\longrightarrow$\ \ the entry is removed \\
+\rn{N-Apart}  & $\ell \gd (K \cup \{\iota\})$ with $\ell \apart \iota$
+  & $\longrightarrow\ \ell \gd K$ \\
+\rn{N-Merge}  & $x \gd K,\ x' \gd K$ with $x \same x'$
+  & $\longrightarrow\ x \gd K$ \\
+\rn{N-Subsume} & $x \gd K,\ x' \gd K'$ with $x \same x'$ and $K \subsetneq K'$
+  & $\longrightarrow\ x \gd K$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+where $(x \gd K_1) \gd K = x \gd (K_1 \cup K)$. \rn{N-Splice} applies when a
+substitution or a reduction puts a row where an atom was; the row takes the
+guard of the atom. \rn{N-Same} and \rn{N-Apart} decide a guard against its
+label. A guard on a label that survives holds only instances that are blocked
+against it, or not yet decided. An atom keeps its whole guard.
+\rn{N-Subsume} drops an entry that another entry contains, as in
+$(a - \Ef{Fs}) + a = a$. Two entries of one generator with incomparable
+guards are both kept: $(a - \Ef{Fs}) + (a - \Ef{Net})$.
+
+\rn{N-Merge} is where a row differs from a set of labels. Two entries with
+the same generator and the same guard are one entry, \emph{whatever their
+lifetimes}: $\crow{\Ef{Log}[\lt{x}]} + \crow{\Ef{Log}[\lt{y}]}$ is a row with
+one label for $\Ef{Log}$. The rule does not choose between $\lt{x}$ and
+$\lt{y}$. It may keep either, because whoever formed the row owes the
+agreement of the two (\S\ref{sec:agreement}), and under that agreement they
+are equal.
+
+The operations on rows are defined through the normal form:
+\begin{align*}
+\varepsilon_1 + \varepsilon_2 &= \nf(\varepsilon_1 \cup \varepsilon_2)
+&
+\varepsilon - \ell &= \nf\,\crow{\, x \gd (K \cup \{\erase{\ell}\}) \mid x \gd K \in \varepsilon \,}
+&
+\sigma\varepsilon &= \nf\,\crow{\, \sigma x \gd \sigma K \mid x \gd K \in \varepsilon \,}
+\end{align*}
+Some examples, each with what it reduces to:
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+$\crow{\Ef{Fs}, \Ef{Net}} - \Ef{Fs}$ & $\crow{\Ef{Net}}$ \\
+$(a + \crow{\Ef{Fs}, \Ef{Net}}) - \Ef{Fs}$ & $\crow{\Ef{Net}} + (a - \Ef{Fs})$ \\
+$\crow{\Ef{Yield}[\Ef{int32}]} - \Ef{Yield}[t]$ & $\crow{\Ef{Yield}[\Ef{int32}]} - \Ef{Yield}[t]$ \quad (blocked: the guard stays) \\
+\quad and then $[t := \Ef{int32}]$ & $\crow{}$ \\
+\quad or $[t := \Ef{bool}]$ & $\crow{\Ef{Yield}[\Ef{int32}]}$ \\
+$(e - \Ef{Yield}[t])\,[e := \crow{\Ef{Yield}[\Ef{int32}], \Ef{Fs}} + f,\ t := \Ef{int32}]$ & $\crow{\Ef{Fs}} + (f - \Ef{Yield}[\Ef{int32}])$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lemma}[Normal forms commute with substitution]
+\label{lem:nf}
+$\sigma(\varepsilon_1 + \varepsilon_2) = \sigma\varepsilon_1 +
+\sigma\varepsilon_2$ and $\sigma(\varepsilon - \ell) = \sigma\varepsilon -
+\sigma\ell$, up to which of two agreeing labels \rn{N-Merge} keeps.
+\end{lemma}
+
+\noindent
+The reason is that every rule fires on a condition that substitution
+preserves: \emph{same} and \emph{apart} are stable, and inclusion of guards
+is monotone. This is the property that scoped labels lack, where the order of
+a spliced row matters, and that a normal form without guards on labels would
+lack, since $\crow{\Ef{Yield}[\Ef{int32}]} - \Ef{Yield}[t]$ would have nowhere
+to wait. The prototype checks the lemma on $80{,}080$ combinations
+(\S\ref{sec:prototype}).
+
+% =====================================================================
+\section{Relations on Rows}
+\label{sec:relations}
+
+Every relation works in two layers. The \emph{shape} layer ignores lifetimes
+and decides which entry provides which. The \emph{region} layer then relates
+the lifetimes of what the shape layer paired, and emits outlives
+constraints. Type inference uses the first layer only; the borrow checker
+runs both on rows whose shape is already known.
+
+\subsection{Shape: what covers an entry}
+
+$\varepsilon \covers x \gd K$ reads: under every substitution, every instance
+of $x \gd K$ is an instance of $\varepsilon$.
+
+\begin{mathpar}
+\inferrule*[left=C-Entry]
+  { y \gd K' \in \varepsilon \\ x \same y \\
+    \text{for each } \iota \in K' \setminus K:\ \ \varepsilon \covers_K (x, \iota) }
+  { \varepsilon \covers x \gd K }
+\\
+\inferrule*[left=P-Label]
+  { \ell \gd K'' \in \varepsilon \\ \erase{\ell} = \iota \\ \varepsilon \covers \ell \gd K }
+  { \varepsilon \covers_K (x, \iota) }
+\and
+\inferrule*[left=P-Other]
+  { y \gd K'' \in \varepsilon \\ x \same y \\ \iota' \apart \iota \text{ for each } \iota' \in K'' }
+  { \varepsilon \covers_K (x, \iota) }
+\end{mathpar}
+
+\noindent
+\rn{C-Entry} finds an entry with the same generator. Its guard may leave out
+instances that $x \gd K$ still has, and each such \emph{point} $(x, \iota)$
+must be provided some other way. \rn{P-Label}: the row has a label of that
+instance. \rn{P-Other}: another entry of the same generator keeps it. A
+derivation may not return to a point it is already proving. The shape of
+inclusion is then
+\[
+\erase{\varepsilon_1} \subseteq \erase{\varepsilon_2}
+\quad\text{when}\quad
+\varepsilon_2 \covers g \text{ for every } g \in \varepsilon_1 .
+\]
+\rn{P-Label} is the rule that makes handlers work:
+\[
+a \ \subseteq\ \crow{\Ef{Fs}} + (a - \Ef{Fs})
+\qquad
+\crow{\Ef{Yield}[\Ef{int32}]} \ \subseteq\ \crow{\Ef{Yield}[t]} + (\crow{\Ef{Yield}[\Ef{int32}]} - \Ef{Yield}[t])
+\]
+What a handler takes out of a row, its own label gives back. The relation
+never puts a label under an atom, or an atom under labels or under a
+different atom: an opaque row is included only in a row that names it.
+
+\subsection{Regions: labels and atoms}
+
+Two labels of one instance are related argument by argument, at the variance
+of each parameter of the effect, composed with the variance $v$ of the
+position:
+\begin{mathpar}
+\inferrule*[left=R-Label]
+  { E \text{ has the parameter variances } \ol{v} \\
+    \Gamma \vdash \tau_i \le^{v \circ v_i} \upsilon_i \gives C_i \text{ for each } i }
+  { \Gamma \vdash E[\ol\tau] \le^{v} E[\ol\upsilon] \gives \textstyle\bigcup_i C_i }
+\and
+\inferrule*[left=R-Atom]
+  { a \same a' }
+  { \Gamma \vdash a \le^{v} a' \gives a \equiv a' }
+\end{mathpar}
+This is what Ray does today for matched labels. An atom is invariant in its
+arguments, because an instance may define an associated effect with either
+variance: $d.A[\lt{x}]$ and $d.A[\lt{y}]$ are related only by $\lt{x} =
+\lt{y}$.
+
+\subsection{Agreement}
+\label{sec:agreement}
+
+$\Gamma \vdash g_1 \agree g_2 \gives C$ reads: under every valuation that
+satisfies $\Gamma$ and $C$, an instance that both entries have has the same
+label in both.
+
+\begin{mathpar}
+\inferrule*[left=A-Same]
+  { \ell \same \ell' }
+  { \Gamma \vdash \ell \gd K \agree \ell' \gd K' \gives \ell \equiv \ell' }
+\and
+\inferrule*[left=A-Apart]
+  { \ell \apart \ell' }
+  { \Gamma \vdash \ell \gd K \agree \ell' \gd K' \gives \emptyset }
+\and
+\inferrule*[left=A-Plain]
+  { \ell \text{ is plain} }
+  { \Gamma \vdash \ell \gd K \agree g \gives \emptyset }
+\\
+\inferrule*[left=A-Guard]
+  { \erase{\ell} \in K }
+  { \Gamma \vdash x \gd K \agree \ell \gd K' \gives \emptyset }
+\and
+\inferrule*[left=A-Atom]
+  { a \same a' }
+  { \Gamma \vdash a \gd K \agree a' \gd K' \gives a \equiv a' }
+\\
+\inferrule*[left=A-Given]
+  { (y_1 \gd K_1 \agree y_2 \gd K_2) \in \Gamma \\ x_1 \same y_1 \\ x_2 \same y_2 \\ K_1 \subseteq K_1' \\ K_2 \subseteq K_2' }
+  { \Gamma \vdash x_1 \gd K_1' \agree x_2 \gd K_2' \gives x_1 \equiv y_1,\ x_2 \equiv y_2 }
+\end{mathpar}
+
+\noindent
+The relation is symmetric, and two rows agree when their entries agree
+pairwise. \rn{A-Plain} is the rule that keeps the predicate out of sight: a
+plain label agrees with everything, because any label of its instance is that
+label. Effects such as \code{IO}, \code{Fs}, \code{State[int32]} or
+\code{Throw[ParseError]} never need a fact. \rn{A-Guard}: what has been
+removed is not there to disagree. Only three kinds of pair need a fact from
+the where clause: two different atoms, an atom with a label that is not
+plain, and two blocked labels neither of which is plain. \rn{A-Given} lets a
+fact about a row speak for any part of it.
+
+\subsection{Subeffect, and rows inside types}
+
+\begin{mathpar}
+\inferrule*[left=S-Row]
+  { \text{for each } g = x \gd K \in \varepsilon_1: \quad
+    \varepsilon_2 \covers g \text{ by a derivation } D_g \\
+    \Gamma \vdash x \le^{v} y \gives C_g \ \ \text{for the entry } y \gd K' \text{ of \rn{C-Entry} in } D_g \\
+    \Gamma \vdash g \agree \ell \gives C_{g,\ell} \ \ \text{for each label } \ell \text{ of a \rn{P-Label} step in } D_g }
+  { \Gamma \vdash \varepsilon_1 \le^{v} \varepsilon_2 \gives \textstyle\bigcup_g \bigl( C_g \cup \bigcup_\ell C_{g,\ell} \bigr) }
+\end{mathpar}
+
+\noindent
+$\varepsilon_1 \le \varepsilon_2$ is $\le^{v}$ at the covariant $v$. An entry
+is related to the one entry that has its generator. Since the row on the
+right has one label for an instance, there is no ``every match'' and no
+choice. The third premise is the price of \rn{P-Label}: when a label $\ell$
+of $\varepsilon_2$ provides an instance that $g$ may have, the label $g$ has
+for that instance must be $\ell$'s. For a label $g$ that is the same as
+$\ell$ this is never reached, since \rn{C-Entry} pairs them directly and
+relates them by variance.
+
+With $\Ef{Log}$ covariant in its lifetime:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+$\crow{\Ef{Log}[\lt{x}]} \le \crow{\Ef{Log}[\lt{z}], \Ef{Fs}}$ & & $\lt{x}: \lt{z}$ \\
+$\crow{\Ef{Log}[\lt{x}], \Ef{Fs}} \le \crow{\Ef{Log}[\lt{z}]}$ & & fails: nothing covers $\Ef{Fs}$ \\
+$a - \Ef{Fs} \le a$ & & holds \\
+$a \le \crow{\Ef{Fs}} + (a - \Ef{Fs})$ & & holds; $a \agree \Ef{Fs}$ by \rn{A-Plain} \\
+$a \le \crow{\Ef{Log}[\lt{h}]} + (a - \Ef{Log}[\lt{h}])$ & & needs $(a \agree \crow{\Ef{Log}[\lt{h}]}) \in \Gamma$ \\
+$a \le b$ & & fails: nothing covers $a$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A row can also be an argument of a type: the row of a closure type, the
+right side of $d.\Ef{Eff} = \dots$, the argument of a parameter of kind
+\code{Effect}. There the two rows must cover each other:
+\[
+\Gamma \vdash \varepsilon_1 =^{v} \varepsilon_2 \gives C
+\quad\text{when}\quad
+\Gamma \vdash \varepsilon_1 \le^{v} \varepsilon_2 \gives C_1
+\ \text{ and }\
+\Gamma \vdash \varepsilon_2 \le^{\bar v} \varepsilon_1 \gives C_2,
+\quad C = C_1 \cup C_2 .
+\]
+Width is not allowed inside a type, for the reason it is not allowed today: a
+closure whose row is $\crow{\Ef{Fs}}$ takes one handler, and is not a closure
+that takes two. The lifetimes of its labels still follow the variance of the
+position, so a closure that logs at $\lt{p}$ may be used where a closure that
+logs at a shorter $\lt{r}$ is expected. Equality of rows is semantic, not
+syntactic: $\crow{\Ef{Fs}} + a$ and $\crow{\Ef{Fs}} + (a - \Ef{Fs})$ are two
+spellings of one row.
+
+\subsection{Well-formed rows and implied bounds}
+\label{sec:wf}
+
+A row is well formed when its entries agree pairwise:
+\[
+\Gamma \vdash \crow{g_1, \dots, g_n} \wf \gives \textstyle\bigcup_{i<j} C_{ij}
+\quad\text{when}\quad
+\Gamma \vdash g_i \agree g_j \gives C_{ij} \text{ for all } i < j .
+\]
+Inside a body this is an obligation. In a signature it is split, as the
+well-formedness of \code{&'a t} is split in Rust into the implied bound
+\code{t: 'a}:
+
+\begin{itemize}
+\item For each row of the signature, reduced first (so that
+  \code{Reader[Pair[a, b]].Eff} implies what the row it reduces to implies),
+  and for each pair of its entries: nothing if \rn{A-Apart}, \rn{A-Plain} or
+  \rn{A-Guard} applies; the equalities of \rn{A-Same} or \rn{A-Atom} as
+  outlives bounds; and otherwise the fact $g_i \agree g_j$.
+\item The body may assume these bounds. Every caller proves them when it
+  instantiates the signature. An instance does the same for the rows of its
+  head and of its associated effects, and whoever resolves the instance
+  proves them.
+\end{itemize}
+
+\begin{lstlisting}
+def readFromReaders(...) \ rA.Eff + rB.Eff           # implied: rA.Eff ~ rB.Eff
+def handleTransform(callback: def() -> int32 \ e) -> int32 \ e - Transform   # nothing
+def drain(f: def() -> () \ {Yield[t]} + e) \ e - Yield[t]                 # implied: e ~ {Yield[t]}
+def twice(f: def() \ {Log['p]}, g: def() \ {Log['q]}) \ {Log['p]} + {Log['q]}  # implied: 'p = 'q
+\end{lstlisting}
+
+\noindent
+Because effects propagate outwards, a function that calls
+\code{readFromReaders} generically has \code{rA.Eff + rB.Eff} in its own row,
+and so has the bound it needs to pass on. The agreement is rarely written:
+\code{where (x ~ y)} appears when a function forms a row that no signature
+shows, most often when a handler with a lifetime in its label meets an opaque
+row (\S\ref{sec:typing}).
+
+% =====================================================================
+\section{Typing}
+\label{sec:typing}
+
+The judgment is $\Gamma; A \vdash t : \tau$: under the where clause
+$\Gamma$, the expression $t$ has type $\tau$ and performs only what the
+\emph{ambient row} $A$ allows. Nothing computes ``the effect of an
+expression''. An ambient row is a row with handlers in front of it:
+\[
+A ::= \varepsilon \mid \ell \under A
+\qquad\qquad
+\ell \under A \ \text{ stands for }\ \crow{\ell} + (A - \ell) .
+\]
+$\ell \under A$ is the record $A$ with the handler of $\erase{\ell}$
+replaced. It is well formed whenever $A$ is, with no agreement to prove,
+because the difference removes whatever $\ell$ could collide with. Only the
+rules that mention effects are shown.
+
+\begin{mathpar}
+\inferrule*[left=T-Call]
+  { f : \forall \ol\alpha .\ \Phi \Rightarrow (\ol\tau) \to \tau \mathbin{!} \varepsilon_f
+    \\ \Gamma \vdash \sigma\Phi \gives C_1
+    \\ \Gamma; A \vdash t_i : \sigma\tau_i
+    \\ \Gamma \vdash \sigma\varepsilon_f \le A \gives C_2 }
+  { \Gamma; A \vdash f(\ol{t}) : \sigma\tau }
+\and
+\inferrule*[left=T-Perform]
+  { \mathit{op} : (\ol\tau) \to \tau \text{ in } E
+    \\ \sigma = [\text{parameters of } E \mapsto \ol\upsilon]
+    \\ \Gamma; A \vdash t_i : \sigma\tau_i
+    \\ \Gamma \vdash \crow{E[\ol\upsilon]} \le A \gives C }
+  { \Gamma; A \vdash E[\ol\upsilon].\mathit{op}(\ol{t}) : \sigma\tau }
+\and
+\inferrule*[left=T-Apply]
+  { \Gamma; A \vdash t : \mathsf{def}(\ol\tau) \to \tau \mathbin{\backslash} \varepsilon
+    \\ \Gamma; A \vdash t_i : \tau_i
+    \\ \Gamma \vdash \varepsilon \le A \gives C }
+  { \Gamma; A \vdash t(\ol{t}) : \tau }
+\and
+\inferrule*[left=T-Lambda]
+  { \Gamma \vdash \varepsilon_\lambda \wf \gives C
+    \\ \Gamma, \ol{x} : \ol\tau;\ \varepsilon_\lambda \vdash t : \tau }
+  { \Gamma; A \vdash (\ol{x}) \to t : \mathsf{def}(\ol\tau) \to \tau \mathbin{\backslash} \varepsilon_\lambda }
+\and
+\inferrule*[left=T-Run]
+  { \ell = E[\ol\upsilon]
+    \\ \Gamma;\ \ell \under A \vdash t : \tau
+    \\ \text{for each operation } \mathit{op}_j : (\ol\tau) \to \tau_j \text{ of } E:\quad
+       \Gamma, \ol{x} : \sigma\ol\tau;\ A \vdash t_j : \sigma\tau_j }
+  { \Gamma; A \vdash \mathsf{run}\ t\ \mathsf{with}\ \ell\ \{ \mathit{op}_j(\ol{x}): t_j \} : \tau }
+\and
+\inferrule*[left=T-Def]
+  { \mathsf{def}\ f[\ol\alpha](\ol{x} : \ol\tau) \to \tau \mathbin{\backslash} \varepsilon_f\ \mathsf{where}\ \Phi
+    \\ \Gamma = \Phi \cup \text{the bounds the signature implies}
+    \\ \Gamma, \ol{x} : \ol\tau;\ \varepsilon_f \vdash t : \tau }
+  { f \text{ is well typed with the body } t }
+\end{mathpar}
+
+\noindent
+Every other rule passes $A$ to its sub-expressions unchanged: a tuple, a
+block and the branches of an \code{if} are all checked against the same
+ambient row. Subsumption is built in, since every rule that performs
+something compares it with $A$ by $\le$. \rn{T-Sub} for effects is therefore
+admissible, and the rules are syntax directed.
+
+\paragraph{Performing under handlers.} $\varepsilon \le \ell \under A$ is
+the relation of \S\ref{sec:relations} against the row $\crow{\ell} + (A -
+\ell)$. Unfolded for one entry $g = x \gd K$ it reads:
+
+\begin{mathpar}
+\inferrule*[left=H-Handle]
+  { x \same \ell \\ \Gamma \vdash x \le \ell \gives C }
+  { \Gamma \vdash g \le \ell \under A \gives C }
+\and
+\inferrule*[left=H-Pass]
+  { x \apart \ell \ \text{ or }\ \erase{\ell} \in K \\ \Gamma \vdash g \le A \gives C }
+  { \Gamma \vdash g \le \ell \under A \gives C }
+\and
+\inferrule*[left=H-Capture]
+  { \text{otherwise} \\ \Gamma \vdash g \agree \ell \gives C_1 \\ \Gamma \vdash x \gd (K \cup \{\erase{\ell}\}) \le A \gives C_2 }
+  { \Gamma \vdash g \le \ell \under A \gives C_1 \cup C_2 }
+\end{mathpar}
+
+\noindent
+\rn{H-Handle}: the handler handles the label, and its arguments are related
+to the handler's by variance. \rn{H-Pass}: the entry cannot be the handled
+instance, and goes on. \rn{H-Capture}: the entry is an atom, or a label that
+is blocked against $\ell$. It may have the handled instance, and if it has,
+the handler takes it. What goes on is the entry without that instance. This
+form of the judgment is the one inference uses, because it works when $A$
+ends in a row variable.
+
+\paragraph{The side condition of capture.} $g \agree \ell$ is the constraint
+$g \capt \ell$ of \S\ref{sec:inference}, which the prototype reports as an
+unsafe capture when it fails. It is what replaces the
+$\mathsf{lacks}$ predicate of the earlier design, and it is strictly weaker:
+the handler \emph{may} receive the operations of $g$, provided it receives
+them at the lifetimes it expects.
+
+\begin{lstlisting}
+def collectInts(source: s) given (src: Source[s]) \ src.Eff - Yield[int32]:
+    run:
+        src.pump(source)
+    with Yield[int32]:
+        def yield(value): ...
+\end{lstlisting}
+
+\noindent
+\code{Yield[int32]} is plain, so \rn{A-Plain} gives $\mathit{src.Eff} \agree
+\Ef{Yield}[\Ef{int32}]$ for free. The body performs $\mathit{src.Eff}$ under
+the handler, and what is left is $\mathit{src.Eff} - \Ef{Yield}[\Ef{int32}]$.
+A caller whose source has $\Ef{Eff} = \crow{\Ef{Yield}[\Ef{int32}],
+\Ef{Fs}}$ gets the row $\crow{\Ef{Fs}}$. The same function for references is
+different:
+
+\begin{lstlisting}
+def collectRefs(out: &'l mut Buffer['l], source: s) given (src: Source[s])
+    \ src.Eff - Yield[&'l int32]:
+    run:
+        src.pump(source)
+    with Yield[&'l int32]:
+        def yield(value): out.push(value)       # keeps `value` for 'l
+\end{lstlisting}
+
+\noindent
+An instance with $\Ef{Eff} = \crow{\Ef{Yield}[\&\lt{x}\,\Ef{int32}]}$ for a
+short $\lt{x}$ would hand the handler references that die before
+$\lt{l}$. The typing rules reject \code{collectRefs}:
+$\mathit{src.Eff} \agree \Ef{Yield}[\&\lt{l}\,\Ef{int32}]$ has no proof. It
+is accepted with the bound
+
+\begin{lstlisting}
+    where (src.Eff ~ {Yield[&'l int32]})
+\end{lstlisting}
+
+\noindent
+and a caller
+proves that bound for its instance by $\lt{x} = \lt{l}$. A function generic in
+the yielded type writes its parameter as
+\code{def() -> () \\ \{Yield[t]\} + e}, which implies $e \agree
+\crow{\Ef{Yield}[t]}$ without a where clause.
+
+A label can be blocked against the handler too:
+
+\begin{lstlisting}
+def tee[t](f: def() -> () \ {Yield[t]}) \ {Yield[int32]} - Yield[t]:
+    run:
+        f()
+        Yield[int32].yield(1)
+    with Yield[t]:
+        def yield(value): ...
+\end{lstlisting}
+
+\noindent
+\code{Yield[int32]} is neither the same as \code{Yield[t]} nor apart from it.
+\rn{H-Capture} applies, the agreement holds by \rn{A-Plain}, and the residual
+keeps a guard: the function yields integers unless $t$ is \code{int32}. At
+\code{tee[bool]} the row is $\crow{\Ef{Yield}[\Ef{int32}]}$, and at
+\code{tee[int32]} it is $\crow{}$.
+
+\paragraph{Lowering.} The ABI does not have to change. After
+monomorphization a row has no atom and no type variable, so every guard is
+decided and the row is a set of instances; this is what
+\code{lower\_concrete\_effects} already computes by sorting and
+deduplicating. A \code{run} passes its new handler to the body for its own
+instance and the enclosing handlers for every other instance, which is the
+record $\ell \under A$. An opaque callee whose row turns out to have the
+handled instance therefore already receives the local handler: the capture
+semantics is what the current lowering does, and the type system now says
+so. What changes for code generation is precision. No operand is widened,
+so a function is passed exactly the handlers of the instances it can reach.
+
+\paragraph{Soundness, informally.} Say a record $H$ of handlers
+\emph{provides} $A$ under $\eta$ when $\sem{A}\eta \sqsubseteq H$. The claim
+is: if $\Gamma; A \vdash t : \tau$, $\eta$ satisfies $\Gamma$ and the
+constraints of the derivation, and $H$ provides $A$, then every operation
+that $t$ performs at a label $\ell'$ finds a handler $H(\erase{\ell'})$ with
+$\ell' \le H(\erase{\ell'})$. The argument goes rule by rule. A call or an
+operation performs a row below $A$, hence below $H$, by the soundness of
+\rn{S-Row}. A \code{run} gives its body the record $H[\erase{\ell} \mapsto
+\ell]$, which provides $\ell \under A$. A closure is created for a record
+that provides its own row, and that is what \rn{T-Apply} checks at each call.
+This is an argument and not a proof; it has not been mechanized.
+
+% =====================================================================
+\section{Stability under Substitution}
+\label{sec:stability}
+
+Generic code is checked once. That is justified only if what was proved
+about rows with variables stays proved when the variables are replaced.
+
+\begin{theorem}[Shape]
+\label{thm:shape}
+If\/ $\erase{\varepsilon_1} \subseteq \erase{\varepsilon_2}$, then
+$\erase{\sigma\varepsilon_1} \subseteq \erase{\sigma\varepsilon_2}$ for every
+$\sigma$.
+\end{theorem}
+
+\begin{theorem}[Regions]
+\label{thm:regions}
+Let\/ $\Gamma \vdash \varepsilon_1 \wf$, $\Gamma \vdash \varepsilon_2 \wf$ and
+$\Gamma \vdash \varepsilon_1 \le A \gives C$, where $A$ is $\varepsilon_2$
+under any handlers. Let $\sigma$ satisfy $\Gamma$ at its site: $\Gamma' \vdash
+\sigma\Gamma \gives C_\sigma$. Then $\Gamma' \vdash \sigma\varepsilon_1 \le
+\sigma A \gives C'$, and $\sigma C \cup C_\sigma$ entails $C'$.
+\end{theorem}
+
+\noindent
+Theorem~\ref{thm:shape} is exact. Theorem~\ref{thm:regions} says that the
+instantiated judgment asks for nothing new: every outlives constraint it
+needs follows from the generic constraints and from what the instantiation
+owed for the where clause anyway. The same holds for rows inside types.
+
+\begin{proof}[Proof sketch]
+For Theorem~\ref{thm:shape}, take a derivation of $\varepsilon_2 \covers x
+\gd K$. An entry of $\sigma(x \gd K)$ is $z \gd (K_z \cup \sigma K)$ for an
+entry $z \gd K_z$ of $\sigma x$, after its guard is decided. The entry
+$y \gd K'$ of \rn{C-Entry} has $x \same y$, so $\sigma y$ has the same
+entry $z \gd K_z$, and $\sigma\varepsilon_2$ has $z \gd (K_z \cup \sigma K')$.
+Its guard leaves out, beyond the guard on the left, only instances
+$\sigma\iota$ with $\iota \in K' \setminus K$. Each such point was covered:
+by \rn{P-Label}, and the image of that label is a label of
+$\sigma\varepsilon_2$ with the instance $\sigma\iota$, covered by induction;
+or by \rn{P-Other}, whose premise is apartness, which is stable. The rules of
+the normal form only remove an entry that another entry contains.
+
+For Theorem~\ref{thm:regions}, consider a label $\ell'$ of
+$\sigma\varepsilon_1$ and its instance $j$. Since $\sigma\varepsilon_2$ is a
+row, it has one label for $j$; call it $\ell_j$. Every entry of
+$\varepsilon_2$ whose image has the instance $j$ agrees with every other
+such entry under $\Gamma$, because $\varepsilon_2$ is well formed, so under
+$C_\sigma$ all of their images at $j$ are equal to $\ell_j$. Now $\ell'$
+comes from one of three places. (i) It is $\sigma\ell$ for a label $\ell$ of
+$\varepsilon_1$ that the generic derivation paired with a label $\ell_2$ by
+\rn{C-Entry}: then $C$ has $\ell \le \ell_2$, $\sigma C$ has $\sigma\ell \le
+\sigma\ell_2$, and $\sigma\ell_2 = \ell_j$. (ii) It is inside $\sigma a$ for
+an atom that the derivation paired with the same atom of $\varepsilon_2$: the
+same label is inside the image of that atom, and is equal to $\ell_j$.
+(iii) Its instance is one that a \rn{P-Label} step or a handler provided
+through a label $\ell_3$: the derivation then has $g \agree \ell_3$, from a
+fact of\/ $\Gamma$ or by a rule that is stable, so $\ell' = \sigma\ell_3$
+under $C_\sigma$, and $\sigma\ell_3$ is $\ell_j$ or the handler's label.
+\end{proof}
+
+\paragraph{The two counterexamples.} Both lines of the table in the
+introduction now go through.
+\begin{enumerate}
+\item $a + b = a + b$ gives nothing. The row $a + b$ implies $a \agree b$,
+  which is in $\Gamma$. With $a := \crow{\Ef{Log}[\lt{x}]}$ and $b :=
+  \crow{\Ef{Log}[\lt{y}]}$, satisfying $\Gamma$ costs $\lt{x} = \lt{y}$, the
+  row is $\crow{\Ef{Log}[\lt{x}]}$, and the instantiated judgment gives
+  nothing. The equality is still required, but it is now the caller's
+  obligation for a bound the signature implies, not a surprise inside a
+  relation.
+\item $\crow{\Ef{Log}[\lt{x}]} \le \crow{\Ef{Log}[\lt{y}]} + e$ gives
+  $\lt{x}: \lt{y}$. With $e := \crow{\Ef{Log}[\lt{z}]}$ the row on the right
+  is $\crow{\Ef{Log}[\lt{y}]}$, and the instantiated judgment gives $\lt{x}:
+  \lt{y}$ again. The row $\crow{\Ef{Log}[\lt{y}]} + e$ implies $e \agree
+  \crow{\Ef{Log}[\lt{y}]}$, which the instantiation proves by $\lt{y} =
+  \lt{z}$.
+\end{enumerate}
+
+\paragraph{What is and is not claimed.} The sketches above are not
+mechanized proofs. The prototype tests both theorems exhaustively over pools
+chosen to contain every kind of collision: label with label under a type
+substitution, label with atom, atom with atom, a guard that becomes decided,
+and an atom replaced by another atom (\S\ref{sec:prototype}). A deliberately
+unsound variant of \rn{A-Plain} is caught by the test.
+
+% =====================================================================
+\section{Inference}
+\label{sec:inference}
+
+Inference runs during typed-AST construction and ignores lifetimes. It
+computes the row of every closure and the effect arguments of every call.
+
+\subsection{Constraints}
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+$\varepsilon \le \ell_1 \under \dots \under \ell_n \under \varepsilon'$
+  & $\varepsilon$ is performed under these handlers, where $\varepsilon'$ is allowed \\
+$\varepsilon_1 =^{v} \varepsilon_2$ & rows inside types \\
+$g \capt \ell$ & the handler of $\ell$ may receive the operations of $g$ \\
+$\varepsilon_1 \agree \varepsilon_2$, and the other predicates & obligations of a where clause \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The first form is the only one with any depth. Its right end
+$\varepsilon'$ is the row of the enclosing function, which is known, or the
+row variable of the enclosing lambda.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.6\linewidth}@{}}
+\toprule
+Construct & Constraints, with the ambient row $\ol\ell \under \varepsilon'$ \\
+\midrule
+call of $f$ with row $\varepsilon_f$ & $\sigma\varepsilon_f \le \ol\ell \under \varepsilon'$, and the obligations $\sigma\Phi$ \\
+operation $E[\ol\upsilon].\mathit{op}$ & $\crow{E[\ol\upsilon]} \le \ol\ell \under \varepsilon'$; arguments of $E$ that are not written are inference variables \\
+application of a value of type $\mathsf{def}(\dots) \mathbin{\backslash} \rho$ & $\rho \le \ol\ell \under \varepsilon'$ \\
+lambda & the body is generated with the ambient row $\rho_\lambda$, fresh; an annotation $\varepsilon$ adds $\rho_\lambda = \varepsilon$ \\
+\code{run} with label $\ell$ & the body is generated with $\ell \under \ol\ell \under \varepsilon'$, the clauses with $\ol\ell \under \varepsilon'$ \\
+\code{def} with declared row $\varepsilon_f$ & the body is generated with the ambient row $\varepsilon_f$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Row opening, the fresh tail that Koka-style unification needs at every call,
+disappears. So does the separate pass that defaults unconstrained rows to
+$\crow{}$.
+
+\subsection{Solving}
+
+An effect variable $\rho$ is never unified. It has a set $\low(\rho)$ of
+guarded entries that are known to be performed there, which starts empty and
+only grows. A constraint $\varepsilon \le \ol\ell \under \varepsilon'$ is
+solved entry by entry. Each entry $g$ of $\varepsilon$, including the entries
+of $\low(\rho')$ for a variable $\rho'$ of $\varepsilon$, goes through the
+handlers by \rn{H-Handle}, \rn{H-Pass} and \rn{H-Capture}, which may consume
+it or add to its guard, and what is left arrives at $\varepsilon'$:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.72\linewidth}@{}}
+\toprule
+\rn{F-Cover} & If the fixed entries of $\varepsilon'$, with what has flowed into its variable, cover $g$: relate $g$ to what covers it, as in \rn{S-Row}. \\
+\rn{F-Place} & Otherwise, if $\varepsilon'$ has one row variable $\rho$: add $g$ to $\low(\rho)$, with regions of its own, and relate $g$ to that copy. If $\rho$ is guarded in $\varepsilon'$, the instances of its guard must be covered by the fixed part of $\varepsilon'$. \\
+\rn{F-Refuse} & Otherwise, if $\varepsilon'$ has no row variable: the entry is performed and not allowed. This is the error, and it names the entry. \\
+\rn{F-Wait} & If $\varepsilon'$ has two row variables, or an atom that may still reduce: wait. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The sets only grow and no rule gives a variable a value, so the order of the
+rules does not matter. An equation $\varepsilon_1 =^{v} \varepsilon_2$ is two
+flows, $\varepsilon_1 \le^{v} \varepsilon_2$ and $\varepsilon_2 \le^{\bar v}
+\varepsilon_1$. For two variables this makes their sets equal. For a
+parameter written $\crow{\Ef{Transform}} + e$ and a closure with row
+$\rho_\lambda$, it gives
+\[
+\crow{\Ef{Transform}} + \rho_e = \rho_\lambda
+\qquad\text{becomes}\qquad
+\crow{\Ef{Transform}} \le \rho_\lambda, \quad \rho_e \le \rho_\lambda, \quad
+\rho_\lambda \le \crow{\Ef{Transform}} + \rho_e ,
+\]
+and the last flow puts into $\rho_e$ exactly the entries of the closure that
+\code{Transform} does not cover.
+
+\paragraph{Closing.} A variable is \emph{closed} when nothing can still add
+to it: no waiting constraint lies upstream. It takes the value
+$\crow{\low(\rho)}$, and the pairs of its entries that need a fact to agree
+become obligations (\rn{T-Lambda} requires the row to be well formed).
+Closing substitutes the value into every type, which can release what waited
+for it: a trait goal on a closure type, an agreement, an equation with two
+unknowns. The solver alternates: propagate, close, and when neither makes
+progress, apply one default. A variable with an empty set closes to
+$\crow{}$.
+
+\paragraph{Inferred labels meet below.} When a label flows into a variable
+that has the same instance already, it is related to the entry that is there.
+When it is the first, it enters with fresh regions and is related to that
+copy. So if $\crow{\Ef{Log}[\lt{x}]}$ and $\crow{\Ef{Log}[\lt{y}]}$ flow into
+$\rho$ and $\rho \le \crow{\Ef{Log}[\lt{z}]}$, the row is
+$\crow{\Ef{Log}[\lt{r}]}$ with $\lt{x}: \lt{r}$, $\lt{y}: \lt{r}$ and
+$\lt{r}: \lt{z}$, and nothing relates $\lt{x}$ to $\lt{y}$. An inferred row
+gets the lower bound that agreement would otherwise have to state, from
+ordinary region inference.
+
+\begin{theorem}[Least rows]
+Once its labels are decided, a set of constraints has a least solution, and
+closing computes it: any other solution is pointwise larger.
+\end{theorem}
+
+\noindent
+Every constraint is monotone in the sets, a ceiling only checks, and a row
+that must be larger than what flows into it is the subject of an equation,
+which is a flow. This is the algorithm of the earlier design with one change
+that removes a constraint form: a handler is no longer a filtered flow
+between two variables with a $\mathsf{lacks}$ check, but a guard added to an
+entry on its way.
+
+\subsection{A worked example}
+
+\begin{lstlisting}
+def handleTransform(callback: def() -> int32 \ e) -> int32 \ e - Transform:
+    run:
+        callback()
+    with Transform:
+        def transform(x): x
+
+def useTransform() \ {Left}:
+    handleTransform(() -> { Left.op(); Transform.transform(1) })
+\end{lstlisting}
+
+\noindent
+In \code{handleTransform} the application performs $e$ with the ambient row
+$\Ef{Transform} \under (e - \Ef{Transform})$. \rn{H-Capture} needs $e \agree
+\Ef{Transform}$, which holds by \rn{A-Plain}, and leaves $e -
+\Ef{Transform}$, which the declared row covers. In \code{useTransform} the
+closure has the row variable $\rho_\lambda$ and the call instantiates $e :=
+\rho_e$:
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+\toprule
+1. & $\crow{\Ef{Left}} \le \rho_\lambda$ & \code{Left.op()} in the closure \\
+2. & $\crow{\Ef{Transform}} \le \rho_\lambda$ & \code{Transform.transform(1)} in the closure \\
+3. & $\rho_\lambda = \rho_e$ & the closure is passed as \code{callback} \\
+4. & $\rho_e - \Ef{Transform} \le \crow{\Ef{Left}}$ & the call, in the body of \code{useTransform} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+1 and 2 put $\Ef{Left}$ and $\Ef{Transform}$ into $\low(\rho_\lambda)$; 3
+copies them to $\low(\rho_e)$; 4 takes each entry of $\low(\rho_e)$, removes
+the instance $\Ef{Transform}$, and finds $\Ef{Left}$ in the declared row.
+Closing gives $\rho_\lambda = \rho_e = \crow{\Ef{Left}, \Ef{Transform}}$, and
+the call performs $\crow{\Ef{Left}}$. Declaring \code{useTransform} with
+\code{\\ \{\}} is refused by \rn{F-Refuse}, naming $\Ef{Left}$.
+
+\subsection{Deciding labels}
+
+A label with an inference variable, such as $\Ef{Yield}[?t]$, may be
+\emph{unifiable} with a handler's label or with a label of the declared row.
+It waits. It is decided in one of three ways. \emph{By inference}: its
+variable is solved elsewhere, typically from the argument of the operation.
+\emph{By force}: at a declared row with exactly one candidate and no row
+variable, the label is unified with the candidate, which is how
+\code{State.get()} in a function declared \code{\\ \{State[int32]\}} learns
+its argument. \emph{By default}: when the solver can make no other progress,
+a label waiting at a handler is matched with it, so an operation whose
+arguments nothing determines belongs to the nearest enclosing handler of its
+effect. A label waiting at a declared row with several candidates has no
+default.
+
+\subsection{What needs an annotation}
+\label{sec:annotations}
+
+Inference asks for help in four situations, each with a specific message.
+
+\begin{itemize}
+\item \textbf{A handler with a lifetime or a type variable in its label,
+  around an opaque row.} The fix is \code{where (x ~ \{l\})}, or a parameter
+  written $\crow{\ell} + e$, which implies it. The error names the row and
+  the label.
+\item \textbf{A merge of two rows that no signature shows together.}
+  The fix is \code{where (x ~ y)}.
+\item \textbf{An operation of an effect with several instantiations in the
+  declared row}, when nothing determines its arguments: write them, as in
+  \code{Yield[bool].yield(x)}.
+\item \textbf{Two unknowns in one union.} A parameter of type
+  \code{def() \\ a + b} gives the equation $\rho_a + \rho_b =
+  \rho_\lambda$, in which an entry could go to either variable. It has no
+  least solution, and the call needs explicit effect arguments.
+\end{itemize}
+
+% =====================================================================
+\section{Unifying Rows: Matching an Instance Head}
+\label{sec:matching}
+
+Inference never solves a row equation by substitution; it uses flows. An
+instance argument is different. It cannot grow: $e := \crow{\Ef{Net}}$
+becomes part of the type \code{WithIO[\{Net\}]} and decides the instance's
+associated types. So matching a head must produce one definite answer, or
+none.
+
+\begin{lstlisting}
+trait Runner[e: Effect]: ...
+inst Pure      for Runner[{}]: ...
+inst WithIO[e] for Runner[{IO} + e]: ...
+inst Any[e]    for Runner[e]: ...
+\end{lstlisting}
+
+\noindent
+Matching takes a \emph{pattern} $P$, a row of the head, and a \emph{target}
+$T$, the row in the same position of the goal. The variables of the head may
+be bound. Nothing in the target is bound: its type variables and its atoms
+belong to the site that asks, and are held fixed. A row of a head has the
+form $\crow{\ol\ell} + \ol{a} + e$ with at most one effect variable $e$ that
+no other argument binds, the \emph{rest}, and no guard.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.78\linewidth}@{}}
+\toprule
+\rn{M-Var} & $P$ is an unbound effect variable $e$: bind $e := T$. If $e$ is bound already, its binding and $T$ must cover each other. \\
+\rn{M-Wait} & $T$ has an inference variable or an atom that may still reduce, and \rn{M-Var} does not apply: wait until $T$ is known. \\
+\rn{M-Label} & For each label $\ell_p$ of $P$: its candidates are the instances among the labels of $T$ that $\ell_p$ becomes the same as under some binding of head variables. None: fail. One: bind the head variables of $\ell_p$. Several: wait for another argument of the head to bind them, and fail as ambiguous if none does. \\
+\rn{M-Known} & Every label and every atom of $P$ that is not the rest, with the bindings applied, must be covered by $T$. Otherwise fail. \\
+\rn{M-Rest} & No rest: $T$ must be covered by what $P$ has become. One rest $e$: bind $e := T - \ell_p - \dots$ for the labels $\ell_p$ of $P$. More than one: wait until at most one is unbound. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Lifetimes never decide a match. A lifetime variable of the head is bound to
+the first lifetime it meets, and the labels that \rn{M-Known} pairs are
+related in both directions.
+
+\paragraph{The rest is a difference.} As sets, $\crow{\Ef{IO}} + e =
+\crow{\Ef{IO}, \Ef{Net}}$ has two solutions, $e = \crow{\Ef{Net}}$ and $e =
+\crow{\Ef{IO}, \Ef{Net}}$. \rn{M-Rest} takes the least one. Because the
+difference is part of the row language, the least solution can be written
+for \emph{every} target, including an opaque one:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Goal & \code{Pure} & \code{WithIO[e]} & \code{Any[e]} & Chosen \\
+\midrule
+$\Ef{Runner}[\crow{}]$ & matches & fails & $e := \crow{}$ & \code{Pure} \\
+$\Ef{Runner}[\crow{\Ef{IO}}]$ & fails & $e := \crow{}$ & $e := \crow{\Ef{IO}}$ & \code{WithIO} \\
+$\Ef{Runner}[\crow{\Ef{IO}, \Ef{Net}}]$ & fails & $e := \crow{\Ef{Net}}$ & $e := \crow{\Ef{IO}, \Ef{Net}}$ & \code{WithIO} \\
+$\Ef{Runner}[\crow{\Ef{Net}}]$ & fails & fails & $e := \crow{\Ef{Net}}$ & \code{Any} \\
+$\Ef{Runner}[\crow{\Ef{IO}} + x]$ & fails & $e := x - \Ef{IO}$ & $e := \crow{\Ef{IO}} + x$ & \code{WithIO} \\
+$\Ef{Runner}[x]$ & fails & fails & $e := x$ & \code{Any} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The fifth line is the one the earlier design could not give without knowing
+that $x$ lacks $\Ef{IO}$: its rest had to be disjoint from the head's labels
+so that the answer would be the same before and after $x$ is instantiated.
+Here the answer $x - \Ef{IO}$ is correct whether or not $x$ has $\Ef{IO}$.
+The sixth line fails for \code{WithIO} as the head \code{Show[int32]} fails
+for the goal \code{Show[t]}: nothing shows that $x$ has $\Ef{IO}$.
+
+\begin{theorem}[Matching commutes with substitution]
+If matching $P$ against $T$ gives $\theta$, then matching $P$ against
+$\sigma T$ gives $\theta'$ with $\theta'(\alpha) = \sigma(\theta(\alpha))$ for
+every variable $\alpha$ of the head, as rows that cover each other.
+\end{theorem}
+
+\noindent
+This follows from Lemma~\ref{lem:nf} and Theorem~\ref{thm:shape}:
+$\sigma(T - \ell_p) = \sigma T - \ell_p$, and a label that $T$ covers is
+covered by $\sigma T$. A generic function that resolved \code{WithIO[x - IO]}
+and a monomorphic copy of it that resolves again with $x := \crow{\Ef{IO},
+\Ef{Net}}$ get the same instance, \code{WithIO[\{Net\}]}.
+
+Among the heads that match, the most specific one is chosen, as today: one
+head is more specific than another when the other matches it and not the
+reverse, with the variables of the head in target position held fixed.
+\code{Any} matches the head of \code{WithIO} by $e := \crow{\Ef{IO}} + e'$,
+and \code{WithIO} does not match the head of \code{Any}.
+
+A pattern label can have a head variable, as in
+\code{inst Gen[t, e] for Stream[\{Yield[t]\} + e]}. Against
+$\Ef{Stream}[\crow{\Ef{Yield}[\Ef{int32}], \Ef{Yield}[\Ef{bool}]}]$ the label
+has two candidates and the match is ambiguous; when another argument of the
+head binds $t$, it is decided. Two kinds of head can never match in one way
+only and are rejected where the instance is declared: a row with two rests,
+\code{Runner[a + b]}, and a row with a guard, \code{Runner[e - IO]}.
+
+The borrow checker's matching of a nested function's interface is the same
+procedure with only lifetimes bound: the two rows cover each other already,
+because inference made them so.
+
+% =====================================================================
+\section{Lifetimes}
+\label{sec:lifetimes}
+
+The split between inference and borrow checking is unchanged, and the design
+is built so that the first never needs the second.
+
+\paragraph{During inference} lifetimes are ignored. Label identity, the
+shape relation, guards, matching, deciding labels and closing all work on
+erased rows. The agreements of \rn{A-Apart}, \rn{A-Plain} and \rn{A-Guard}
+are decided here, and so is the \emph{existence} of the fact that
+\rn{A-Given} needs. The constraints of \rn{R-Label}, \rn{A-Same} and
+\rn{A-Atom} are discarded, as the outlives constraints of matched labels are
+today.
+
+\paragraph{On the IR} every row is known up to lifetimes. The borrow checker
+relates rows at the places it relates them today: a call or a
+\code{perform} against the ambient row, the handled labels of a \code{run},
+and rows inside types. It adds one thing: the equalities that agreement
+produces when a signature is instantiated.
+
+\paragraph{Agreement is reached by subtyping.} Agreement is an equality, and
+that would be too strict if the operands were fixed. They are not: an effect
+argument is chosen at the call, with fresh regions, and is related to what
+is passed by subtyping.
+
+\begin{lstlisting}
+struct LogReader[+'a]
+inst LogReaderInst['a] for Reader[LogReader['a]]:  type Eff = {Log['a]}
+
+def readLogs(x: LogReader['p], y: LogReader['q]) -> int32 \ {Log['r]}
+    where ('p: 'r, 'q: 'r):
+    readFromReaders(x, y)
+\end{lstlisting}
+
+\noindent
+The call takes $a := \Ef{LogReader}[\ltm{\alpha}]$ and $b :=
+\Ef{LogReader}[\ltm{\beta}]$ with $\lt{p}: \ltm{\alpha}$ and $\lt{q}:
+\ltm{\beta}$, because \code{LogReader} is covariant. The implied bound
+$\mathit{rA.Eff} \agree \mathit{rB.Eff}$ reduces to
+$\crow{\Ef{Log}[\ltm{\alpha}]} \agree \crow{\Ef{Log}[\ltm{\beta}]}$, which is
+$\ltm{\alpha} = \ltm{\beta}$. The call performs
+$\crow{\Ef{Log}[\ltm{\alpha}]}$, which needs $\ltm{\alpha}: \lt{r}$. Region
+inference solves this by taking $\ltm{\alpha}$ between the two readers and
+$\lt{r}$; nothing relates $\lt{p}$ to $\lt{q}$. The prototype accepts the
+program, and without the where clause it reports exactly $\lt{p}: \lt{r}$ and
+$\lt{q}: \lt{r}$ as missing. The lower bound that the least-upper-bound repair
+built into the row algebra is found by the region solver, outside it.
+
+\paragraph{Where equality is felt.} When both operands are pinned to two
+unrelated lifetime parameters through invariant positions, agreement fails
+where a meet would succeed: for example two \code{&mut} references to
+closures of type \code{def() \\ \{Log['p]\}} and \code{def() \\ \{Log['q]\}}
+passed to a function whose row is $a + b$. The error says which two rows
+must agree. This is the same restriction Rust has for a type parameter used
+at two types that differ in an invariant lifetime.
+
+\paragraph{Other rules} carry over. $\varepsilon: \lt{a}$ holds when every
+label argument and every atom of $\varepsilon$ outlives $\lt{a}$. For
+variance inference, an atom of a row has the variance of the row's position.
+A guard has no lifetime and plays no part in either.
+
+% =====================================================================
+\section{Prototype}
+\label{sec:prototype}
+
+The checker in \code{new-effect-system/} is about $3{,}300$ lines of Flix,
+with $650$ lines of example programs and $1{,}200$ lines of tests. It has one module per concept, no parser, and a
+language just large enough for the programs of this paper: effects with
+parameters and variances, traits with associated types and effects, instances
+with rows in their heads, functions, lambdas, calls, operations and handlers.
+Programs are values built with a small DSL.
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+This paper & Module \\
+\midrule
+Rows, guarded entries, the normal form (\S\ref{sec:rows}) & \code{Type} (\code{Row.mk}), \code{Compare} \\
+Shape: what covers an entry (\S\ref{sec:relations}) & \code{Cover} \\
+Agreement, implied bounds & \code{Agree}, \code{Check.settle} \\
+Labels and atoms with lifetimes & \code{Relate}, \code{Regions} \\
+Typing with an ambient row (\S\ref{sec:typing}) & \code{Infer}, \code{Check.body} \\
+Flows through handlers, equations, capture (\S\ref{sec:inference}) & \code{Flow} \\
+Closing, deciding labels & \code{Solve} \\
+Matching a head (\S\ref{sec:matching}) & \code{Match}, \code{Entail} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The inference state is three Flix effects: a supply of inference variables,
+the constraints a judgment emits (the $\gives C$ of the rules), and a store
+for bindings and $\low$ sets. The prototype differs from Ray in one
+deliberate way: it solves lifetimes together with types, with a region
+variable for every lifetime that is not written, and then checks that every
+path from one named lifetime to another is implied by the where clause. No
+decision of its inference looks at a lifetime, which is the property the
+compiler needs. It checks variance, not borrowing: there are no loans.
+
+\paragraph{Programs.} \code{flix run} checks $26$ programs and prints the
+verdict and the probes of each. A few lines of its output:
+
+\begin{lstlisting}[style=out]
+== 1. the challenge: rA.Eff + rB.Eff
+  accepted
+  fileAndSocket.call : int32 ! {FileSystem, Network}
+  onlyFile.call : int32 ! {FileSystem}
+  readPair.call : int32 ! Reader[a].Eff + Reader[b].Eff
+== 3. a handler around a callback: e - Transform
+  accepted
+  useTransform.call : int32 ! {Left}
+  useTransform.callback : def() -> int32 \ {Left, Transform} ! {}
+== 4b. a handler with a lifetime and an opaque row
+  rejected
+  error in `collectRefs`: the handler of `Yield[&'l int32]` would also receive the operations
+    of `Source[s].Eff`, at lifetimes that are not known here:
+    add `where (Source[s].Eff ~ {Yield[&'l int32]})`
+== 5c. a label that may or may not be the handled one
+  accepted
+  teeBool.call : unit ! {Yield[int32]}
+  teeInt.call : unit ! {}
+== 9. two unknowns in one union
+  rejected
+  error in `useSplit`: cannot infer `?4 <= ?2 + ?3`: an annotation is needed
+\end{lstlisting}
+
+\noindent
+\code{onlyFile} shows the precision the challenge asks for: reading a file
+performs \code{FileSystem} and nothing else, while the same \code{Reader}
+trait composes with a network reader in \code{fileAndSocket}.
+
+\paragraph{Tests.} \code{flix test} runs $71$ tests: the normal form, the
+relations one by one, the solver, matching, and the programs. The stability
+tests run the theorems of \S\ref{sec:stability} on every combination of
+pools:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Property & Cases with the premise & Failures \\
+\midrule
+Lemma~\ref{lem:nf}: $\sigma(\varepsilon_1 + \varepsilon_2)$ and $\sigma(\varepsilon - \ell)$ & $80{,}080$ & 0 \\
+Theorem~\ref{thm:shape}: shape & $14{,}000$ & 0 \\
+Theorem~\ref{thm:regions}: regions, with handlers & $54{,}771$ of $338{,}800$ & 0 \\
+Matching commutes with substitution & $30$ & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The pools are $22$ rows, $5$ lists of handlers and $140$ substitutions for
+a type variable and two effect variables. For Theorem~\ref{thm:regions} a
+case is one judgment $\varepsilon_1 \le \ol\ell \under \varepsilon_2$ and
+one substitution. The test proves the generic judgment under the bounds the
+two rows imply, proves the instantiated where clause, proves the
+instantiated judgment, and checks that each outlives constraint between
+named lifetimes of the last follows from the first two. A case is skipped
+when the generic judgment does not hold or the substitution does not satisfy
+the where clause. As a check of the test itself, making \rn{A-Plain} accept
+every label for an atom makes it fail. This is evidence on a finite pool, not
+a proof.
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Rows with one tail.} Koka~\cite{leijen14,leijen17} represents an
+effect row as labels with one polymorphic tail and solves rows by
+unification, with scoped labels~\cite{leijen05} for duplicates. Links and
+Frank-style systems~\cite{hillerstrom16} use rows with presence or lacks
+constraints in the tradition of Gaster and Jones~\cite{gaster96}. All have
+one opaque position per row. Koka does not meet the problem of this paper
+because every operand of a call can be widened to a shared tail; an
+associated effect is fixed by its instance and cannot be.
+
+\paragraph{Rows as records with concatenation.} Reading a row as a record
+type, $+$ is record concatenation. Wand~\cite{wand91} and R\'emy~\cite{remy92}
+type asymmetric concatenation; Harper and Pierce~\cite{harper91} give a
+calculus of \emph{symmetric} concatenation, where the operands must be
+compatible, which is the closest ancestor of the merge here. Morris and
+McKinna~\cite{morris19} abstract over such row theories. Agreement differs
+from their disjointness in allowing overlap, as long as the overlapping
+fields are equal, which is what makes $a + b$ useful when both are
+$\crow{\Ef{IO}}$.
+
+\paragraph{Effects as Boolean formulas.} Flix~\cite{madsen20} types effects
+with formulas solved by Boolean unification, and supports
+exclusion~\cite{lutze23} and associated effects~\cite{lutze24}. It composes
+without any side condition and infers principal effects. Its effects are
+atoms without arguments, so it has no place for the subtyping of
+$\Ef{Yield}[\&\lt{a}\,T]$ or for several instantiations of one effect. The
+present design takes its union and difference and the capture semantics of
+its handlers, restricts the formula language to what has a normal form that
+commutes with substitution when labels have arguments (union, and difference
+by an instance), and adds the label layer with variance.
+
+\paragraph{The earlier design for Ray.} \emph{Effect rows as sets} had
+labels, atoms and union with inclusion, and inference by flows in the manner
+of set constraints~\cite{aiken99} and Simple-sub~\cite{parreaux20}, which
+this design keeps. It differs in three ways. A row there could hold one
+instance at several lifetimes; here it cannot, and that is what restores
+stability. A handler there required everything it forwards to be apart from
+its label or to lack it; here the handler takes what collides and the row
+says so with a difference. Matching there needed the rest of a head to lack
+the head's labels; here the rest is a difference.
+
+\paragraph{Abstraction-safe handlers.} Tunneling~\cite{zhang19} and
+lexically scoped handlers~\cite{biernacki19,brachthauser20} prevent a handler
+from intercepting effects it cannot see, which preserves parametricity for
+effect-polymorphic code. This design chooses the other semantics, on
+purpose: it is the one the monomorphizing backend implements, and it is what
+the difference in a signature documents. A function that must not intercept
+can still say so: a row $e$ that is passed through unchanged, with no
+difference, is a promise that nothing of $e$ was handled.
+
+\paragraph{Implied bounds and regions.} Splitting the well-formedness of a
+type into bounds that a signature implies and its callers prove is Rust's
+treatment of \code{&'a T}; the region model follows Tofte and
+Talpin~\cite{tofte97} and Rust's non-lexical lifetimes. Apartness is the
+relation closed type families use to decide when an equation can never
+apply~\cite{eisenberg14}.
+
+% =====================================================================
+\section{Limitations and Open Questions}
+\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{Agreement is equality.} Two operands pinned to different
+  lifetimes through invariant positions cannot be merged
+  (\S\ref{sec:lifetimes}). Meets and joins of lifetimes would relax
+  \rn{A-Same} for covariant and contravariant parameters. They can be added
+  later without changing a program that is accepted now.
+\item \textbf{Atoms are invariant.} $d.A[\lt{x}]$ and $d.A[\lt{y}]$ are
+  related only by $\lt{x} = \lt{y}$. A trait could declare the variance of an
+  associated effect, as \code{eff} and \code{struct} parameters do.
+\item \textbf{The shape relation is sound, not complete.} Coverage reasons
+  about blocked labels only through syntactically equal guards. A row such as
+  $(a - \Ef{Yield}[t]) + (a - \Ef{Yield}[u])$ is not recognised as all of $a$
+  under the assumption $t \neq u$, because there are no disequalities.
+\item \textbf{The difference removes one instance.} Removing every instance
+  of an effect, $e - \Ef{Yield}$, and the difference of two rows are not in
+  the language. The first is a small extension of guards. The second has no
+  normal form of this kind.
+\item \textbf{Handlers intercept.} A handler receives the operations of an
+  opaque row that turn out to be its own. That is a decision
+  (\S\ref{sec:related}), and it means an effect-polymorphic function does
+  not get the abstraction guarantee of tunneling.
+\item \textbf{No upper or lower bounds on atoms.} Nothing lets a function
+  assume $\crow{\Ef{Fs}} \le e$ or $e \le \crow{\Ef{Fs}, \Ef{Net}}$. The
+  motivating cases do not need them.
+\item \textbf{The default for an undetermined operation} is the nearest
+  handler, as today. Reporting an ambiguity would be stricter and easier to
+  explain.
+\item \textbf{Syntax.} \texttt{+}, \texttt{-} and \texttt{\char126} are proposals. The
+  existing spelling \code{\{l | e\}} can stay as sugar for
+  \code{\{l\} + e}.
+\item \textbf{Proofs.} The theorems have sketches and tests, not
+  mechanized proofs, and soundness against an operational semantics is
+  argued informally.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}
+
+The limit of one opaque tail and the instability of sets with copies have the
+same remedy: take the runtime's view that a row is a record of handlers, one
+per instance. Composition is then a merge with a visible side condition,
+handling is a difference, and both commute with substitution because the
+normal form keeps, as a guard, exactly what cannot be decided yet. The
+challenge program is typed with the signature one would write,
+\code{\\ rA.Eff + rB.Eff}; no reader is widened; a handler around an opaque
+row is typed without a negative predicate; and a judgment about rows that is
+proved once stays proved.
+
+\begin{thebibliography}{99}\small
+\bibitem{aiken99} A.~Aiken. Introduction to set constraint-based program analysis. \emph{Science of Computer Programming}, 35, 1999.
+\bibitem{biernacki19} D.~Biernacki, M.~Pir\'og, P.~Polesiuk, and F.~Sieczkowski. Abstracting algebraic effects. \emph{POPL}, 2019.
+\bibitem{brachthauser20} J.~Brachth\"auser, P.~Schuster, and K.~Ostermann. Effects as capabilities: effect handlers and lightweight effect polymorphism. \emph{OOPSLA}, 2020.
+\bibitem{eisenberg14} R.~Eisenberg, D.~Vytiniotis, S.~Peyton Jones, and S.~Weirich. Closed type families with overlapping equations. \emph{POPL}, 2014.
+\bibitem{gaster96} B.~Gaster and M.~Jones. A polymorphic type system for extensible records and variants. Technical report NOTTCS-TR-96-3, University of Nottingham, 1996.
+\bibitem{harper91} R.~Harper and B.~Pierce. A record calculus based on symmetric concatenation. \emph{POPL}, 1991.
+\bibitem{hillerstrom16} D.~Hillerstr\"om and S.~Lindley. Liberating effects with rows and handlers. \emph{TyDe}, 2016.
+\bibitem{jones99} M.~Jones. Typing Haskell in Haskell. \emph{Haskell Workshop}, 1999.
+\bibitem{leijen05} D.~Leijen. Extensible records with scoped labels. \emph{Trends in Functional Programming}, 2005.
+\bibitem{leijen14} D.~Leijen. Koka: programming with row polymorphic effect types. \emph{MSFP}, 2014.
+\bibitem{leijen17} D.~Leijen. Type directed compilation of row-typed algebraic effects. \emph{POPL}, 2017.
+\bibitem{lutze24} M.~Lutze and M.~Madsen. Associated effects: flexible abstractions for effectful programming. \emph{PLDI}, 2024.
+\bibitem{lutze23} M.~Lutze, M.~Madsen, P.~Schuster, and J.~Brachth\"auser. With or without you: programming with effect exclusion. \emph{ICFP}, 2023.
+\bibitem{madsen20} M.~Madsen and J.~van de Pol. Polymorphic types and effects with Boolean unification. \emph{OOPSLA}, 2020.
+\bibitem{morris19} J.~G.~Morris and J.~McKinna. Abstracting extensible data types: or, rows by any other name. \emph{POPL}, 2019.
+\bibitem{parreaux20} L.~Parreaux. The simple essence of algebraic subtyping. \emph{ICFP}, 2020.
+\bibitem{remy92} D.~R\'emy. Typing record concatenation for free. \emph{POPL}, 1992.
+\bibitem{tofte97} M.~Tofte and J.-P.~Talpin. Region-based memory management. \emph{Information and Computation}, 132(2), 1997.
+\bibitem{wand91} M.~Wand. Type inference for record concatenation and multiple inheritance. \emph{Information and Computation}, 93(1), 1991.
+\bibitem{zhang19} Y.~Zhang and A.~Myers. Abstraction-safe effect handlers via tunneling. \emph{POPL}, 2019.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,81 @@
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmainfont{Libertinus Serif}
+\setsansfont{Libertinus Sans}
+\setmathfont{Libertinus Math}
+\directlua{luaotfload.add_fallback("monofallback", {"DejaVu Sans:mode=node;", "Libertinus Math:mode=node;"})}
+\setmonofont{DejaVu Sans Mono}[Scale=0.78,RawFeature={fallback=monofallback}]
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fvextra}
+\usepackage{needspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{caption}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{kw}{HTML}{7A1F5C}
+\definecolor{cm}{HTML}{5F6B7A}
+\definecolor{st}{HTML}{1F6F4A}
+\definecolor{tag}{HTML}{8A8F98}
+\definecolor{rule}{HTML}{C9CED6}
+
+% Code excerpts are produced by gen.py; see the Makefile.
+\newcommand{\PYZbs}{\char`\\}
+\newcommand{\PYZob}{\char`\{}
+\newcommand{\PYZcb}{\char`\}}
+\newcommand{\PYk}[1]{\textcolor{kw}{#1}}
+\newcommand{\PYc}[1]{\textcolor{cm}{#1}}
+\newcommand{\PYs}[1]{\textcolor{st}{#1}}
+\RecustomVerbatimEnvironment{Verbatim}{Verbatim}{
+  fontsize=\footnotesize,
+  breaklines=true,
+  breakindent=4em,
+  breaksymbolleft={\textcolor{tag}{\tiny$\hookrightarrow$}},
+  frame=leftline,
+  rulecolor=\color{rule},
+  framerule=1.2pt,
+  framesep=8pt,
+  xleftmargin=10pt
+}
+% Ray source, and other text that is not cut from the prototype.
+\DefineVerbatimEnvironment{Ray}{Verbatim}{
+  fontsize=\footnotesize,
+  frame=none,
+  xleftmargin=18pt
+}
+% A log of the instrumented solver (Section "Traces").
+\DefineVerbatimEnvironment{Log}{Verbatim}{
+  fontsize=\footnotesize,
+  breaklines=true,
+  breakindent=6em,
+  frame=leftline,
+  rulecolor=\color{kw},
+  framerule=1.2pt,
+  framesep=8pt,
+  xleftmargin=10pt
+}
+% Written by gen.py at the top of every excerpt: where the code is.
+\newcommand{\srctag}[1]{%
+  \noindent\hfill{\scriptsize\sffamily\color{tag}#1}\par\nopagebreak\vspace{-0.4em}}
+% \src{Module}{Name}: the item Name of src/Module.flix. \srcdoc keeps its comment.
+\newcommand{\src}[2]{\par\needspace{5\baselineskip}\smallskip\input{snip/#1-#2.tex}}
+\newcommand{\srcdoc}[2]{\par\needspace{5\baselineskip}\smallskip\input{snip/#1-#2-doc.tex}}
+% \trace{program}{declaration}: what the traced solver printed.
+\newcommand{\trace}[2]{\par\needspace{5\baselineskip}\smallskip\input{snip/trace-#1-#2.tex}}
+% Inline code: \code|...|, read verbatim. Not for use inside another command's argument.
+\newcommand{\code}{\Verb}
+\newcommand{\rn}[1]{\textsc{#1}}
+\newcommand{\mono}[1]{\texttt{#1}}
+\setlist{itemsep=0.15em,topsep=0.35em}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+% A one-paragraph summary at the end of a section.
+\newenvironment{idea}{\par\medskip\begin{quote}\textbf{In short.}\ \itshape}{\end{quote}\medskip}
