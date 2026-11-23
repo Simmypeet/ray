@@ -161,6 +161,10 @@ impl LabelOrType {
 }
 
 /// A normalized effect row, with its terms grouped into [`Family`]s.
+///
+/// PERF: This is a very elaborate representation of an effect row, which I'm
+/// pretty sure that it can be very heavy to construct and modify. If the
+/// benchmark shows that this is a bottleneck, we can consider optimizing it.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
