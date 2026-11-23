@@ -6,7 +6,7 @@ use rayc_qbice::{Engine, InMemoryFactory, PrecomputedExecutor, TrackedEngine};
 use rayc_symbol::{GlobalSymbolID, SymbolID};
 use rayc_target::TargetID;
 
-use super::{EffectAtom, EffectRow2, Entry, LabelOrType};
+use super::{Base, EffectAtom, EffectRow2, LabelOrType};
 use crate::{
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     subst::{Subst, Substitutable},
@@ -102,8 +102,8 @@ async fn row(
 /// Normalizes `(source, excluded)` pairs into a multiset representation, so
 /// comparisons ignore entry and exclusion order but still see duplicates.
 fn normalized(
-    entries: impl IntoIterator<Item = (Entry, Vec<EffectLabel>)>,
-) -> Vec<(Entry, Vec<EffectLabel>)> {
+    entries: impl IntoIterator<Item = (Base, Vec<EffectLabel>)>,
+) -> Vec<(Base, Vec<EffectLabel>)> {
     let mut entries = entries
         .into_iter()
         .map(|(source, mut excluded)| {
@@ -117,25 +117,20 @@ fn normalized(
 
 /// The entries of a constructed row as `(source, excluded)` pairs,
 /// independent of the row's internal order.
-fn entries_of(ty: &Interned<Ty>) -> Vec<(Entry, Vec<EffectLabel>)> {
+fn entries_of(ty: &Interned<Ty>) -> Vec<(Base, Vec<EffectLabel>)> {
     let Ty::EffectRow2(row) = &**ty else {
         panic!("expected an effect row, found {ty:?}");
     };
-    normalized(
-        row.guarded_row_entries().map(|entry| (entry.source.clone(), entry.excluded.to_vec())),
-    )
+    normalized(row.terms().map(|(base, labels)| (base.clone(), labels.iter().cloned().collect())))
 }
 
 /// Asserts that `ty` is a row holding exactly `expected`, in any order.
 #[track_caller]
-fn assert_entries(
-    ty: &Interned<Ty>,
-    expected: impl IntoIterator<Item = (Entry, Vec<EffectLabel>)>,
-) {
+fn assert_entries(ty: &Interned<Ty>, expected: impl IntoIterator<Item = (Base, Vec<EffectLabel>)>) {
     assert_eq!(entries_of(ty), normalized(expected));
 }
 
-fn atom(ty: Interned<Ty>) -> Entry { Entry::Atom(EffectAtom(ty)) }
+fn atom(ty: Interned<Ty>) -> Base { Base::Atom(EffectAtom(ty)) }
 
 // input: {}
 // premise: {}
@@ -228,7 +223,7 @@ async fn label_drops_exclusion_apart_from_it() {
 
     let result = row([(LabelOrType::Label(e.clone()), vec![label(2, [], &engine)])], &engine).await;
 
-    assert_entries(&result, [(Entry::Label(e), vec![])]);
+    assert_entries(&result, [(Base::Label(e), vec![])]);
 }
 
 // input: {E[&'static int32] \ {E[&'_ int32]}, F}
@@ -250,7 +245,7 @@ async fn label_excluded_by_the_same_label_up_to_lifetimes_is_removed() {
     )
     .await;
 
-    assert_entries(&result, [(Entry::Label(f_), vec![])]);
+    assert_entries(&result, [(Base::Label(f_), vec![])]);
 }
 
 // input: {E[a] \ {E[int32]}}
@@ -264,7 +259,7 @@ async fn label_keeps_exclusion_blocked_on_a_poly_var() {
 
     let result = row([(LabelOrType::Label(e_a.clone()), vec![e_int.clone()])], &engine).await;
 
-    assert_entries(&result, [(Entry::Label(e_a), vec![e_int])]);
+    assert_entries(&result, [(Base::Label(e_a), vec![e_int])]);
 }
 
 // input: {E[?0] \ {E[int32]}}
@@ -279,7 +274,7 @@ async fn label_keeps_exclusion_waiting_for_inference() {
 
     let result = row([(LabelOrType::Label(e_infer.clone()), vec![e_int.clone()])], &engine).await;
 
-    assert_entries(&result, [(Entry::Label(e_infer), vec![e_int])]);
+    assert_entries(&result, [(Base::Label(e_infer), vec![e_int])]);
 }
 
 // input: {F, r, E, F} and {E, r, F}
@@ -327,7 +322,7 @@ async fn labels_equal_up_to_lifetimes_are_deduplicated() {
 
     let entries = entries_of(&result);
     assert_eq!(entries.len(), 1);
-    let (Entry::Label(kept), excluded) = &entries[0] else {
+    let (Base::Label(kept), excluded) = &entries[0] else {
         panic!("expected a label entry, found {:?}", entries[0]);
     };
     assert!(excluded.is_empty());
@@ -356,7 +351,7 @@ async fn subsumed_guarded_entry_is_removed() {
     )
     .await;
 
-    assert_entries(&result, vec![(Entry::Label(e), vec![]), (atom(r), vec![])]);
+    assert_entries(&result, vec![(Base::Label(e), vec![]), (atom(r), vec![])]);
 }
 
 // input: {r \ {E}, r}
@@ -452,7 +447,7 @@ async fn substitution_drops_exclusion_that_becomes_apart() {
     let result =
         generic.apply_subst_or_clone(&Subst::new_singleton(f.a, bool_ty.clone()), &engine).await;
 
-    assert_entries(&result, [(Entry::Label(label(1, [bool_ty], &engine)), vec![])]);
+    assert_entries(&result, [(Base::Label(label(1, [bool_ty], &engine)), vec![])]);
 }
 
 // input: {G, r \ {E}}
@@ -534,5 +529,69 @@ async fn substitution_with_empty_row_removes_the_atom() {
         .apply_subst_or_clone(&Subst::new_singleton(f.r, row([], &engine).await), &engine)
         .await;
 
-    assert_entries(&result, [(Entry::Label(e), vec![])]);
+    assert_entries(&result, [(Base::Label(e), vec![])]);
+}
+
+// input: {r \ {E}, r \ {F}}
+// premise: E and F are distinct effects, so no label is excluded by both
+// output: r itself; the guards are joined into their common part, {}
+#[tokio::test]
+async fn guards_that_cannot_coincide_are_joined() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Type(r.clone()), vec![label(1, [], &engine)]),
+            (LabelOrType::Type(r.clone()), vec![label(2, [], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(result, r);
+}
+
+// input: {r \ {E[a]}, r \ {E[int32]}}
+// premise: a may be instantiated to int32, so both guards may exclude E[int32]
+// output: both guards are kept
+#[tokio::test]
+async fn guards_that_may_coincide_are_not_joined() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_a = label(1, [poly(f.a, &engine)], &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Type(r.clone()), vec![e_a.clone()]),
+            (LabelOrType::Type(r.clone()), vec![e_int.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [(atom(r.clone()), vec![e_a]), (atom(r), vec![e_int])]);
+}
+
+// input: {r \ {F}, r \ {E[a]}, r \ {E[int32]}}
+// premise: F is apart from both E[a] and E[int32], so no single label is
+//          excluded by all three guards
+// output: r itself; the whole family is joined
+#[tokio::test]
+async fn guard_apart_from_the_others_lets_the_family_join() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Type(r.clone()), vec![label(2, [], &engine)]),
+            (LabelOrType::Type(r.clone()), vec![label(1, [poly(f.a, &engine)], &engine)]),
+            (LabelOrType::Type(r.clone()), vec![label(1, [int32(&engine)], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(result, r);
 }

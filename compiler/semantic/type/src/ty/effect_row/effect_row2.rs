@@ -1,14 +1,20 @@
+use std::collections::{BTreeMap, BTreeSet, btree_map};
+
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_hash::FxHashMap;
 use rayc_qbice::TrackedEngine;
 
 use crate::{
-    fold::{TyFoldable, TyFolder, fold_pair},
+    fold::{TyFoldable, TyFolder},
     ty::{
-        Ty, TyKind, application::View, effect_row::EffectLabel, inference::Inference,
+        Ty,
+        application::View,
+        effect_row::{EffectLabel, compare::LabelComparison},
+        inference::Inference,
         inspect::LifetimeErasable,
     },
 };
+
+pub mod cover;
 
 /// An opaque effect row atom, which we can't look inside what's in it
 /// currently.
@@ -54,12 +60,12 @@ impl EffectAtom {
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
-pub enum Entry {
+pub enum Base {
     Label(EffectLabel),
     Atom(EffectAtom),
 }
 
-impl TyFoldable for Entry {
+impl TyFoldable for Base {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
         match self {
             Self::Label(label) => label.fold_with(folder, engine).await.map(Self::Label),
@@ -70,7 +76,7 @@ impl TyFoldable for Entry {
     }
 }
 
-impl Entry {
+impl Base {
     pub fn internred_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
         let (label, atom) = match self {
             Self::Label(label) => (Some(label), None),
@@ -102,28 +108,11 @@ pub enum Matching<'x> {
     Atom(&'x EffectAtom, &'x EffectAtom),
 }
 
-// An individual entry of an effect row with a set of "excluded" labels, which
-// are labels that are not allowed to be in the row.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
-)]
-pub struct GuardedRowEntry {
-    source: Entry,
-    /// The sorted and deduplicated set of "lifetime erased" labels
-    excluded: Interned<[EffectLabel]>,
-}
-
-impl TyFoldable for GuardedRowEntry {
-    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
-        let (source, excluded) = fold_pair(&self.source, &self.excluded, folder, engine).await?;
-        Some(Self { source, excluded })
-    }
-}
-
-impl GuardedRowEntry {
-    pub async fn subsumes(&self, other: &Self, engine: &TrackedEngine) -> bool {
-        match (&self.source, &other.source) {
-            (Entry::Label(l), Entry::Label(r)) => {
+impl Base {
+    #[must_use]
+    pub async fn has_same_shape(&self, other: &Self, engine: &TrackedEngine) -> bool {
+        match (self, other) {
+            (Self::Label(l), Self::Label(r)) => {
                 if l.effect_symbol_id != r.effect_symbol_id
                     || l.arguments().len() != r.arguments().len()
                 {
@@ -137,57 +126,16 @@ impl GuardedRowEntry {
                         return false;
                     }
                 }
+
+                true
             }
 
-            (Entry::Atom(l), Entry::Atom(r)) => {
-                if Ty::corresponding_lifetimes(&l.0, &r.0, engine).await.is_none() {
-                    return false;
-                }
+            (Self::Atom(l), Self::Atom(r)) => {
+                Ty::corresponding_lifetimes(&l.0, &r.0, engine).await.is_some()
             }
 
-            _ => return false,
+            _ => false,
         }
-
-        self.excluded.len() <= other.excluded.len()
-            // every excluded label in here must be in the other excluded labels
-            && self.excluded.iter().all(|x| other.excluded.contains(x))
-    }
-
-    #[must_use]
-    pub fn matchings<'x>(&'x self, other: &'x Self) -> Option<impl Iterator<Item = Matching<'x>>> {
-        if self.excluded.len() != other.excluded.len()
-            || self
-                .excluded
-                .iter()
-                .zip(other.excluded.iter())
-                .any(|(left, right)| left.effect_symbol_id != right.effect_symbol_id)
-        {
-            return None;
-        }
-
-        let (label_matching, atom_matching) = match (&self.source, &other.source) {
-            (Entry::Label(left), Entry::Label(right)) => (Some(Matching::Label(left, right)), None),
-            (Entry::Atom(left), Entry::Atom(right)) => (None, Some(Matching::Atom(left, right))),
-            _ => return None,
-        };
-
-        let excluded_matching = self
-            .excluded
-            .iter()
-            .zip(other.excluded.iter())
-            .map(|(left, right)| Matching::Label(left, right));
-
-        Some(excluded_matching.chain(label_matching).chain(atom_matching))
-    }
-
-    pub fn interned_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
-        self.source
-            .internred_iter()
-            .chain(self.excluded.iter().flat_map(|x| x.arguments().interned_iter()))
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &Ty> {
-        self.source.iter().chain(self.excluded.iter().flat_map(|x| x.arguments().iter()))
     }
 }
 
@@ -209,209 +157,331 @@ impl LabelOrType {
     }
 }
 
-/// A row of [`GuardedRowEntry`]s.
+/// A normalized effect row: a sum of terms `(x - K)`, where `x` is a
+/// [`Base`] and `K` the labels the term excludes.
+///
+/// The terms are grouped into [`Family`]s by their lifetime-erased base. The
+/// row `(a - A - B) + (a - C - D) + (i.Aef['x] - X) + (i.Aef['y] - Y - Z)`
+/// has two families: `a` with the guards `{A, B}` and `{C, D}`, and
+/// `i.Aef['_]` with the guards `{X}` and `{Y, Z}`.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
 pub struct EffectRow2 {
-    /// Sorted and deduplicated by [`GuardedRowEntry::source`] with
-    /// lifetime-erased.
-    rows: Interned<[GuardedRowEntry]>,
+    /// Keyed by the lifetime-erased [`Base`] of each family.
+    families: Interned<BTreeMap<Base, Family>>,
+}
+
+/// The terms of a row that share one lifetime-erased [`Base`].
+///
+/// Stands for the union of `representative - guard` over its guards.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct Family {
+    /// The base, with lifetimes, that stands for every term of the family:
+    /// the smallest of their bases.
+    representative: Base,
+
+    /// One guard per term. Never empty, and no guard is a subset of another.
+    guards: BTreeSet<Guard>,
+}
+
+impl Family {
+    #[must_use]
+    pub const fn representative(&self) -> &Base { &self.representative }
+
+    #[must_use]
+    pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> { self.guards.iter() }
+}
+
+/// The lifetime-erased labels that one term of a row excludes.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct Guard {
+    labels: Interned<BTreeSet<EffectLabel>>,
+}
+
+impl Guard {
+    #[must_use]
+    pub fn labels(&self) -> &BTreeSet<EffectLabel> { &self.labels }
+}
+
+/// A family while the row is being built.
+struct Draft {
+    representative: Base,
+    guards: BTreeSet<BTreeSet<EffectLabel>>,
 }
 
 impl EffectRow2 {
     /// A smart constructor.
-    ///
-    /// In the [`LabelOrType::Type`] case, the type must be either a polyvar,
-    /// inference variable, instance associated type, or an [`EffectRow2`].
     pub async fn new_effect_row(
         entries: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
         engine: &TrackedEngine,
     ) -> Interned<Ty> {
-        let mut decideds = Self::flatten_and_decide(entries, engine).await;
+        let mut drafts = BTreeMap::new();
+        let no_labels = BTreeSet::new();
 
-        let mut erased_entry_keys = FxHashMap::default();
-
-        for entry in &decideds {
-            let erased_entry_key = entry.source.erase_lifetime(engine).await;
-            erased_entry_keys.insert(entry.source.clone(), erased_entry_key);
-        }
-
-        // sort and dedup the entries by their source (with
-        // lifetime-erased) to make sure the row is canonicalized.
-        decideds.sort_unstable_by(|l, r| {
-            let l_key = (erased_entry_keys.get(&l.source), &l.excluded);
-            let r_key = (erased_entry_keys.get(&r.source), &r.excluded);
-            l_key.cmp(&r_key)
-        });
-        decideds.dedup_by(|l, r| {
-            let l_key = (erased_entry_keys.get(&l.source), &l.excluded);
-            let r_key = (erased_entry_keys.get(&r.source), &r.excluded);
-            l_key == r_key
-        });
-
-        // if one entry is subsumed by another, remove it (this is O(n^2), :P)
-        let mut i = 0;
-        while i < decideds.len() {
-            let mut j = 0;
-            while j < decideds.len() {
-                if i != j && decideds[i].subsumes(&decideds[j], engine).await {
-                    decideds.swap_remove(j);
-                    if j < i {
-                        i -= 1;
-                    }
-                } else {
-                    j += 1;
-                }
-            }
-            i += 1;
-        }
-
-        // sort one last time
-        decideds.sort_unstable_by(|l, r| {
-            let l_key = (erased_entry_keys.get(&l.source), &l.excluded);
-            let r_key = (erased_entry_keys.get(&r.source), &r.excluded);
-            l_key.cmp(&r_key)
-        });
-
-        // TODO: we probably can do a better job than this :-P
-        match decideds.len() {
-            0 => engine.intern(Ty::EffectRow2(Self { rows: engine.intern_unsized([]) })),
-
-            // if it's a single EffectAtom with no excluded labels, we simply
-            // unwrap it and return the atom directly
-            1 => {
-                if let Entry::Atom(atom) = &decideds[0].source
-                    && decideds[0].excluded.is_empty()
-                {
-                    atom.0.clone()
-                } else {
-                    engine.intern(Ty::EffectRow2(Self { rows: engine.intern_unsized(decideds) }))
-                }
-            }
-
-            _ => engine.intern(Ty::EffectRow2(Self { rows: engine.intern_unsized(decideds) })),
-        }
-    }
-
-    async fn flatten_and_decide(
-        entries: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
-        engine: &TrackedEngine,
-    ) -> Vec<GuardedRowEntry> {
-        let mut rows = Vec::new();
-
-        for (entry, excludeds) in entries {
+        for (entry, excluded) in entries {
             match entry {
-                LabelOrType::Type(interned) => match &*interned {
-                    // flatten the effect row into individual entries
-                    Ty::EffectRow2(effect_row2) => {
-                        for row in effect_row2.rows.iter() {
-                            let excludeds = excludeds
-                                .iter()
-                                .cloned()
-                                .chain(row.excluded.iter().cloned())
-                                .collect::<Vec<_>>();
+                LabelOrType::Label(label) => {
+                    Self::add_term(&mut drafts, Base::Label(label), &no_labels, excluded, engine)
+                        .await;
+                }
 
-                            if let Some(guarded_row_entry) =
-                                Self::decide_entry(row.source.clone(), excludeds, engine).await
-                            {
-                                rows.push(guarded_row_entry);
+                LabelOrType::Type(ty) => match &*ty {
+                    Ty::EffectRow2(row) => {
+                        for family in row.families.values() {
+                            for guard in &family.guards {
+                                Self::add_term(
+                                    &mut drafts,
+                                    family.representative.clone(),
+                                    &guard.labels,
+                                    excluded.clone(),
+                                    engine,
+                                )
+                                .await;
                             }
                         }
                     }
 
-                    Ty::Application(ap) if ap.is_instance_associated() => {
-                        rows.push(
-                            Self::decide_entry(
-                                Entry::Atom(EffectAtom(interned)),
-                                excludeds,
-                                engine,
-                            )
-                            .await
-                            .unwrap(),
-                        );
+                    Ty::Application(app) if app.is_instance_associated() => {
+                        let base = Base::Atom(EffectAtom(ty.clone()));
+                        Self::add_term(&mut drafts, base, &no_labels, excluded, engine).await;
                     }
+
                     Ty::PolyVar(_) | Ty::Inference(_) => {
-                        rows.push(
-                            Self::decide_entry(
-                                Entry::Atom(EffectAtom(interned)),
-                                excludeds,
-                                engine,
-                            )
-                            .await
-                            .unwrap(),
-                        );
+                        let base = Base::Atom(EffectAtom(ty.clone()));
+                        Self::add_term(&mut drafts, base, &no_labels, excluded, engine).await;
                     }
 
                     _ => panic!(
-                        "must be either polyvar, inference, or instance application, found \
-                         {interned:?}"
+                        "must be either polyvar, inference, instance application, or effect row, \
+                         found {ty:?}"
                     ),
                 },
-
-                LabelOrType::Label(label) => {
-                    // the label may be excluded by one of its own guards
-                    rows.extend(Self::decide_entry(Entry::Label(label), excludeds, engine).await);
-                }
             }
         }
 
-        rows
+        let mut families = BTreeMap::new();
+        for (key, draft) in drafts {
+            let guards = Self::prune(&draft.guards);
+            let guards = Self::join(guards, engine).await;
+
+            families.insert(key, Family {
+                representative: draft.representative,
+                guards: guards
+                    .into_iter()
+                    .map(|labels| Guard { labels: engine.intern(labels) })
+                    .collect(),
+            });
+        }
+
+        if let Some(atom) = Self::lone_unguarded_atom(&families) {
+            return atom.0.clone();
+        }
+
+        engine.intern(Ty::EffectRow2(Self { families: engine.intern(families) }))
     }
 
-    async fn decide_entry(
-        entry: Entry,
-        mut excludeds: Vec<EffectLabel>,
+    /// Adds the term `(base - decided - excluded)` to its family.
+    ///
+    /// The labels of `decided` must already be decided against `base` and
+    /// lifetime-erased, as the guards of a constructed row are.
+    //
+    // The future is type-erased: comparing labels and erasing lifetimes can
+    // fold a nested row, which constructs a row again. Without the erasure, the
+    // `Send` check of every caller recurses through that cycle and overflows.
+    async fn add_term(
+        drafts: &mut BTreeMap<Base, Draft>,
+        base: Base,
+        decided: &BTreeSet<EffectLabel>,
+        excluded: Vec<EffectLabel>,
         engine: &TrackedEngine,
-    ) -> Option<GuardedRowEntry> {
-        match entry {
-            Entry::Label(effect_label) => {
-                let mut i = 0;
+    ) {
+        Box::pin(async move {
+            let Some(guard) = Self::decide_guard(&base, decided, excluded, engine).await else {
+                return;
+            };
 
-                while i < excludeds.len() {
-                    match effect_label.compare_labels(&excludeds[i], engine).await {
-                        // this guard doesn't do anything any more
-                        LabelComparison::Apart => {
-                            excludeds.swap_remove(i);
-                        }
+            match drafts.entry(base.erase_lifetime(engine).await) {
+                btree_map::Entry::Vacant(vacant) => {
+                    vacant.insert(Draft { representative: base, guards: BTreeSet::from([guard]) });
+                }
 
-                        // have to keep the excluded label
-                        LabelComparison::Blocked | LabelComparison::WaitForInference => {
-                            excludeds[i] = excludeds[i].erase_lifetime(engine).await;
-                            i += 1;
-                        }
+                btree_map::Entry::Occupied(occupied) => {
+                    let draft = occupied.into_mut();
 
-                        // this entry got deleted
-                        LabelComparison::Same => {
-                            // this label is erased from the list, don't add
-                            // this to the row
-                            return None;
-                        }
+                    // pick the smallest so that the result doesn't depend on
+                    // the order the terms were written in
+                    if base < draft.representative {
+                        draft.representative = base;
                     }
+
+                    draft.guards.insert(guard);
                 }
+            }
+        })
+        .await;
+    }
 
-                excludeds.sort_unstable();
-                excludeds.dedup();
+    /// Decides the labels `excluded` against `base` and adds them, lifetime
+    /// erased, to `decided`. Returns `None` when the term stands for nothing.
+    async fn decide_guard(
+        base: &Base,
+        decided: &BTreeSet<EffectLabel>,
+        excluded: Vec<EffectLabel>,
+        engine: &TrackedEngine,
+    ) -> Option<BTreeSet<EffectLabel>> {
+        let mut guard = decided.clone();
 
-                Some(GuardedRowEntry {
-                    source: Entry::Label(effect_label),
-                    excluded: engine.intern_unsized(excludeds),
-                })
+        for label in excluded {
+            let label = label.erase_lifetime(engine).await;
+            if guard.contains(&label) {
+                continue;
             }
 
-            Entry::Atom(effect_atom) => {
-                for excluded in &mut excludeds {
-                    *excluded = excluded.erase_lifetime(engine).await;
+            // an atom may hold any label, so its guard can't be decided yet
+            if let Base::Label(base) = base {
+                match base.compare(&label, engine).await {
+                    // this guard doesn't do anything
+                    LabelComparison::Apart => continue,
+
+                    // the label is excluded by itself, the term is empty
+                    LabelComparison::Same => return None,
+
+                    // have to keep the excluded label
+                    LabelComparison::Blocked | LabelComparison::WaitForInference => {}
                 }
-
-                excludeds.sort_unstable();
-                excludeds.dedup();
-
-                Some(GuardedRowEntry {
-                    source: Entry::Atom(effect_atom),
-                    excluded: engine.intern_unsized(excludeds),
-                })
             }
+
+            guard.insert(label);
+        }
+
+        Some(guard)
+    }
+
+    /// Drops every guard that contains another guard: `(a - K) + a = a`.
+    fn prune(guards: &BTreeSet<BTreeSet<EffectLabel>>) -> BTreeSet<BTreeSet<EffectLabel>> {
+        guards
+            .iter()
+            .filter(|guard| !guards.iter().any(|other| other != *guard && other.is_subset(guard)))
+            .cloned()
+            .collect()
+    }
+
+    /// Joins the guards of one family into one, when that is exact.
+    ///
+    /// `(x - K₁) + … + (x - Kₙ)` lacks exactly the labels that every `Kᵢ`
+    /// excludes. With `C` the labels that are in every `Kᵢ`, the sum is
+    /// `x - C` under every substitution when no label outside `C` can be in
+    /// all the guards at once.
+    ///
+    /// The whole family is joined or none of it: which pair was joined first
+    /// would otherwise decide the result, and it would not be one normal form.
+    async fn join(
+        guards: BTreeSet<BTreeSet<EffectLabel>>,
+        engine: &TrackedEngine,
+    ) -> BTreeSet<BTreeSet<EffectLabel>> {
+        if guards.len() < 2 {
+            return guards;
+        }
+
+        let common = Self::common_guard(&guards);
+
+        // - In a single family, there may be several guards, each with several
+        //   excluded labels.
+        // - Like: `[[a, b, ...], [c, d, ...], [e, f,...], ...]` (common guard
+        //   labels are excluded)
+        // - We'd like to see that, if we pick one label from each guard, is
+        //   there a combination of labels picked from each guard, that are all
+        //   compatible with each other (i.e. not apart).
+        // - If so, that family `may_coincide`, and we cannot join it.
+
+        // this scenario should show why we need this elaborate `may_coincide`
+        // function
+        //
+        // suppose we have a row `(a - Yield[t]) + (a - Yield[int32])`,
+        // the common excluded labels of both entries is simply `[]`. Naively,
+        // we could join into a simple `a` entry, which could be wrong
+        // depending on what `t` will be instantiated to. If `t` is instantiated
+        // to `int32`, then the common excluded labels of both entries is
+        // `[Yield[int32]]`, and thus, the joined row would be `(a -
+        // Yield[int32])`.
+        //
+        // The `may_coincide` function is there to prevent this kind of scenario
+        let outside = guards
+            .iter()
+            .map(|guard| guard.difference(&common).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+
+        if Self::may_coincide(&outside, &mut Vec::new(), engine).await {
+            guards
+        } else {
+            BTreeSet::from([common])
+        }
+    }
+
+    // // NOTE: This function has exponential complexity in the worst case. From
+    // what I can tell, this is multicolored-clique problem, which is
+    // NP-complete.
+    async fn may_coincide<'x>(
+        rest: &[Vec<&'x EffectLabel>],
+        picked: &mut Vec<&'x EffectLabel>,
+        engine: &TrackedEngine,
+    ) -> bool {
+        let Some((candidates, rest)) = rest.split_first() else {
+            return true;
+        };
+
+        'candidates: for &candidate in candidates {
+            for &other in picked.iter() {
+                if candidate.compare(other, engine).await == LabelComparison::Apart {
+                    continue 'candidates;
+                }
+            }
+
+            picked.push(candidate);
+            let found = Box::pin(Self::may_coincide(rest, picked, engine)).await;
+            picked.pop();
+
+            if found {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// The labels that every guard excludes.
+    fn common_guard(guards: &BTreeSet<BTreeSet<EffectLabel>>) -> BTreeSet<EffectLabel> {
+        let Some(shortest) = guards.iter().min_by_key(|guard| guard.len()) else {
+            return BTreeSet::new();
+        };
+
+        shortest
+            .iter()
+            .filter(|label| guards.iter().all(|guard| guard.contains(label)))
+            .cloned()
+            .collect()
+    }
+
+    /// Returns the atom if the row is a single unguarded atom.
+    fn lone_unguarded_atom(families: &BTreeMap<Base, Family>) -> Option<&EffectAtom> {
+        let mut families = families.values();
+        let (Some(family), None) = (families.next(), families.next()) else {
+            return None;
+        };
+
+        let Base::Atom(atom) = &family.representative else {
+            return None;
+        };
+
+        let mut guards = family.guards.iter();
+        match (guards.next(), guards.next()) {
+            (Some(guard), None) if guard.labels.is_empty() => Some(atom),
+            _ => None,
         }
     }
 
@@ -420,59 +490,89 @@ impl EffectRow2 {
         folder: &mut impl TyFolder,
         engine: &TrackedEngine,
     ) -> Option<Interned<Ty>> {
-        let new_rows = self.rows.fold_with(folder, engine).await?;
-        Some(
-            Self::new_effect_row(
-                new_rows.iter().map(|x| {
-                    (
-                        match &x.source {
-                            Entry::Atom(x) => LabelOrType::Type(x.0.clone()),
-                            Entry::Label(x) => LabelOrType::Label(x.clone()),
-                        },
-                        x.excluded.to_vec(),
-                    )
-                }),
-                engine,
-            )
-            .await,
-        )
-    }
+        let mut changed = false;
+        let mut terms = Vec::new();
 
-    #[must_use]
-    pub fn matchings<'x>(&'x self, other: &'x Self) -> Option<impl Iterator<Item = Matching<'x>>> {
-        if self.rows.len() != other.rows.len() {
+        for family in self.families.values() {
+            let representative =
+                fold_noting_change(&family.representative, &mut changed, folder, engine).await;
+
+            for guard in &family.guards {
+                let mut labels = Vec::with_capacity(guard.labels.len());
+
+                for label in guard.labels.iter() {
+                    labels.push(fold_noting_change(label, &mut changed, folder, engine).await);
+                }
+
+                terms.push((representative.clone().into_label_or_type(), labels));
+            }
+        }
+
+        if !changed {
             return None;
         }
 
-        if self
-            .rows
-            .iter()
-            .zip(other.rows.iter())
-            .map(|(left, right)| left.matchings(right))
-            .all(|x| x.is_some())
-        {
-            Some(
-                self.rows
-                    .iter()
-                    .zip(other.rows.iter())
-                    .flat_map(|(left, right)| left.matchings(right).unwrap()),
-            )
-        } else {
-            None
-        }
+        Some(Self::new_effect_row(terms, engine).await)
     }
 
+    /// Pairs up the representatives of two rows that are the same up to
+    /// lifetimes, or returns `None` when they aren't.
     #[must_use]
-    pub fn guarded_row_entries(&self) -> impl ExactSizeIterator<Item = &GuardedRowEntry> {
-        self.rows.iter()
+    pub fn matchings<'x>(&'x self, other: &'x Self) -> Option<impl Iterator<Item = Matching<'x>>> {
+        if self.families.len() != other.families.len()
+            || self.families.iter().zip(other.families.iter()).any(
+                |((left_key, left), (right_key, right))| {
+                    left_key != right_key || left.guards != right.guards
+                },
+            )
+        {
+            return None;
+        }
+
+        Some(self.families.values().zip(other.families.values()).map(|(left, right)| {
+            match (&left.representative, &right.representative) {
+                (Base::Label(left), Base::Label(right)) => Matching::Label(left, right),
+                (Base::Atom(left), Base::Atom(right)) => Matching::Atom(left, right),
+                _ => unreachable!("families with the same key have the same kind of base"),
+            }
+        }))
+    }
+
+    /// The families of the row, by their lifetime-erased base.
+    #[must_use]
+    pub fn families(&self) -> impl ExactSizeIterator<Item = (&Base, &Family)> {
+        self.families.iter()
+    }
+
+    /// The terms of the row as `(representative, guard)` pairs.
+    pub fn terms(&self) -> impl Iterator<Item = (&Base, &BTreeSet<EffectLabel>)> {
+        self.families.values().flat_map(|family| {
+            family.guards.iter().map(move |guard| (&family.representative, guard.labels()))
+        })
     }
 
     pub fn interned_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
-        self.rows.iter().flat_map(GuardedRowEntry::interned_iter)
+        self.families.values().flat_map(|family| {
+            family.representative.internred_iter().chain(
+                family
+                    .guards
+                    .iter()
+                    .flat_map(|guard| guard.labels.iter())
+                    .flat_map(|label| label.arguments().interned_iter()),
+            )
+        })
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Ty> {
-        self.rows.iter().flat_map(GuardedRowEntry::iter)
+        self.families.values().flat_map(|family| {
+            family.representative.iter().chain(
+                family
+                    .guards
+                    .iter()
+                    .flat_map(|guard| guard.labels.iter())
+                    .flat_map(|label| label.arguments().iter()),
+            )
+        })
     }
 
     #[must_use]
@@ -481,7 +581,28 @@ impl EffectRow2 {
     }
 
     #[must_use]
-    pub fn is_empty(&self) -> bool { self.rows.is_empty() }
+    pub fn is_empty(&self) -> bool { self.families.is_empty() }
+}
+
+/// Folds `value`, setting `changed` when the fold changes it.
+async fn fold_noting_change<T: TyFoldable + Clone>(
+    value: &T,
+    changed: &mut bool,
+    folder: &mut impl TyFolder,
+    engine: &TrackedEngine,
+) -> T {
+    let new_value = value.fold_with(folder, engine).await;
+    *changed |= new_value.is_some();
+    new_value.unwrap_or_else(|| value.clone())
+}
+
+impl Base {
+    fn into_label_or_type(self) -> LabelOrType {
+        match self {
+            Self::Label(label) => LabelOrType::Label(label),
+            Self::Atom(atom) => LabelOrType::Type(atom.0),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -489,139 +610,6 @@ pub enum AtomState {
     Flexible,
     Rigid,
     Stuck,
-}
-
-impl EffectLabel {
-    #[must_use]
-    pub async fn compare_labels(&self, other: &Self, engine: &TrackedEngine) -> LabelComparison {
-        if self.effect_symbol_id != other.effect_symbol_id {
-            return LabelComparison::Apart;
-        }
-
-        let self_args = self.arguments();
-        let other_args = other.arguments();
-
-        if self_args.len() != other_args.len() {
-            return LabelComparison::Apart;
-        }
-
-        let mut comparison = LabelComparison::Same;
-        let mut pairs = Vec::new();
-
-        // initialize the pairs of arguments to compare
-        for (l, r) in self_args.interned_iter().zip(other_args.interned_iter()) {
-            // early exit if the arguments have the same shape
-            if Ty::corresponding_lifetimes(l, r, engine).await.is_some() {
-                continue;
-            }
-
-            pairs.push((l, r));
-        }
-
-        while let Some((l, r)) = pairs.pop() {
-            // if both are the same, or both are lifetimes, we can skip
-            if l == r
-                || matches!(
-                    (l.kind_of(engine).await, r.kind_of(engine).await),
-                    (TyKind::Lifetime, TyKind::Lifetime)
-                )
-            {
-                continue;
-            }
-
-            match (&**l, &**r) {
-                (Ty::Inference(_), _) | (_, Ty::Inference(_)) => {
-                    comparison = comparison.min(LabelComparison::WaitForInference);
-                }
-
-                (assoc @ Ty::Application(_), other) | (other, assoc @ Ty::Application(_))
-                    if assoc.is_instance_associated() =>
-                {
-                    // if both happens to be the same associated type with same
-                    // shape, we can skip
-                    if Ty::corresponding_lifetimes(l, r, engine).await.is_some() {
-                        continue;
-                    }
-
-                    // if the associated type contains a non-lifetime inference
-                    // variable, it may reduce to a type that matches the other
-                    // type, so we have to hold back.
-                    let this_comparison = if assoc.contains_non_lifetime_inference() {
-                        LabelComparison::WaitForInference
-                    } else {
-                        LabelComparison::Blocked
-                    };
-
-                    comparison = comparison.min(this_comparison);
-                }
-
-                (Ty::PolyVar(_), _) | (_, Ty::PolyVar(_)) => {
-                    comparison = comparison.min(LabelComparison::Blocked);
-                }
-
-                (Ty::Application(l_app), Ty::Application(r_app)) => {
-                    let Some(args) = l_app.structural_match(r_app) else {
-                        return LabelComparison::Apart;
-                    };
-
-                    pairs.extend(args);
-                }
-
-                // Rows whose labels all match, argument by argument, and whose
-                // tails are equal modulo lifetimes.
-                (Ty::EffectRow(left_row), Ty::EffectRow(right_row)) => {
-                    let labels = left_row.match_labels(right_row);
-                    if !labels.is_exact() {
-                        return LabelComparison::Apart;
-                    }
-
-                    for (left_label, right_label) in labels.matched() {
-                        let Some(arguments) = left_label.structural_match(right_label) else {
-                            return LabelComparison::Apart;
-                        };
-
-                        pairs.extend(arguments);
-                    }
-
-                    match (left_row.tail(), right_row.tail()) {
-                        (None, None) => {}
-                        (Some(left), Some(right)) => pairs.push((left, right)),
-                        (None, Some(_)) | (Some(_), None) => return LabelComparison::Apart,
-                    }
-                }
-
-                (Ty::EffectRow2(_), Ty::EffectRow2(_)) => {
-                    // must either `Same` or `Blocked`
-                    if Ty::corresponding_lifetimes(l, r, engine).await.is_some() {
-                        continue;
-                    }
-
-                    comparison = comparison.min(LabelComparison::Blocked);
-                }
-
-                _ => return LabelComparison::Apart,
-            }
-        }
-
-        comparison
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub enum LabelComparison {
-    /// Two labels are distinct for sure, no substitutions can make them equal.
-    Apart = 0,
-
-    /// Neither "apart" or "same" can tell for sure, future instantiations of
-    /// poly variables or instance associated types reductions will tell.
-    Blocked = 1,
-
-    /// The labels contains inference variables, we'll have to wait until the
-    /// inference variables are resolved to later determine.
-    WaitForInference = 2,
-
-    /// Two labels have the same shape (up to lifetime erasure).
-    Same = 3,
 }
 
 #[cfg(test)]

@@ -14,9 +14,10 @@ use crate::{
     variance::{Variance, VarianceMap, get_variance},
 };
 
+pub mod compare;
 mod effect_row2;
 
-pub use effect_row2::{AtomState, EffectAtom, EffectRow2, Entry, GuardedRowEntry, Matching};
+pub use effect_row2::{AtomState, Base, EffectAtom, EffectRow2, Family, Guard, Matching};
 
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
@@ -39,7 +40,7 @@ impl TyFoldable for EffectLabel {
         self.args
             .fold_with(folder, engine)
             .await
-            .map(|args| EffectLabel { effect_symbol_id: self.effect_symbol_id, args })
+            .map(|args| Self { effect_symbol_id: self.effect_symbol_id, args })
     }
 }
 
