@@ -1,7 +1,30 @@
 ---
 name: code-style
-description: The general coding style for the project. This includes the general API design guide and acceptance criterias
+description: The coding style for the project, including how short comments must be, API design, and acceptance criteria. Load it before writing or editing any Rust code in this repository.
 ---
+
+# Keep Comments Short
+
+This applies to every comment you write: doc comments (`///`, `//!`) and
+comments inside function bodies (`//`).
+
+- A doc comment is a one-line summary, two lines at most.
+- An inline comment is a few words on one line, two lines at most.
+- Say **why** the code exists or is written this way, not **what** it does
+  or **how** it works. If a comment only restates the code, delete it.
+- Don't put worked examples, step-by-step lists, or design rationale in
+  comments. Those belong in the commit message, the PR description, or a
+  design document.
+- Don't document every field or enum variant. Document one only when its
+  name doesn't make its purpose clear.
+
+A comment may be longer only for an invariant or trick that a reader would
+otherwise get wrong, and even then keep it to a few lines.
+
+Before you finish, re-read every comment you added and cut it down.
+
+**Rationale**: Every comment has to be kept up to date, and long comments make
+the code harder to read.
 
 # Prefer Private Fields and Constructors over Public Ones
 
@@ -49,18 +72,13 @@ nightly pinned in `rust-toolchain.toml`, the same one CI uses. `+nightly`
 overrides that pin with the newest nightly installed, whose rustfmt wraps
 comments differently and rewrites files that were not touched.
 
-# Adds comments in function body
+# Group Function Bodies into Blocks
 
-Inside the function body, if possible, group the code into logical blocks (
-perhaps separated by nicely formatted blank lines) and add a comment above each
-block to explain what it does.
+Inside a function body, group the code into logical blocks separated by blank
+lines. Give a block a short comment (see "Keep Comments Short") only when its
+purpose isn't obvious from the code.
 
-**Rationale**: This makes it easuer for the reviewer to understand the code.
-
-# Adds comments in complex situations
-
-If the code is complex and not so obvious, add a comment to explain what the
-code is doing and why it is doing it that way.
+**Rationale**: This makes it easier for the reviewer to understand the code.
 
 # Adds utility functions as a method of the struct/enum
 
@@ -141,15 +159,3 @@ order, which is always the case in our codebase, the iteration order is
 guaranteed to be the same. And of course, `FxHashMap` and `FxHashSet` don't use
 RandomState hasher, so its internal state and the iteration order is not
 affected by the process's random seed.
-
-# Don't Include Overly Long Doc Comments in the Codebase
-
-Don't include overly long doc comments in the codebase (the `/// comments` on
-items). Ideally, it should be one line summary or 2 lines at most. This adds
-a burden to keep the doc comments up to date and makes it harder to read the
-code. Focus on **why** it exists and not **what** or **how** it works. If
-the comments doesn't answer the question of "why" it exists, then it's most
-likely not needed.
-
-This rule includes the module level doc comments
-(the `//! comments` at the top of the file).
