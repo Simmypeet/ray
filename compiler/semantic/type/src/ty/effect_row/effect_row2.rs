@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, btree_map},
     pin::Pin,
 };
@@ -706,6 +707,23 @@ pub enum AtomState {
     Flexible,
     Rigid,
     Stuck,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash)]
+pub struct EntryView<'a> {
+    base: &'a Base,
+    guard: Option<&'a Guard>,
+}
+
+impl EffectRow2 {
+    pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> {
+        self.families.iter().flat_map(|(_, fam)| {
+            fam.guards.iter().map(move |guard| EntryView {
+                base: &fam.representative,
+                guard: if guard.labels.is_empty() { None } else { Some(guard) },
+            })
+        })
+    }
 }
 
 #[cfg(test)]
