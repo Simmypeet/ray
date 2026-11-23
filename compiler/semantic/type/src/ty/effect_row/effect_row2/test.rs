@@ -8,11 +8,12 @@ use rayc_target::TargetID;
 
 use super::{Base, EffectAtom, EffectRow2, LabelOrType};
 use crate::{
+    fold::TyFoldable,
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     subst::{Subst, Substitutable},
     ty::{
         Integer, Mutability, Primitive, Ty, TyKind, args::Args, effect_row::EffectLabel,
-        inference::Inference, lifetime::Lifetime,
+        inference::Inference, inspect::LifetimeErasable, lifetime::Lifetime,
     },
 };
 
@@ -131,6 +132,48 @@ fn assert_entries(ty: &Interned<Ty>, expected: impl IntoIterator<Item = (Base, V
 }
 
 fn atom(ty: Interned<Ty>) -> Base { Base::Atom(EffectAtom(ty)) }
+
+/// A fold to apply to a row.
+enum Folding<'a> {
+    Subst(&'a Subst),
+    EraseLifetimes,
+}
+
+impl Folding<'_> {
+    async fn apply<T: TyFoldable + Clone>(&self, value: &T, engine: &TrackedEngine) -> T {
+        match self {
+            Self::Subst(subst) => value.apply_subst_or_clone(subst, engine).await,
+            Self::EraseLifetimes => LifetimeErasable::erase_lifetime(value, engine).await,
+        }
+    }
+}
+
+/// Folds `ty` and asserts that the result is the row rebuilt from scratch out
+/// of its folded terms, which is what the incremental fold must agree with.
+async fn folded(ty: &Interned<Ty>, folding: Folding<'_>, engine: &TrackedEngine) -> Interned<Ty> {
+    let Ty::EffectRow2(effect_row) = &**ty else {
+        panic!("expected an effect row, found {ty:?}");
+    };
+
+    let mut terms = Vec::new();
+    for (base, labels) in effect_row.terms() {
+        let entry = match folding.apply(base, engine).await {
+            Base::Label(label) => LabelOrType::Label(label),
+            Base::Atom(atom) => LabelOrType::Type(atom.into_ty()),
+        };
+
+        let mut excluded = Vec::new();
+        for label in labels {
+            excluded.push(folding.apply(label, engine).await);
+        }
+
+        terms.push((entry, excluded));
+    }
+
+    let result = folding.apply(ty, engine).await;
+    assert_eq!(result, row(terms, engine).await, "the fold disagrees with a rebuild");
+    result
+}
 
 // input: {}
 // premise: {}
@@ -327,7 +370,7 @@ async fn labels_equal_up_to_lifetimes_are_deduplicated() {
     };
     assert!(excluded.is_empty());
     assert_eq!(
-        crate::ty::inspect::LifetimeErasable::erase_lifetime(kept, &engine).await,
+        LifetimeErasable::erase_lifetime(kept, &engine).await,
         label(1, [int32_ref(Lifetime::Erased, &engine)], &engine)
     );
 }
@@ -422,7 +465,7 @@ async fn substitution_removes_label_that_becomes_excluded() {
     .await;
 
     let result =
-        generic.apply_subst_or_clone(&Subst::new_singleton(f.a, int32(&engine)), &engine).await;
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.a, int32(&engine))), &engine).await;
 
     assert_eq!(result, row([(LabelOrType::Label(f_), vec![])], &engine).await);
 }
@@ -445,7 +488,8 @@ async fn substitution_drops_exclusion_that_becomes_apart() {
     .await;
 
     let result =
-        generic.apply_subst_or_clone(&Subst::new_singleton(f.a, bool_ty.clone()), &engine).await;
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.a, bool_ty.clone())), &engine)
+            .await;
 
     assert_entries(&result, [(Base::Label(label(1, [bool_ty], &engine)), vec![])]);
 }
@@ -480,7 +524,7 @@ async fn substitution_flattens_row_into_atom_position() {
     .await;
 
     let result =
-        generic.apply_subst_or_clone(&Subst::new_singleton(f.r, replacement), &engine).await;
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.r, replacement)), &engine).await;
     let expected = row(
         [
             (LabelOrType::Label(f_), vec![]),
@@ -507,7 +551,8 @@ async fn substitution_merging_atoms_collapses_to_the_atom() {
     )
     .await;
 
-    let result = generic.apply_subst_or_clone(&Subst::new_singleton(f.r, s.clone()), &engine).await;
+    let result =
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.r, s.clone())), &engine).await;
 
     assert_eq!(result, s);
 }
@@ -525,9 +570,8 @@ async fn substitution_with_empty_row_removes_the_atom() {
     )
     .await;
 
-    let result = generic
-        .apply_subst_or_clone(&Subst::new_singleton(f.r, row([], &engine).await), &engine)
-        .await;
+    let empty = row([], &engine).await;
+    let result = folded(&generic, Folding::Subst(&Subst::new_singleton(f.r, empty)), &engine).await;
 
     assert_entries(&result, [(Base::Label(e), vec![])]);
 }
@@ -594,4 +638,124 @@ async fn guard_apart_from_the_others_lets_the_family_join() {
     .await;
 
     assert_eq!(result, r);
+}
+
+// input: {F, r \ {E}}
+// premise: a substitution of a variable the row doesn't mention
+// output: no change; the fold reports that nothing was folded
+#[tokio::test]
+async fn fold_that_changes_nothing_returns_none() {
+    let (engine, f) = fixture().await;
+    let generic = row(
+        [
+            (LabelOrType::Label(label(2, [], &engine)), vec![]),
+            (LabelOrType::Type(poly(f.r, &engine)), vec![label(1, [], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+
+    let result = generic.apply_subst(&Subst::new_singleton(f.a, int32(&engine)), &engine).await;
+
+    assert_eq!(result, None);
+}
+
+// input: {E[&'static int32], r \ {F}}
+// premise: lifetimes are erased
+// output: {E[&'_ int32], r \ {F}}; only the representative changes
+#[tokio::test]
+async fn fold_changing_only_lifetimes_keeps_the_guards() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let f_ = label(2, [], &engine);
+    let generic = row(
+        [
+            (LabelOrType::Label(label(1, [int32_ref(Lifetime::Static, &engine)], &engine)), vec![]),
+            (LabelOrType::Type(r.clone()), vec![f_.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    let result = folded(&generic, Folding::EraseLifetimes, &engine).await;
+
+    assert_entries(&result, [
+        (Base::Label(label(1, [int32_ref(Lifetime::Erased, &engine)], &engine)), vec![]),
+        (atom(r), vec![f_]),
+    ]);
+}
+
+// input: {F, r \ {E[a]}, r \ {E[int32]}}
+// premise: a := bool, so the guards become apart
+// output: {F, r}; the family of r is joined, F is untouched
+#[tokio::test]
+async fn fold_renormalizes_a_family_whose_guards_changed() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let f_ = label(2, [], &engine);
+    let generic = row(
+        [
+            (LabelOrType::Label(f_.clone()), vec![]),
+            (LabelOrType::Type(r.clone()), vec![label(1, [poly(f.a, &engine)], &engine)]),
+            (LabelOrType::Type(r.clone()), vec![label(1, [int32(&engine)], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+    let bool_ty = Ty::new_primitive(Primitive::Bool, &engine);
+
+    let result =
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.a, bool_ty)), &engine).await;
+
+    assert_entries(&result, [(Base::Label(f_), vec![]), (atom(r), vec![])]);
+}
+
+// input: {r \ {E}, s \ {F}}
+// premise: r := s, so the family of r lands on the untouched family of s
+// output: s itself; the merged guards {E} and {F} are joined
+#[tokio::test]
+async fn fold_merges_a_rekeyed_family_into_an_untouched_one() {
+    let (engine, f) = fixture().await;
+    let s = poly(f.s, &engine);
+    let generic = row(
+        [
+            (LabelOrType::Type(poly(f.r, &engine)), vec![label(1, [], &engine)]),
+            (LabelOrType::Type(s.clone()), vec![label(2, [], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+
+    let result =
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.r, s.clone())), &engine).await;
+
+    assert_eq!(result, s);
+}
+
+// input: {G, r \ {E}, s \ {F}}
+// premise: r := {E, s}
+// output: {G, s}; E \ {E} is empty, and s \ {E} merges with s \ {F} and joins
+#[tokio::test]
+async fn fold_splices_a_row_into_an_untouched_family() {
+    let (engine, f) = fixture().await;
+    let s = poly(f.s, &engine);
+    let e = label(1, [], &engine);
+    let g = label(3, [], &engine);
+    let generic = row(
+        [
+            (LabelOrType::Label(g.clone()), vec![]),
+            (LabelOrType::Type(poly(f.r, &engine)), vec![e.clone()]),
+            (LabelOrType::Type(s.clone()), vec![label(2, [], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+    let replacement =
+        row([(LabelOrType::Label(e), vec![]), (LabelOrType::Type(s.clone()), vec![])], &engine)
+            .await;
+
+    let result =
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.r, replacement)), &engine).await;
+
+    assert_entries(&result, [(Base::Label(g), vec![]), (atom(s), vec![])]);
 }

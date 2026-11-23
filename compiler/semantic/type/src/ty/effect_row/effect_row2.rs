@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet, btree_map};
+use std::{
+    collections::{BTreeMap, BTreeSet, btree_map},
+    pin::Pin,
+};
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
@@ -157,33 +160,24 @@ impl LabelOrType {
     }
 }
 
-/// A normalized effect row: a sum of terms `(x - K)`, where `x` is a
-/// [`Base`] and `K` the labels the term excludes.
-///
-/// The terms are grouped into [`Family`]s by their lifetime-erased base. The
-/// row `(a - A - B) + (a - C - D) + (i.Aef['x] - X) + (i.Aef['y] - Y - Z)`
-/// has two families: `a` with the guards `{A, B}` and `{C, D}`, and
-/// `i.Aef['_]` with the guards `{X}` and `{Y, Z}`.
+/// A normalized effect row, with its terms grouped into [`Family`]s.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
 pub struct EffectRow2 {
     /// Keyed by the lifetime-erased [`Base`] of each family.
-    families: Interned<BTreeMap<Base, Family>>,
+    families: Interned<BTreeMap<Base, Interned<Family>>>,
 }
 
 /// The terms of a row that share one lifetime-erased [`Base`].
-///
-/// Stands for the union of `representative - guard` over its guards.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
 pub struct Family {
-    /// The base, with lifetimes, that stands for every term of the family:
-    /// the smallest of their bases.
+    /// The smallest base among the terms.
     representative: Base,
 
-    /// One guard per term. Never empty, and no guard is a subset of another.
+    /// One guard per term.
     guards: BTreeSet<Guard>,
 }
 
@@ -195,7 +189,7 @@ impl Family {
     pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> { self.guards.iter() }
 }
 
-/// The lifetime-erased labels that one term of a row excludes.
+/// The lifetime-erased labels a term excludes.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
@@ -208,10 +202,33 @@ impl Guard {
     pub fn labels(&self) -> &BTreeSet<EffectLabel> { &self.labels }
 }
 
+/// Breaks the async recursion cycle that overflows the `Send` check.
+type Erased<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
 /// A family while the row is being built.
 struct Draft {
     representative: Base,
     guards: BTreeSet<BTreeSet<EffectLabel>>,
+}
+
+/// What folding one [`Family`] did to it.
+enum FamilyFold {
+    Unchanged,
+
+    /// Only the representative's lifetimes changed.
+    LifetimesOnly(Base),
+
+    /// The family needs normalizing again.
+    Dirty {
+        entry: LabelOrType,
+        guards: Vec<FoldedGuard>,
+    },
+}
+
+/// A guard after a fold. Labels the fold left alone stay decided.
+struct FoldedGuard {
+    decided: BTreeSet<EffectLabel>,
+    undecided: Vec<EffectLabel>,
 }
 
 impl EffectRow2 {
@@ -224,58 +241,92 @@ impl EffectRow2 {
         let no_labels = BTreeSet::new();
 
         for (entry, excluded) in entries {
-            match entry {
-                LabelOrType::Label(label) => {
-                    Self::add_term(&mut drafts, Base::Label(label), &no_labels, excluded, engine)
-                        .await;
-                }
-
-                LabelOrType::Type(ty) => match &*ty {
-                    Ty::EffectRow2(row) => {
-                        for family in row.families.values() {
-                            for guard in &family.guards {
-                                Self::add_term(
-                                    &mut drafts,
-                                    family.representative.clone(),
-                                    &guard.labels,
-                                    excluded.clone(),
-                                    engine,
-                                )
-                                .await;
-                            }
-                        }
-                    }
-
-                    Ty::Application(app) if app.is_instance_associated() => {
-                        let base = Base::Atom(EffectAtom(ty.clone()));
-                        Self::add_term(&mut drafts, base, &no_labels, excluded, engine).await;
-                    }
-
-                    Ty::PolyVar(_) | Ty::Inference(_) => {
-                        let base = Base::Atom(EffectAtom(ty.clone()));
-                        Self::add_term(&mut drafts, base, &no_labels, excluded, engine).await;
-                    }
-
-                    _ => panic!(
-                        "must be either polyvar, inference, instance application, or effect row, \
-                         found {ty:?}"
-                    ),
-                },
-            }
+            Self::add_entry(&mut drafts, entry, &no_labels, excluded, engine).await;
         }
 
-        let mut families = BTreeMap::new();
-        for (key, draft) in drafts {
+        Self::finish(BTreeMap::new(), drafts, engine).await
+    }
+
+    /// Adds the term `(entry - decided - excluded)`, splicing `entry` if it's
+    /// a row.
+    async fn add_entry(
+        drafts: &mut BTreeMap<Base, Draft>,
+        entry: LabelOrType,
+        decided: &BTreeSet<EffectLabel>,
+        excluded: Vec<EffectLabel>,
+        engine: &TrackedEngine,
+    ) {
+        match entry {
+            LabelOrType::Label(label) => {
+                Self::add_term(drafts, Base::Label(label), decided, excluded, engine).await;
+            }
+
+            LabelOrType::Type(ty) => match &*ty {
+                Ty::EffectRow2(row) => {
+                    for family in row.families.values() {
+                        for guard in &family.guards {
+                            let excluded =
+                                decided.iter().chain(excluded.iter()).cloned().collect::<Vec<_>>();
+
+                            Self::add_term(
+                                drafts,
+                                family.representative.clone(),
+                                &guard.labels,
+                                excluded,
+                                engine,
+                            )
+                            .await;
+                        }
+                    }
+                }
+
+                Ty::Application(app) if app.is_instance_associated() => {
+                    let base = Base::Atom(EffectAtom(ty.clone()));
+                    Self::add_term(drafts, base, decided, excluded, engine).await;
+                }
+
+                Ty::PolyVar(_) | Ty::Inference(_) => {
+                    let base = Base::Atom(EffectAtom(ty.clone()));
+                    Self::add_term(drafts, base, decided, excluded, engine).await;
+                }
+
+                _ => panic!(
+                    "must be either polyvar, inference, instance application, or effect row, \
+                     found {ty:?}"
+                ),
+            },
+        }
+    }
+
+    /// Normalizes `drafts`, merging in `families` with the same key, and
+    /// builds the row.
+    async fn finish(
+        mut families: BTreeMap<Base, Interned<Family>>,
+        drafts: BTreeMap<Base, Draft>,
+        engine: &TrackedEngine,
+    ) -> Interned<Ty> {
+        for (key, mut draft) in drafts {
+            if let Some(family) = families.remove(&key) {
+                if family.representative < draft.representative {
+                    draft.representative = family.representative.clone();
+                }
+
+                draft.guards.extend(family.guards.iter().map(|guard| (*guard.labels).clone()));
+            }
+
             let guards = Self::prune(&draft.guards);
             let guards = Self::join(guards, engine).await;
 
-            families.insert(key, Family {
-                representative: draft.representative,
-                guards: guards
-                    .into_iter()
-                    .map(|labels| Guard { labels: engine.intern(labels) })
-                    .collect(),
-            });
+            families.insert(
+                key,
+                engine.intern(Family {
+                    representative: draft.representative,
+                    guards: guards
+                        .into_iter()
+                        .map(|labels| Guard { labels: engine.intern(labels) })
+                        .collect(),
+                }),
+            );
         }
 
         if let Some(atom) = Self::lone_unguarded_atom(&families) {
@@ -286,26 +337,19 @@ impl EffectRow2 {
     }
 
     /// Adds the term `(base - decided - excluded)` to its family.
-    ///
-    /// The labels of `decided` must already be decided against `base` and
-    /// lifetime-erased, as the guards of a constructed row are.
-    //
-    // The future is type-erased: comparing labels and erasing lifetimes can
-    // fold a nested row, which constructs a row again. Without the erasure, the
-    // `Send` check of every caller recurses through that cycle and overflows.
-    async fn add_term(
-        drafts: &mut BTreeMap<Base, Draft>,
+    fn add_term<'a>(
+        drafts: &'a mut BTreeMap<Base, Draft>,
         base: Base,
-        decided: &BTreeSet<EffectLabel>,
+        decided: &'a BTreeSet<EffectLabel>,
         excluded: Vec<EffectLabel>,
-        engine: &TrackedEngine,
-    ) {
+        engine: &'a TrackedEngine,
+    ) -> Erased<'a, ()> {
         Box::pin(async move {
             let Some(guard) = Self::decide_guard(&base, decided, excluded, engine).await else {
                 return;
             };
 
-            match drafts.entry(base.erase_lifetime(engine).await) {
+            match drafts.entry(key_of(&base, engine).await) {
                 btree_map::Entry::Vacant(vacant) => {
                     vacant.insert(Draft { representative: base, guards: BTreeSet::from([guard]) });
                 }
@@ -313,8 +357,7 @@ impl EffectRow2 {
                 btree_map::Entry::Occupied(occupied) => {
                     let draft = occupied.into_mut();
 
-                    // pick the smallest so that the result doesn't depend on
-                    // the order the terms were written in
+                    // smallest, so the result doesn't depend on input order
                     if base < draft.representative {
                         draft.representative = base;
                     }
@@ -323,11 +366,9 @@ impl EffectRow2 {
                 }
             }
         })
-        .await;
     }
 
-    /// Decides the labels `excluded` against `base` and adds them, lifetime
-    /// erased, to `decided`. Returns `None` when the term stands for nothing.
+    /// Decides `excluded` against `base`. Returns `None` if the term is empty.
     async fn decide_guard(
         base: &Base,
         decided: &BTreeSet<EffectLabel>,
@@ -342,7 +383,7 @@ impl EffectRow2 {
                 continue;
             }
 
-            // an atom may hold any label, so its guard can't be decided yet
+            // an atom's guard can't be decided
             if let Base::Label(base) = base {
                 match base.compare(&label, engine).await {
                     // this guard doesn't do anything
@@ -371,15 +412,7 @@ impl EffectRow2 {
             .collect()
     }
 
-    /// Joins the guards of one family into one, when that is exact.
-    ///
-    /// `(x - K₁) + … + (x - Kₙ)` lacks exactly the labels that every `Kᵢ`
-    /// excludes. With `C` the labels that are in every `Kᵢ`, the sum is
-    /// `x - C` under every substitution when no label outside `C` can be in
-    /// all the guards at once.
-    ///
-    /// The whole family is joined or none of it: which pair was joined first
-    /// would otherwise decide the result, and it would not be one normal form.
+    /// Joins a family's guards into their common labels, when that is exact.
     async fn join(
         guards: BTreeSet<BTreeSet<EffectLabel>>,
         engine: &TrackedEngine,
@@ -423,7 +456,7 @@ impl EffectRow2 {
         }
     }
 
-    // // NOTE: This function has exponential complexity in the worst case. From
+    // NOTE: This function has exponential complexity in the worst case. From
     // what I can tell, this is multicolored-clique problem, which is
     // NP-complete.
     async fn may_coincide<'x>(
@@ -468,7 +501,7 @@ impl EffectRow2 {
     }
 
     /// Returns the atom if the row is a single unguarded atom.
-    fn lone_unguarded_atom(families: &BTreeMap<Base, Family>) -> Option<&EffectAtom> {
+    fn lone_unguarded_atom(families: &BTreeMap<Base, Interned<Family>>) -> Option<&EffectAtom> {
         let mut families = families.values();
         let (Some(family), None) = (families.next(), families.next()) else {
             return None;
@@ -485,26 +518,37 @@ impl EffectRow2 {
         }
     }
 
+    /// Folds the row, normalizing only the families the fold affects.
     pub(crate) async fn fold_with(
         &self,
         folder: &mut impl TyFolder,
         engine: &TrackedEngine,
     ) -> Option<Interned<Ty>> {
         let mut changed = false;
-        let mut terms = Vec::new();
+        let mut families = BTreeMap::new();
+        let mut drafts = BTreeMap::new();
 
-        for family in self.families.values() {
-            let representative =
-                fold_noting_change(&family.representative, &mut changed, folder, engine).await;
-
-            for guard in &family.guards {
-                let mut labels = Vec::with_capacity(guard.labels.len());
-
-                for label in guard.labels.iter() {
-                    labels.push(fold_noting_change(label, &mut changed, folder, engine).await);
+        for (key, family) in self.families.iter() {
+            match Self::fold_family(key, family, folder, engine).await {
+                FamilyFold::Unchanged => {
+                    families.insert(key.clone(), family.clone());
                 }
 
-                terms.push((representative.clone().into_label_or_type(), labels));
+                FamilyFold::LifetimesOnly(representative) => {
+                    changed = true;
+                    families.insert(
+                        key.clone(),
+                        engine.intern(Family { representative, guards: family.guards.clone() }),
+                    );
+                }
+
+                FamilyFold::Dirty { entry, guards } => {
+                    changed = true;
+                    for FoldedGuard { decided, undecided } in guards {
+                        Self::add_entry(&mut drafts, entry.clone(), &decided, undecided, engine)
+                            .await;
+                    }
+                }
             }
         }
 
@@ -512,11 +556,66 @@ impl EffectRow2 {
             return None;
         }
 
-        Some(Self::new_effect_row(terms, engine).await)
+        Some(Self::finish(families, drafts, engine).await)
     }
 
-    /// Pairs up the representatives of two rows that are the same up to
-    /// lifetimes, or returns `None` when they aren't.
+    async fn fold_family(
+        key: &Base,
+        family: &Family,
+        folder: &mut impl TyFolder,
+        engine: &TrackedEngine,
+    ) -> FamilyFold {
+        let new_representative = family.representative.fold_with(folder, engine).await;
+
+        let mut labels_changed = false;
+        let mut guards = Vec::with_capacity(family.guards.len());
+        for guard in &family.guards {
+            let mut new_guard = FoldedGuard { decided: BTreeSet::new(), undecided: Vec::new() };
+
+            for label in guard.labels.iter() {
+                match label.fold_with(folder, engine).await {
+                    Some(new_label) => new_guard.undecided.push(new_label),
+                    None => {
+                        new_guard.decided.insert(label.clone());
+                    }
+                }
+            }
+
+            labels_changed |= !new_guard.undecided.is_empty();
+            guards.push(new_guard);
+        }
+
+        let Some(representative) = new_representative else {
+            if !labels_changed {
+                return FamilyFold::Unchanged;
+            }
+
+            let entry = family.representative.clone().into_label_or_type();
+            return FamilyFold::Dirty { entry, guards };
+        };
+
+        // decisions ignore lifetimes, so the same key keeps them
+        if key_of(&representative, engine).await == *key {
+            if !labels_changed {
+                return FamilyFold::LifetimesOnly(representative);
+            }
+
+            return FamilyFold::Dirty { entry: representative.into_label_or_type(), guards };
+        }
+
+        // rekeyed: decide every label again
+        let guards = guards
+            .into_iter()
+            .map(|guard| FoldedGuard {
+                decided: BTreeSet::new(),
+                undecided: guard.decided.into_iter().chain(guard.undecided).collect(),
+            })
+            .collect();
+
+        FamilyFold::Dirty { entry: representative.into_label_or_type(), guards }
+    }
+
+    /// Pairs up the representatives of two rows equal up to lifetimes.
     #[must_use]
     pub fn matchings<'x>(&'x self, other: &'x Self) -> Option<impl Iterator<Item = Matching<'x>>> {
         if self.families.len() != other.families.len()
@@ -541,7 +640,7 @@ impl EffectRow2 {
     /// The families of the row, by their lifetime-erased base.
     #[must_use]
     pub fn families(&self) -> impl ExactSizeIterator<Item = (&Base, &Family)> {
-        self.families.iter()
+        self.families.iter().map(|(key, family)| (key, &**family))
     }
 
     /// The terms of the row as `(representative, guard)` pairs.
@@ -584,16 +683,9 @@ impl EffectRow2 {
     pub fn is_empty(&self) -> bool { self.families.is_empty() }
 }
 
-/// Folds `value`, setting `changed` when the fold changes it.
-async fn fold_noting_change<T: TyFoldable + Clone>(
-    value: &T,
-    changed: &mut bool,
-    folder: &mut impl TyFolder,
-    engine: &TrackedEngine,
-) -> T {
-    let new_value = value.fold_with(folder, engine).await;
-    *changed |= new_value.is_some();
-    new_value.unwrap_or_else(|| value.clone())
+/// The key of `base`'s family.
+fn key_of<'a>(base: &'a Base, engine: &'a TrackedEngine) -> Erased<'a, Base> {
+    Box::pin(base.erase_lifetime(engine))
 }
 
 impl Base {
