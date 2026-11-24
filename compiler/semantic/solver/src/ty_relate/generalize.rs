@@ -3,7 +3,12 @@
 
 use qbice::storage::intern::Interned;
 use rayc_type::{
-    ty::{Ty, TyKind, args::Args, effect_row::EffectLabel, inference::Inference},
+    ty::{
+        Ty, TyKind,
+        args::Args,
+        effect_row::{EffectLabel, EffectRow2, LabelOrType},
+        inference::Inference,
+    },
     variance::Variance,
 };
 
@@ -76,7 +81,30 @@ impl Solver {
                     Ok(Ty::new_effect_row(labels, tail, self.engine()))
                 }
 
-                Ty::EffectRow2(_) => todo!("EffectRow2: generalization not yet implemented"),
+                Ty::EffectRow2(row) => {
+                    let mut entries = Vec::new();
+                    for (base, guard) in row.terms() {
+                        let entry = match base.clone().into_label_or_type() {
+                            LabelOrType::Label(label) => LabelOrType::Label(
+                                (*self
+                                    .generalize_effect_label(
+                                        var,
+                                        &self.engine().intern(label),
+                                        ambient,
+                                    )
+                                    .await?)
+                                    .clone(),
+                            ),
+                            LabelOrType::Type(ty) => {
+                                LabelOrType::Type(self.generalize(var, &ty, ambient).await?)
+                            }
+                        };
+                        // guards are lifetime-erased already
+                        entries.push((entry, guard.iter().cloned().collect()));
+                    }
+
+                    Ok(EffectRow2::new_effect_row(entries, self.engine()).await)
+                }
             }
         })
         .await

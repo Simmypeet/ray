@@ -3,7 +3,12 @@ use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     constraint::{outlives::OutlivesConstraints, ty_relate::TyRelate},
     subst::Subst,
-    ty::{Ty, application::Application, lifetime::Lifetime},
+    ty::{
+        Ty,
+        application::Application,
+        effect_row::{EffectRow2, Matching},
+        lifetime::Lifetime,
+    },
     variance::Variance,
 };
 
@@ -302,6 +307,12 @@ impl Solver {
                 self.entail_effect_row_relate(lesser, greater, variance).await.map(Step::Derived)
             }
 
+            // Until the flow solver, two such rows relate only when they are
+            // the same up to lifetimes, which relate invariantly.
+            (Ty::EffectRow2(lesser), Ty::EffectRow2(greater)) => {
+                Self::match_effect_rows2(lesser, greater)
+            }
+
             // A head variable that top-level matching may bind is bound first,
             // even to an inference variable, such as a lifetime inference
             // variable in the goal.
@@ -381,6 +392,35 @@ impl Solver {
         let is_matched = VariableKind::of_matched_lifetime(relate.lesser())
             .is_some_and(|kind| can_bind(relate_env, TyRelatingSide::Lesser, kind));
         !is_matched
+    }
+
+    /// Relates the representatives of two rows that are the same up to
+    /// lifetimes.
+    fn match_effect_rows2(lesser: &EffectRow2, greater: &EffectRow2) -> Result<Step, Error> {
+        let mut derived = Vec::new();
+        for matching in lesser.matchings(greater).ok_or(Error::Conflicted)? {
+            match matching {
+                Matching::Label(lesser, greater) => {
+                    let arguments = lesser.structural_match(greater).ok_or(Error::Conflicted)?;
+                    derived.extend(arguments.map(|(lesser, greater)| {
+                        DerivedConstraint::new_type_application_matching(
+                            lesser.clone(),
+                            greater.clone(),
+                            Variance::Invariant,
+                        )
+                    }));
+                }
+                Matching::Atom(lesser, greater) => {
+                    derived.push(DerivedConstraint::new_type_application_matching(
+                        lesser.as_ty().clone(),
+                        greater.as_ty().clone(),
+                        Variance::Invariant,
+                    ));
+                }
+            }
+        }
+
+        Ok(Step::Derived(derived))
     }
 
     /// Relates two applications of the same type constructor argument by
