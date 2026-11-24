@@ -1,25 +1,208 @@
-use qbice::StableHash;
+use std::{borrow::Cow, collections::BTreeSet};
+
+use qbice::{StableHash, storage::intern::Interned};
+use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
 
-use crate::ty::effect_row::{Base, EffectLabel, compare::LabelComparison, effect_row2::EntryView};
+use crate::ty::{
+    Ty,
+    effect_row::{Base, EffectLabel, EffectRow2, compare::LabelComparison, effect_row2::EntryView},
+    inspect::LifetimeErasable,
+};
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash)]
-pub enum Cover {
-    Matched(Base),
-    Captured(EffectLabel),
+/// What in the greater row provides a wanted entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, StableHash)]
+pub struct Cover {
+    /// Entries with the same base, to be related to the wanted one.
+    matched: Vec<Base>,
+
+    /// Labels whose handlers may receive a part of the wanted entry.
+    captured: Vec<EffectLabel>,
 }
 
-impl EntryView<'_> {
-    async fn may_have(&self, erased_label: &EffectLabel, engine: &TrackedEngine) -> bool {
-        if let Some(guard) = self.guard {
-            // the guard of this entry, has explicitly forbidden the
-            // `erased_label`, so it never may have it.
-            if guard.labels.contains(erased_label) {
+impl Cover {
+    pub fn matched(&self) -> impl Iterator<Item = &Base> { self.matched.iter() }
+
+    pub fn captured(&self) -> impl Iterator<Item = &EffectLabel> { self.captured.iter() }
+}
+
+impl EffectRow2 {
+    /// Whether `greater` has every instance of `lesser`, under any
+    /// substitution.
+    pub async fn covers(
+        lesser: &Interned<Ty>,
+        greater: &Interned<Ty>,
+        engine: &TrackedEngine,
+    ) -> bool {
+        let greater = Self::view_of(greater).collect::<Vec<_>>();
+
+        for wanted in Self::view_of(lesser) {
+            if wanted.find_cover(&greater, engine).await.is_none() {
                 return false;
             }
         }
 
-        match self.base {
+        true
+    }
+
+    /// Whether both rows have the same instances, under any substitution.
+    pub async fn covers_each_other(
+        left: &Interned<Ty>,
+        right: &Interned<Ty>,
+        engine: &TrackedEngine,
+    ) -> bool {
+        Self::covers(left, right, engine).await && Self::covers(right, left, engine).await
+    }
+}
+
+impl<'a> EntryView<'a> {
+    /// Returns how `greater` covers this entry; all of `greater` is fixed.
+    pub async fn find_cover(
+        &self,
+        greater: &[EntryView<'_>],
+        engine: &TrackedEngine,
+    ) -> Option<Cover> {
+        self.find_cover_in(greater, greater, engine).await
+    }
+
+    /// Returns how `greater` covers this entry, where only `fixed` is known for
+    /// good; the rest of `greater` only provides what the labels leave.
+    pub async fn find_cover_in(
+        &self,
+        fixed: &[EntryView<'_>],
+        greater: &[EntryView<'_>],
+        engine: &TrackedEngine,
+    ) -> Option<Cover> {
+        self.cover_with_seen(&FxHashSet::default(), fixed, greater, engine).await
+    }
+
+    /// The labels of `fixed` that capture a part of this entry, and the rest.
+    pub async fn split(
+        &self,
+        fixed: &[EntryView<'_>],
+        engine: &TrackedEngine,
+    ) -> (Vec<EffectLabel>, EntryView<'a>) {
+        self.labels_first(&FxHashSet::default(), fixed, engine).await
+    }
+
+    /// `seen` are the points being provided further up, which aren't tried
+    /// again: two guarded labels can wait for each other.
+    async fn cover_with_seen(
+        &self,
+        seen: &FxHashSet<EffectLabel>,
+        fixed: &[EntryView<'_>],
+        greater: &[EntryView<'_>],
+        engine: &TrackedEngine,
+    ) -> Option<Cover> {
+        let matched = self.outright(fixed, engine).await;
+        if !matched.is_empty() {
+            return Some(Cover { matched, captured: Vec::new() });
+        }
+
+        let (captured, rest) = self.labels_first(seen, fixed, engine).await;
+        let matched = rest.outright(greater, engine).await;
+        if matched.is_empty() {
+            return None;
+        }
+
+        Some(Cover { matched, captured })
+    }
+
+    /// The bases of the entries of `greater` with the same base that leave out
+    /// nothing this entry may have.
+    async fn outright(&self, greater: &[EntryView<'_>], engine: &TrackedEngine) -> Vec<Base> {
+        let mut matched = Vec::new();
+
+        'entries: for entry in greater {
+            if matched.contains(&*entry.base)
+                || !entry.base.has_same_shape(&self.base, engine).await
+            {
+                continue;
+            }
+
+            for excluded in entry.guard.iter() {
+                if self.may_have(excluded, engine).await {
+                    continue 'entries;
+                }
+            }
+
+            matched.push(entry.base.clone().into_owned());
+        }
+
+        matched
+    }
+
+    /// Takes out of this entry every label of `fixed` it may have and `fixed`
+    /// provides, capturing what provides it.
+    async fn labels_first(
+        &self,
+        seen: &FxHashSet<EffectLabel>,
+        fixed: &[EntryView<'_>],
+        engine: &TrackedEngine,
+    ) -> (Vec<EffectLabel>, EntryView<'a>) {
+        let own = self.base.erased_label(engine).await;
+
+        let mut points = BTreeSet::new();
+        for entry in fixed {
+            points.extend(entry.base.erased_label(engine).await);
+        }
+
+        let mut captured = Vec::new();
+        let mut provided = Vec::new();
+
+        for point in points {
+            // a label of this entry's own instance covers all of it, not a part
+            if own.as_ref() == Some(&point)
+                || seen.contains(&point)
+                || !self.may_have(&point, engine).await
+            {
+                continue;
+            }
+
+            let mut point_seen = seen.clone();
+            point_seen.extend(own.iter().cloned());
+            point_seen.insert(point.clone());
+
+            let wanted = EntryView {
+                base: Cow::Owned(Base::Label(point.clone())),
+                guard: self.guard.clone(),
+            };
+
+            let found = Box::pin(wanted.cover_with_seen(&point_seen, fixed, fixed, engine)).await;
+
+            if let Some(found) = found {
+                let labels = found
+                    .matched
+                    .into_iter()
+                    .map(|base| base.into_label().expect("a label matches only labels"))
+                    .chain(found.captured);
+
+                for label in labels {
+                    if !captured.contains(&label) {
+                        captured.push(label);
+                    }
+                }
+
+                provided.push(point);
+            }
+        }
+
+        let mut guard = self.guard.clone();
+        if !provided.is_empty() {
+            guard.to_mut().extend(provided);
+        }
+
+        (captured, EntryView { base: self.base.clone(), guard })
+    }
+
+    async fn may_have(&self, erased_label: &EffectLabel, engine: &TrackedEngine) -> bool {
+        // the guard of this entry, has explicitly forbidden the
+        // `erased_label`, so it never may have it.
+        if self.guard.contains(erased_label) {
+            return false;
+        }
+
+        match &*self.base {
             Base::Label(effect_label) => {
                 effect_label.compare(erased_label, engine).await != LabelComparison::Apart
             }
@@ -29,32 +212,23 @@ impl EntryView<'_> {
             Base::Atom(_) => true,
         }
     }
+}
 
-    async fn outright(
-        wanted: &EntryView<'_>,
-        greater: impl Iterator<Item = EntryView<'_>>,
-        engine: &TrackedEngine,
-    ) -> Option<Cover> {
-        for greater_entry in greater {
-            if !greater_entry.base.has_same_shape(wanted.base, engine).await {
-                continue;
-            }
-
-            for greater_entry_guard in greater_entry.guard.into_iter().flat_map(|x| x.labels.iter())
-            {
-                // this label is removed in the greater side and `wanted` may
-                // have it, so a part of `wanted` is not covered
-                // by `greater`.
-                if wanted.may_have(greater_entry_guard, engine).await {
-                    // there can only be one "matching" base in a single row,
-                    // so returning None here is safe.
-                    return None;
-                }
-            }
-
-            return Some(Cover::Matched(greater_entry.base.clone()));
+impl Base {
+    async fn erased_label(&self, engine: &TrackedEngine) -> Option<EffectLabel> {
+        match self {
+            Self::Label(label) => Some(label.erase_lifetime(engine).await),
+            Self::Atom(_) => None,
         }
+    }
 
-        None
+    fn into_label(self) -> Option<EffectLabel> {
+        match self {
+            Self::Label(label) => Some(label),
+            Self::Atom(_) => None,
+        }
     }
 }
+
+#[cfg(test)]
+mod test;

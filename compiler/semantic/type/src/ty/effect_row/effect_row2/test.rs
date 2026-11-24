@@ -18,18 +18,20 @@ use crate::{
 };
 
 /// The polymorphic variables every test can refer to.
-struct Fixture {
+pub(super) struct Fixture {
     /// A type variable `a`.
-    a: GlobalPolyVarID,
+    pub(super) a: GlobalPolyVarID,
+    /// A type variable `b`.
+    pub(super) b: GlobalPolyVarID,
     /// An effect row variable `r`.
-    r: GlobalPolyVarID,
+    pub(super) r: GlobalPolyVarID,
     /// An effect row variable `s`.
-    s: GlobalPolyVarID,
+    pub(super) s: GlobalPolyVarID,
 }
 
-/// Creates an engine whose single owner declares `a`, `r`, and `s`, so that
-/// their kinds can be queried.
-async fn fixture() -> (TrackedEngine, Fixture) {
+/// Creates an engine whose single owner declares `a`, `b`, `r`, and `s`, so
+/// that their kinds can be queried.
+pub(super) async fn fixture() -> (TrackedEngine, Fixture) {
     let mut engine = Engine::new_with(
         qbice::serialize::Plugin::default(),
         InMemoryFactory,
@@ -50,6 +52,7 @@ async fn fixture() -> (TrackedEngine, Fixture) {
     };
     let mut poly_vars = PolyVarMap::new();
     let a = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).unwrap();
+    let b = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).unwrap();
     let r = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("r"), span)).unwrap();
     let s = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("s"), span)).unwrap();
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
@@ -59,6 +62,7 @@ async fn fixture() -> (TrackedEngine, Fixture) {
 
     (Arc::new(engine).tracked().await, Fixture {
         a: GlobalPolyVarID::new(owner, a),
+        b: GlobalPolyVarID::new(owner, b),
         r: GlobalPolyVarID::new(owner, r),
         s: GlobalPolyVarID::new(owner, s),
     })
@@ -67,7 +71,7 @@ async fn fixture() -> (TrackedEngine, Fixture) {
 fn effect_id(id: u128) -> GlobalSymbolID { TargetID::TEST.make_global(SymbolID::from_u128(id)) }
 
 /// The label of effect `id` applied to `args`.
-fn label(
+pub(super) fn label(
     id: u128,
     args: impl IntoIterator<Item = Interned<Ty>>,
     engine: &TrackedEngine,
@@ -75,7 +79,7 @@ fn label(
     EffectLabel::new(effect_id(id), Args::new(args, engine))
 }
 
-fn int32(engine: &TrackedEngine) -> Interned<Ty> {
+pub(super) fn int32(engine: &TrackedEngine) -> Interned<Ty> {
     Ty::new_primitive(Primitive::Integer(Integer::Int32), engine)
 }
 
@@ -88,12 +92,12 @@ fn int32_ref(lifetime: Lifetime, engine: &TrackedEngine) -> Interned<Ty> {
     )
 }
 
-fn poly(id: GlobalPolyVarID, engine: &TrackedEngine) -> Interned<Ty> {
+pub(super) fn poly(id: GlobalPolyVarID, engine: &TrackedEngine) -> Interned<Ty> {
     Ty::new_poly_var(id, engine)
 }
 
 /// Builds a row through the smart constructor.
-async fn row(
+pub(super) async fn row(
     entries: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
@@ -131,7 +135,7 @@ fn assert_entries(ty: &Interned<Ty>, expected: impl IntoIterator<Item = (Base, V
     assert_eq!(entries_of(ty), normalized(expected));
 }
 
-fn atom(ty: Interned<Ty>) -> Base { Base::Atom(EffectAtom(ty)) }
+pub(super) fn atom(ty: Interned<Ty>) -> Base { Base::Atom(EffectAtom(ty)) }
 
 /// A fold to apply to a row.
 enum Folding<'a> {

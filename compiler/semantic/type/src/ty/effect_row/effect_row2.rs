@@ -428,13 +428,13 @@ impl EffectRow2 {
 
         let common = Self::common_guard(&guards);
 
-        // - In a single family, there may be several guards, each with several
-        //   excluded labels.
-        // - Like: `[[a, b, ...], [c, d, ...], [e, f,...], ...]` (common guard
-        //   labels are excluded)
-        // - We'd like to see that, if we pick one label from each guard, is
-        //   there a combination of labels picked from each guard, that are all
-        //   compatible with each other (i.e. not apart).
+        // - In a single family, there may be several guards, each with several excluded
+        //   labels.
+        // - Like: `[[a, b, ...], [c, d, ...], [e, f,...], ...]` (common guard labels
+        //   are excluded)
+        // - We'd like to see that, if we pick one label from each guard, is there a
+        //   combination of labels picked from each guard, that are all compatible with
+        //   each other (i.e. not apart).
         // - If so, that family `may_coincide`, and we cannot join it.
 
         // this scenario should show why we need this elaborate `may_coincide`
@@ -709,20 +709,37 @@ pub enum AtomState {
     Stuck,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash)]
+/// One term of a row. Owned parts let cover build terms that aren't in a row.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryView<'a> {
-    base: &'a Base,
-    guard: Option<&'a Guard>,
+    base: Cow<'a, Base>,
+    guard: Cow<'a, BTreeSet<EffectLabel>>,
 }
 
 impl EffectRow2 {
     pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> {
-        self.families.iter().flat_map(|(_, fam)| {
+        self.families.values().flat_map(|fam| {
             fam.guards.iter().map(move |guard| EntryView {
-                base: &fam.representative,
-                guard: if guard.labels.is_empty() { None } else { Some(guard) },
+                base: Cow::Borrowed(&fam.representative),
+                guard: Cow::Borrowed(&guard.labels),
             })
         })
+    }
+
+    /// The entries of the row `ty`, which may be a lone atom.
+    pub fn view_of(ty: &Interned<Ty>) -> impl Iterator<Item = EntryView<'_>> {
+        let (row, atom) = match &**ty {
+            Ty::EffectRow2(row) => (Some(row), None),
+            Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => (None, Some(ty)),
+            Ty::EffectRow(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => {
+                panic!("must be an effect row or an atom, found {ty:?}")
+            }
+        };
+
+        row.into_iter().flat_map(Self::view).chain(atom.map(|ty| EntryView {
+            base: Cow::Owned(Base::Atom(EffectAtom(ty.clone()))),
+            guard: Cow::Owned(BTreeSet::new()),
+        }))
     }
 }
 
