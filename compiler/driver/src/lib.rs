@@ -209,6 +209,8 @@ impl Session {
                 )
                 .await;
 
+            input_session.set_input(rayc_target::EffectRow2Key, argument.use_effect_row_2()).await;
+
             rayc_source_file_impl::refresh_source_file_executors(&mut input_session).await;
 
             rayc_corelib::initialize(&mut input_session).await;
@@ -337,6 +339,12 @@ pub async fn run(
     let Some(artifact) = session.invocation.artifact() else {
         return ExitCode::SUCCESS;
     };
+
+    // Lowering past the checks doesn't handle `EffectRow2` yet.
+    if argument.use_effect_row_2() {
+        report_term.report_simple_error("cannot build with `use_effect_row_2` yet");
+        return ExitCode::FAILURE;
+    }
 
     let entry_point = if artifact.requires_entry_point() {
         match validate_entry_point(&session.engine, session.target_id).await {

@@ -57,6 +57,7 @@ async fn reproduce() {
         .await;
     session.set_input(rayc_target::NameKey { target_id }, session.intern_unsized(name)).await;
     session.set_input(rayc_target::IRVerificationKey { target_id }, false).await;
+    session.set_input(rayc_target::EffectRow2Key, false).await;
 
     // Each document has its own engine and single root source. Assign its
     // identity directly so new, unsaved files need not exist on disk.

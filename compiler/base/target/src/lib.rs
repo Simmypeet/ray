@@ -125,6 +125,7 @@ pub struct Global<ID> {
 
 /// The input to the compiler.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Args, Builder)]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches, not a state")]
 pub struct Input {
     /// The source file or project to compile.
     ///
@@ -175,6 +176,12 @@ pub struct Input {
     #[clap(skip = false)]
     #[builder(default = false)]
     verify_ir: bool,
+
+    /// Checks effects with `EffectRow2`; an internal knob until the
+    /// migration is done.
+    #[clap(skip = false)]
+    #[builder(default = false)]
+    use_effect_row_2: bool,
 }
 
 /// The output of the compiler.
@@ -502,6 +509,9 @@ impl Arguments {
     /// Enables verification of finalized function IR for this invocation.
     pub const fn enable_ir_verification(&mut self) { self.command.input_mut().verify_ir = true; }
 
+    #[must_use]
+    pub const fn use_effect_row_2(&self) -> bool { self.command.input().use_effect_row_2 }
+
     /// Returns whether the program is built with the heap check.
     #[must_use]
     pub const fn heap_check(&self) -> bool {
@@ -759,6 +769,27 @@ pub struct IRVerificationKey {
     /// The target ID to retrieve the IR verification flag for.
     pub target_id: TargetID,
 }
+
+/// A query for whether effects are checked with `EffectRow2`.
+///
+/// It's global: rows of different targets meet at every call into another.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    qbice::Query,
+)]
+#[value(bool)]
+#[extend(name = uses_effect_row_2, by_val)]
+pub struct EffectRow2Key;
 
 /// A query for retrieving all the target IDs, including the downstream
 /// dependencies.

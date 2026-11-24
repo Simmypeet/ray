@@ -13,6 +13,8 @@ use rayc_driver::{
 use rayc_target::{Arguments, Input};
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
+mod shadow;
+
 #[test_generator::test_resources("compiler/e2e/test/check/**/main.ray")]
 fn main(resource: &str) {
     stacker::maybe_grow(3 * 1024 * 1024, 8 * 1024 * 1024, || {
@@ -53,6 +55,15 @@ fn main(resource: &str) {
     });
 }
 
+/// The rewrites applied to a rendered fixture before it's compared.
+const FILTERS: [(&str, &str); 3] = [
+    // windows paths to unix paths
+    (r"\\\\?([\w\d.])", "/$1"),
+    (r"\r\n", "\n"),
+    // a generic IO error message
+    (r": [^(\r\n:]*\(os error (\d+)\)", ": general IO error (os error $1)"),
+];
+
 /// A rendered diagnostic with the byte range of its primary highlight in the
 /// fixture, or `None` when it points at another file or nowhere.
 struct Diagnostic {
@@ -62,9 +73,13 @@ struct Diagnostic {
 
 /// Checks the fixture and renders every diagnostic of the `check` query, its
 /// notes included.
-async fn check(file_path: &Path) -> Vec<Diagnostic> {
-    let input =
-        Input::builder().path(file_path.to_path_buf()).target_seed(0).verify_ir(true).build();
+async fn check(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
+    let input = Input::builder()
+        .path(file_path.to_path_buf())
+        .target_seed(0)
+        .verify_ir(true)
+        .use_effect_row_2(use_effect_row_2)
+        .build();
     let arguments = Arguments::new_check(input);
 
     let mut err_writer = Vec::new();
@@ -192,16 +207,12 @@ fn render(source: &str, diagnostics: &[Diagnostic]) -> String {
 
 async fn test(file_path: &Path) {
     let source = std::fs::read_to_string(file_path).unwrap();
-    let snapshot = render(&source, &check(file_path).await);
+    let snapshot = render(&source, &check(file_path, false).await);
 
     let mut settings = insta::Settings::clone_current();
-
-    // Convert windows paths to Unix Paths.
-    settings.add_filter(r"\\\\?([\w\d.])", "/$1");
-    // Convert crlf to lf.
-    settings.add_filter(r"\r\n", "\n");
-    // Replace the IO error message with a generic one.
-    settings.add_filter(r": [^(\r\n:]*\(os error (\d+)\)", ": general IO error (os error $1)");
+    for (pattern, replacement) in FILTERS {
+        settings.add_filter(pattern, replacement);
+    }
 
     let full_path = std::fs::canonicalize(file_path).unwrap();
     settings.set_snapshot_path(full_path.parent().unwrap());
