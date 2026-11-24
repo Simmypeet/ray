@@ -51,7 +51,7 @@ impl Build for EffectRowKey {
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
         // Extern definitions have no effect annotation syntax to resolve.
         if engine.get_symbol_kind(symbol_id).await == SymbolKind::ExternDef {
-            return Output::new(Ty::new_effect_row([], None, engine), engine);
+            return Output::new(Ty::new_row([], None, engine).await, engine);
         }
 
         let syntax = engine.get_effect_row_syntax(symbol_id).await;
@@ -72,8 +72,8 @@ impl Build for EffectRowKey {
             .and_then(rayc_syntax::effect_row::EffectRowAnnotation::effect_row)
         {
             Some(syntax) => resolver.resolve_effect_row(&syntax).await,
-            None if syntax.is_some() => Ty::new_error(TyKind::EffectRow, engine),
-            None => Ty::new_effect_row([], None, engine),
+            None if syntax.is_some() => Ty::new_error(TyKind::of_effect_rows(engine).await, engine),
+            None => Ty::new_row([], None, engine).await,
         };
 
         Output::new_with(effect_row, diagnostics.into_vec(), obligations.into_vec(), engine)

@@ -358,23 +358,25 @@ async fn declare_type_parameters(
                     lifetime_parameter(engine, &lifetime, storage)
                 }
                 Some(TypeParameterKind::Variable(parameter)) => {
-                    parameter.name().map(|identifier| {
-                        match crate::associated_type_kind::resolve_kind(parameter.kind_ascription())
-                        {
-                            rayc_type::ty::TyKind::Star => {
-                                PolyVar::new_type(identifier.kind.0.clone(), identifier.span())
-                            }
-                            rayc_type::ty::TyKind::EffectRow => {
-                                PolyVar::new_effect(identifier.kind.0.clone(), identifier.span())
-                            }
-                            rayc_type::ty::TyKind::EffectRow2 => {
-                                PolyVar::new_effect2(identifier.kind.0.clone(), identifier.span())
-                            }
-                            rayc_type::ty::TyKind::Instance | rayc_type::ty::TyKind::Lifetime => {
-                                unreachable!(
-                                    "kind ascriptions cannot declare dictionaries or lifetimes"
-                                )
-                            }
+                    let kind = crate::associated_type_kind::resolve_kind(
+                        parameter.kind_ascription(),
+                        engine,
+                    )
+                    .await;
+                    parameter.name().map(|identifier| match kind {
+                        rayc_type::ty::TyKind::Star => {
+                            PolyVar::new_type(identifier.kind.0.clone(), identifier.span())
+                        }
+                        rayc_type::ty::TyKind::EffectRow => {
+                            PolyVar::new_effect(identifier.kind.0.clone(), identifier.span())
+                        }
+                        rayc_type::ty::TyKind::EffectRow2 => {
+                            PolyVar::new_effect2(identifier.kind.0.clone(), identifier.span())
+                        }
+                        rayc_type::ty::TyKind::Instance | rayc_type::ty::TyKind::Lifetime => {
+                            unreachable!(
+                                "kind ascriptions cannot declare dictionaries or lifetimes"
+                            )
                         }
                     })
                 }

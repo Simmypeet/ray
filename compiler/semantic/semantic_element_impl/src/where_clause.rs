@@ -223,8 +223,15 @@ impl Build for DeclaredKey {
                         ));
                     }
                 }
+                // checked from phase 3 of the `EffectRow2` migration on
                 Constraint::AgreementPredicate(predicate) => {
-                    resolver.report_requires_new_effect_system(predicate.span());
+                    if TyKind::of_effect_rows(engine).await == TyKind::EffectRow {
+                        resolver.report_requires_new_effect_system(predicate.span());
+                        continue;
+                    }
+                    for row in predicate.left().into_iter().chain(predicate.right()) {
+                        let _ = resolver.resolve_effect_row(&row).await;
+                    }
                 }
                 Constraint::MarkerPredicate(predicate) => {
                     // Incomplete predicates already have parser diagnostics.
@@ -465,11 +472,11 @@ async fn elaborate_callable(
         if let Some(row) = annotation.effect_row() {
             resolver.resolve_effect_row(&row).await
         } else {
-            Ty::new_error(TyKind::EffectRow, engine)
+            Ty::new_error(TyKind::of_effect_rows(engine).await, engine)
         }
     } else {
         // If no effect row is specified, the callable has an empty effect row.
-        Ty::new_effect_row([], None, engine)
+        Ty::new_row([], None, engine).await
     };
     resolver.replace_lifetime_elision(elision);
 

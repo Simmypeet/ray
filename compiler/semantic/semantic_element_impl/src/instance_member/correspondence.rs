@@ -1,6 +1,8 @@
 //! Pairs the polymorphic variables of a trait member with those of its
 //! implementation.
 
+use std::collections::BTreeMap;
+
 use qbice::storage::intern::Interned;
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_qbice::TrackedEngine;
@@ -16,7 +18,12 @@ use rayc_type::{
     signature::{get_effect_row, get_return_type},
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
-    ty::{Ty, args::Args, self_instance::SelfInstance},
+    ty::{
+        Ty,
+        args::Args,
+        effect_row::{Base, EffectLabel, EffectRow2},
+        self_instance::SelfInstance,
+    },
 };
 
 use super::diagnostic::{Compatibility, Mismatch};
@@ -184,15 +191,27 @@ impl<'a> Correspondence<'a> {
         // is that we do, because the when trait's signature are
         // applied with substitution to the instance's signature, the
         // types may be further reduced and may affect the pairing.
+        let mut positions = Vec::new();
         for ((_, expected), (_, actual)) in expected.parameters.iter().zip(actual.parameters.iter())
         {
             let expected = expected.ty().apply_subst_or_clone(substitution, engine).await;
-            self.pair_types(&expected, actual.ty());
+            positions.push((expected, actual.ty().clone()));
         }
         let expected_return = expected.return_type.apply_subst_or_clone(substitution, engine).await;
-        self.pair_types(&expected_return, &actual.return_type);
+        positions.push((expected_return, actual.return_type.clone()));
         let expected_effect = expected.effect_row.apply_subst_or_clone(substitution, engine).await;
-        self.pair_types(&expected_effect, &actual.effect_row);
+        positions.push((expected_effect, actual.effect_row.clone()));
+
+        // a pair found later can settle a row term that was ambiguous earlier
+        loop {
+            let paired = self.pairs.len();
+            for (expected, actual) in &positions {
+                self.pair_types(expected, actual);
+            }
+            if self.pairs.len() == paired {
+                break;
+            }
+        }
     }
 
     /// Pairs the variables at the same positions of `expected` and `actual`,
@@ -237,9 +256,68 @@ impl<'a> Correspondence<'a> {
                     self.pair_types(expected, actual);
                 }
             }
-            Ty::EffectRow2(_) => todo!("EffectRow2: correspondence not yet implemented"),
+            Ty::EffectRow2(expected) => {
+                if let Ty::EffectRow2(actual) = actual {
+                    self.pair_effect_rows2(expected, actual);
+                }
+            }
             Ty::Inference(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => {}
         }
+    }
+
+    /// Pairs the terms that still have an unpaired variable, where that is
+    /// unambiguous: a label of an effect, or an atom, that each row has once.
+    fn pair_effect_rows2(&mut self, expected: &EffectRow2, actual: &EffectRow2) {
+        // by effect, with the atoms under `None`
+        let mut groups = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
+        for (base, _) in expected.terms() {
+            if self.has_unpaired(base, self.trait_member_id) {
+                let effect = base.as_label().map(EffectLabel::effect_symbol_id);
+                groups.entry(effect).or_default().0.push(base);
+            }
+        }
+        for (base, _) in actual.terms() {
+            if self.has_unpaired(base, self.instance_member_id) {
+                let effect = base.as_label().map(EffectLabel::effect_symbol_id);
+                groups.entry(effect).or_default().1.push(base);
+            }
+        }
+
+        for (expected, actual) in groups.into_values() {
+            if let ([expected], [actual]) = (&*expected, &*actual) {
+                self.pair_bases(expected, actual);
+            }
+        }
+    }
+
+    /// Pairs two terms of the same group: labels of one effect, or atoms.
+    fn pair_bases(&mut self, expected: &Base, actual: &Base) {
+        match (expected, actual) {
+            (Base::Label(expected), Base::Label(actual)) => {
+                for (expected, actual) in expected.structural_match(actual).into_iter().flatten() {
+                    self.pair_types(expected, actual);
+                }
+            }
+            (Base::Atom(expected), Base::Atom(actual)) => {
+                self.pair_types(expected.as_ty(), actual.as_ty());
+            }
+            (Base::Label(_), Base::Atom(_)) | (Base::Atom(_), Base::Label(_)) => {
+                unreachable!("a group holds only labels or only atoms")
+            }
+        }
+    }
+
+    /// Whether `base` mentions a variable of `member_id` that isn't paired
+    /// yet.
+    fn has_unpaired(&self, base: &Base, member_id: GlobalSymbolID) -> bool {
+        base.iter().flat_map(Ty::recursive_iter).filter_map(Ty::as_poly_var).any(|poly_var| {
+            poly_var.parent_id() == member_id
+                && if member_id == self.trait_member_id {
+                    !self.pairs.contains_key(&poly_var.id())
+                } else {
+                    !self.paired_instance_poly_vars.contains(&poly_var.id())
+                }
+        })
     }
 
     /// Pairs two member-local type parameters of the same kind, unless either

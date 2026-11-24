@@ -384,7 +384,8 @@ async fn conformance_executor(
         use rayc_type::associated_type_kind::get_associated_type_kind;
         if let Some(ascription) = engine.get_kind_ascription_syntax(symbol_id).await {
             let expected = engine.get_associated_type_kind(trait_member_id).await;
-            let actual = crate::associated_type_kind::resolve_kind(Some(ascription.clone()));
+            let actual =
+                crate::associated_type_kind::resolve_kind(Some(ascription.clone()), engine).await;
             if actual != expected {
                 compatibility.report_at(
                     Mismatch::AssociatedTypeKind { expected, actual },
