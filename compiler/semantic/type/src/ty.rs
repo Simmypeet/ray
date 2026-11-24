@@ -1,4 +1,6 @@
 use qbice::{Decode, Encode, Identifiable, StableHash};
+use rayc_qbice::TrackedEngine;
+use rayc_target::uses_effect_row_2;
 
 use crate::{
     poly_var::GlobalPolyVarID,
@@ -144,6 +146,20 @@ pub enum TyKind {
 }
 
 impl TyKind {
+    /// The kind of every effect row: `EffectRow2` once `use_effect_row_2` is
+    /// set.
+    pub async fn of_effect_rows(engine: &TrackedEngine) -> Self {
+        if engine.uses_effect_row_2().await { Self::EffectRow2 } else { Self::EffectRow }
+    }
+
+    #[must_use]
+    pub const fn is_effect_row(self) -> bool {
+        match self {
+            Self::EffectRow | Self::EffectRow2 => true,
+            Self::Star | Self::Instance | Self::Lifetime => false,
+        }
+    }
+
     #[must_use]
     pub const fn kind_name_with_article(&self) -> &'static str {
         match self {

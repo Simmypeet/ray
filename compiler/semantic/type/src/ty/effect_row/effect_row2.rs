@@ -30,6 +30,9 @@ pub struct EffectAtom(Interned<Ty>);
 impl EffectAtom {
     #[must_use]
     pub fn into_ty(self) -> Interned<Ty> { self.0 }
+
+    #[must_use]
+    pub const fn as_ty(&self) -> &Interned<Ty> { &self.0 }
 }
 
 impl EffectAtom {
@@ -46,6 +49,7 @@ impl EffectAtom {
                         AtomState::Rigid
                     }
                 }
+                View::Error => AtomState::Rigid,
                 _ => panic!(
                     "must be either polyvar, inference, or instance application, found {:?}",
                     self.0
@@ -285,7 +289,10 @@ impl EffectRow2 {
                     }
                 }
 
-                Ty::Application(app) if app.is_instance_associated() => {
+                // an error is an atom, so that it isn't reported again
+                Ty::Application(app)
+                    if app.is_instance_associated() || matches!(app.view(), View::Error) =>
+                {
                     let base = Base::Atom(EffectAtom(ty.clone()));
                     Self::add_term(drafts, base, decided, excluded, engine).await;
                 }
@@ -694,7 +701,24 @@ fn key_of<'a>(base: &'a Base, engine: &'a TrackedEngine) -> Erased<'a, Base> {
 }
 
 impl Base {
-    fn into_label_or_type(self) -> LabelOrType {
+    #[must_use]
+    pub const fn as_label(&self) -> Option<&EffectLabel> {
+        match self {
+            Self::Label(label) => Some(label),
+            Self::Atom(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_atom(&self) -> Option<&EffectAtom> {
+        match self {
+            Self::Label(_) => None,
+            Self::Atom(atom) => Some(atom),
+        }
+    }
+
+    #[must_use]
+    pub fn into_label_or_type(self) -> LabelOrType {
         match self {
             Self::Label(label) => LabelOrType::Label(label),
             Self::Atom(atom) => LabelOrType::Type(atom.0),

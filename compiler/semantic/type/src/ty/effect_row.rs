@@ -17,7 +17,9 @@ use crate::{
 pub mod compare;
 mod effect_row2;
 
-pub use effect_row2::{AtomState, Base, EffectAtom, EffectRow2, Family, Guard, Matching};
+pub use effect_row2::{
+    AtomState, Base, EffectAtom, EffectRow2, Family, Guard, LabelOrType, Matching,
+};
 
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,

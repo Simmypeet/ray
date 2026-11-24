@@ -13,7 +13,7 @@ use crate::{
         application::{Application, Constant, View as ApplicationView},
         args::Args,
         effect_row,
-        effect_row::EffectRow,
+        effect_row::{EffectRow, EffectRow2, LabelOrType},
         lifetime::Lifetime,
     },
 };
@@ -484,6 +484,38 @@ impl Ty {
         match (labels.is_empty(), tail) {
             (true, Some(tail)) => tail,
             (_, tail) => engine.intern(Self::EffectRow(EffectRow::new(labels, tail, engine))),
+        }
+    }
+
+    /// Creates the effect row `{labels | tail}` in the representation in use.
+    pub async fn new_row(
+        labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
+        tail: Option<Interned<Self>>,
+        engine: &TrackedEngine,
+    ) -> Interned<Self> {
+        let kind = TyKind::of_effect_rows(engine).await;
+        Self::new_row_of_kind(kind, labels, tail, engine).await
+    }
+
+    /// Creates the effect row `{labels | tail}` of `kind`, either row kind.
+    pub async fn new_row_of_kind(
+        kind: TyKind,
+        labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
+        tail: Option<Interned<Self>>,
+        engine: &TrackedEngine,
+    ) -> Interned<Self> {
+        match kind {
+            TyKind::EffectRow => Self::new_effect_row(labels, tail, engine),
+            TyKind::EffectRow2 => {
+                let labels = labels
+                    .into_iter()
+                    .map(|label| (LabelOrType::Label((*label).clone()), Vec::new()));
+                let tail = tail.map(|tail| (LabelOrType::Type(tail), Vec::new()));
+                EffectRow2::new_effect_row(labels.chain(tail), engine).await
+            }
+            TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
+                panic!("{kind:?} is not an effect row kind")
+            }
         }
     }
 }

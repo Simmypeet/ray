@@ -12,7 +12,9 @@ use crate::{
     poly_var::{Key as PolyVarKey, PolyVarMap},
     ty::{
         InferenceConstraint, Mutability, Ty, TyKind, application,
-        application::View as ApplicationView, lifetime::Lifetime,
+        application::View as ApplicationView,
+        effect_row::{Base, EffectRow2},
+        lifetime::Lifetime,
     },
 };
 
@@ -91,7 +93,20 @@ impl Ty {
                     }
                 }
 
-                Self::EffectRow2(_row) => todo!("EffectRow2: implement display context"),
+                Self::EffectRow2(row) => {
+                    let labels = row
+                        .terms()
+                        .flat_map(|(base, guard)| base.as_label().into_iter().chain(guard.iter()));
+                    for label in labels {
+                        Self::collect_symbol_display_context(
+                            engine,
+                            label.effect_symbol_id(),
+                            poly_var_maps,
+                            symbol_names,
+                        )
+                        .await;
+                    }
+                }
             }
         }
     }
@@ -341,6 +356,60 @@ impl TyDisplay<'_> {
         f.write_char(']')
     }
 
+    /// Writes the unguarded labels as one `{…}`, then the other terms, all
+    /// joined by `+`.
+    fn fmt_effect_row2(&self, row: &EffectRow2, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (labels, others): (Vec<_>, Vec<_>) =
+            row.terms().partition(|(base, guard)| guard.is_empty() && base.as_label().is_some());
+        let terms = usize::from(!labels.is_empty()) + others.len();
+
+        if terms == 0 || !labels.is_empty() {
+            f.write_char('{')?;
+            for (index, label) in labels.iter().filter_map(|(base, _)| base.as_label()).enumerate()
+            {
+                if index > 0 {
+                    f.write_str(", ")?;
+                }
+                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
+            }
+            f.write_char('}')?;
+        }
+
+        for (index, (base, guard)) in others.iter().enumerate() {
+            if index > 0 || !labels.is_empty() {
+                f.write_str(" + ")?;
+            }
+
+            let parenthesize = terms > 1 && !guard.is_empty();
+            if parenthesize {
+                f.write_char('(')?;
+            }
+
+            self.fmt_row_base(base, f)?;
+            for label in *guard {
+                f.write_str(" - ")?;
+                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
+            }
+
+            if parenthesize {
+                f.write_char(')')?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn fmt_row_base(&self, base: &Base, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match base {
+            Base::Label(label) => {
+                f.write_char('{')?;
+                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
+                f.write_char('}')
+            }
+            Base::Atom(atom) => self.fmt_ty(atom.as_ty(), f),
+        }
+    }
+
     fn fmt_ty(&self, ty: &Ty, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match ty {
             Ty::Application(ty_application) => match ty_application.view() {
@@ -449,7 +518,7 @@ impl TyDisplay<'_> {
                 f.write_char('}')
             }
 
-            Ty::EffectRow2(_row) => todo!("EffectRow2: implement display"),
+            Ty::EffectRow2(row) => self.fmt_effect_row2(row, f),
         }
     }
 }
