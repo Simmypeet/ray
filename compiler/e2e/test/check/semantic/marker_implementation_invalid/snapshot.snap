@@ -30,13 +30,6 @@ expression: snapshot
    ┆    ╰╴     ━━━━━━━ symbol `Missing` is not found
    ┆
 14 │ impl Send for IntContainer.Item
-   │               ^^^^^^^^^^^^^^^^^
-   ┆ [error]: invalid marker implementation head
-   ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:14:15
-   ┆    │
-   ┆ 14 │ impl Send for IntContainer.Item
-   ┆    ╰╴              ━━━━━━━━━━━━━━━━━ associated types are not allowed in marker implementation heads
-   ┆
 15 │ impl[a] Send for a
    │                  ^
    ┆ [error]: invalid marker implementation head

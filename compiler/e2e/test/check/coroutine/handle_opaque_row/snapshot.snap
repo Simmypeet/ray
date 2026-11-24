@@ -18,8 +18,6 @@ expression: snapshot
    ┆ [error]: cannot handle `{Yield[int32]}`: it is not visible in `co.Effect`, the effect the coroutine has left to handle
    ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_opaque_row/main.ray:12:14
    ┆    │
-   ┆ 10 │   def opaqueAssociated(k: core.Continuation[(), c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> () \ co.Effect where (co.Return …
-   ┆    │       ──────────────── function body effect `co.Effect` is checked against its signature here
    ┆ 11 │ ┌     handle k():
    ┆ 12 │ │         case Yield[int32].yield(value) resume next:
    ┆    │ │              ━━━━━━━━━━━━━━━━━━ the coroutine is not known to perform this effect
@@ -37,13 +35,11 @@ expression: snapshot
    ┆ [error]: cannot handle `{Yield[int32]}`: it is not visible in `{Ask | rest}`, the effect the coroutine has left to handle
    ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_opaque_row/main.ray:19:14
    ┆    │
-   ┆ 17 │   def opaqueTail[c, rest: Effect](k: core.Continuation[(), c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> () \ rest where (co.R…
-   ┆    │       ────────── function body effect `{Ask}` is checked against its signature here
    ┆ 18 │ ┌     handle k():
    ┆ 19 │ │         case Yield[int32].yield(value) resume next:
    ┆    │ │              ━━━━━━━━━━━━━━━━━━ the coroutine is not known to perform this effect
    ┆ 20 │ │             pass
-   ┆    ╰╴└────────────────┘ effect `{Ask}` introduced here
+   ┆    ╰╴└────────────────┘ effect `{Ask | {any}}` introduced here
    ┆
 20 │             pass
 21 │

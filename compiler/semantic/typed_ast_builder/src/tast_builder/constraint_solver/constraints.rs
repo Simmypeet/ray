@@ -248,7 +248,9 @@ impl TAstBuilder {
                 residual_effect.clone(),
                 self.ambient_effect(),
                 span,
-                EffectUnificationSource::EffectSharing,
+                EffectUnificationSource::EffectIntroduction {
+                    original_effect: residual_effect.clone(),
+                },
             ),
         ];
 
@@ -264,22 +266,6 @@ impl TAstBuilder {
 
         self.push_constraints(constraints).await;
         residual_effect
-    }
-
-    pub(crate) async fn push_function_effect_constraint(
-        &mut self,
-        function_name_span: RelativeSpan,
-    ) {
-        let body_effect = self.function_map.effect_of(self.current_typed_function_id()).clone();
-        let signature_effect = self.effect_row_of_current_function().await;
-
-        self.push_effect_unification_constraint(
-            signature_effect,
-            body_effect,
-            function_name_span,
-            EffectUnificationSource::FunctionBodyEffect,
-        )
-        .await;
     }
 
     /// Requires `handled` to be visible in `coroutine_effect`, the effect of

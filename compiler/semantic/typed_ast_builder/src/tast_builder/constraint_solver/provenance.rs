@@ -98,7 +98,6 @@ pub enum EffectUnificationSource {
     EffectIntroduction {
         original_effect: Interned<Ty>,
     },
-    FunctionBodyEffect,
 
     /// The clauses of a `handle` handle `handled`, which therefore has to be
     /// visible in the effect of the coroutine.
@@ -196,12 +195,12 @@ impl EffectUnificationSource {
     /// Returns whether the source only requires the effects of something to be
     /// a part of those of what contains it.
     ///
-    /// A signature has to match the body it is checked against, and a handled
-    /// effect has to be visible in the coroutine's row, so neither is one.
+    /// A handled effect has to be visible in the coroutine's row, so it is not
+    /// one.
     pub(super) const fn relates_part_of_effect(&self) -> bool {
         match self {
             Self::EffectSharing | Self::EffectIntroduction { .. } => true,
-            Self::FunctionBodyEffect | Self::HandledEffect { .. } => false,
+            Self::HandledEffect { .. } => false,
         }
     }
 }
@@ -389,13 +388,6 @@ impl Provenance {
                         span: origin.span,
                     });
                 }
-                EffectUnificationSource::FunctionBodyEffect => {
-                    sites.push(ResolvedEffectUnificationSite {
-                        effect_row: self.latest_type(&origin.greater, solver).await,
-                        source: self.latest_effect_source(&origin.source, solver).await,
-                        span: origin.span,
-                    });
-                }
                 EffectUnificationSource::HandledEffect { handled } => {
                     sites.push(ResolvedEffectUnificationSite {
                         effect_row: self.latest_type(handled, solver).await,
@@ -435,9 +427,6 @@ impl Provenance {
                 }
             }
             EffectUnificationSource::EffectSharing => EffectUnificationSource::EffectSharing,
-            EffectUnificationSource::FunctionBodyEffect => {
-                EffectUnificationSource::FunctionBodyEffect
-            }
             EffectUnificationSource::HandledEffect { handled } => {
                 EffectUnificationSource::HandledEffect {
                     handled: self.latest_type(handled, solver).await,

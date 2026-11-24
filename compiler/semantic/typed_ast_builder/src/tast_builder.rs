@@ -12,7 +12,7 @@ use rayc_syntax::def::ParameterList;
 use rayc_type::{
     signature::{get_effect_row, get_return_type},
     subst::MutSubstitutable,
-    ty::{InferenceConstraint, Ty, TyKind, application::ClosureID, inference::GenInfer},
+    ty::{Ty, TyKind, application::ClosureID},
 };
 use rayc_typed_ast::{
     TypedAst,
@@ -94,10 +94,10 @@ impl TAstBuilder {
     pub(crate) const fn current_def_id(&self) -> GlobalSymbolID { self.current_def_id }
 
     pub async fn new(engine: TrackedEngine, current_def_id: GlobalSymbolID) -> Self {
-        let mut constraint_solver = ConstraintSolver::new(engine.clone(), current_def_id).await;
-        let root_effect = engine.intern(Ty::Inference(
-            constraint_solver.gen_infer(TyKind::EffectRow, InferenceConstraint::Any),
-        ));
+        let constraint_solver = ConstraintSolver::new(engine.clone(), current_def_id).await;
+
+        // The body performs in the row its signature declares.
+        let root_effect = engine.get_effect_row(current_def_id).await;
 
         // the parameters and the names declared at the top of the body are
         // visible in the body; the name of a def whose body is missing stands
@@ -420,11 +420,6 @@ impl TAstBuilder {
             TypedContext::OperationHandler(context) => context.return_type().clone(),
             TypedContext::Thunk(context) => context.return_type().clone(),
         }
-    }
-
-    #[must_use]
-    pub(crate) async fn effect_row_of_current_function(&self) -> Interned<Ty> {
-        self.engine.get_effect_row(self.current_def_id).await
     }
 
     #[must_use]

@@ -4,8 +4,7 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
-use rayc_source_file::SourceElement;
-use rayc_symbol::{GlobalSymbolID, span::get_span, symbol_kind::get_all_def_with_body_ids};
+use rayc_symbol::{GlobalSymbolID, symbol_kind::get_all_def_with_body_ids};
 use rayc_target::TargetID;
 use rayc_typed_ast::{TypedAst, name_binding::Source, typed_function::TypedFunctionLocalID};
 
@@ -67,15 +66,9 @@ impl TAstBuilder {
         let Some(body_syn) = self.def_body_syntax_of_current_function().await else {
             return;
         };
-        let body_span = body_syn.span();
-
         for stmt in body_syn.statements().filter_map(rayc_syntax::Passable::into_option) {
             self.bind_statement(&stmt).await;
         }
-
-        let function_name_span =
-            self.engine().get_span(self.current_def_id()).await.unwrap_or(body_span);
-        self.push_function_effect_constraint(function_name_span).await;
     }
 }
 

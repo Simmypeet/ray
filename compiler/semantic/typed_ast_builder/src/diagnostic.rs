@@ -1340,12 +1340,6 @@ impl Report for IncompatibleEffectRows {
                 let original_effect = original_effect.display(engine).await;
                 format!("effect `{original_effect}` cannot be introduced into `{greater}`")
             }
-            EffectUnificationSource::FunctionBodyEffect => {
-                format!(
-                    "function body effects do not match its signature: expected `{lesser}`, but \
-                     found `{greater}`"
-                )
-            }
             EffectUnificationSource::HandledEffect { handled } => {
                 let handled = handled.display(engine).await;
                 format!(
@@ -1360,9 +1354,6 @@ impl Report for IncompatibleEffectRows {
             EffectUnificationSource::EffectIntroduction { .. } => {
                 "this expression introduces an incompatible effect"
             }
-            EffectUnificationSource::FunctionBodyEffect => {
-                "the function body has effects outside its signature"
-            }
             EffectUnificationSource::HandledEffect { .. } => {
                 "the coroutine is not known to perform this effect"
             }
@@ -1375,11 +1366,6 @@ impl Report for IncompatibleEffectRows {
                 EffectUnificationSource::EffectIntroduction { original_effect } => {
                     let original_effect = original_effect.display(engine).await;
                     format!("effect `{original_effect}` introduced here")
-                }
-                EffectUnificationSource::FunctionBodyEffect => {
-                    format!(
-                        "function body effect `{effect_row}` is checked against its signature here"
-                    )
                 }
                 EffectUnificationSource::EffectSharing => {
                     format!("effect row `{effect_row}` is composed here")

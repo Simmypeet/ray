@@ -21,18 +21,16 @@ expression: snapshot
 17 │
 18 │ # ERROR: `Yield` has no operation named `next`.
 19 │ def unknown() -> int32:
-   │     ^^^^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{Yield[int32]}`
-   ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:19:5
-   ┆    │
-   ┆ 19 │   def unknown() -> int32:
-   ┆    │       ━━━━━━━ the function body has effects outside its signature
-   ┆ 20 │ ┌     handle coro numbers():
-   ┆ 21 │ │         case Yield.next(value) resume k:
-   ┆ 22 │ │             pass
-   ┆    ╰╴└────────────────┘ effect `{Yield[int32]}` introduced here
-   ┆
 20 │     handle coro numbers():
+   │     ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: effect `{Yield[int32]}` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:20:5
+   ┆    │
+   ┆ 20 │ ┏     handle coro numbers():
+   ┆ 21 │ ┃         case Yield.next(value) resume k:
+   ┆ 22 │ ┃             pass
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
+   ┆
 21 │         case Yield.next(value) resume k:
    │                    ^^^^
    ┆ [error]: symbol `next` is not found
@@ -48,18 +46,16 @@ expression: snapshot
 26 │
 27 │ # ERROR: a clause names an effect operation.
 28 │ def notOperation() -> int32:
-   │     ^^^^^^^^^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{Yield[int32]}`
-   ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:28:5
-   ┆    │
-   ┆ 28 │   def notOperation() -> int32:
-   ┆    │       ━━━━━━━━━━━━ the function body has effects outside its signature
-   ┆ 29 │ ┌     handle coro numbers():
-   ┆ 30 │ │         case numbers() resume k:
-   ┆ 31 │ │             pass
-   ┆    ╰╴└────────────────┘ effect `{Yield[int32]}` introduced here
-   ┆
 29 │     handle coro numbers():
+   │     ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: effect `{Yield[int32]}` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:29:5
+   ┆    │
+   ┆ 29 │ ┏     handle coro numbers():
+   ┆ 30 │ ┃         case numbers() resume k:
+   ┆ 31 │ ┃             pass
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
+   ┆
 30 │         case numbers() resume k:
    │              ^^^^^^^
    ┆ [error]: a clause of a `handle` expects an effect operation
