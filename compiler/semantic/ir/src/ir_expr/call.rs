@@ -48,7 +48,6 @@ pub enum CallTarget {
 pub struct Call {
     target: CallTarget,
     arguments: Vec<IRExprID>,
-    effect: Interned<Ty>,
 }
 
 impl CallTarget {
@@ -128,7 +127,6 @@ impl VisitType for Call {
                 }
             }
         }
-        visitor.visit_type(&self.effect, site);
     }
 }
 
@@ -148,7 +146,6 @@ impl VisitTypeMut for Call {
                 }
             }
         }
-        visitor.visit_type_mut(&mut self.effect, site);
     }
 }
 
@@ -172,7 +169,6 @@ impl VisitTypeMutAsync for Call {
                 }
             }
         }
-        visitor.visit_type_mut_async(&mut self.effect, site).await;
     }
 }
 
@@ -182,9 +178,8 @@ impl Call {
         function_id: GlobalSymbolID,
         arguments: Vec<IRExprID>,
         subst: Subst,
-        effect: Interned<Ty>,
     ) -> Self {
-        Self { target: CallTarget::Direct { function_id, subst }, arguments, effect }
+        Self { target: CallTarget::Direct { function_id, subst }, arguments }
     }
 
     #[must_use]
@@ -193,7 +188,6 @@ impl Call {
         trait_def_id: GlobalSymbolID,
         trait_def_subst: Subst,
         arguments: Vec<IRExprID>,
-        effect: Interned<Ty>,
     ) -> Self {
         Self {
             target: CallTarget::UnresolvedInstanceAssociated {
@@ -202,7 +196,6 @@ impl Call {
                 trait_def_subst,
             },
             arguments,
-            effect,
         }
     }
 
@@ -211,10 +204,6 @@ impl Call {
 
     #[must_use]
     pub fn arguments(&self) -> &[IRExprID] { &self.arguments }
-
-    /// Returns the conservative ambient effect row at this invocation site.
-    #[must_use]
-    pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 
     /// Returns the effect row the callee performs: the one its signature
     /// declares, instantiated at this call.

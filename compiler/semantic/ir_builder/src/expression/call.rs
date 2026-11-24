@@ -30,14 +30,13 @@ impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
         let typed_expression = context.expression(expression.id());
         let span = typed_expression.span();
         let ty = typed_expression.ty().clone();
-        let effect = typed_expression.effect().clone();
         let call = expression.node();
         // Ray evaluates the callee before call arguments, then arguments from left to
         // right.
         match call.target() {
             CallTarget::Direct { function_id, subst } => {
                 let arguments = self.lower_call_arguments(context, call).await;
-                let call = IrCall::new_direct(*function_id, arguments, subst.clone(), effect);
+                let call = IrCall::new_direct(*function_id, arguments, subst.clone());
                 LoweredExpression::RValue(
                     self.emit_suspendable_expression(IRExpr::new(IRExprKind::Call(call), span, ty))
                         .await,
@@ -55,7 +54,6 @@ impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
                     *trait_def_id,
                     trait_def_subst.clone(),
                     arguments,
-                    effect,
                 );
                 LoweredExpression::RValue(
                     self.emit_suspendable_expression(IRExpr::new(IRExprKind::Call(call), span, ty))

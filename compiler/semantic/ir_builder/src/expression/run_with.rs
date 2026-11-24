@@ -81,7 +81,7 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
             handler_capture_drops,
             handler_capture_map,
             handlers,
-            typed_expression.effect().clone(),
+            run_with.residual_effect().clone(),
         );
 
         LoweredExpression::RValue(
