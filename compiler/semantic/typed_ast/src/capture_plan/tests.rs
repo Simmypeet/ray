@@ -119,10 +119,7 @@ impl TestMap {
 
     fn expression(&mut self, function: TypedFunctionID, kind: TypedExprKind) -> TypedExprID {
         let span = self.span();
-        self.functions.insert_expression(
-            function,
-            TypedExpr::new(kind, span, self.ty.clone(), self.effect.clone()),
-        )
+        self.functions.insert_expression(function, TypedExpr::new(kind, span, self.ty.clone()))
     }
 
     fn closure(&mut self) -> TypedFunctionID {

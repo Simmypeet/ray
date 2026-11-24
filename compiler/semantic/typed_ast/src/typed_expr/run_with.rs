@@ -1,8 +1,11 @@
-use qbice::{Decode, Encode, StableHash};
+use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::FxHashMap;
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::{GlobalSymbolID, SymbolID};
-use rayc_type::subst::{MutSubstitutable, Subst};
+use rayc_type::{
+    subst::{MutSubstitutable, Subst, Substitutable},
+    ty::Ty,
+};
 
 use crate::{
     typed_expr::{SubExprs, TypedExprID},
@@ -18,6 +21,7 @@ pub struct RunWith {
     /// Each of the symbol IDs in this map is the operation handler under the
     /// `effect`
     operation_handlers: FxHashMap<SymbolID, TypedFunctionID>,
+    residual_effect: Interned<Ty>,
 }
 
 impl RunWith {
@@ -27,8 +31,9 @@ impl RunWith {
         effect_substitution: Subst,
         body: TypedFunctionID,
         operation_handlers: FxHashMap<SymbolID, TypedFunctionID>,
+        residual_effect: Interned<Ty>,
     ) -> Self {
-        Self { effect, effect_substitution, body, operation_handlers }
+        Self { effect, effect_substitution, body, operation_handlers, residual_effect }
     }
 
     #[must_use]
@@ -45,6 +50,11 @@ impl RunWith {
         self.operation_handlers.values().copied()
     }
 
+    /// What the body performs besides the handled effect; the handlers run in
+    /// it too.
+    #[must_use]
+    pub const fn residual_effect(&self) -> &Interned<Ty> { &self.residual_effect }
+
     #[must_use]
     pub fn operation_handler_entries(
         &self,
@@ -60,5 +70,6 @@ impl SubExprs for RunWith {
 impl MutSubstitutable for RunWith {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.effect_substitution.apply_mut_subst(subst, engine).await;
+        self.residual_effect.apply_in_place(subst, engine).await;
     }
 }

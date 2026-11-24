@@ -208,23 +208,17 @@ pub struct TypedExpr {
     kind: TypedExprKind,
     span: RelativeSpan,
     ty: Interned<Ty>,
-    effect: Interned<Ty>,
 }
 
 impl TypedExpr {
     #[must_use]
-    pub const fn new(
-        kind: TypedExprKind,
-        span: RelativeSpan,
-        ty: Interned<Ty>,
-        effect: Interned<Ty>,
-    ) -> Self {
-        Self { kind, span, ty, effect }
+    pub const fn new(kind: TypedExprKind, span: RelativeSpan, ty: Interned<Ty>) -> Self {
+        Self { kind, span, ty }
     }
 
     #[must_use]
-    pub const fn new_error(span: RelativeSpan, ty: Interned<Ty>, effect: Interned<Ty>) -> Self {
-        Self { kind: TypedExprKind::Errored(Errored::new_empty()), span, ty, effect }
+    pub const fn new_error(span: RelativeSpan, ty: Interned<Ty>) -> Self {
+        Self { kind: TypedExprKind::Errored(Errored::new_empty()), span, ty }
     }
 
     #[must_use]
@@ -232,9 +226,8 @@ impl TypedExpr {
         children: Vec<errored::ErroredChild>,
         span: RelativeSpan,
         ty: Interned<Ty>,
-        effect: Interned<Ty>,
     ) -> Self {
-        Self { kind: TypedExprKind::Errored(Errored::new(children)), span, ty, effect }
+        Self { kind: TypedExprKind::Errored(Errored::new(children)), span, ty }
     }
 
     #[must_use]
@@ -244,16 +237,12 @@ impl TypedExpr {
     pub const fn ty(&self) -> &Interned<Ty> { &self.ty }
 
     #[must_use]
-    pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
-
-    #[must_use]
     pub const fn kind(&self) -> &TypedExprKind { &self.kind }
 }
 
 impl MutSubstitutable for TypedExpr {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.ty.apply_in_place(subst, engine).await;
-        self.effect.apply_in_place(subst, engine).await;
 
         match &mut self.kind {
             TypedExprKind::Call(call) => call.apply_mut_subst(subst, engine).await,

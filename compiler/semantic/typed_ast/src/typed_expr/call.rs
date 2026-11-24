@@ -49,6 +49,7 @@ pub enum CallTarget {
 pub struct Call {
     target: CallTarget,
     arguments: Vec<TypedExprID>,
+    effect: Interned<Ty>,
 }
 
 impl Call {
@@ -57,8 +58,9 @@ impl Call {
         function_id: GlobalSymbolID,
         arguments: Vec<TypedExprID>,
         subst: Subst,
+        effect: Interned<Ty>,
     ) -> Self {
-        Self { target: CallTarget::Direct { function_id, subst }, arguments }
+        Self { target: CallTarget::Direct { function_id, subst }, arguments, effect }
     }
 
     #[must_use]
@@ -67,6 +69,7 @@ impl Call {
         trait_def_id: GlobalSymbolID,
         trait_def_subst: Subst,
         arguments: Vec<TypedExprID>,
+        effect: Interned<Ty>,
     ) -> Self {
         Self {
             target: CallTarget::UnresolvedInstanceAssociated {
@@ -75,6 +78,7 @@ impl Call {
                 trait_def_subst,
             },
             arguments,
+            effect,
         }
     }
 
@@ -84,8 +88,13 @@ impl Call {
         operation_id: GlobalSymbolID,
         arguments: Vec<TypedExprID>,
         subst: Subst,
+        effect: Interned<Ty>,
     ) -> Self {
-        Self { target: CallTarget::EffectOperation { effect_id, operation_id, subst }, arguments }
+        Self {
+            target: CallTarget::EffectOperation { effect_id, operation_id, subst },
+            arguments,
+            effect,
+        }
     }
 
     #[must_use]
@@ -93,6 +102,10 @@ impl Call {
 
     #[must_use]
     pub fn arguments(&self) -> &[TypedExprID] { &self.arguments }
+
+    /// The ambient effect row at this call: that of the enclosing function.
+    #[must_use]
+    pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 
     /// The substitution instantiating the type parameters of the called
     /// symbol, including those of its enclosing effect for an operation.
@@ -111,6 +124,8 @@ impl Call {
 
 impl MutSubstitutable for Call {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
+        self.effect.apply_in_place(subst, engine).await;
+
         match &mut self.target {
             CallTarget::Direct { subst: call_subst, .. }
             | CallTarget::EffectOperation { subst: call_subst, .. } => {
