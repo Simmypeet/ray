@@ -1,5 +1,5 @@
 //! Declaration constraints written as
-//! `where (left = right, T: Marker, T: 'a, ...)`.
+//! `where (left = right, T: Marker, T: 'a, e ~ f, ...)`.
 //!
 //! The keyword and opening parenthesis stay on the declaration header's line.
 //! Inside the parentheses, newlines are insignificant and commas separate
@@ -17,6 +17,7 @@ use rayc_parser::{
 
 use crate::{
     Keyword, Punctuation,
+    effect_row::EffectRow,
     path::Path,
     r#type::{Lifetime, Type},
 };
@@ -68,10 +69,37 @@ impl TypeEquality {
 
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    /// Two effect rows that agree: no label of one can capture a part of the
+    /// other.
+    pub struct AgreementPredicate {
+        pub left: EffectRow = ast::<EffectRow>(),
+        pub tilde: Punctuation = '~',
+        pub right_operand: AgreementRightOperand = ast::<AgreementRightOperand>()
+    }
+}
+
+// Kept apart from the left operand, as `EqualityRightOperand` is.
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    pub struct AgreementRightOperand {
+        pub effect_row: EffectRow = ast::<EffectRow>()
+    }
+}
+
+impl AgreementPredicate {
+    #[must_use]
+    pub fn right(&self) -> Option<EffectRow> {
+        self.right_operand().and_then(|operand| operand.effect_row())
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     pub enum Constraint {
         TypeEquality(TypeEquality = ast::<TypeEquality>()),
         OutlivesPredicate(OutlivesPredicate = ast::<OutlivesPredicate>()),
-        MarkerPredicate(MarkerPredicate = ast::<MarkerPredicate>())
+        MarkerPredicate(MarkerPredicate = ast::<MarkerPredicate>()),
+        AgreementPredicate(AgreementPredicate = ast::<AgreementPredicate>())
     }
 }
 

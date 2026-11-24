@@ -6,7 +6,11 @@ use rayc_parser::{
     parser::{ParserExt, ast},
 };
 
-use crate::{Identifier, Keyword, Punctuation, effect_row::ConcreteEffectRow, path::Path};
+use crate::{
+    Identifier, Keyword, Punctuation,
+    effect_row::{EffectRow, EffectRowOperation},
+    path::Path,
+};
 
 abstract_tree::abstract_tree! {
     #[derive(
@@ -185,9 +189,12 @@ abstract_tree::abstract_tree! {
         Pointer(Pointer = ast::<Pointer>()),
         Reference(Reference = ast::<Reference>()),
         Lifetime(Lifetime = ast::<Lifetime>()),
-        Tuple(Tuple = ast::<Tuple>()),
-        EffectRow(ConcreteEffectRow = ast::<ConcreteEffectRow>()),
-        Path(Path = ast::<Path>())
+        // a type followed by `+` or `-` starts an effect row instead.
+        // PERF: This is purely about the performance of parsing.
+        // Once we add a proper memo table system, we can remove this "hack".
+        Tuple(Tuple = ast::<Tuple>().not_followed_by(ast::<EffectRowOperation>())),
+        Path(Path = ast::<Path>().not_followed_by(ast::<EffectRowOperation>())),
+        EffectRow(EffectRow = ast::<EffectRow>())
     }
 }
 

@@ -127,6 +127,15 @@ pub trait ParserExt {
         Lookahead(self)
     }
 
+    /// Parses `self`, then fails if `after` would succeed next, so that a
+    /// longer alternative of a choice can take over.
+    fn not_followed_by<A>(self, after: A) -> NotFollowedBy<Self, A>
+    where
+        Self: Sized,
+    {
+        NotFollowedBy { parser: self, after }
+    }
+
     /// Repeats the `self` parser withe a `separator` parser in between. The
     /// parser will be ran until all of the tokens are consumed in the
     /// branch.
@@ -1102,6 +1111,37 @@ impl<I: Interner, C: Parser<I>, P: Parser<I>> Parser<I> for CommitIf<C, P> {
 }
 
 impl<C, P: Output<Extract = One>> Output for CommitIf<C, P> {
+    type Extract = One;
+    type Output<'a> = P::Output<'a>;
+
+    fn output<'a>(&self, node: &'a crate::concrete_tree::Node) -> Option<Self::Output<'a>> {
+        P::output(&self.parser, node)
+    }
+}
+
+/// See [`ParserExt::not_followed_by`] for more information.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NotFollowedBy<P, A> {
+    /// The parser whose tree is produced.
+    pub parser: P,
+
+    /// The parser that must fail after [`Self::parser`].
+    pub after: A,
+}
+
+impl<I: Interner, P: Parser<I>, A: Parser<I>> Parser<I> for NotFollowedBy<P, A> {
+    fn parse(&self, state: &mut State<I>) -> Result<(), Unexpected> {
+        self.parser.parse(state)?;
+
+        let checkpoint = state.checkpoint();
+        let followed = self.after.parse(state).is_ok();
+        state.restore(checkpoint);
+
+        if followed { Err(Unexpected) } else { Ok(()) }
+    }
+}
+
+impl<P: Output<Extract = One>, A> Output for NotFollowedBy<P, A> {
     type Extract = One;
     type Output<'a> = P::Output<'a>;
 
