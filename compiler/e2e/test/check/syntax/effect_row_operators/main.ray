@@ -1,0 +1,28 @@
+eff Ask:
+    def ask() -> int32
+
+eff State[t]:
+    def get() -> t
+
+
+# `+` and `-` read left to right; each row is one diagnostic
+def lift(f: def() -> () \ e + {Ask} - State[int32]) -> () \ e + {Ask}:
+    return ()
+
+
+def grouped(f: def() -> () \ (e + g) - Ask) -> () \ {Ask} + (e - State[int32]):
+    return ()
+
+
+# a row in type position
+def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = {Ask} + e):
+    return ()
+
+
+def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + {Ask}):
+    return ()
+
+
+# OK: the old syntax is unchanged
+def plain(f: def() -> () \ {Ask | e}) -> () \ {Ask | e}:
+    return ()

@@ -102,6 +102,11 @@ impl Resolver<'_> {
         self.handler.receive(Diagnostic::ExpectedValueType(crate::ExpectedValueType::new(span)));
     }
 
+    pub fn report_requires_new_effect_system(&self, span: RelativeSpan) {
+        self.handler
+            .receive(Diagnostic::RequiresNewEffectSystem(crate::RequiresNewEffectSystem { span }));
+    }
+
     pub fn report_unsupported_callable_type(&self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::UnsupportedCallableType(crate::UnsupportedCallableType { span }));

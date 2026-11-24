@@ -1,0 +1,74 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Ask:
+ 2 │     def ask() -> int32
+ 3 │
+ 4 │ eff State[t]:
+ 5 │     def get() -> t
+ 6 │
+ 7 │
+ 8 │ # `+` and `-` read left to right; each row is one diagnostic
+ 9 │ def lift(f: def() -> () \ e + {Ask} - State[int32]) -> () \ e + {Ask}:
+   │                           ^^^^^^^^^^^^^^^^^^^^^^^^
+   │                                                             ^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆   ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:9:27
+   ┆   │
+   ┆ 9 │ def lift(f: def() -> () \ e + {Ask} - State[int32]) -> () \ e + {Ask}:
+   ┆   ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆   ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:9:61
+   ┆   │
+   ┆ 9 │ def lift(f: def() -> () \ e + {Ask} - State[int32]) -> () \ e + {Ask}:
+   ┆   ╰╴                                                            ━━━━━━━━━
+   ┆
+10 │     return ()
+11 │
+12 │
+13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ {Ask} + (e - State[int32]):
+   │                             ^^^^^^^^^^^^^^
+   │                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:13:29
+   ┆    │
+   ┆ 13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ {Ask} + (e - State[int32]):
+   ┆    ╰╴                            ━━━━━━━━━━━━━━
+   ┆
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:13:52
+   ┆    │
+   ┆ 13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ {Ask} + (e - State[int32]):
+   ┆    ╰╴                                                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆
+14 │     return ()
+15 │
+16 │
+17 │ # a row in type position
+18 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = {Ask} + e):
+   │                                                                                 ^^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:18:81
+   ┆    │
+   ┆ 18 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = {Ask} + e):
+   ┆    ╰╴                                                                                ━━━━━━━━━━
+   ┆
+19 │     return ()
+20 │
+21 │
+22 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + {Ask}):
+   │                                                                ^^^^^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:22:64
+   ┆    │
+   ┆ 22 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + {Ask}):
+   ┆    ╰╴                                                               ━━━━━━━━━━━━━
+   ┆
+23 │     return ()
+24 │
+25 │
+26 │ # OK: the old syntax is unchanged
+27 │ def plain(f: def() -> () \ {Ask | e}) -> () \ {Ask | e}:
+28 │     return ()

@@ -25,7 +25,9 @@ use rayc_symbol::{
 use rayc_syntax::{
     Identifier,
     def::{Callable, ParameterEntry, ParameterList, ParameterType},
-    effect_row::{ConcreteEffectRow, EffectRow as EffectRowSyntax},
+    effect_row::{
+        ConcreteEffectRow, EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm,
+    },
     given::{GivenArguments, GivenParameterList, GivenParameters},
     path::{Path, PathRoot, PathSegment},
     r#type::{Lifetime as LifetimeSyntax, Type as TypeSyntax},
@@ -218,7 +220,7 @@ impl Discovery<'_> {
     /// `expected`.
     async fn discover_type(&mut self, ty: &TypeSyntax, expected: TyKind) {
         match ty {
-            TypeSyntax::EffectRow(row) => Box::pin(self.discover_concrete_effect_row(row)).await,
+            TypeSyntax::EffectRow(row) => Box::pin(self.discover_effect_row(row)).await,
             TypeSyntax::Primitive(_) => {}
             TypeSyntax::Pointer(pointer) => {
                 if let Some(pointed_type) = pointer.pointed_type() {
@@ -273,11 +275,39 @@ impl Discovery<'_> {
         self.introduce_elided = introduce_elided;
     }
 
-    /// Discovers the variables in an effect-row annotation.
+    /// Discovers the variables in an effect row.
     async fn discover_effect_row(&mut self, effect_row: &EffectRowSyntax) {
-        match effect_row {
-            EffectRowSyntax::Path(path) => self.discover_path(path, TyKind::EffectRow).await,
-            EffectRowSyntax::ConcreteEffectRow(row) => self.discover_concrete_effect_row(row).await,
+        if let Some(term) = effect_row.term() {
+            self.discover_effect_row_term(&term).await;
+        }
+
+        for operation in effect_row.operations() {
+            match operation {
+                EffectRowOperation::Union(union) => {
+                    if let Some(term) = union.term() {
+                        self.discover_effect_row_term(&term).await;
+                    }
+                }
+                // a label names an effect, but its arguments may introduce
+                // variables
+                EffectRowOperation::Exclusion(exclusion) => {
+                    if let Some(label) = exclusion.label() {
+                        self.discover_path_arguments(&label).await;
+                    }
+                }
+            }
+        }
+    }
+
+    async fn discover_effect_row_term(&mut self, term: &EffectRowTerm) {
+        match term {
+            EffectRowTerm::Path(path) => self.discover_path(path, TyKind::EffectRow).await,
+            EffectRowTerm::ConcreteEffectRow(row) => self.discover_concrete_effect_row(row).await,
+            EffectRowTerm::Parenthesized(parenthesized) => {
+                if let Some(row) = parenthesized.effect_row() {
+                    Box::pin(self.discover_effect_row(&row)).await;
+                }
+            }
         }
     }
 

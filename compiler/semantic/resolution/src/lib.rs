@@ -46,6 +46,8 @@ pub enum Diagnostic {
     /// A path resolving to something other than a value type.
     ExpectedValueType(ExpectedValueType),
     UnsupportedCallableType(UnsupportedCallableType),
+    /// An effect row written with `+`, `-` or `~`.
+    RequiresNewEffectSystem(RequiresNewEffectSystem),
     TooManyGivenArguments(TooManyGivenArguments),
     /// An explicit instance does not satisfy its given parameter.
     TraitRefCheck(TraitRefCheck),
@@ -99,6 +101,7 @@ impl Report for Diagnostic {
             Self::MissingTraitTypeDeclaration(diagnostic) => diagnostic.report(engine).await,
             Self::ExpectedValueType(diagnostic) => diagnostic.report(engine).await,
             Self::UnsupportedCallableType(diagnostic) => diagnostic.report(engine).await,
+            Self::RequiresNewEffectSystem(diagnostic) => diagnostic.report(engine).await,
             Self::TooManyGivenArguments(diagnostic) => diagnostic.report(engine).await,
             Self::TraitRefCheck(diagnostic) => diagnostic.report(engine).await,
             Self::PathSegmentNotFound(diagnostic) => diagnostic.report(engine).await,
@@ -792,6 +795,33 @@ impl Report for UnsupportedCallableType {
                 "callable syntax is only supported as a complete parameter type on ordinary \
                  definitions",
             )
+            .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
+            .build()
+    }
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+)]
+pub struct RequiresNewEffectSystem {
+    span: RelativeSpan,
+}
+
+impl Report for RequiresNewEffectSystem {
+    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+        Rendered::builder()
+            .message("`+`, `-` and `~` on effect rows requires the new effect system")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
     }

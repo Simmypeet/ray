@@ -223,6 +223,9 @@ impl Build for DeclaredKey {
                         ));
                     }
                 }
+                Constraint::AgreementPredicate(predicate) => {
+                    resolver.report_requires_new_effect_system(predicate.span());
+                }
                 Constraint::MarkerPredicate(predicate) => {
                     // Incomplete predicates already have parser diagnostics.
                     let (Some(implementor_syntax), Some(marker_syntax)) =

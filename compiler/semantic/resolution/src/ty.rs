@@ -7,7 +7,7 @@ use rayc_symbol::{
     GlobalSymbolID, symbol_kind::SymbolKind, syntax::get_type_parameter_list_syntax,
 };
 use rayc_syntax::{
-    effect_row::EffectRow as EffectRowSyntax,
+    effect_row::{EffectRow as EffectRowSyntax, EffectRowTerm},
     path::{Path, PathSegment},
     r#type::{Primitive as PrimitiveSyntax, Type as TypeSyntax},
 };
@@ -340,11 +340,28 @@ impl Resolver<'_> {
     /// Resolves effect-row syntax relative to this resolver's site.
     #[must_use]
     pub async fn resolve_effect_row(&mut self, syntax: &EffectRowSyntax) -> Interned<Ty> {
-        match syntax {
-            EffectRowSyntax::Path(path) => {
+        if syntax.operations().next().is_some() {
+            self.report_requires_new_effect_system(syntax.span());
+            return self.new_error_type(TyKind::EffectRow);
+        }
+
+        // an incomplete row already has a parser diagnostic
+        match syntax.term() {
+            Some(term) => self.resolve_effect_row_term(&term).await,
+            None => self.new_error_type(TyKind::EffectRow),
+        }
+    }
+
+    async fn resolve_effect_row_term(&mut self, term: &EffectRowTerm) -> Interned<Ty> {
+        match term {
+            EffectRowTerm::Path(path) => {
                 Box::pin(self.resolve_type_path(path, TyKind::EffectRow)).await
             }
-            EffectRowSyntax::ConcreteEffectRow(effect_row) => {
+            EffectRowTerm::Parenthesized(parenthesized) => match parenthesized.effect_row() {
+                Some(row) => Box::pin(self.resolve_effect_row(&row)).await,
+                None => self.new_error_type(TyKind::EffectRow),
+            },
+            EffectRowTerm::ConcreteEffectRow(effect_row) => {
                 let mut labels = Vec::new();
 
                 for path in effect_row.effects() {
@@ -422,10 +439,7 @@ impl Resolver<'_> {
         recovery_kind: TyKind,
     ) -> Interned<Ty> {
         match syntax {
-            TypeSyntax::EffectRow(row) => {
-                Box::pin(self.resolve_effect_row(&EffectRowSyntax::ConcreteEffectRow(row.clone())))
-                    .await
-            }
+            TypeSyntax::EffectRow(row) => Box::pin(self.resolve_effect_row(row)).await,
             TypeSyntax::Primitive(primitive) => {
                 let primitive = match primitive {
                     PrimitiveSyntax::Int8(_) => Primitive::Integer(Integer::Int8),
