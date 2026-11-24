@@ -30,21 +30,17 @@ impl Bind<StructInitializationSyntax> for TAstBuilder {
         let fields = self.bind_struct_initializers(syn.fields()).await;
 
         let Some(path) = syn.path() else {
-            return self
-                .push_error_expression_with_expression_children(
-                    syn.span(),
-                    fields.into_iter().filter_map(|(_, expression)| expression),
-                )
-                .await;
+            return self.push_error_expression_with_expression_children(
+                syn.span(),
+                fields.into_iter().filter_map(|(_, expression)| expression),
+            );
         };
 
         let Ok(PathResolution::Struct(struct_)) = self.resolve_path(&path).await else {
-            return self
-                .push_error_expression_with_expression_children(
-                    syn.span(),
-                    fields.into_iter().filter_map(|(_, expression)| expression),
-                )
-                .await;
+            return self.push_error_expression_with_expression_children(
+                syn.span(),
+                fields.into_iter().filter_map(|(_, expression)| expression),
+            );
         };
 
         // Resolve field names while retaining the initializer order from the source.
@@ -115,12 +111,10 @@ impl Bind<StructInitializationSyntax> for TAstBuilder {
         }
 
         if has_error {
-            return self
-                .push_error_expression_with_expression_children(
-                    syn.span(),
-                    fields.into_iter().filter_map(|(_, expression)| expression),
-                )
-                .await;
+            return self.push_error_expression_with_expression_children(
+                syn.span(),
+                fields.into_iter().filter_map(|(_, expression)| expression),
+            );
         }
 
         self.insert_expression(
@@ -128,7 +122,6 @@ impl Bind<StructInitializationSyntax> for TAstBuilder {
             syn.span(),
             struct_.into_struct_type(self.engine()),
         )
-        .await
     }
 }
 

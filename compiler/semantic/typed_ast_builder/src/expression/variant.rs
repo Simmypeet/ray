@@ -50,18 +50,16 @@ impl TAstBuilder {
                         .build(),
                 ));
 
-                return self
-                    .push_error_expression_with_expression_children(
-                        span,
-                        arguments.into_iter().flatten(),
-                    )
-                    .await;
+                return self.push_error_expression_with_expression_children(
+                    span,
+                    arguments.into_iter().flatten(),
+                );
             }
         };
 
         // The value has the type of the enum, which carries the arguments the
         // variant is named with.
         let enum_ty = Ty::new_enum(enum_.symbol_id(), enum_.args().clone(), self.engine());
-        self.insert_expression(Variant::new(variant.symbol_id(), payload), span, enum_ty).await
+        self.insert_expression(Variant::new(variant.symbol_id(), payload), span, enum_ty)
     }
 }

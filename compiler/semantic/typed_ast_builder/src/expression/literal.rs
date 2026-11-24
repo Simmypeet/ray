@@ -32,7 +32,7 @@ impl Bind<LiteralSyntax> for TAstBuilder {
             }
 
             LiteralSyntax::Numeric(numeric) => {
-                return self.bind_numeric_literal(numeric, syn.span()).await;
+                return self.bind_numeric_literal(numeric, syn.span());
             }
             LiteralSyntax::String(token) => (
                 Literal::String(token.kind.0.clone()),
@@ -40,20 +40,16 @@ impl Bind<LiteralSyntax> for TAstBuilder {
             ),
         };
 
-        self.insert_expression(TypedExprKind::Literal(literal), syn.span(), ty).await
+        self.insert_expression(TypedExprKind::Literal(literal), syn.span(), ty)
     }
 }
 
 impl TAstBuilder {
     /// Binds a numeric literal. A suffix such as `i8` in `23i8` fixes the
     /// literal's type; otherwise the type is inferred, defaulting to `int32`.
-    async fn bind_numeric_literal(
-        &mut self,
-        syn: &NumericLiteral,
-        span: RelativeSpan,
-    ) -> TypedExprID {
+    fn bind_numeric_literal(&mut self, syn: &NumericLiteral, span: RelativeSpan) -> TypedExprID {
         let Some(numeric) = syn.numeric() else {
-            return self.push_error_expression(span).await;
+            return self.push_error_expression(span);
         };
         let digits = numeric.kind.0;
 
@@ -66,7 +62,7 @@ impl TAstBuilder {
                 self.push_diagnostic(Diagnostic::NumericLiteralTooLarge(
                     NumericLiteralTooLarge::builder().literal(digits).span(span).build(),
                 ));
-                return self.push_error_expression(span).await;
+                return self.push_error_expression(span);
             }
 
             // The lexer only produces non-empty sequences of ASCII digits.
@@ -82,8 +78,7 @@ impl TAstBuilder {
             None => self.new_numeric_type_inference(),
         };
 
-        let id =
-            self.insert_expression(TypedExprKind::Literal(Literal::Numeric(value)), span, ty).await;
+        let id = self.insert_expression(TypedExprKind::Literal(Literal::Numeric(value)), span, ty);
 
         // The literal's type may still be an inference variable here, so its
         // range is checked once every type has been inferred.

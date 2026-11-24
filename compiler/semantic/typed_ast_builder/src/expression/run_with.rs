@@ -1,4 +1,4 @@
-use std::{collections::hash_map::Entry, ops::Not};
+use std::{collections::hash_map::Entry, ops::Not, pin::Pin};
 
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
@@ -36,10 +36,14 @@ impl Bind<RunWithSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: RunWithSyntax) -> TypedExprID {
         let unit = Ty::new_unit(self.engine());
         let Some(effect) = syn.effect() else {
-            return self.insert_expression(Errored::new_empty(), syn.span(), unit).await;
+            return self.insert_expression(Errored::new_empty(), syn.span(), unit);
         };
-        let Ok(effect) = self.resolve_effect_path(&effect).await else {
-            return self.insert_expression(Errored::new_empty(), syn.span(), unit).await;
+        // Erased: the resolution's future overflows the `Send` check here.
+        // This is Rust compiler's fault!!!
+        let resolution: Pin<Box<dyn Future<Output = _> + Send + '_>> =
+            Box::pin(self.resolve_effect_path(&effect));
+        let Ok(effect) = resolution.await else {
+            return self.insert_expression(Errored::new_empty(), syn.span(), unit);
         };
 
         let effect_id = effect.symbol_id();
@@ -52,16 +56,24 @@ impl Bind<RunWithSyntax> for TAstBuilder {
 
         let (body_function, return_type) = self.build_run_with_body(&syn).await;
 
-        let run_with =
-            RunWith::new(effect_id, effect_substitution, body_function, operation_handlers);
-        let handler_functions = run_with.operation_handlers().collect::<Vec<_>>();
-        let expression_id =
-            self.insert_expression_without_effect_composition(run_with, syn.span(), return_type);
-
-        self.compose_run_with_effect(expression_id, body_function, handler_functions, effect_label)
+        let residual_effect = self
+            .compose_run_with_effect(
+                body_function,
+                operation_handlers.values().copied(),
+                effect_label,
+                syn.span(),
+            )
             .await;
 
-        expression_id
+        let run_with = RunWith::new(
+            effect_id,
+            effect_substitution,
+            body_function,
+            operation_handlers,
+            residual_effect,
+        );
+
+        self.insert_expression(run_with, syn.span(), return_type)
     }
 }
 
@@ -96,8 +108,8 @@ impl TAstBuilder {
             self.start_thunk(syn.block().map_or_else(|| syn.span(), |body| body.span()));
         let mut has_explicit_return = false;
 
-        // TODO: determining return type like this is quite fragile, we should probably
-        // have a more robust way
+        // TODO: determining return type like this is quite fragile, we should
+        // probably have a more robust way
         if let Some(body) = syn.block() {
             for statement in body.statements().filter_map(rayc_syntax::Passable::into_option) {
                 has_explicit_return |=
@@ -135,7 +147,8 @@ impl TAstBuilder {
 
             // first retrieve the operation symbol ID from the name.
             let Some(operation) = operations.get_by_name(&name.kind) else {
-                // oof, non-existent operation handler, report diagnostic and continue
+                // oof, non-existent operation handler, report diagnostic and
+                // continue
                 self.push_diagnostic(Diagnostic::ExtraneousEffectOperationHandler(
                     ExtraneousEffectOperationHandler::builder()
                         .effect(effect)
@@ -146,7 +159,8 @@ impl TAstBuilder {
                 continue;
             };
 
-            // if handler for this operation is already seen, report diagnostic and continue
+            // if handler for this operation is already seen, report diagnostic
+            // and continue
             match seen.entry(operation) {
                 Entry::Vacant(vacant_entry) => {
                     vacant_entry.insert(name.span());

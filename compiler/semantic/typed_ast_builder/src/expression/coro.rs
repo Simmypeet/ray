@@ -17,7 +17,7 @@ impl Bind<CoroSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: CoroSyntax) -> TypedExprID {
         let span = syn.span();
         let Some(operand) = syn.operand() else {
-            return self.push_error_expression(span).await;
+            return self.push_error_expression(span);
         };
 
         // The call of a path is the only operand a coroutine can be created
@@ -32,7 +32,7 @@ impl Bind<CoroSyntax> for TAstBuilder {
         // Anything else is an error. The operand is not bound: binding a call
         // would introduce its effect, which a `coro` does not perform.
         let is_call = matches!(last_postfix, Some(PostfixOperator::Call(_)));
-        self.reject_coro_operand(operand.span(), is_call, [], span).await
+        self.reject_coro_operand(operand.span(), is_call, [], span)
     }
 }
 
@@ -43,7 +43,7 @@ impl TAstBuilder {
     ///
     /// `is_call` tells whether the operand is a call whose callee is not
     /// supported yet, rather than no call at all.
-    pub(super) async fn reject_coro_operand(
+    pub(super) fn reject_coro_operand(
         &mut self,
         operand_span: RelativeSpan,
         is_call: bool,
@@ -60,7 +60,7 @@ impl TAstBuilder {
         // instead of a type that nothing would ever determine.
         let children = children.into_iter().map(Into::into).collect();
         let ty = Ty::new_error(TyKind::Star, self.engine());
-        self.insert_expression(Errored::new(children), span, ty).await
+        self.insert_expression(Errored::new(children), span, ty)
     }
 
     /// Builds `coro f(arguments)`, where `coroutine_ty` is the type of the
@@ -93,6 +93,6 @@ impl TAstBuilder {
             self.engine(),
         );
 
-        self.insert_expression(Coro::new(coroutine_ty, arguments), span, continuation_ty).await
+        self.insert_expression(Coro::new(coroutine_ty, arguments), span, continuation_ty)
     }
 }

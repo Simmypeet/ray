@@ -32,12 +32,12 @@ impl Bind<Path> for TAstBuilder {
                     .span(identifier.span)
                     .build(),
             ));
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         }
 
         // The resolver reports a path that names nothing.
         let Ok(resolution) = self.resolve_path(&syn).await else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
 
         match resolution {
@@ -51,7 +51,7 @@ impl Bind<Path> for TAstBuilder {
                         SymbolNotValue::builder().symbol_id(symbol_id).span(syn.span()).build(),
                     ));
                 }
-                self.push_error_expression(syn.span()).await
+                self.push_error_expression(syn.span())
             }
         }
     }
@@ -77,7 +77,6 @@ impl TAstBuilder {
                 // that the errors in it are still reported
                 Err(operand) => {
                     self.push_error_expression_with_children(path.span(), vec![operand.into()])
-                        .await
                 }
             };
         }

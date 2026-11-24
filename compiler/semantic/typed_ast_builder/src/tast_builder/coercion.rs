@@ -83,7 +83,6 @@ impl TAstBuilder {
                     span,
                     ty,
                 )
-                .await
             }
         }
     }
@@ -100,19 +99,17 @@ impl TAstBuilder {
         let pointee =
             ty.as_reference_view().expect("only a reference can be reborrowed").pointee().clone();
 
-        let place = self
-            .insert_expression(
-                TypedExprKind::Deref(Deref::new(reference, DerefKind::Reference)),
-                span,
-                pointee.clone(),
-            )
-            .await;
+        let place = self.insert_expression(
+            TypedExprKind::Deref(Deref::new(reference, DerefKind::Reference)),
+            span,
+            pointee.clone(),
+        );
         let ty = Ty::new_reference(
             Ty::new_lifetime(Lifetime::Erased, self.engine()),
             pointee,
             mutability,
             self.engine(),
         );
-        self.insert_expression(TypedExprKind::RefOf(RefOf::new(place, mutability)), span, ty).await
+        self.insert_expression(TypedExprKind::RefOf(RefOf::new(place, mutability)), span, ty)
     }
 }

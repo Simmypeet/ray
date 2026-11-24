@@ -11,7 +11,7 @@ use crate::{
 impl Bind<UnsafeSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: UnsafeSyntax) -> TypedExprID {
         let Some(arm) = syn.arm() else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
 
         // `unsafe` only allows raw pointer dereferences inside it, so it needs
@@ -23,7 +23,7 @@ impl Bind<UnsafeSyntax> for TAstBuilder {
                 if let Some(expression) = expression_arm.expression() {
                     Box::pin(self.bind(expression)).await
                 } else {
-                    self.push_error_expression(syn.span()).await
+                    self.push_error_expression(syn.span())
                 }
             }
             ArmSyntax::Block(block) => {
@@ -37,7 +37,6 @@ impl Bind<UnsafeSyntax> for TAstBuilder {
                     syn.span(),
                     Ty::new_unit(self.engine()),
                 )
-                .await
             }
         };
         self.exit_unsafe();

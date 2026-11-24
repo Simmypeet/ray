@@ -103,7 +103,7 @@ impl Call {
     #[must_use]
     pub fn arguments(&self) -> &[TypedExprID] { &self.arguments }
 
-    /// The ambient effect row at this call: that of the enclosing function.
+    /// The effect row this call performs: the callee's, instantiated.
     #[must_use]
     pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 

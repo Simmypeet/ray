@@ -21,7 +21,7 @@ use rayc_typed_ast::{
     name_binding::{NameBindingGroupID, NameBindingID},
     statement::Statement,
     typed_closure::{ClosureParameterID, TypedClosureParameter},
-    typed_expr::{self, SubExprs, TypedExpr, TypedExprID, TypedExprKind},
+    typed_expr::{self, TypedExpr, TypedExprID, TypedExprKind},
     typed_function::{TypedContext, TypedFunctionID, TypedFunctionLocalID, TypedFunctionMap},
     typed_operation_handler::{OperationHandlerParameterID, TypedOperationHandlerParameter},
     typed_variable::{TypedVariable, TypedVariableID},
@@ -138,9 +138,11 @@ impl TAstBuilder {
         self.function_map.get_expression(self.building_function, id).ty().clone()
     }
 
+    /// The effect row of the function being built, which its expressions
+    /// perform in.
     #[must_use]
-    pub fn effect_of_expression(&self, id: TypedExprID) -> &Interned<Ty> {
-        self.function_map.get_expression(self.building_function, id).effect()
+    pub fn ambient_effect(&self) -> Interned<Ty> {
+        self.function_map.effect_of(self.building_function).clone()
     }
 
     #[must_use]
@@ -292,38 +294,14 @@ impl TAstBuilder {
     pub const fn engine(&self) -> &TrackedEngine { &self.engine }
 
     /// Inserts an expression into the typed AST and returns its ID.
-    ///
-    /// This function only requires the kind, span, and type of the expression.
-    /// The effect is automatically composed from its sub-expressions.
     #[must_use]
-    pub async fn insert_expression<K: Into<TypedExprKind> + SubExprs>(
+    pub fn insert_expression<K: Into<TypedExprKind>>(
         &mut self,
         kind: K,
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> TypedExprID {
-        let effect = self.new_effect_inference();
-        let expr = TypedExpr::new(kind.into(), span, ty, effect);
-        let id = self.function_map.insert_expression(self.building_function, expr);
-
-        // automatically compose the effect of the expression from its
-        // sub-expressions
-        self.compose_effect_from_sub_exprs(id).await;
-
-        id
-    }
-
-    /// Inserts an expression whose effect requires custom composition rules.
-    #[must_use]
-    pub(super) fn insert_expression_without_effect_composition<K: Into<TypedExprKind>>(
-        &mut self,
-        kind: K,
-        span: RelativeSpan,
-        ty: Interned<Ty>,
-    ) -> TypedExprID {
-        let effect = self.new_effect_inference();
-        let expr = TypedExpr::new(kind.into(), span, ty, effect);
-
+        let expr = TypedExpr::new(kind.into(), span, ty);
         self.function_map.insert_expression(self.building_function, expr)
     }
 
@@ -333,29 +311,29 @@ impl TAstBuilder {
         self.diagnostics.extend(diagnostics);
     }
 
-    pub async fn push_error_expression(&mut self, span: RelativeSpan) -> TypedExprID {
+    pub fn push_error_expression(&mut self, span: RelativeSpan) -> TypedExprID {
         let infer = self.new_type_inference();
-        self.insert_expression(typed_expr::errored::Errored::new_empty(), span, infer).await
+        self.insert_expression(typed_expr::errored::Errored::new_empty(), span, infer)
     }
 
     /// Inserts an errored expression for syntax that the parser could not
     /// parse. Its type is the error type rather than an inference, since the
     /// parser has already reported the error.
-    pub async fn push_syntax_error_expression(&mut self, span: RelativeSpan) -> TypedExprID {
+    pub fn push_syntax_error_expression(&mut self, span: RelativeSpan) -> TypedExprID {
         let ty = Ty::new_error(TyKind::Star, &self.engine);
-        self.insert_expression(typed_expr::errored::Errored::new_empty(), span, ty).await
+        self.insert_expression(typed_expr::errored::Errored::new_empty(), span, ty)
     }
 
-    pub async fn push_error_expression_with_children(
+    pub fn push_error_expression_with_children(
         &mut self,
         span: RelativeSpan,
         children: Vec<typed_expr::errored::ErroredChild>,
     ) -> TypedExprID {
         let infer = self.new_type_inference();
-        self.insert_expression(typed_expr::errored::Errored::new(children), span, infer).await
+        self.insert_expression(typed_expr::errored::Errored::new(children), span, infer)
     }
 
-    pub async fn push_error_expression_with_expression_children(
+    pub fn push_error_expression_with_expression_children(
         &mut self,
         span: RelativeSpan,
         children: impl IntoIterator<Item = TypedExprID>,
@@ -364,7 +342,6 @@ impl TAstBuilder {
             span,
             children.into_iter().map(Into::into).collect(),
         )
-        .await
     }
 
     pub fn span_of_expression(&self, id: TypedExprID) -> RelativeSpan {
@@ -384,10 +361,7 @@ impl TAstBuilder {
         ));
     }
 
-    pub async fn push_statement(&mut self, statement: Statement) {
-        // Nested statements contribute through their owning control-flow
-        // expression. Only function-root statements compose directly into the
-        // function effect.
+    pub fn push_statement(&mut self, statement: Statement) {
         let is_nested =
             self.statement_blocks.last().is_some_and(|block| block.owner == self.building_function);
 
@@ -400,7 +374,6 @@ impl TAstBuilder {
             return;
         }
 
-        self.compose_function_effect_from_statement(&statement).await;
         self.function_map.push_statement(self.building_function, statement);
     }
 

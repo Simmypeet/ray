@@ -312,6 +312,14 @@ impl TAstBuilder {
         cause_id: CauseID,
         queued: &mut Vec<PendingConstraint>,
     ) {
+        // The empty row is a part of every row; only a row variable learns
+        // from it.
+        if self.latest_type(ty_relate.lesser()).await.is_empty_effect_row()
+            && self.latest_type(ty_relate.greater()).await.as_inference().is_none()
+        {
+            return;
+        }
+
         let ty_relate = match self.prepare_row_binding(ty_relate).await {
             RowBinding::Relate(ty_relate) => ty_relate,
             RowBinding::Wait(ty_relate) => {

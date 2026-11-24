@@ -12,7 +12,7 @@ impl Bind<BinarySyntax> for TAstBuilder {
     async fn bind(&mut self, syn: BinarySyntax) -> TypedExprID {
         let span = syn.span();
         let Some(first) = syn.postfix() else {
-            return self.push_error_expression(span).await;
+            return self.push_error_expression(span);
         };
 
         let first = self.bind(first).await;
@@ -38,7 +38,7 @@ impl Bind<BinarySyntax> for TAstBuilder {
         }
 
         if is_malformed {
-            return self.push_error_expression_with_expression_children(span, bound_operands).await;
+            return self.push_error_expression_with_expression_children(span, bound_operands);
         }
 
         self.reduce_with_precedence(first, subsequent).await
@@ -138,7 +138,6 @@ impl TAstBuilder {
         let span = self.span_of_expression(left).join(&self.span_of_expression(right));
 
         self.insert_expression(TypedExprKind::Binary(Binary::new(left, operator, right)), span, ty)
-            .await
     }
 }
 

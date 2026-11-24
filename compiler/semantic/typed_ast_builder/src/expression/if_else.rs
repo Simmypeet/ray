@@ -56,7 +56,7 @@ impl Bind<IfElseSyntax> for TAstBuilder {
                 children.extend(else_arm.into_errored_children());
             }
 
-            return self.push_error_expression_with_children(syn.span(), children).await;
+            return self.push_error_expression_with_children(syn.span(), children);
         }
 
         // An omitted else supplies an implicit unit path, making the complete
@@ -78,7 +78,6 @@ impl Bind<IfElseSyntax> for TAstBuilder {
             syn.span(),
             ty,
         )
-        .await
     }
 }
 

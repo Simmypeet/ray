@@ -147,11 +147,12 @@ impl ResolvedCallTarget<'_> {
         self,
         arguments: Vec<TypedExprID>,
         call_subst: Subst,
+        effect: Interned<Ty>,
         engine: &TrackedEngine,
     ) -> Call {
         match self {
             Self::Direct { function_id, .. } => {
-                Call::new_direct(function_id, arguments, call_subst)
+                Call::new_direct(function_id, arguments, call_subst, effect)
             }
             Self::UnresolvedInstanceAssociated { instance, trait_def_id, .. } => {
                 // Every mapping belongs to the trait def, and there are as
@@ -171,10 +172,17 @@ impl ResolvedCallTarget<'_> {
                     trait_def_id,
                     call_subst,
                     arguments,
+                    effect,
                 )
             }
-            Self::EffectOperation { effect, operation_id } => {
-                Call::new_effect_operation(effect.symbol_id(), operation_id, arguments, call_subst)
+            Self::EffectOperation { effect: effect_symbol, operation_id } => {
+                Call::new_effect_operation(
+                    effect_symbol.symbol_id(),
+                    operation_id,
+                    arguments,
+                    call_subst,
+                    effect,
+                )
             }
         }
     }
@@ -293,10 +301,10 @@ impl TAstBuilder {
         invocation: Invocation,
     ) -> TypedExprID {
         let Some(path) = syn.path() else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
         let Some(call) = syn.call() else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
 
         // A path rooted at a local calls the value it names: `f(x)` or
@@ -313,16 +321,14 @@ impl TAstBuilder {
 
                 // TODO: A coroutine cannot be created from a callable value yet.
                 Invocation::Coroutine { span } => {
-                    self.reject_coro_operand(syn.span(), true, [], span).await
+                    self.reject_coro_operand(syn.span(), true, [], span)
                 }
             };
         }
 
         let arguments = self.bind_call_arguments(&call).await;
         let Ok(resolution) = self.resolve_path(&path).await else {
-            return self
-                .push_error_expression_with_expression_children(syn.span(), arguments)
-                .await;
+            return self.push_error_expression_with_expression_children(syn.span(), arguments);
         };
 
         // A variant called with its payload constructs the enum value, which
@@ -331,15 +337,13 @@ impl TAstBuilder {
             return match invocation {
                 Invocation::Call => self.build_variant(variant, Some(arguments), syn.span()).await,
                 Invocation::Coroutine { span } => {
-                    self.reject_coro_operand(syn.span(), true, arguments, span).await
+                    self.reject_coro_operand(syn.span(), true, arguments, span)
                 }
             };
         }
         let Some((target, call_subst)) = self.resolve_call_target(&resolution, path.span()).await
         else {
-            return self
-                .push_error_expression_with_expression_children(syn.span(), arguments)
-                .await;
+            return self.push_error_expression_with_expression_children(syn.span(), arguments);
         };
 
         match invocation {
@@ -366,7 +370,7 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> TypedExprID {
         let Some(coroutine_ty) = target.coroutine_ty(&call_subst, self.engine()).await else {
-            return self.reject_coro_operand(call_span, true, arguments, span).await;
+            return self.reject_coro_operand(call_span, true, arguments, span);
         };
 
         // The arguments are stored in the coroutine as a call would pass
@@ -397,8 +401,9 @@ impl TAstBuilder {
     ) -> TypedExprID {
         let signature_subst = target.signature_subst(&call_subst, self.engine()).await;
 
-        // Check arguments before reading the resulting signature: constraints may
-        // resolve inference variables and associated types used by the call.
+        // Check arguments before reading the resulting signature: constraints
+        // may resolve inference variables and associated types used by
+        // the call.
         self.check_resolved_call_arguments(
             &target,
             &mut arguments,
@@ -411,8 +416,8 @@ impl TAstBuilder {
             self.resolve_call_signature(&target, &signature_subst).await;
 
         // Construct the call and introduce its effect exactly once.
-        let call = target.into_call(arguments, call_subst, self.engine()).await;
-        let expr_id = self.insert_expression(TypedExprKind::Call(call), span, return_type).await;
+        let call = target.into_call(arguments, call_subst, effect_row.clone(), self.engine()).await;
+        let expr_id = self.insert_expression(TypedExprKind::Call(call), span, return_type);
         self.push_effect_introduction(expr_id, &effect_row).await;
         expr_id
     }
@@ -497,8 +502,9 @@ impl TAstBuilder {
                 self.push_function_call_constraint(expected, *actual).await;
             }
         } else {
-            // An unresolved Args projection retains the ordinary tuple constraint.
-            // This generally shouldn't happen, but it's a good defensive fallback
+            // An unresolved Args projection retains the ordinary tuple
+            // constraint. This generally shouldn't happen, but it's
+            // a good defensive fallback
             self.push_function_call_constraint(parameter_ty, argument_tuple).await;
         }
     }
@@ -544,23 +550,22 @@ impl TAstBuilder {
         let span = self.span_of_expression(callee).join(&syn.span());
 
         // Preserve the original inference terms in the signature substitution;
-        // dictionary resolution applies the current inference substitution itself.
+        // dictionary resolution applies the current inference substitution
+        // itself.
         let callee_ty = self.type_of_expression(callee);
         let trait_id = self.engine().get_core_item(CoreItem::DefTrait).await;
         let trait_ref = TraitRef::new(trait_id, Args::new([callee_ty], self.engine()));
         let instance = self.infer_trait_instance(&trait_ref, span).await;
 
-        // Every arguments are packaged into a single tuple, which is passed as the
-        // second parameter to Def.call.
+        // Every arguments are packaged into a single tuple, which is passed as
+        // the second parameter to Def.call.
         let types = arguments.iter().map(|id| self.type_of_expression(*id)).collect::<Vec<_>>();
         let tuple_ty = Ty::new_tuple(self.engine().intern_unsized(types), self.engine());
-        let tuple = self
-            .insert_expression(
-                TypedExprKind::Tuple(Tuple::new(arguments.clone())),
-                syn.span(),
-                tuple_ty,
-            )
-            .await;
+        let tuple = self.insert_expression(
+            TypedExprKind::Tuple(Tuple::new(arguments.clone())),
+            syn.span(),
+            tuple_ty,
+        );
 
         // Use the same signature substitution and effect introduction as
         // dictionary.call. `Def.call` has no type parameter of its own.

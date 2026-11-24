@@ -57,10 +57,11 @@ impl TAstBuilder {
         let body = if let Some(body) = body {
             Box::pin(self.bind(body)).await
         } else {
-            self.push_error_expression(span).await
+            self.push_error_expression(span)
         };
         let return_type = self.type_of_expression(body);
-        self.push_statement(Statement::Return(Return::new_with_value(body))).await;
+        self.push_statement(Statement::Return(Return::new_with_value(body)));
+        self.push_empty_effect_lower_bound(span).await;
 
         let effect_row = self.finish_closure();
         let (kind, ty) = {
@@ -82,6 +83,6 @@ impl TAstBuilder {
                 ),
             )
         };
-        self.insert_expression(kind, span, ty).await
+        self.insert_expression(kind, span, ty)
     }
 }

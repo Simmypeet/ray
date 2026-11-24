@@ -12,7 +12,7 @@ impl Bind<WhileSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: WhileSyntax) -> TypedExprID {
         // Bind the condition outside the body's lexical scope.
         let Some(condition) = syn.condition() else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
         let condition = Box::pin(self.bind(condition)).await;
         let bool_ty = Ty::new_primitive(Primitive::Bool, self.engine());
@@ -33,6 +33,5 @@ impl Bind<WhileSyntax> for TAstBuilder {
         let body = self.exit_statement_block();
 
         self.insert_expression(While::new(condition, body), syn.span(), Ty::new_unit(self.engine()))
-            .await
     }
 }

@@ -118,7 +118,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: HandleSyntax) -> TypedExprID {
         let span = syn.span();
         let Some(operand) = syn.operand() else {
-            return self.push_error_expression(span).await;
+            return self.push_error_expression(span);
         };
 
         // The outermost call of the operand is the resume: its callee is the
@@ -182,7 +182,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
                             .into_iter()
                             .flat_map(|clause| clause.into_arm().into_errored_children()),
                     );
-                return self.push_handle_error(span, children).await;
+                return self.push_handle_error(span, children);
             }
         };
 
@@ -214,7 +214,7 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> Result<(TypedExprID, TypedExprID), TypedExprID> {
         let Some(call) = self.bind_resumed_call(operand).await else {
-            return Err(self.push_handle_error(span, []).await);
+            return Err(self.push_handle_error(span, []));
         };
         let ResumedCall { continuation, arguments, arguments_span } = call;
 
@@ -225,7 +225,7 @@ impl TAstBuilder {
             // coroutine that was not started yet waits for.
             [] => {
                 let unit = Ty::new_unit(self.engine());
-                self.insert_expression(Tuple::new(Vec::new()), arguments_span, unit).await
+                self.insert_expression(Tuple::new(Vec::new()), arguments_span, unit)
             }
 
             // The clauses are still typed, against an errored value that
@@ -234,7 +234,7 @@ impl TAstBuilder {
                 self.push_diagnostic(Diagnostic::MismatchedResumeValueCount(
                     MismatchedResumeValueCount::new(arguments.len(), arguments_span),
                 ));
-                self.push_error_expression_with_expression_children(arguments_span, arguments).await
+                self.push_error_expression_with_expression_children(arguments_span, arguments)
             }
         };
 
@@ -242,7 +242,7 @@ impl TAstBuilder {
         // reported once, here. Typing the rest against it would only repeat
         // the error.
         if !self.may_be_continuation(continuation).await {
-            return Err(self.push_handle_error(span, [continuation.into(), value.into()]).await);
+            return Err(self.push_handle_error(span, [continuation.into(), value.into()]));
         }
 
         Ok((continuation, value))
@@ -276,7 +276,7 @@ impl TAstBuilder {
     }
 
     /// Inserts `handle` as the expression at `span` of type `answer_ty`, and
-    /// composes its effect.
+    /// introduces what it forwards.
     async fn insert_handle(
         &mut self,
         handle: Handle,
@@ -288,10 +288,8 @@ impl TAstBuilder {
             self.push_handle_clause_constraint(&unit, &answer_ty, span).await;
         }
 
-        // The clauses are branches of this function, so what they perform
-        // composes into the expression as its other sub-expressions do.
         let forwarded_effect = handle.forwarded_effect().clone();
-        let expression = self.insert_expression(handle, span, answer_ty).await;
+        let expression = self.insert_expression(handle, span, answer_ty);
 
         // The `handle` itself performs what it forwards.
         self.push_effect_introduction(expression, &forwarded_effect).await;
@@ -303,14 +301,14 @@ impl TAstBuilder {
 impl TAstBuilder {
     /// Returns the errored expression a rejected `handle` at `span` is bound
     /// to, keeping `children`.
-    async fn push_handle_error(
+    fn push_handle_error(
         &mut self,
         span: RelativeSpan,
         children: impl IntoIterator<Item = ErroredChild>,
     ) -> TypedExprID {
         let children = children.into_iter().collect();
         let ty = Ty::new_error(TyKind::Star, self.engine());
-        self.insert_expression(Errored::new(children), span, ty).await
+        self.insert_expression(Errored::new(children), span, ty)
     }
 
     /// Returns whether `expression`, the callee of the call a `handle`
@@ -655,7 +653,7 @@ impl TAstBuilder {
                 let span = expression_arm.span();
                 let expression = match expression_arm.expression() {
                     Some(expression) => Box::pin(self.bind(expression)).await,
-                    None => self.push_syntax_error_expression(span).await,
+                    None => self.push_syntax_error_expression(span),
                 };
                 (Some(expression), span)
             }
@@ -667,7 +665,7 @@ impl TAstBuilder {
             }
 
             // The parser has already reported the missing body.
-            None => (Some(self.push_syntax_error_expression(clause_span).await), clause_span),
+            None => (Some(self.push_syntax_error_expression(clause_span)), clause_span),
         };
         let statements = self.exit_statement_block();
 

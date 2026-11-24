@@ -12,11 +12,7 @@ use rayc_type::{
     variance::Variance,
     where_clause::MarkerPredicate,
 };
-use rayc_typed_ast::{
-    statement::Statement,
-    typed_expr::{SubExprs, TypedExprID},
-    typed_function::TypedFunctionID,
-};
+use rayc_typed_ast::{typed_expr::TypedExprID, typed_function::TypedFunctionID};
 
 use crate::tast_builder::{
     TAstBuilder,
@@ -184,20 +180,20 @@ impl TAstBuilder {
         }
     }
 
+    /// Requires `introduced_effect`, performed by the expression, to be a part
+    /// of the ambient effect.
     pub async fn push_effect_introduction(
         &mut self,
         expression_id: TypedExprID,
         introduced_effect: &Interned<Ty>,
     ) {
-        let expr_effect = self.effect_of_expression(expression_id).clone();
-
-        // The row only has to be a part of the effect of the expression, which
-        // the solver sees to once it knows that the row is closed; see
+        // The row only has to be a part of the ambient effect, which the
+        // solver sees to once it knows that the row is closed; see
         // `TAstBuilder::prepare_row_binding` and
         // `TAstBuilder::entail_opened_effect_row`.
         self.push_effect_unification_constraint(
             introduced_effect.clone(),
-            expr_effect,
+            self.ambient_effect(),
             self.span_of_expression(expression_id),
             EffectUnificationSource::EffectIntroduction {
                 original_effect: introduced_effect.clone(),
@@ -206,60 +202,29 @@ impl TAstBuilder {
         .await;
     }
 
-    pub(in crate::tast_builder) async fn compose_effect_from_sub_exprs(
-        &mut self,
-        dest_expr: TypedExprID,
-    ) {
-        // PERF: can we avoid collecting the sub-expressions into a vector?
-        let sub_exprs = self.get_expression(dest_expr).kind().sub_exprs().collect::<Vec<_>>();
-
-        let mut constraints = Vec::new();
-        let dest_eff = self.effect_of_expression(dest_expr).clone();
-
-        for sub_expr in sub_exprs {
-            let sub_eff = self.effect_of_expression(sub_expr).clone();
-
-            let pending_constraint = self.effect_unification_constraint(
-                sub_eff,
-                dest_eff.clone(),
-                self.span_of_expression(sub_expr),
-                EffectUnificationSource::EffectSharing,
-            );
-
-            constraints.push(pending_constraint);
-        }
-
-        self.push_constraints(constraints).await;
+    /// Bounds the ambient effect from below by the empty row, so that it
+    /// defaults to `{}` when nothing is introduced into it.
+    pub(crate) async fn push_empty_effect_lower_bound(&mut self, span: RelativeSpan) {
+        let empty = Ty::new_effect_row([], None, self.engine());
+        self.push_effect_unification_constraint(
+            empty,
+            self.ambient_effect(),
+            span,
+            EffectUnificationSource::EffectSharing,
+        )
+        .await;
     }
 
-    pub(in crate::tast_builder) async fn compose_function_effect_from_statement(
-        &mut self,
-        statement: &Statement,
-    ) {
-        let function_effect = self.function_map.effect_of(self.current_typed_function_id()).clone();
-        let constraints = statement
-            .sub_exprs()
-            .map(|expression| {
-                self.effect_unification_constraint(
-                    self.effect_of_expression(expression).clone(),
-                    function_effect.clone(),
-                    self.span_of_expression(expression),
-                    EffectUnificationSource::EffectSharing,
-                )
-            })
-            .collect();
-        self.push_constraints(constraints).await;
-    }
-
+    /// Relates the effects of the `run ... with` at `span` and returns its
+    /// residual effect, a part of the ambient one.
     pub(crate) async fn compose_run_with_effect(
         &mut self,
-        run_with_expression: TypedExprID,
         body_function: TypedFunctionID,
         operation_handlers: impl IntoIterator<Item = TypedFunctionID>,
         handled_effect: Interned<EffectLabel>,
-    ) {
-        let span = self.span_of_expression(run_with_expression);
-        let run_with_effect = self.effect_of_expression(run_with_expression).clone();
+        span: RelativeSpan,
+    ) -> Interned<Ty> {
+        let residual_effect = self.new_effect_inference();
         let original_body_effect = self.function_map.effect_of(body_function).clone();
 
         let handled_body_effect = self.new_effect_inference();
@@ -275,7 +240,13 @@ impl TAstBuilder {
             ),
             self.effect_unification_constraint(
                 handled_body_effect,
-                run_with_effect.clone(),
+                residual_effect.clone(),
+                span,
+                EffectUnificationSource::EffectSharing,
+            ),
+            self.effect_unification_constraint(
+                residual_effect.clone(),
+                self.ambient_effect(),
                 span,
                 EffectUnificationSource::EffectSharing,
             ),
@@ -285,13 +256,14 @@ impl TAstBuilder {
             let operation_body_effect = self.function_map.effect_of(operation_handler).clone();
             constraints.push(self.effect_unification_constraint(
                 operation_body_effect,
-                run_with_effect.clone(),
+                residual_effect.clone(),
                 span,
                 EffectUnificationSource::EffectSharing,
             ));
         }
 
         self.push_constraints(constraints).await;
+        residual_effect
     }
 
     pub(crate) async fn push_function_effect_constraint(

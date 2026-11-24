@@ -28,7 +28,7 @@ impl TAstBuilder {
                 // is bound as an errored expression of the error type.
                 let mut expr_id = match l.assignment().map(|a| (a.expression(), a.span())) {
                     Some((Some(expr), _)) => Some(self.bind(expr).await),
-                    Some((None, span)) => Some(self.push_syntax_error_expression(span).await),
+                    Some((None, span)) => Some(self.push_syntax_error_expression(span)),
                     None => None,
                 };
 
@@ -78,8 +78,7 @@ impl TAstBuilder {
                         .maybe_expression(expr_id)
                         .span(l.span())
                         .build(),
-                ))
-                .await;
+                ));
             }
 
             StatementSyntax::Break(statement) => {
@@ -87,7 +86,7 @@ impl TAstBuilder {
                 if !self.is_inside_loop() {
                     self.push_diagnostic(Diagnostic::BreakOutsideLoop(BreakOutsideLoop::new(span)));
                 }
-                self.push_statement(Statement::Break(Break::new(span))).await;
+                self.push_statement(Statement::Break(Break::new(span)));
             }
 
             StatementSyntax::Continue(statement) => {
@@ -97,7 +96,7 @@ impl TAstBuilder {
                         ContinueOutsideLoop::new(span),
                     ));
                 }
-                self.push_statement(Statement::Continue(Continue::new(span))).await;
+                self.push_statement(Statement::Continue(Continue::new(span)));
             }
 
             StatementSyntax::Expression(expression) => {
@@ -117,8 +116,7 @@ impl TAstBuilder {
                 self.push_statement(Statement::Expression(ExpressionStatement::new(
                     expr,
                     drop_instance,
-                )))
-                .await;
+                )));
             }
 
             StatementSyntax::Return(ret) => self.bind_return(ret).await,
@@ -140,6 +138,6 @@ impl TAstBuilder {
             Return::new_unit()
         };
 
-        self.push_statement(Statement::Return(ret)).await;
+        self.push_statement(Statement::Return(ret));
     }
 }

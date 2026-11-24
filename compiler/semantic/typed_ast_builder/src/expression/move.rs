@@ -7,7 +7,7 @@ use crate::{bind::Bind, tast_builder::TAstBuilder};
 impl Bind<MoveSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: MoveSyntax) -> TypedExprID {
         let Some(operand) = syn.operand() else {
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
 
         // The moved value keeps the operand's type. The operand may itself
@@ -18,6 +18,5 @@ impl Bind<MoveSyntax> for TAstBuilder {
             syn.span(),
             self.type_of_expression(operand),
         )
-        .await
     }
 }

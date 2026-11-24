@@ -50,7 +50,7 @@ impl TAstBuilder {
     ) -> TypedExprID {
         let Some(leaf) = syn.leaf() else {
             // very malformed expressionc
-            return self.push_error_expression(syn.span()).await;
+            return self.push_error_expression(syn.span());
         };
 
         let mut bound = self.bind(leaf).await;
@@ -67,7 +67,7 @@ impl TAstBuilder {
                 // but we still want to keep the children of the expression so that we can
                 // report errors on them as well
                 Err(operand) => {
-                    self.push_error_expression_with_children(syn.span(), vec![operand.into()]).await
+                    self.push_error_expression_with_children(syn.span(), vec![operand.into()])
                 }
             };
         }
@@ -162,7 +162,7 @@ impl TAstBuilder {
     ) -> TypedExprID {
         for operator in operators.operators() {
             bound = match operator {
-                PlaceOperator::RefOf(ref_of) => self.build_ref_of(bound, &ref_of).await,
+                PlaceOperator::RefOf(ref_of) => self.build_ref_of(bound, &ref_of),
                 PlaceOperator::Deref(deref) => self.build_deref(bound, &deref).await,
             };
         }
@@ -186,13 +186,11 @@ impl TAstBuilder {
             };
 
             let pointee = reference.pointee().clone();
-            bound = self
-                .insert_expression(
-                    TypedExprKind::Deref(Deref::new(bound, DerefKind::Reference)),
-                    span,
-                    pointee,
-                )
-                .await;
+            bound = self.insert_expression(
+                TypedExprKind::Deref(Deref::new(bound, DerefKind::Reference)),
+                span,
+                pointee,
+            );
         }
     }
 
@@ -240,17 +238,14 @@ impl TAstBuilder {
         let subst = st.create_subst(self.engine()).await;
         let field_ty = field.ty().apply_subst_or_clone(&subst, self.engine()).await;
 
-        Some(
-            self.insert_expression(
-                TypedExprKind::FieldAccess(FieldAccess::new(bound, field_id)),
-                operand_span.join(&name.span),
-                field_ty,
-            )
-            .await,
-        )
+        Some(self.insert_expression(
+            TypedExprKind::FieldAccess(FieldAccess::new(bound, field_id)),
+            operand_span.join(&name.span),
+            field_ty,
+        ))
     }
 
-    async fn build_ref_of(&mut self, bound: TypedExprID, ref_of: &RefOfSyntax) -> TypedExprID {
+    fn build_ref_of(&mut self, bound: TypedExprID, ref_of: &RefOfSyntax) -> TypedExprID {
         let span = self.span_of_expression(bound);
         let ty = self.type_of_expression(bound);
         let mutability = if ref_of.mut_keyword().is_some() {
@@ -283,7 +278,6 @@ impl TAstBuilder {
             span.join(&ref_of.span()),
             reference_ty,
         )
-        .await
     }
 
     async fn build_tuple_index(
@@ -349,14 +343,11 @@ impl TAstBuilder {
             return None;
         }
 
-        Some(
-            self.insert_expression(
-                TypedExprKind::TupleIndex(TupleIndex::new(bound, index)),
-                span,
-                tuple.args()[index].clone(),
-            )
-            .await,
-        )
+        Some(self.insert_expression(
+            TypedExprKind::TupleIndex(TupleIndex::new(bound, index)),
+            span,
+            tuple.args()[index].clone(),
+        ))
     }
 
     async fn build_deref(&mut self, expr_id: TypedExprID, deref: &DerefSyntax) -> TypedExprID {
@@ -398,6 +389,5 @@ impl TAstBuilder {
             span.join(&deref.span()),
             pointee,
         )
-        .await
     }
 }
