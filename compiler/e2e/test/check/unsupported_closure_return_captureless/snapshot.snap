@@ -31,8 +31,6 @@ expression: snapshot
   ┆ [error]: effect `{any}.Effect` cannot be introduced into `{}`
   ┆   ╭▸ compiler/e2e/test/check/unsupported_closure_return_captureless/main.ray:5:12
   ┆   │
-  ┆ 4 │ def main() -> int32:
-  ┆   │     ──── function body effect `{}` is checked against its signature here
   ┆ 5 │     return makeIncrement()(45)
   ┆   ╰╴           ━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
   ┆

@@ -7,32 +7,26 @@ expression: snapshot
  3 │
  4 │
  5 │ def effectInIf(condition: bool) -> ():
-   │     ^^^^^^^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{State}`
-   ┆   ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:5:5
-   ┆   │
-   ┆ 5 │ def effectInIf(condition: bool) -> ():
-   ┆   │     ━━━━━━━━━━ the function body has effects outside its signature
-   ┆ 6 │     if condition:
-   ┆ 7 │         State.perform()
-   ┆   ╰╴        ─────────────── effect `{State}` introduced here
-   ┆
  6 │     if condition:
  7 │         State.perform()
+   │         ^^^^^^^^^^^^^^^
+   ┆ [error]: effect `{State}` cannot be introduced into `{}`
+   ┆   ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:7:9
+   ┆   │
+   ┆ 7 │         State.perform()
+   ┆   ╰╴        ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
  8 │     return ()
  9 │
 10 │
 11 │ def effectInWhile() -> ():
-   │     ^^^^^^^^^^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{State}`
-   ┆    ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:11:5
-   ┆    │
-   ┆ 11 │ def effectInWhile() -> ():
-   ┆    │     ━━━━━━━━━━━━━ the function body has effects outside its signature
-   ┆ 12 │     while false:
-   ┆ 13 │         State.perform()
-   ┆    ╰╴        ─────────────── effect `{State}` introduced here
-   ┆
 12 │     while false:
 13 │         State.perform()
+   │         ^^^^^^^^^^^^^^^
+   ┆ [error]: effect `{State}` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:13:9
+   ┆    │
+   ┆ 13 │         State.perform()
+   ┆    ╰╴        ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
 14 │     return ()

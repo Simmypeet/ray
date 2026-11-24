@@ -16,25 +16,27 @@ expression: snapshot
 12 │     def perform()
 13 │
 14 │ def test() -> ():
-   │     ^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{FirstHandlerResidual, SecondHandlerResidual, BodyResidual}`
-   ┆    ╭▸ compiler/e2e/test/check/tast/run_with_effect/main.ray:14:5
-   ┆    │
-   ┆ 14 │ def test() -> ():
-   ┆    │     ━━━━ the function body has effects outside its signature
-   ┆ 15 │     run:
-   ┆ 16 │         Handled.first()
-   ┆    │         ─────────────── effect `{Handled}` introduced here
-   ┆ 17 │         BodyResidual.perform()
-   ┆    │         ────────────────────── effect `{BodyResidual}` introduced here
-   ┆    ‡
-   ┆ 20 │             FirstHandlerResidual.perform()
-   ┆    │             ────────────────────────────── effect `{FirstHandlerResidual}` introduced here
-   ┆ 21 │         def second():
-   ┆ 22 │             SecondHandlerResidual.perform()
-   ┆    ╰╴            ─────────────────────────────── effect `{SecondHandlerResidual}` introduced here
-   ┆
 15 │     run:
+   │     ^^^^
+   ┆ [error]: effect `{FirstHandlerResidual, SecondHandlerResidual, BodyResidual}` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/e2e/test/check/tast/run_with_effect/main.ray:15:5
+   ┆    │
+   ┆ 14 │   def test() -> ():
+   ┆    │       ──── function body effect `{}` is checked against its signature here
+   ┆ 15 │ ┏     run:
+   ┆ 16 │ ┃         Handled.first()
+   ┆ 17 │ ┃         BodyResidual.perform()
+   ┆ 18 │ ┃     with Handled:
+   ┆ 19 │ ┃         def first():
+   ┆ 20 │ ┃             FirstHandlerResidual.perform()
+   ┆    │ ┃             ────────────────────────────── effect `{FirstHandlerResidual}` introduced here
+   ┆ 21 │ ┃         def second():
+   ┆ 22 │ ┃             SecondHandlerResidual.perform()
+   ┆    │ ┃             ┬─────────────────────────────╿
+   ┆    │ ┗━━━━━━━━━━━━━│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┥
+   ┆    │               │                             this expression introduces an incompatible effect
+   ┆    ╰╴              effect `{SecondHandlerResidual}` introduced here
+   ┆
 16 │         Handled.first()
 17 │         BodyResidual.perform()
 18 │     with Handled:

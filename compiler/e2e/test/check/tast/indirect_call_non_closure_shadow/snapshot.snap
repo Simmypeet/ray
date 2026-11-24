@@ -24,8 +24,6 @@ expression: snapshot
   ┆ [error]: effect `{any}.Effect` cannot be introduced into `{}`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
-  ┆ 4 │ def invoke(callback: int32) -> int32:
-  ┆   │     ────── function body effect `{}` is checked against its signature here
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━ this expression introduces an incompatible effect
   ┆

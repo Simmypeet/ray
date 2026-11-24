@@ -42,9 +42,6 @@ expression: snapshot
    ┆ [error]: effect `{any}.Effect` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
-   ┆ 15 │ def main() -> int32:
-   ┆    │     ──── function body effect `{}` is checked against its signature here
-   ┆ 16 │     let value: int32 = 42
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━ this expression introduces an incompatible effect
    ┆

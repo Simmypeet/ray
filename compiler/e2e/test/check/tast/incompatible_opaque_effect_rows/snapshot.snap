@@ -8,12 +8,10 @@ expression: snapshot
 4 │ ) -> () \ b:
 5 │     let result = (left(), right())
   │                   ^^^^^^
-  ┆ [error]: incompatible effect rows `a` and `b`
+  ┆ [error]: effect `a` cannot be introduced into `b`
   ┆   ╭▸ compiler/e2e/test/check/tast/incompatible_opaque_effect_rows/main.ray:5:19
   ┆   │
   ┆ 5 │     let result = (left(), right())
-  ┆   │                   ┯━━━━━  ─────── effect `b` introduced here
-  ┆   │                   │
-  ┆   ╰╴                  these effect rows cannot be composed
+  ┆   ╰╴                  ━━━━━━ this expression introduces an incompatible effect
   ┆
 6 │     return ()

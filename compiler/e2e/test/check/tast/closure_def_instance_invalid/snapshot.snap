@@ -29,19 +29,17 @@ expression: snapshot
    ┆
 12 │
 13 │ def effectMismatch() -> int32:
-   │     ^^^^^^^^^^^^^^
-   ┆ [error]: function body effects do not match its signature: expected `{}`, but found `{Read}`
-   ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:13:5
+14 │     return invoke(() -> Read.read(), ())
+   │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: effect `{Read}` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:14:12
    ┆    │
-   ┆ 13 │ def effectMismatch() -> int32:
-   ┆    │     ━━━━━━━━━━━━━━ the function body has effects outside its signature
    ┆ 14 │     return invoke(() -> Read.read(), ())
-   ┆    │            ┬────────────┬───────────────
+   ┆    │            ┯━━━━━━━━━━━━┬──────────━━━━━
    ┆    │            │            │
    ┆    │            │            effect `{Read}` introduced here
-   ┆    ╰╴           effect `{Read}` introduced here
+   ┆    ╰╴           this expression introduces an incompatible effect
    ┆
-14 │     return invoke(() -> Read.read(), ())
 15 │
 16 │ trait Def[f]:
 17 │     type Return
