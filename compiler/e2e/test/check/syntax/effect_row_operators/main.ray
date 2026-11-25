@@ -26,3 +26,17 @@ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + {Ask}):
 # OK: the old syntax is unchanged
 def plain(f: def() -> () \ {Ask | e}) -> () \ {Ask | e}:
     return ()
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+# ERROR: a row of the new effect system is printed as it is written
+def retag(tagged: Tagged[{Ask} + (e - State[int32])]) -> Tagged[e]:
+    return tagged
+
+
+# ERROR: an unknown row is reported once
+def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+    return ()

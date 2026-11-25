@@ -1,0 +1,60 @@
+---
+source: compiler/e2e/test/check/shadow.rs
+expression: snapshot
+---
+ 1 │ eff Ask:
+ 2 │     def ask() -> int32
+ 3 │
+ 4 │ eff State[s]:
+ 5 │     def get() -> s
+ 6 │
+ 7 │
+ 8 │ struct Tagged[r: Effect]:
+ 9 │     value: int32
+10 │
+11 │
+12 │ trait Runner[t]:
+13 │     def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
+14 │     def labelled(tagged: *Tagged[{State[a]} + e]) -> ()
+15 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
+16 │
+17 │
+18 │ inst IntRunner for Runner[int32]:
+19 │     # OK: `first` pairs `x` with `e`, which leaves `y` for `f`
+20 │     def known(both: *Tagged[x + y], first: *Tagged[x]) -> ():
+21 │         return ()
+22 │
+23 │     # OK: the one `State` pairs `b` with `a`, which leaves `z` for `e`
+24 │     def labelled(tagged: *Tagged[{State[b]} + z]) -> ():
+25 │         return ()
+26 │
+27 │     # ERROR: either of `x` and `y` could be `e`, so neither is guessed
+28 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
+   │         ^^^^^^^^^
+   ┆ [error]: instance member `ambiguous`: polymorphic variable `e` has no counterpart
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:28:9
+   ┆    │
+   ┆ 15 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
+   ┆    │                                   ─ the trait's variable occurs here
+   ┆    ‡
+   ┆ 28 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
+   ┆    │         ━━━━━━━━━ no variable of this implementation's signature occurs where `e` occurs in the trait's
+   ┆    │
+   ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
+   ┆
+   ┆ [error]: instance member `ambiguous`: polymorphic variable `f` has no counterpart
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:28:9
+   ┆    │
+   ┆ 15 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
+   ┆    │                                       ─ the trait's variable occurs here
+   ┆    ‡
+   ┆ 28 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
+   ┆    │         ━━━━━━━━━ no variable of this implementation's signature occurs where `f` occurs in the trait's
+   ┆    │
+   ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
+   ┆
+29 │         return ()
+30 │
+31 │
+32 │ def main() -> int32:
+33 │     return 0

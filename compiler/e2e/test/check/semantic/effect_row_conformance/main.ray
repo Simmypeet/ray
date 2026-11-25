@@ -1,0 +1,33 @@
+eff Ask:
+    def ask() -> int32
+
+eff State[s]:
+    def get() -> s
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+trait Runner[t]:
+    def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
+    def labelled(tagged: *Tagged[{State[a]} + e]) -> ()
+    def ambiguous(tagged: *Tagged[e + f]) -> ()
+
+
+inst IntRunner for Runner[int32]:
+    # OK: `first` pairs `x` with `e`, which leaves `y` for `f`
+    def known(both: *Tagged[x + y], first: *Tagged[x]) -> ():
+        return ()
+
+    # OK: the one `State` pairs `b` with `a`, which leaves `z` for `e`
+    def labelled(tagged: *Tagged[{State[b]} + z]) -> ():
+        return ()
+
+    # ERROR: either of `x` and `y` could be `e`, so neither is guessed
+    def ambiguous(tagged: *Tagged[x + y]) -> ():
+        return ()
+
+
+def main() -> int32:
+    return 0

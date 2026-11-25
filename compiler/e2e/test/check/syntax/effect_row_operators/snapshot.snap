@@ -72,3 +72,31 @@ expression: snapshot
 26 │ # OK: the old syntax is unchanged
 27 │ def plain(f: def() -> () \ {Ask | e}) -> () \ {Ask | e}:
 28 │     return ()
+29 │
+30 │
+31 │ struct Tagged[r: Effect]:
+32 │     value: int32
+33 │
+34 │
+35 │ # ERROR: a row of the new effect system is printed as it is written
+36 │ def retag(tagged: Tagged[{Ask} + (e - State[int32])]) -> Tagged[e]:
+   │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:36:26
+   ┆    │
+   ┆ 36 │ def retag(tagged: Tagged[{Ask} + (e - State[int32])]) -> Tagged[e]:
+   ┆    ╰╴                         ━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆
+37 │     return tagged
+38 │
+39 │
+40 │ # ERROR: an unknown row is reported once
+41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   │                              ^^^^^^^^^^^^^^^^^
+   ┆ [error]: `+`, `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:41:30
+   ┆    │
+   ┆ 41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                             ━━━━━━━━━━━━━━━━━
+   ┆
+42 │     return ()
