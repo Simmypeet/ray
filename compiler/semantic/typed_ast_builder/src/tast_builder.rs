@@ -12,7 +12,7 @@ use rayc_syntax::def::ParameterList;
 use rayc_type::{
     signature::{get_effect_row, get_return_type},
     subst::MutSubstitutable,
-    ty::{Ty, TyKind, application::ClosureID},
+    ty::{Ty, TyKind, application::ClosureID, effect_row::EffectLabel},
 };
 use rayc_typed_ast::{
     TypedAst,
@@ -87,14 +87,32 @@ pub struct TAstBuilder {
     numeric_literal_ranges: NumericLiteralRanges,
 
     diagnostics: Vec<Diagnostic>,
+
+    /// With `EffectRow2`, bodies aren't checked for effects until the flow
+    /// solver comes.
+    effect_row_kind: TyKind,
+
     engine: TrackedEngine,
 }
 
 impl TAstBuilder {
     pub(crate) const fn current_def_id(&self) -> GlobalSymbolID { self.current_def_id }
 
+    /// Whether the body's effects are checked.
+    pub(crate) fn checks_effects(&self) -> bool { self.effect_row_kind == TyKind::EffectRow }
+
+    /// Creates the effect row `{labels | tail}`.
+    pub(crate) async fn new_row(
+        &self,
+        labels: impl IntoIterator<Item = Interned<EffectLabel>>,
+        tail: Option<Interned<Ty>>,
+    ) -> Interned<Ty> {
+        Ty::new_row_of_kind(self.effect_row_kind, labels, tail, &self.engine).await
+    }
+
     pub async fn new(engine: TrackedEngine, current_def_id: GlobalSymbolID) -> Self {
         let constraint_solver = ConstraintSolver::new(engine.clone(), current_def_id).await;
+        let effect_row_kind = TyKind::of_effect_rows(&engine).await;
 
         // The body performs in the row its signature declares.
         let root_effect = engine.get_effect_row(current_def_id).await;
@@ -127,6 +145,7 @@ impl TAstBuilder {
             lvalue_requirements: LvalueRequirements::new(),
             numeric_literal_ranges: NumericLiteralRanges::new(),
             diagnostics: Vec::new(),
+            effect_row_kind,
             engine,
         }
     }

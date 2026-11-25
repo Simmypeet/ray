@@ -10,7 +10,7 @@ use rayc_solver::{Solver, ty_relate::DerivationRule};
 use rayc_type::{
     constraint::ty_relate::TyRelate,
     subst::{Subst, Substitutable},
-    ty::{Ty, inference::Inference},
+    ty::{Ty, TyKind, inference::Inference},
 };
 
 use crate::tast_builder::{
@@ -527,13 +527,21 @@ impl Provenance {
         engine: &TrackedEngine,
     ) -> bool {
         let empty = Ty::new_effect_row([], None, engine);
+        let empty2 = Ty::new_row_of_kind(TyKind::EffectRow2, [], None, engine).await;
 
         // The substitution is idempotent, so a row is unbound exactly when it
         // is not in its domain. A row aliased to another one is bound, and
         // receives the default through that row.
         let mut defaults = Subst::default();
         for effect_row in effect_rows {
-            if self.subst.get(&effect_row).is_none() && !excluded.contains(&effect_row) {
+            if self.subst.get(&effect_row).is_some() {
+                continue;
+            }
+
+            // `EffectRow2` rows aren't checked, so no diagnostic needs them open
+            if effect_row.kind() == TyKind::EffectRow2 {
+                defaults.insert(effect_row, empty2.clone());
+            } else if !excluded.contains(&effect_row) {
                 defaults.insert(effect_row, empty.clone());
             }
         }

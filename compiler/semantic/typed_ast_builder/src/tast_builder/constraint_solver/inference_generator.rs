@@ -39,7 +39,7 @@ impl InferenceGenerator for RecordingInferenceGenerator {
         if kind == TyKind::Star && constraint == InferenceConstraint::Numeric {
             self.numerics.push(inference);
         }
-        if kind == TyKind::EffectRow {
+        if kind.is_effect_row() {
             self.effect_rows.push(inference);
         }
         if kind == TyKind::Lifetime {

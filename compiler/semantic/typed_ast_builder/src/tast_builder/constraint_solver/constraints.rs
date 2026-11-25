@@ -8,7 +8,7 @@ use rayc_type::{
     constraint::{instance_trait_ref::InstanceTraitRef, ty_relate::TyRelate},
     fold::{TyFoldable, TyFolder},
     trait_ref::TraitRef,
-    ty::{Ty, TyKind, effect_row::EffectLabel},
+    ty::{Ty, effect_row::EffectLabel},
     variance::Variance,
     where_clause::MarkerPredicate,
 };
@@ -187,6 +187,10 @@ impl TAstBuilder {
         expression_id: TypedExprID,
         introduced_effect: &Interned<Ty>,
     ) {
+        if !self.checks_effects() {
+            return;
+        }
+
         // The row only has to be a part of the ambient effect, which the
         // solver sees to once it knows that the row is closed; see
         // `TAstBuilder::prepare_row_binding` and
@@ -205,6 +209,10 @@ impl TAstBuilder {
     /// Bounds the ambient effect from below by the empty row, so that it
     /// defaults to `{}` when nothing is introduced into it.
     pub(crate) async fn push_empty_effect_lower_bound(&mut self, span: RelativeSpan) {
+        if !self.checks_effects() {
+            return;
+        }
+
         let empty = Ty::new_effect_row([], None, self.engine());
         self.push_effect_unification_constraint(
             empty,
@@ -225,6 +233,10 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> Interned<Ty> {
         let residual_effect = self.new_effect_inference();
+        if !self.checks_effects() {
+            return residual_effect;
+        }
+
         let original_body_effect = self.function_map.effect_of(body_function).clone();
 
         let handled_body_effect = self.new_effect_inference();
@@ -284,6 +296,10 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> Interned<Ty> {
         let rest = self.new_effect_inference();
+        if !self.checks_effects() {
+            return rest;
+        }
+
         let handled_row = Ty::new_effect_row([handled.clone()], Some(rest.clone()), self.engine());
 
         // Blame the label alone, not the row it was put in.
@@ -322,6 +338,10 @@ impl TAstBuilder {
         handled: Interned<EffectLabel>,
         span: RelativeSpan,
     ) {
+        if !self.checks_effects() {
+            return;
+        }
+
         let first_row = Ty::new_effect_row([first], None, self.engine());
         let handled_row = Ty::new_effect_row([handled], None, self.engine());
 
@@ -382,7 +402,7 @@ impl TAstBuilder {
     }
 
     pub fn new_effect_inference(&mut self) -> Interned<Ty> {
-        self.new_type_inference_with_kind(TyKind::EffectRow)
+        self.new_type_inference_with_kind(self.effect_row_kind)
     }
 
     pub async fn push_variable_assignment_constraint(

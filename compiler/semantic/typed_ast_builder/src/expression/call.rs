@@ -524,7 +524,7 @@ impl TAstBuilder {
                 let label = self
                     .engine()
                     .intern(EffectLabel::new(effect.symbol_id(), effect.args().clone()));
-                Ty::new_effect_row([label], None, self.engine())
+                self.new_row([label], None).await
             }
             ResolvedCallTarget::Direct { .. }
             | ResolvedCallTarget::UnresolvedInstanceAssociated { .. } => {
