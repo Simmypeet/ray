@@ -7,14 +7,19 @@ use rayc_symbol::{
     GlobalSymbolID, symbol_kind::SymbolKind, syntax::get_type_parameter_list_syntax,
 };
 use rayc_syntax::{
-    effect_row::{EffectRow as EffectRowSyntax, EffectRowTerm},
+    effect_row::{EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm},
     path::{Path, PathSegment},
     r#type::{Primitive as PrimitiveSyntax, Type as TypeSyntax},
 };
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarMap},
     subst::Subst,
-    ty::{Integer, Mutability, Primitive, Ty, TyKind, args::Args, lifetime::Lifetime},
+    ty::{
+        Integer, Mutability, Primitive, Ty, TyKind,
+        args::Args,
+        effect_row::{EffectLabel, EffectRow2, LabelOrType},
+        lifetime::Lifetime,
+    },
 };
 
 use crate::{
@@ -36,6 +41,9 @@ pub struct SignatureResolution {
     pub parameters: Vec<ResolvedParameter>,
     pub return_type: Interned<Ty>,
 }
+
+/// An entry of a row before it's normalized, with the labels it excludes.
+type RowEntry = (LabelOrType, Vec<EffectLabel>);
 
 impl Resolver<'_> {
     fn infer_type_arguments(
@@ -340,50 +348,118 @@ impl Resolver<'_> {
     /// Resolves effect-row syntax relative to this resolver's site.
     #[must_use]
     pub async fn resolve_effect_row(&mut self, syntax: &EffectRowSyntax) -> Interned<Ty> {
-        if syntax.operations().next().is_some() {
-            self.report_requires_new_effect_system(syntax.span());
-            return self.new_error_type(TyKind::EffectRow);
-        }
+        let kind = TyKind::of_effect_rows(self.engine()).await;
 
         // an incomplete row already has a parser diagnostic
-        match syntax.term() {
-            Some(term) => self.resolve_effect_row_term(&term).await,
-            None => self.new_error_type(TyKind::EffectRow),
+        let Some(term) = syntax.term() else {
+            return self.new_error_type(kind);
+        };
+
+        match kind {
+            // normalizing is heavy, so the whole expression is done at once
+            TyKind::EffectRow2 => {
+                let mut entries = Vec::new();
+                self.collect_row_entries(syntax, &mut entries).await;
+                EffectRow2::new_effect_row(entries, self.engine()).await
+            }
+
+            TyKind::EffectRow if syntax.operations().next().is_some() => {
+                self.report_requires_new_effect_system(syntax.span());
+                self.new_error_type(kind)
+            }
+            TyKind::EffectRow => self.resolve_effect_row_term(&term).await,
+
+            TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
+                unreachable!("{kind:?} is not an effect row kind")
+            }
         }
     }
 
-    async fn resolve_effect_row_term(&mut self, term: &EffectRowTerm) -> Interned<Ty> {
-        match term {
-            EffectRowTerm::Path(path) => {
-                Box::pin(self.resolve_type_path(path, TyKind::EffectRow)).await
+    /// Appends the entries of `syntax`, read left to right at one precedence:
+    /// `+` appends, and `- L` guards every entry before it with `L`.
+    async fn collect_row_entries(&mut self, syntax: &EffectRowSyntax, entries: &mut Vec<RowEntry>) {
+        let start = entries.len();
+        self.collect_term_entries(syntax.term(), entries).await;
+
+        for operation in syntax.operations() {
+            match operation {
+                EffectRowOperation::Union(union) => {
+                    self.collect_term_entries(union.term(), entries).await;
+                }
+                EffectRowOperation::Exclusion(exclusion) => {
+                    let Some(path) = exclusion.label() else { continue };
+                    let Some(label) = self.resolve_effect_label(&path).await else { continue };
+                    for (_, excluded) in &mut entries[start..] {
+                        excluded.push((*label).clone());
+                    }
+                }
             }
+        }
+    }
+
+    async fn collect_term_entries(
+        &mut self,
+        term: Option<EffectRowTerm>,
+        entries: &mut Vec<RowEntry>,
+    ) {
+        let kind = TyKind::EffectRow2;
+        match term {
+            Some(EffectRowTerm::Path(path)) => {
+                let ty = Box::pin(self.resolve_type_path(&path, kind)).await;
+                entries.push((LabelOrType::Type(ty), Vec::new()));
+            }
+            Some(EffectRowTerm::Parenthesized(parenthesized)) => match parenthesized.effect_row() {
+                Some(row) => Box::pin(self.collect_row_entries(&row, entries)).await,
+                None => entries.push((LabelOrType::Type(self.new_error_type(kind)), Vec::new())),
+            },
+            Some(EffectRowTerm::ConcreteEffectRow(row)) => {
+                for path in row.effects() {
+                    if let Some(label) = self.resolve_effect_label(&path).await {
+                        entries.push((LabelOrType::Label((*label).clone()), Vec::new()));
+                    }
+                }
+                if let Some(variable) = row.tail().and_then(|tail| tail.variable()) {
+                    let tail = Box::pin(self.resolve_type_path(&variable, kind)).await;
+                    entries.push((LabelOrType::Type(tail), Vec::new()));
+                }
+            }
+            // an incomplete term already has a parser diagnostic
+            None => entries.push((LabelOrType::Type(self.new_error_type(kind)), Vec::new())),
+        }
+    }
+
+    /// Resolves a term of a row without `+` or `-`, of the kind `EffectRow`.
+    async fn resolve_effect_row_term(&mut self, term: &EffectRowTerm) -> Interned<Ty> {
+        let kind = TyKind::EffectRow;
+        match term {
+            EffectRowTerm::Path(path) => Box::pin(self.resolve_type_path(path, kind)).await,
             EffectRowTerm::Parenthesized(parenthesized) => match parenthesized.effect_row() {
                 Some(row) => Box::pin(self.resolve_effect_row(&row)).await,
-                None => self.new_error_type(TyKind::EffectRow),
+                None => self.new_error_type(kind),
             },
             EffectRowTerm::ConcreteEffectRow(effect_row) => {
                 let mut labels = Vec::new();
-
                 for path in effect_row.effects() {
-                    let Ok(path_resolution) = self.resolve_effect_path(&path).await else {
-                        continue;
-                    };
-                    labels.push(self.new_effect_label(
-                        path_resolution.symbol_id(),
-                        path_resolution.args().clone(),
-                    ));
+                    labels.extend(self.resolve_effect_label(&path).await);
                 }
 
                 let tail =
                     if let Some(variable) = effect_row.tail().and_then(|tail| tail.variable()) {
-                        Some(Box::pin(self.resolve_type_path(&variable, TyKind::EffectRow)).await)
+                        Some(Box::pin(self.resolve_type_path(&variable, kind)).await)
                     } else {
                         None
                     };
 
-                self.new_effect_row_type(labels, tail)
+                Ty::new_effect_row(labels, tail, self.engine())
             }
         }
+    }
+
+    /// Resolves the label `path` names; a path that names no effect is
+    /// reported.
+    async fn resolve_effect_label(&mut self, path: &Path) -> Option<Interned<EffectLabel>> {
+        let resolution = self.resolve_effect_path(path).await.ok()?;
+        Some(self.new_effect_label(resolution.symbol_id(), resolution.args().clone()))
     }
 
     /// Resolves one type against this resolver's polymorphic environment.

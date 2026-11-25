@@ -194,14 +194,6 @@ impl Resolver<'_> {
         Ty::new_tuple(self.engine.intern_unsized(elements), self.engine)
     }
 
-    pub(crate) fn new_effect_row_type(
-        &self,
-        labels: Vec<Interned<EffectLabel>>,
-        tail: Option<Interned<Ty>>,
-    ) -> Interned<Ty> {
-        Ty::new_effect_row(labels, tail, self.engine)
-    }
-
     pub(crate) fn new_effect_label(
         &self,
         effect_id: GlobalSymbolID,

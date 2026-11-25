@@ -301,7 +301,10 @@ impl Discovery<'_> {
 
     async fn discover_effect_row_term(&mut self, term: &EffectRowTerm) {
         match term {
-            EffectRowTerm::Path(path) => self.discover_path(path, TyKind::EffectRow).await,
+            EffectRowTerm::Path(path) => {
+                let kind = TyKind::of_effect_rows(self.engine).await;
+                self.discover_path(path, kind).await;
+            }
             EffectRowTerm::ConcreteEffectRow(row) => self.discover_concrete_effect_row(row).await,
             EffectRowTerm::Parenthesized(parenthesized) => {
                 if let Some(row) = parenthesized.effect_row() {
@@ -321,7 +324,8 @@ impl Discovery<'_> {
 
         // The tail is an effect row.
         if let Some(tail) = row.tail().and_then(|tail| tail.variable()) {
-            self.discover_path(&tail, TyKind::EffectRow).await;
+            let kind = TyKind::of_effect_rows(self.engine).await;
+            self.discover_path(&tail, kind).await;
         }
     }
 
