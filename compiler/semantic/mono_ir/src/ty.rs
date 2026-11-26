@@ -748,8 +748,7 @@ async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> I
                     )
                 }
                 ApplicationView::Struct(struct_view) => {
-                    let args = witness.part(struct_view.args());
-                    let substitution = args.build_subst(struct_view.symbol_id(), engine).await;
+                    let substitution = struct_view.create_refined_subst(witness, engine).await;
                     let instance = MonoStructInstance::new(struct_view.symbol_id(), substitution);
                     engine.intern(MonoType::Aggregate(AggregateType::Struct(instance)))
                 }
@@ -766,8 +765,7 @@ async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> I
                     panic!("a coroutine without a body to suspend reached MonoIR")
                 }
                 ApplicationView::Enum(enum_view) => {
-                    let args = witness.part(enum_view.args());
-                    let substitution = args.build_subst(enum_view.symbol_id(), engine).await;
+                    let substitution = enum_view.create_refined_subst(witness, engine).await;
                     let instance = MonoEnumInstance::new(enum_view.symbol_id(), substitution);
                     engine.intern(MonoType::Aggregate(AggregateType::Enum(instance)))
                 }

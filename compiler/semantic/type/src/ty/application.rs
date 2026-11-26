@@ -17,8 +17,10 @@ use crate::{
     fold::{TyFoldable, TyFolder},
     instance_member::get_instance_member,
     poly_var::{
-        GlobalPolyVarID, build_subst_from_args, get_enclosing_poly_var_maps, get_poly_var_map,
+        GlobalPolyVarID, build_refined_subst_from_args, build_subst_from_args,
+        get_enclosing_poly_var_maps, get_poly_var_map,
     },
+    refined::{Hereditary, Refined, RefinedSubst, Witness},
     signature::{get_effect_row, get_return_type},
     subst::{Subst, Substitutable},
     type_definition::get_type_definition,
@@ -200,6 +202,17 @@ impl<'x> StructView<'x> {
     pub async fn create_subst(&self, engine: &TrackedEngine) -> Subst {
         engine.build_subst_from_args(self.symbol_id, self.args).await
     }
+
+    /// Like [`Self::create_subst`], keeping the properties `witness` proves.
+    #[must_use]
+    pub async fn create_refined_subst<P: Hereditary>(
+        &self,
+        witness: Witness<'x, P>,
+        engine: &TrackedEngine,
+    ) -> RefinedSubst<P> {
+        let args = witness.part(self.args).iter().map(Refined::cloned);
+        engine.build_refined_subst_from_args(self.symbol_id, args).await
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -218,6 +231,17 @@ impl<'x> EnumView<'x> {
     #[must_use]
     pub async fn create_subst(&self, engine: &TrackedEngine) -> Subst {
         engine.build_subst_from_args(self.symbol_id, self.args).await
+    }
+
+    /// Like [`Self::create_subst`], keeping the properties `witness` proves.
+    #[must_use]
+    pub async fn create_refined_subst<P: Hereditary>(
+        &self,
+        witness: Witness<'x, P>,
+        engine: &TrackedEngine,
+    ) -> RefinedSubst<P> {
+        let args = witness.part(self.args).iter().map(Refined::cloned);
+        engine.build_refined_subst_from_args(self.symbol_id, args).await
     }
 }
 

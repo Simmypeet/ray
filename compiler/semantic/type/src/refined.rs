@@ -4,11 +4,9 @@ use std::{marker::PhantomData, ops::Deref};
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
-use rayc_symbol::GlobalSymbolID;
 
 use crate::{
     fold::{TyFoldable, TyFolder},
-    poly_var::build_refined_subst_from_args,
     subst::{Subst, Var},
     ty::{Ty, lifetime::Lifetime},
 };
@@ -242,18 +240,6 @@ impl<'a, T, P: Hereditary> Refined<&'a [T], P> {
     #[must_use]
     pub fn iter(self) -> impl ExactSizeIterator<Item = Refined<&'a T, P>> {
         self.0.iter().map(|element| Refined(element, PhantomData))
-    }
-}
-
-impl<P: Hereditary> Refined<&[Interned<Ty>], P> {
-    /// Like [`build_subst_from_args`](crate::poly_var::build_subst_from_args),
-    /// keeping the properties of the arguments.
-    pub async fn build_subst(
-        self,
-        symbol_id: GlobalSymbolID,
-        engine: &TrackedEngine,
-    ) -> RefinedSubst<P> {
-        engine.build_refined_subst_from_args(symbol_id, self.iter().map(Refined::cloned)).await
     }
 }
 
