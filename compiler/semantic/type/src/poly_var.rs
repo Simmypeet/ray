@@ -15,6 +15,7 @@ use rayc_symbol::{
 };
 
 use crate::{
+    refined::Refined,
     subst::Subst,
     trait_ref::TraitRef,
     ty::{Ty, TyKind},
@@ -272,6 +273,34 @@ impl PolyVarMap {
                 Ok(id)
             }
         }
+    }
+
+    #[must_use]
+    pub fn create_subst_from_args(
+        &self,
+        parent_id: GlobalSymbolID,
+        args: impl IntoIterator<Item = Interned<Ty>>,
+    ) -> Subst {
+        self.iter()
+            .zip(args)
+            .map(|((poly_var_id, _), argument)| {
+                (GlobalPolyVarID::new(parent_id, poly_var_id), argument)
+            })
+            .collect()
+    }
+
+    #[must_use]
+    pub fn create_refined_subst_from_args<L, C>(
+        &self,
+        parent_id: GlobalSymbolID,
+        args: impl IntoIterator<Item = Refined<Interned<Ty>, L, C>>,
+    ) -> Refined<Subst, L, C> {
+        self.iter()
+            .zip(args)
+            .map(|((poly_var_id, _), argument)| {
+                (GlobalPolyVarID::new(parent_id, poly_var_id), argument)
+            })
+            .collect()
     }
 }
 

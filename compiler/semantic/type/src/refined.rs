@@ -16,25 +16,18 @@ use crate::{
 /// A `T` with one marker per property it is known to have.
 ///
 /// Only the operation that establishes a property builds its witness.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    StableHash,
-    Encode,
-    Decode,
-    Identifiable,
-)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable)]
 pub struct Refined<T, LtErasure = MaybeLifetimeErased, Concreteness = MaybeConcrete>(
     T,
     PhantomData<LtErasure>,
     PhantomData<Concreteness>,
 );
+
+impl<T: Clone, LtErasure, Concreteness> Clone for Refined<T, LtErasure, Concreteness> {
+    fn clone(&self) -> Self { Self(self.0.clone(), PhantomData, PhantomData) }
+}
+
+impl<T: Copy, LtErasure, Concreteness> Copy for Refined<T, LtErasure, Concreteness> {}
 
 macro_rules! markers {
     ($($(#[$attr:meta])* $name:ident;)*) => {$(
@@ -125,20 +118,21 @@ impl<'a, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
 impl<T: ?Sized + 'static, LtErasure: Hereditary, Concreteness: Hereditary>
     Refined<&T, LtErasure, Concreteness>
 {
-    /// Runs `scope` with a [`Witness`] that refines the parts of this value.
+    /// Runs `scope` with a [`WitnessAndVal`] that refines the parts of this
+    /// value.
     pub fn with_witness<R>(
         self,
-        scope: impl for<'x> FnOnce(Witness<'x, T, LtErasure, Concreteness>) -> R,
+        scope: impl for<'x> FnOnce(WitnessAndVal<'x, T, LtErasure, Concreteness>) -> R,
     ) -> R {
-        scope(Witness::new(self.0))
+        scope(WitnessAndVal::new(self))
     }
 
     /// Like [`Self::with_witness`], with an async `scope`.
     pub async fn with_witness_async<R>(
         self,
-        scope: impl for<'x> AsyncFnOnce(Witness<'x, T, LtErasure, Concreteness>) -> R,
+        scope: impl for<'x> AsyncFnOnce(WitnessAndVal<'x, T, LtErasure, Concreteness>) -> R,
     ) -> R {
-        scope(Witness::new(self.0)).await
+        scope(WitnessAndVal::new(self)).await
     }
 }
 
@@ -147,29 +141,51 @@ impl<T: ?Sized + 'static, LtErasure: Hereditary, Concreteness: Hereditary>
 /// The value and the brand share one lifetime, so an async scope's future can
 /// still be proven `Send`.
 #[derive(Debug)]
-pub struct Witness<'x, T: ?Sized, LtErasure, Concreteness> {
-    value: &'x T,
+pub struct WitnessAndVal<'x, T: ?Sized, LtErasure, Concreteness> {
+    value: Refined<&'x T, LtErasure, Concreteness>,
+    witness: Witness<'x, LtErasure, Concreteness>,
+}
 
+impl<T: ?Sized, LtErasure, Concreteness> Clone for WitnessAndVal<'_, T, LtErasure, Concreteness> {
+    fn clone(&self) -> Self { *self }
+}
+
+impl<T: ?Sized, LtErasure, Concreteness> Copy for WitnessAndVal<'_, T, LtErasure, Concreteness> {}
+
+impl<'x, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
+    WitnessAndVal<'x, T, LtErasure, Concreteness>
+{
+    const fn new(value: Refined<&'x T, LtErasure, Concreteness>) -> Self {
+        Self { value, witness: Witness::new() }
+    }
+
+    #[must_use]
+    pub const fn into_parts(
+        self,
+    ) -> (Refined<&'x T, LtErasure, Concreteness>, Witness<'x, LtErasure, Concreteness>) {
+        (self.value, self.witness)
+    }
+}
+
+/// A refined value whose borrows of `'x` reach only its own parts.
+///
+/// The value and the brand share one lifetime, so an async scope's future can
+/// still be proven `Send`.
+#[derive(Debug)]
+pub struct Witness<'x, LtErasure, Concreteness> {
     // invariant: a covariant brand could shrink to a local borrow
     brand: PhantomData<fn(&'x ()) -> &'x ()>,
     properties: PhantomData<(LtErasure, Concreteness)>,
 }
 
-impl<T: ?Sized, LtErasure, Concreteness> Clone for Witness<'_, T, LtErasure, Concreteness> {
+impl<LtErasure, Concreteness> Clone for Witness<'_, LtErasure, Concreteness> {
     fn clone(&self) -> Self { *self }
 }
 
-impl<T: ?Sized, LtErasure, Concreteness> Copy for Witness<'_, T, LtErasure, Concreteness> {}
+impl<LtErasure, Concreteness> Copy for Witness<'_, LtErasure, Concreteness> {}
 
-impl<'x, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
-    Witness<'x, T, LtErasure, Concreteness>
-{
-    const fn new(value: &'x T) -> Self {
-        Self { value, brand: PhantomData, properties: PhantomData }
-    }
-
-    #[must_use]
-    pub const fn value(self) -> &'x T { self.value }
+impl<'x, LtErasure: Hereditary, Concreteness: Hereditary> Witness<'x, LtErasure, Concreteness> {
+    const fn new() -> Self { Self { brand: PhantomData, properties: PhantomData } }
 
     #[must_use]
     pub const fn part<U: ?Sized>(self, part: &'x U) -> Refined<&'x U, LtErasure, Concreteness> {

@@ -5,7 +5,7 @@ use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     fold::TyFoldable,
     poly_var::build_subst_from_args,
-    refined::{Concrete, LifetimeErased, Refined},
+    refined::{Concrete, LifetimeErased, Refined, Witness},
     subst::{MutSubstitutable, Subst, Substitutable},
     ty::{Integer, Mutability, Primitive, Ty, application::View as ApplicationView},
 };
@@ -27,6 +27,8 @@ pub type ConcreteTyRef<'a> = Refined<&'a Interned<Ty>, LifetimeErased, Concrete>
 
 /// A substitution that maps only to [`ConcreteTy`]s.
 pub type ConcreteSubst = Refined<Subst, LifetimeErased, Concrete>;
+
+pub type ConreteWitness<'a> = Witness<'a, LifetimeErased, Concrete>;
 
 /// Erases the lifetimes of `value`, which must be concrete.
 ///
@@ -685,100 +687,109 @@ pub async fn lower_type(
 }
 
 async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> Interned<MonoType> {
-    ty.with_witness_async(async |witness| match witness.value().as_ref() {
-        Ty::Application(application) => match application.view() {
-            ApplicationView::Primitive(primitive) => {
-                let ty = match primitive {
-                    Primitive::Integer(integer) => MonoType::from_integer(integer),
-                    Primitive::Float32 => MonoType::Float32,
-                    Primitive::Bool => MonoType::Bool,
-                    Primitive::CStr => MonoType::CStr,
-                };
-                engine.intern(ty)
-            }
+    ty.with_witness_async(async |witness| {
+        let (value, witness) = witness.into_parts();
 
-            ApplicationView::Closure(closure) => {
-                let body = MonoBodyInstance::from_closure(engine, closure).await;
-                let environment = MonoEnvironmentInstance::of_body(&body, engine)
-                    .await
-                    .expect("a closure body has an environment");
-                engine.intern(MonoType::Aggregate(AggregateType::Environment(environment)))
-            }
-
-            ApplicationView::Tuple(tuple) => {
-                let args = witness.part(tuple.args());
-                let mut fields = Vec::with_capacity(args.len());
-                for arg in args.iter() {
-                    fields.push(Box::pin(lower_concrete_type(engine, arg)).await);
+        match value.as_ref() {
+            Ty::Application(application) => match application.view() {
+                ApplicationView::Primitive(primitive) => {
+                    let ty = match primitive {
+                        Primitive::Integer(integer) => MonoType::from_integer(integer),
+                        Primitive::Float32 => MonoType::Float32,
+                        Primitive::Bool => MonoType::Bool,
+                        Primitive::CStr => MonoType::CStr,
+                    };
+                    engine.intern(ty)
                 }
-                let fields = engine.intern_unsized(fields);
-                engine.intern(MonoType::Aggregate(AggregateType::Tuple(Tuple::new(fields))))
-            }
 
-            ApplicationView::Pointer(pointer) => {
-                let target = witness.part(pointer.pointee());
-                let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
-                MonoType::new_pointer(pointee_type, lower_mutability(pointer.mutability()), engine)
-            }
-            // A reference is spelled as a raw pointer, but is never null.
-            ApplicationView::Reference(reference) => {
-                let target = witness.part(reference.pointee());
-                let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
-                MonoType::new_non_null_pointer(
-                    pointee_type,
-                    lower_mutability(reference.mutability()),
-                    engine,
+                ApplicationView::Closure(closure) => {
+                    let body = MonoBodyInstance::from_closure(engine, closure).await;
+                    let environment = MonoEnvironmentInstance::of_body(&body, engine)
+                        .await
+                        .expect("a closure body has an environment");
+                    engine.intern(MonoType::Aggregate(AggregateType::Environment(environment)))
+                }
+
+                ApplicationView::Tuple(tuple) => {
+                    let args = witness.part(tuple.args());
+                    let mut fields = Vec::with_capacity(args.len());
+                    for arg in args.iter() {
+                        fields.push(Box::pin(lower_concrete_type(engine, arg)).await);
+                    }
+                    let fields = engine.intern_unsized(fields);
+                    engine.intern(MonoType::Aggregate(AggregateType::Tuple(Tuple::new(fields))))
+                }
+
+                ApplicationView::Pointer(pointer) => {
+                    let target = witness.part(pointer.pointee());
+                    let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
+                    MonoType::new_pointer(
+                        pointee_type,
+                        lower_mutability(pointer.mutability()),
+                        engine,
+                    )
+                }
+                // A reference is spelled as a raw pointer, but is never null.
+                ApplicationView::Reference(reference) => {
+                    let target = witness.part(reference.pointee());
+                    let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
+                    MonoType::new_non_null_pointer(
+                        pointee_type,
+                        lower_mutability(reference.mutability()),
+                        engine,
+                    )
+                }
+                ApplicationView::Struct(struct_view) => {
+                    let args = witness.part(struct_view.args());
+                    let substitution = args.build_subst(struct_view.symbol_id(), engine).await;
+                    let instance = MonoStructInstance::new(struct_view.symbol_id(), substitution);
+                    engine.intern(MonoType::Aggregate(AggregateType::Struct(instance)))
+                }
+                ApplicationView::InstanceAssociated(_) => {
+                    panic!("unresolved associated type reached code generation")
+                }
+                ApplicationView::DefCoroutine(_) | ApplicationView::ClosureCoroutine(_) => {
+                    let instance = MonoCoroutineInstance::from_type(ty, engine).await;
+                    engine.intern(MonoType::Aggregate(AggregateType::CoroutineFrame(instance)))
+                }
+                // Only the coroutine of a declared instance's method or of a
+                // closure has a body to suspend, and both have reduced by now.
+                ApplicationView::TraitDefCoroutine(_) => {
+                    panic!("a coroutine without a body to suspend reached MonoIR")
+                }
+                ApplicationView::Enum(enum_view) => {
+                    let args = witness.part(enum_view.args());
+                    let substitution = args.build_subst(enum_view.symbol_id(), engine).await;
+                    let instance = MonoEnumInstance::new(enum_view.symbol_id(), substitution);
+                    engine.intern(MonoType::Aggregate(AggregateType::Enum(instance)))
+                }
+                ApplicationView::NoOpDropInstance(_)
+                | ApplicationView::TupleDropInstance(_)
+                | ApplicationView::ClosureDropInstance(_)
+                | ApplicationView::ContinuationDefInstance(_)
+                | ApplicationView::CoroutineInstance(_)
+                | ApplicationView::CoroutineDropInstance(_)
+                | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Instance(_)
+                | ApplicationView::DefInstance(_) => {
+                    panic!("compiler-internal invariant violation: instance used as a value type")
+                }
+                ApplicationView::Error => {
+                    panic!("compiler-internal invariant violation: error type reached MonoIR")
+                }
+            },
+            Ty::Inference(_) | Ty::PolyVar(_) | Ty::SelfInstance(_) => {
+                panic!(
+                    "compiler-internal invariant violation: non-concrete type reached MonoIR: \
+                     {ty:?}"
                 )
             }
-            ApplicationView::Struct(struct_view) => {
-                let args = witness.part(struct_view.args());
-                let substitution = args.build_subst(struct_view.symbol_id(), engine).await;
-                let instance = MonoStructInstance::new(struct_view.symbol_id(), substitution);
-                engine.intern(MonoType::Aggregate(AggregateType::Struct(instance)))
+            Ty::EffectRow2(_) | Ty::EffectRow(_) => {
+                panic!("compiler-internal invariant violation: effect row used as a value type")
             }
-            ApplicationView::InstanceAssociated(_) => {
-                panic!("unresolved associated type reached code generation")
+            Ty::Lifetime(_) => {
+                panic!("compiler-internal invariant violation: lifetime used as a value type")
             }
-            ApplicationView::DefCoroutine(_) | ApplicationView::ClosureCoroutine(_) => {
-                let instance = MonoCoroutineInstance::from_type(ty, engine).await;
-                engine.intern(MonoType::Aggregate(AggregateType::CoroutineFrame(instance)))
-            }
-            // Only the coroutine of a declared instance's method or of a
-            // closure has a body to suspend, and both have reduced by now.
-            ApplicationView::TraitDefCoroutine(_) => {
-                panic!("a coroutine without a body to suspend reached MonoIR")
-            }
-            ApplicationView::Enum(enum_view) => {
-                let args = witness.part(enum_view.args());
-                let substitution = args.build_subst(enum_view.symbol_id(), engine).await;
-                let instance = MonoEnumInstance::new(enum_view.symbol_id(), substitution);
-                engine.intern(MonoType::Aggregate(AggregateType::Enum(instance)))
-            }
-            ApplicationView::NoOpDropInstance(_)
-            | ApplicationView::TupleDropInstance(_)
-            | ApplicationView::ClosureDropInstance(_)
-            | ApplicationView::ContinuationDefInstance(_)
-            | ApplicationView::CoroutineInstance(_)
-            | ApplicationView::CoroutineDropInstance(_)
-            | ApplicationView::GeneratedAdtDropInstance(_)
-            | ApplicationView::Instance(_)
-            | ApplicationView::DefInstance(_) => {
-                panic!("compiler-internal invariant violation: instance used as a value type")
-            }
-            ApplicationView::Error => {
-                panic!("compiler-internal invariant violation: error type reached MonoIR")
-            }
-        },
-        Ty::Inference(_) | Ty::PolyVar(_) | Ty::SelfInstance(_) => {
-            panic!(
-                "compiler-internal invariant violation: non-concrete type reached MonoIR: {ty:?}"
-            )
-        }
-        Ty::EffectRow2(_) | Ty::EffectRow(_) => {
-            panic!("compiler-internal invariant violation: effect row used as a value type")
-        }
-        Ty::Lifetime(_) => {
-            panic!("compiler-internal invariant violation: lifetime used as a value type")
         }
     })
     .await
