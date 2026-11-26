@@ -2,6 +2,7 @@
 
 use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
+use rayc_qbice::TrackedEngine;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
     GlobalSymbolID, symbol_kind::SymbolKind, syntax::get_type_parameter_list_syntax,
@@ -44,6 +45,32 @@ pub struct SignatureResolution {
 
 /// An entry of a row before it's normalized, with the labels it excludes.
 type RowEntry = (LabelOrType, Vec<EffectLabel>);
+
+/// What a path in a row's term position names.
+enum RowPath {
+    Label(Interned<EffectLabel>),
+    Row(Interned<Ty>),
+}
+
+impl RowPath {
+    /// The row of `kind` this path stands for on its own.
+    async fn into_row(self, kind: TyKind, engine: &TrackedEngine) -> Interned<Ty> {
+        match (self, kind) {
+            (Self::Row(ty), _) => ty,
+            (Self::Label(label), TyKind::EffectRow2) => {
+                EffectRow2::new_effect_row(
+                    [(LabelOrType::Label((*label).clone()), Vec::new())],
+                    engine,
+                )
+                .await
+            }
+            (Self::Label(label), TyKind::EffectRow) => Ty::new_effect_row([label], None, engine),
+            (Self::Label(_), TyKind::Star | TyKind::Instance | TyKind::Lifetime) => {
+                unreachable!("{kind:?} is not an effect row kind")
+            }
+        }
+    }
+}
 
 impl Resolver<'_> {
     fn infer_type_arguments(
@@ -405,8 +432,11 @@ impl Resolver<'_> {
         let kind = TyKind::EffectRow2;
         match term {
             Some(EffectRowTerm::Path(path)) => {
-                let ty = Box::pin(self.resolve_type_path(&path, kind)).await;
-                entries.push((LabelOrType::Type(ty), Vec::new()));
+                let entry = match self.resolve_row_path(&path, kind).await {
+                    RowPath::Label(label) => LabelOrType::Label((*label).clone()),
+                    RowPath::Row(ty) => LabelOrType::Type(ty),
+                };
+                entries.push((entry, Vec::new()));
             }
             Some(EffectRowTerm::Parenthesized(parenthesized)) => match parenthesized.effect_row() {
                 Some(row) => Box::pin(self.collect_row_entries(&row, entries)).await,
@@ -432,7 +462,9 @@ impl Resolver<'_> {
     async fn resolve_effect_row_term(&mut self, term: &EffectRowTerm) -> Interned<Ty> {
         let kind = TyKind::EffectRow;
         match term {
-            EffectRowTerm::Path(path) => Box::pin(self.resolve_type_path(path, kind)).await,
+            EffectRowTerm::Path(path) => {
+                self.resolve_row_path(path, kind).await.into_row(kind, self.engine()).await
+            }
             EffectRowTerm::Parenthesized(parenthesized) => match parenthesized.effect_row() {
                 Some(row) => Box::pin(self.resolve_effect_row(&row)).await,
                 None => self.new_error_type(kind),
@@ -476,6 +508,13 @@ impl Resolver<'_> {
         syntax: &TypeSyntax,
         expected_kind: TyKind,
     ) -> Interned<Ty> {
+        if expected_kind.is_effect_row()
+            && let TypeSyntax::Path(path) = syntax
+        {
+            let row_path = Box::pin(self.resolve_row_path(path, expected_kind)).await;
+            return row_path.into_row(expected_kind, self.engine()).await;
+        }
+
         let ty = Box::pin(self.synthesize_type_term(syntax, expected_kind)).await;
         self.check_type_kind(ty, syntax.span(), expected_kind).await
     }
@@ -585,17 +624,48 @@ impl Resolver<'_> {
     }
 
     async fn synthesize_type_path(&mut self, path: &Path, recovery_kind: TyKind) -> Interned<Ty> {
-        if let Some(identifier) = path.bare_identifier()
-            && let Some(id) = self.search_poly_var(&identifier.kind.0)
-        {
-            return self.new_poly_var_type_from_id(id);
+        if let Some(ty) = self.poly_var_path_type(path) {
+            return ty;
         }
 
         let Ok(resolution) = Box::pin(self.resolve_path(path)).await else {
             return self.new_error_type(recovery_kind);
         };
+        self.type_of_path_resolution(path, &resolution, recovery_kind).await
+    }
 
-        let projection = match &resolution {
+    /// Resolves a path in a row's term position, where an effect stands for
+    /// its own label.
+    async fn resolve_row_path(&mut self, path: &Path, kind: TyKind) -> RowPath {
+        let ty = if let Some(ty) = self.poly_var_path_type(path) {
+            ty
+        } else {
+            match Box::pin(self.resolve_path(path)).await {
+                Ok(PathResolution::Effect(effect)) => {
+                    return RowPath::Label(
+                        self.new_effect_label(effect.symbol_id(), effect.args().clone()),
+                    );
+                }
+                Ok(resolution) => self.type_of_path_resolution(path, &resolution, kind).await,
+                Err(_) => self.new_error_type(kind),
+            }
+        };
+        RowPath::Row(self.check_type_kind(ty, path.span(), kind).await)
+    }
+
+    fn poly_var_path_type(&self, path: &Path) -> Option<Interned<Ty>> {
+        let identifier = path.bare_identifier()?;
+        let id = self.search_poly_var(&identifier.kind.0)?;
+        Some(self.new_poly_var_type_from_id(id))
+    }
+
+    async fn type_of_path_resolution(
+        &mut self,
+        path: &Path,
+        resolution: &PathResolution,
+        recovery_kind: TyKind,
+    ) -> Interned<Ty> {
+        let projection = match resolution {
             PathResolution::Struct(struct_) => {
                 return self.new_struct_type(struct_.symbol_id(), struct_.args().clone());
             }
