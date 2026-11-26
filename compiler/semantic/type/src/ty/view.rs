@@ -186,6 +186,16 @@ impl Ty {
     }
 
     #[must_use]
+    pub fn as_pointer_view(&self) -> Option<application::PointerView<'_>> {
+        if let Self::Application(application) = self
+            && let ApplicationView::Pointer(pointer) = application.view()
+        {
+            return Some(pointer);
+        }
+        None
+    }
+
+    #[must_use]
     pub fn as_reference_view(&self) -> Option<application::ReferenceView<'_>> {
         if let Self::Application(application) = self
             && let ApplicationView::Reference(reference) = application.view()

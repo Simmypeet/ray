@@ -6,11 +6,9 @@ use rayc_qbice::TrackedEngine;
 use super::effect_row::Matching;
 use crate::{
     constraint::outlives::OutlivesConstraints,
-    fold::{TyFoldable, TyFolder},
     poly_var::{GlobalPolyVarID, get_poly_var_map},
-    ty::{
-        Ty, TyKind, application::View as ApplicationView, inference::Inference, lifetime::Lifetime,
-    },
+    refined::LifetimeErasable,
+    ty::{Ty, TyKind, application::View as ApplicationView, inference::Inference},
     variance::Variance,
     where_clause::OutlivesPredicate,
 };
@@ -227,7 +225,7 @@ impl Ty {
     /// Erases every lifetime so that instantiations differing only in lifetimes
     /// share one monomorphized instance.
     pub async fn erase_lifetimes(ty: &Interned<Self>, engine: &TrackedEngine) -> Interned<Self> {
-        ty.fold_or_clone(&mut LifetimeEraser, engine).await
+        ty.erase_lifetime(engine).await.into_inner()
     }
 
     /// Returns whether this type is of kind [`TyKind::Lifetime`].
@@ -362,19 +360,6 @@ impl Ty {
         })
     }
 
-    /// Returns whether the type is ready for code generation: no inference or
-    /// polymorphic variables, no unreduced projections, and erased lifetimes.
-    #[must_use]
-    pub fn is_concrete(&self) -> bool {
-        self.recursive_iter().all(|x| match x {
-            Self::Application(application) => !application.is_projection(),
-            Self::EffectRow(_) | Self::EffectRow2(_) => true,
-            Self::Lifetime(lifetime) => lifetime.is_erased(),
-
-            Self::Inference(_) | Self::PolyVar(_) | Self::SelfInstance(_) => false,
-        })
-    }
-
     #[must_use]
     pub fn has_poly_variable(&self, poly_var: &GlobalPolyVarID) -> bool {
         self.recursive_iter().any(|ty| match ty {
@@ -388,30 +373,3 @@ impl Ty {
         })
     }
 }
-
-/// The [`TyFolder`] behind [`Ty::erase_lifetimes`].
-struct LifetimeEraser;
-
-impl TyFolder for LifetimeEraser {
-    async fn fold_ty(&mut self, ty: &Interned<Ty>, engine: &TrackedEngine) -> Option<Interned<Ty>> {
-        // An erased lifetime is kept as it is, so that a type with nothing
-        // left to erase is not rebuilt.
-        if !ty.is_lifetime(engine).await {
-            return Ty::super_fold_with(ty, self, engine).await;
-        }
-        (**ty != Ty::Lifetime(Lifetime::Erased)).then(|| Ty::new_lifetime(Lifetime::Erased, engine))
-    }
-}
-
-pub trait LifetimeErasable: TyFoldable {
-    #[must_use]
-    #[allow(async_fn_in_trait)]
-    async fn erase_lifetime(&self, engine: &TrackedEngine) -> Self
-    where
-        Self: Clone,
-    {
-        self.fold_or_clone(&mut LifetimeEraser, engine).await
-    }
-}
-
-impl<T: TyFoldable> LifetimeErasable for T {}

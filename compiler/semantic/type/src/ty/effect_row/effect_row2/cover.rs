@@ -4,10 +4,15 @@ use qbice::{StableHash, storage::intern::Interned};
 use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
 
-use crate::ty::{
-    Ty,
-    effect_row::{Base, EffectLabel, EffectRow2, compare::LabelComparison, effect_row2::EntryView},
-    inspect::LifetimeErasable,
+use crate::{
+    refined::LifetimeErasable,
+    ty::{
+        Ty,
+        effect_row::{
+            Base, EffectLabel, EffectRow2, ErasedLabel, compare::LabelComparison,
+            effect_row2::EntryView,
+        },
+    },
 };
 
 /// What in the greater row provides a wanted entry.
@@ -89,7 +94,7 @@ impl<'a> EntryView<'a> {
     /// again: two guarded labels can wait for each other.
     async fn cover_with_seen(
         &self,
-        seen: &FxHashSet<EffectLabel>,
+        seen: &FxHashSet<ErasedLabel>,
         fixed: &[EntryView<'_>],
         greater: &[EntryView<'_>],
         engine: &TrackedEngine,
@@ -136,7 +141,7 @@ impl<'a> EntryView<'a> {
     /// provides, capturing what provides it.
     async fn labels_first(
         &self,
-        seen: &FxHashSet<EffectLabel>,
+        seen: &FxHashSet<ErasedLabel>,
         fixed: &[EntryView<'_>],
         engine: &TrackedEngine,
     ) -> (Vec<EffectLabel>, EntryView<'a>) {
@@ -164,7 +169,7 @@ impl<'a> EntryView<'a> {
             point_seen.insert(point.clone());
 
             let wanted = EntryView {
-                base: Cow::Owned(Base::Label(point.clone())),
+                base: Cow::Owned(Base::Label(point.clone().into_inner())),
                 guard: self.guard.clone(),
             };
 
@@ -195,7 +200,7 @@ impl<'a> EntryView<'a> {
         (captured, EntryView { base: self.base.clone(), guard })
     }
 
-    async fn may_have(&self, erased_label: &EffectLabel, engine: &TrackedEngine) -> bool {
+    async fn may_have(&self, erased_label: &ErasedLabel, engine: &TrackedEngine) -> bool {
         // the guard of this entry, has explicitly forbidden the
         // `erased_label`, so it never may have it.
         if self.guard.contains(erased_label) {
@@ -215,7 +220,7 @@ impl<'a> EntryView<'a> {
 }
 
 impl Base {
-    async fn erased_label(&self, engine: &TrackedEngine) -> Option<EffectLabel> {
+    async fn erased_label(&self, engine: &TrackedEngine) -> Option<ErasedLabel> {
         match self {
             Self::Label(label) => Some(label.erase_lifetime(engine).await),
             Self::Atom(_) => None,

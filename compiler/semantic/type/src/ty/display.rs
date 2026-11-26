@@ -94,9 +94,9 @@ impl Ty {
                 }
 
                 Self::EffectRow2(row) => {
-                    let labels = row
-                        .terms()
-                        .flat_map(|(base, guard)| base.as_label().into_iter().chain(guard.iter()));
+                    let labels = row.terms().flat_map(|(base, guard)| {
+                        base.as_label().into_iter().chain(guard.iter().map(|label| &**label))
+                    });
                     for label in labels {
                         Self::collect_symbol_display_context(
                             engine,

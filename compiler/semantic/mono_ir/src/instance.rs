@@ -15,6 +15,8 @@ use rayc_type::{
     },
 };
 
+use crate::ty::{ConcreteSubst, ConcreteTy, ConcreteTyRef, concretize};
+
 /// Identifies one function of the IR of a source definition, in one concrete
 /// instantiation of that definition: the definition itself, the body of one of
 /// its closures, the body of a `run ... with`, or one of its operation
@@ -28,7 +30,7 @@ use rayc_type::{
 )]
 pub struct MonoBodyInstance {
     def_id: GlobalSymbolID,
-    substitution: Subst,
+    substitution: ConcreteSubst,
     ir_function_id: IRFunctionID,
 }
 
@@ -48,26 +50,26 @@ impl MonoBodyInstance {
         arguments: Subst,
         solver: &Solver,
     ) -> Self {
+        let engine = solver.engine();
+
         // Empty keys already have no caller bindings or arguments to normalize.
         if arguments.is_empty() {
-            return Self { def_id, substitution: arguments, ir_function_id };
+            return Self {
+                def_id,
+                substitution: concretize(arguments, engine).await,
+                ir_function_id,
+            };
         }
 
-        let engine = solver.engine();
         let maps = engine.get_enclosing_poly_var_maps(def_id).await;
         let mut substitution = maps
             .restrict_subst(&arguments)
             .expect("definition arguments must instantiate every polymorphic variable");
         for value in substitution.codomain_mut() {
-            let normalized = solver.normalize(value).await;
-
-            // Lifetimes never affect code generation, so `f['a]` and `f['b]`
-            // share one instance.
-            *value = Ty::erase_lifetimes(&normalized, engine).await;
-            debug_assert!(value.is_concrete());
+            *value = solver.normalize(value).await;
         }
 
-        Self { def_id, substitution, ir_function_id }
+        Self { def_id, substitution: concretize(substitution, engine).await, ir_function_id }
     }
 
     /// The definition function of `def_id`, which must have a body,
@@ -103,7 +105,7 @@ impl MonoBodyInstance {
     /// The instantiation of the definition, which every function of its IR
     /// shares.
     #[must_use]
-    pub const fn substitution(&self) -> &Subst { &self.substitution }
+    pub const fn substitution(&self) -> &ConcreteSubst { &self.substitution }
 
     /// The function in the IR of the definition.
     #[must_use]
@@ -119,7 +121,7 @@ impl MonoBodyInstance {
 )]
 pub struct MonoEffectInstance {
     effect_id: GlobalSymbolID,
-    substitution: Subst,
+    substitution: ConcreteSubst,
 }
 
 impl MonoEffectInstance {
@@ -127,19 +129,16 @@ impl MonoEffectInstance {
     pub async fn new(effect_id: GlobalSymbolID, mut substitution: Subst, solver: &Solver) -> Self {
         for val in substitution.codomain_mut() {
             *val = solver.normalize(val).await;
-            *val = Ty::erase_lifetimes(val, solver.engine()).await;
-
-            debug_assert!(val.is_concrete());
         }
 
-        Self { effect_id, substitution }
+        Self { effect_id, substitution: concretize(substitution, solver.engine()).await }
     }
 
     #[must_use]
     pub const fn effect_id(&self) -> GlobalSymbolID { self.effect_id }
 
     #[must_use]
-    pub const fn substitution(&self) -> &Subst { &self.substitution }
+    pub const fn substitution(&self) -> &ConcreteSubst { &self.substitution }
 }
 
 /// Identifies the compiler-generated `Drop.drop` body selected by one concrete
@@ -152,7 +151,7 @@ impl MonoEffectInstance {
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
 pub struct MonoGeneratedAdtDropInstance {
-    dictionary: Interned<Ty>,
+    dictionary: ConcreteTy,
 }
 
 impl MonoGeneratedAdtDropInstance {
@@ -162,17 +161,14 @@ impl MonoGeneratedAdtDropInstance {
     /// state.
     pub async fn new(dictionary: &Interned<Ty>, solver: &Solver) -> Self {
         let dictionary = solver.normalize(dictionary).await;
-        let dictionary = Ty::erase_lifetimes(&dictionary, solver.engine()).await;
-        debug_assert!(dictionary.is_concrete());
-
-        Self { dictionary }
+        Self { dictionary: concretize(dictionary, solver.engine()).await }
     }
 
     /// The nominal type and the external dictionaries in plan requirement
     /// order.
     #[must_use]
     pub fn view(&self) -> GeneratedAdtDropInstanceView<'_> {
-        let Ty::Application(application) = &*self.dictionary else {
+        let Ty::Application(application) = &**self.dictionary else {
             panic!("a nominal Drop instance must be an application")
         };
         let ApplicationView::GeneratedAdtDropInstance(view) = application.view() else {
@@ -197,14 +193,11 @@ impl MonoCoroutineInstance {
     #[must_use]
     pub const fn new(body: MonoBodyInstance) -> Self { Self(body) }
 
-    /// The coroutine of the concrete coroutine type `coroutine`. The type is
-    /// normalized, even when the caller already did so. `solver` is shared so
-    /// callers can reuse its state.
-    pub async fn from_type(coroutine: &Interned<Ty>, solver: &Solver) -> Self {
+    /// The coroutine of the coroutine type `coroutine`, which needs no
+    /// normalizing since it is concrete. `solver` is shared so callers can
+    /// reuse its state.
+    pub async fn from_type(coroutine: ConcreteTyRef<'_>, solver: &Solver) -> Self {
         let engine = solver.engine();
-        let coroutine = solver.normalize(coroutine).await;
-        debug_assert!(coroutine.is_concrete());
-
         let view = coroutine
             .as_concrete_coroutine_view()
             .unwrap_or_else(|| panic!("a coroutine must suspend a known function: {coroutine:?}"));
@@ -306,7 +299,7 @@ impl From<MonoCoroutineInstance> for MonoFunctionInstance {
 )]
 pub struct MonoEnvironmentInstance {
     def_id: GlobalSymbolID,
-    substitution: Subst,
+    substitution: ConcreteSubst,
     capture_map: CaptureMapID,
 }
 
@@ -333,7 +326,7 @@ impl MonoEnvironmentInstance {
 
     /// The instantiation of the definition that the captures are lowered in.
     #[must_use]
-    pub const fn substitution(&self) -> &Subst { &self.substitution }
+    pub const fn substitution(&self) -> &ConcreteSubst { &self.substitution }
 
     /// The capture map, in the IR of the definition, that the environment
     /// holds.
@@ -347,16 +340,12 @@ impl MonoEnvironmentInstance {
 )]
 pub struct MonoStructInstance {
     struct_id: GlobalSymbolID,
-    substitution: Subst,
+    substitution: ConcreteSubst,
 }
 
 impl MonoStructInstance {
     #[must_use]
-    pub(super) fn new(struct_id: GlobalSymbolID, substitution: Subst) -> Self {
-        for subst in substitution.codomain() {
-            debug_assert!(subst.is_concrete());
-        }
-
+    pub(super) const fn new(struct_id: GlobalSymbolID, substitution: ConcreteSubst) -> Self {
         Self { struct_id, substitution }
     }
 
@@ -364,7 +353,7 @@ impl MonoStructInstance {
     pub const fn struct_id(&self) -> GlobalSymbolID { self.struct_id }
 
     #[must_use]
-    pub const fn substitution(&self) -> &Subst { &self.substitution }
+    pub const fn substitution(&self) -> &ConcreteSubst { &self.substitution }
 }
 
 /// A concrete instantiation of a source enum definition.
@@ -373,16 +362,12 @@ impl MonoStructInstance {
 )]
 pub struct MonoEnumInstance {
     enum_id: GlobalSymbolID,
-    substitution: Subst,
+    substitution: ConcreteSubst,
 }
 
 impl MonoEnumInstance {
     #[must_use]
-    pub(super) fn new(enum_id: GlobalSymbolID, substitution: Subst) -> Self {
-        for subst in substitution.codomain() {
-            debug_assert!(subst.is_concrete());
-        }
-
+    pub(super) const fn new(enum_id: GlobalSymbolID, substitution: ConcreteSubst) -> Self {
         Self { enum_id, substitution }
     }
 
@@ -390,5 +375,5 @@ impl MonoEnumInstance {
     pub const fn enum_id(&self) -> GlobalSymbolID { self.enum_id }
 
     #[must_use]
-    pub const fn substitution(&self) -> &Subst { &self.substitution }
+    pub const fn substitution(&self) -> &ConcreteSubst { &self.substitution }
 }

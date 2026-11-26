@@ -17,6 +17,7 @@ use rayc_mono_ir::{
     operand::{Constant, Operand},
     place::Place,
     rvalue::Rvalue,
+    ty::concretize,
 };
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::drop_plan::{
@@ -33,7 +34,8 @@ pub(crate) async fn lower(
     instance: MonoGeneratedAdtDropInstance,
 ) -> MonoFunction {
     // The dictionary key is concrete, so no owner substitution applies.
-    let resolver = Resolver::new(Solver::without_givens(engine.clone()).await, Subst::new_empty());
+    let substitution = concretize(Subst::new_empty(), engine).await;
+    let resolver = Resolver::new(Solver::without_givens(engine.clone()).await, substitution);
     let view = instance.view();
     let nominal = view.nominal().clone();
     let external_instances = view.external_instances();

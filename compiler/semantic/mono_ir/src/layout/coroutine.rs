@@ -55,7 +55,7 @@ async fn build_frame_layout_executor(
         &mut solver,
         body.def_id(),
         body.ir_function_id(),
-        body.substitution().clone(),
+        body.substitution().clone().into_inner(),
     )
     .await;
 

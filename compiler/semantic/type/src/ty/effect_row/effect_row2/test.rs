@@ -10,10 +10,11 @@ use super::{Base, EffectAtom, EffectRow2, LabelOrType};
 use crate::{
     fold::TyFoldable,
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
+    refined::{LifetimeErasable, Refined},
     subst::{Subst, Substitutable},
     ty::{
         Integer, Mutability, Primitive, Ty, TyKind, args::Args, effect_row::EffectLabel,
-        inference::Inference, inspect::LifetimeErasable, lifetime::Lifetime,
+        inference::Inference, lifetime::Lifetime,
     },
 };
 
@@ -101,7 +102,16 @@ pub(super) async fn row(
     entries: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
-    EffectRow2::new_effect_row(entries, engine).await
+    let mut erased = Vec::new();
+    for (entry, excluded) in entries {
+        let mut erased_excluded = Vec::with_capacity(excluded.len());
+        for label in excluded {
+            erased_excluded.push(Refined::new(label).erase_lifetimes(engine).await);
+        }
+        erased.push((entry, erased_excluded));
+    }
+
+    EffectRow2::new_effect_row(erased, engine).await
 }
 
 /// Normalizes `(source, excluded)` pairs into a multiset representation, so
@@ -126,7 +136,10 @@ fn entries_of(ty: &Interned<Ty>) -> Vec<(Base, Vec<EffectLabel>)> {
     let Ty::EffectRow2(row) = &**ty else {
         panic!("expected an effect row, found {ty:?}");
     };
-    normalized(row.terms().map(|(base, labels)| (base.clone(), labels.iter().cloned().collect())))
+    normalized(
+        row.terms()
+            .map(|(base, labels)| (base.clone(), labels.iter().map(|l| (**l).clone()).collect())),
+    )
 }
 
 /// Asserts that `ty` is a row holding exactly `expected`, in any order.
@@ -147,7 +160,9 @@ impl Folding<'_> {
     async fn apply<T: TyFoldable + Clone>(&self, value: &T, engine: &TrackedEngine) -> T {
         match self {
             Self::Subst(subst) => value.apply_subst_or_clone(subst, engine).await,
-            Self::EraseLifetimes => LifetimeErasable::erase_lifetime(value, engine).await,
+            Self::EraseLifetimes => {
+                LifetimeErasable::erase_lifetime(value, engine).await.into_inner()
+            }
         }
     }
 }
@@ -168,7 +183,7 @@ async fn folded(ty: &Interned<Ty>, folding: Folding<'_>, engine: &TrackedEngine)
 
         let mut excluded = Vec::new();
         for label in labels {
-            excluded.push(folding.apply(label, engine).await);
+            excluded.push(folding.apply(&**label, engine).await);
         }
 
         terms.push((entry, excluded));
@@ -374,7 +389,7 @@ async fn labels_equal_up_to_lifetimes_are_deduplicated() {
     };
     assert!(excluded.is_empty());
     assert_eq!(
-        LifetimeErasable::erase_lifetime(kept, &engine).await,
+        LifetimeErasable::erase_lifetime(kept, &engine).await.into_inner(),
         label(1, [int32_ref(Lifetime::Erased, &engine)], &engine)
     );
 }

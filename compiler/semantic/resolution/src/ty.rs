@@ -14,11 +14,12 @@ use rayc_syntax::{
 };
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarMap},
+    refined::LifetimeErasable,
     subst::Subst,
     ty::{
         Integer, Mutability, Primitive, Ty, TyKind,
         args::Args,
-        effect_row::{EffectLabel, EffectRow2, LabelOrType},
+        effect_row::{EffectLabel, EffectRow2, ErasedLabel, LabelOrType},
         lifetime::Lifetime,
     },
 };
@@ -53,7 +54,7 @@ enum RowPath {
 struct RowTerm {
     span: RelativeSpan,
     path: RowPath,
-    excluded: Vec<EffectLabel>,
+    excluded: Vec<ErasedLabel>,
 }
 
 impl RowTerm {
@@ -62,7 +63,7 @@ impl RowTerm {
     }
 
     /// The entry `EffectRow2` normalizes this term from.
-    fn into_entry(self) -> (LabelOrType, Vec<EffectLabel>) {
+    fn into_entry(self) -> (LabelOrType, Vec<ErasedLabel>) {
         let entry = match self.path {
             RowPath::Label(label) => LabelOrType::Label((*label).clone()),
             RowPath::Row(ty) => LabelOrType::Type(ty),
@@ -438,8 +439,9 @@ impl Resolver<'_> {
                 EffectRowOperation::Exclusion(exclusion) => {
                     let Some(path) = exclusion.label() else { continue };
                     let Some(label) = self.resolve_effect_label(&path).await else { continue };
+                    let label = (*label).erase_lifetime(self.engine()).await;
                     for term in &mut terms[start..] {
-                        term.excluded.push((*label).clone());
+                        term.excluded.push(label.clone());
                     }
                 }
             }

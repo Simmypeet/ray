@@ -165,13 +165,17 @@ impl Subst {
     pub fn get<V: Copy + Into<Var>>(&self, var: &V) -> Option<&Interned<Ty>> {
         self.0.get(&(*var).into())
     }
+}
 
-    /// Erases the lifetimes in every type this substitution maps to; see
-    /// [`Ty::erase_lifetimes`].
-    pub async fn erase_lifetimes(&mut self, engine: &TrackedEngine) {
-        for (_, ty) in self.0.iter_mut() {
-            *ty = Ty::erase_lifetimes(ty, engine).await;
+impl TyFoldable for Subst {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        let mut new_subst = None::<Self>;
+        for (var, ty) in &self.0 {
+            if let Some(new_ty) = ty.fold_with(folder, engine).await {
+                new_subst.get_or_insert_with(|| self.clone()).0.insert(*var, new_ty);
+            }
         }
+        new_subst
     }
 }
 

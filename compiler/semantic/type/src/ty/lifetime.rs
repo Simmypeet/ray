@@ -52,6 +52,15 @@ impl Lifetime {
         }
     }
 
+    /// Returns whether this lifetime stands for one that is not known yet.
+    #[must_use]
+    pub const fn is_variable(&self) -> bool {
+        match self {
+            Self::Region(_) | Self::External(_) => true,
+            Self::Static | Self::Erased => false,
+        }
+    }
+
     /// Returns whether this lifetime is an erased lifetime.
     #[must_use]
     pub const fn is_erased(&self) -> bool { matches!(self, Self::Erased) }

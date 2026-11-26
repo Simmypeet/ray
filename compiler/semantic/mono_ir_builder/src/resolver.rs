@@ -25,7 +25,10 @@ use rayc_mono_ir::{
         CoroutineSignature, get_callback_signature, get_coroutine_signature,
         get_extern_def_signature,
     },
-    ty::{EffectRow, FunctionSignature, MonoType, ReturnType, instantiate_effect, lower_type},
+    ty::{
+        ConcreteSubst, EffectRow, FunctionSignature, MonoType, ReturnType, concretize,
+        instantiate_effect, lower_type, monomorphize_type,
+    },
 };
 use rayc_qbice::TrackedEngine;
 use rayc_solver::Solver;
@@ -73,11 +76,11 @@ pub(crate) enum InstanceCallable {
 pub(crate) struct Resolver {
     engine: TrackedEngine,
     solver: Solver,
-    substitution: Subst,
+    substitution: ConcreteSubst,
 }
 
 impl Resolver {
-    pub(crate) fn new(solver: Solver, substitution: Subst) -> Self {
+    pub(crate) fn new(solver: Solver, substitution: ConcreteSubst) -> Self {
         Self { engine: solver.engine().clone(), solver, substitution }
     }
 
@@ -143,8 +146,9 @@ impl Resolver {
             }
             ApplicationView::CoroutineDropInstance(instance) => {
                 assert_eq!(trait_def_id, self.engine.get_core_item(CoreItem::DropMethod).await);
+                let coroutine = concretize(instance.coroutine().clone(), &self.engine).await;
                 InstanceCallable::CoroutineDrop {
-                    coroutine: MonoCoroutineInstance::from_type(instance.coroutine(), &self.solver)
+                    coroutine: MonoCoroutineInstance::from_type(coroutine.by_ref(), &self.solver)
                         .await,
                     upvars: instance.upvar_instances().to_vec(),
                 }
@@ -337,18 +341,24 @@ impl Resolver {
         &self,
         dictionary: &Interned<Ty>,
     ) -> MonoCoroutineInstance {
-        let dictionary = dictionary.apply_subst_or_clone(&self.substitution, &self.engine).await;
-        let dictionary = self.solver.normalize(&dictionary).await;
-        let Ty::Application(application) = &*dictionary else {
-            panic!("a `Coroutine` dictionary should be a concrete application")
-        };
-        let ApplicationView::CoroutineInstance(coroutine) = application.view() else {
-            panic!("a `Coroutine` dictionary should be the built-in instance")
-        };
-        let coroutine =
-            coroutine.as_reference_view().map_or(coroutine, |reference| reference.pointee());
+        let dictionary = self.solver.monomorphize_type(dictionary, &self.substitution).await;
 
-        MonoCoroutineInstance::from_type(coroutine, &self.solver).await
+        dictionary
+            .by_ref()
+            .with_witness_async(async |witness| {
+                let Ty::Application(application) = witness.value().as_ref() else {
+                    panic!("a `Coroutine` dictionary should be a concrete application")
+                };
+                let ApplicationView::CoroutineInstance(coroutine) = application.view() else {
+                    panic!("a `Coroutine` dictionary should be the built-in instance")
+                };
+                let coroutine = coroutine
+                    .as_reference_view()
+                    .map_or(coroutine, |reference| reference.pointee());
+
+                MonoCoroutineInstance::from_type(witness.part(coroutine), &self.solver).await
+            })
+            .await
     }
 
     pub(crate) async fn coroutine_signature(

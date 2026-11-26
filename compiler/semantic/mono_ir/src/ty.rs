@@ -4,7 +4,9 @@ use rayc_qbice::TrackedEngine;
 use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
+    fold::TyFoldable,
     poly_var::build_subst_from_args,
+    refined::{Concrete, LifetimeErased, Refined},
     subst::{MutSubstitutable, Subst, Substitutable},
     ty::{Integer, Mutability, Primitive, Ty, application::View as ApplicationView},
 };
@@ -17,6 +19,33 @@ use crate::{
     layout::TagType,
     operand::Constant,
 };
+
+/// A type ready for lowering: concrete, with its lifetimes erased.
+pub type ConcreteTy = Refined<Interned<Ty>, LifetimeErased, Concrete>;
+
+/// A borrowed [`ConcreteTy`], or a part of one.
+pub type ConcreteTyRef<'a> = Refined<&'a Interned<Ty>, LifetimeErased, Concrete>;
+
+/// A substitution that maps only to [`ConcreteTy`]s.
+pub type ConcreteSubst = Refined<Subst, LifetimeErased, Concrete>;
+
+/// Erases the lifetimes of `value`, which must be concrete.
+///
+/// Lifetimes never affect code generation, so values that differ only in
+/// lifetimes share one instance.
+pub async fn concretize<T: TyFoldable + std::fmt::Debug>(
+    value: T,
+    engine: &TrackedEngine,
+) -> Refined<T, LifetimeErased, Concrete> {
+    Refined::new(value).erase_lifetimes(engine).await.into_concrete(engine).await.unwrap_or_else(
+        |value| {
+            panic!(
+                "compiler-internal invariant violation: non-concrete value reached MonoIR: \
+                 {value:?}"
+            )
+        },
+    )
+}
 
 /// A fully concrete type with a direct runtime representation.
 #[derive(
@@ -655,18 +684,13 @@ pub async fn lower_type(
     ty: &Interned<Ty>,
     substitution: &Subst,
 ) -> Interned<MonoType> {
-    let ty = ty.apply_subst_or_clone(substitution, solver.engine()).await;
-    let ty = solver.normalize(&ty).await;
-
-    // Lifetimes never affect code generation. Erasing them makes nominal
-    // types that differ only in lifetimes lower to the same type.
-    let ty = Ty::erase_lifetimes(&ty, solver.engine()).await;
-    lower_concrete_type(solver, &ty).await
+    let ty = solver.monomorphize_type(ty, substitution).await;
+    lower_concrete_type(solver, ty.by_ref()).await
 }
 
-async fn lower_concrete_type(solver: &Solver, ty: &Interned<Ty>) -> Interned<MonoType> {
+async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned<MonoType> {
     let engine = solver.engine();
-    match &**ty {
+    ty.with_witness_async(async |witness| match witness.value().as_ref() {
         Ty::Application(application) => match application.view() {
             ApplicationView::Primitive(primitive) => {
                 let ty = match primitive {
@@ -687,21 +711,24 @@ async fn lower_concrete_type(solver: &Solver, ty: &Interned<Ty>) -> Interned<Mon
             }
 
             ApplicationView::Tuple(tuple) => {
-                let mut fields = Vec::with_capacity(tuple.args().len());
-                for ty in tuple.args() {
-                    fields.push(Box::pin(lower_concrete_type(solver, ty)).await);
+                let args = witness.part(tuple.args());
+                let mut fields = Vec::with_capacity(args.len());
+                for arg in args.iter() {
+                    fields.push(Box::pin(lower_concrete_type(solver, arg)).await);
                 }
                 let fields = engine.intern_unsized(fields);
                 engine.intern(MonoType::Aggregate(AggregateType::Tuple(Tuple::new(fields))))
             }
 
             ApplicationView::Pointer(pointer) => {
-                let pointee_type = Box::pin(lower_concrete_type(solver, pointer.pointee())).await;
+                let target = witness.part(pointer.pointee());
+                let pointee_type = Box::pin(lower_concrete_type(solver, target)).await;
                 MonoType::new_pointer(pointee_type, lower_mutability(pointer.mutability()), engine)
             }
             // A reference is spelled as a raw pointer, but is never null.
             ApplicationView::Reference(reference) => {
-                let pointee_type = Box::pin(lower_concrete_type(solver, reference.pointee())).await;
+                let target = witness.part(reference.pointee());
+                let pointee_type = Box::pin(lower_concrete_type(solver, target)).await;
                 MonoType::new_non_null_pointer(
                     pointee_type,
                     lower_mutability(reference.mutability()),
@@ -709,7 +736,8 @@ async fn lower_concrete_type(solver: &Solver, ty: &Interned<Ty>) -> Interned<Mon
                 )
             }
             ApplicationView::Struct(struct_view) => {
-                let substitution = struct_view.create_subst(engine).await;
+                let args = witness.part(struct_view.args());
+                let substitution = args.build_subst(struct_view.symbol_id(), engine).await;
                 let instance = MonoStructInstance::new(struct_view.symbol_id(), substitution);
                 engine.intern(MonoType::Aggregate(AggregateType::Struct(instance)))
             }
@@ -726,7 +754,8 @@ async fn lower_concrete_type(solver: &Solver, ty: &Interned<Ty>) -> Interned<Mon
                 panic!("a coroutine without a body to suspend reached MonoIR")
             }
             ApplicationView::Enum(enum_view) => {
-                let substitution = enum_view.create_subst(engine).await;
+                let args = witness.part(enum_view.args());
+                let substitution = args.build_subst(enum_view.symbol_id(), engine).await;
                 let instance = MonoEnumInstance::new(enum_view.symbol_id(), substitution);
                 engine.intern(MonoType::Aggregate(AggregateType::Enum(instance)))
             }
@@ -756,7 +785,8 @@ async fn lower_concrete_type(solver: &Solver, ty: &Interned<Ty>) -> Interned<Mon
         Ty::Lifetime(_) => {
             panic!("compiler-internal invariant violation: lifetime used as a value type")
         }
-    }
+    })
+    .await
 }
 
 #[extend]
@@ -764,11 +794,11 @@ pub async fn monomorphize_type(
     self: &Solver,
     ty: &Interned<Ty>,
     substitution: &Subst,
-) -> Interned<Ty> {
+) -> ConcreteTy {
     let ty = ty.apply_subst_or_clone(substitution, self.engine()).await;
     let ty = self.normalize(&ty).await;
 
-    Ty::erase_lifetimes(&ty, self.engine()).await
+    concretize(ty, self.engine()).await
 }
 
 /// Lowers a concrete, closed effect row using the supplied substitution.
@@ -781,8 +811,8 @@ pub async fn lower_effects(
     lower_concrete_effects(solver, &effect).await
 }
 
-async fn lower_concrete_effects(solver: &Solver, effect: &Interned<Ty>) -> Vec<MonoEffectInstance> {
-    let Ty::EffectRow(row) = &**effect else {
+async fn lower_concrete_effects(solver: &Solver, effect: &ConcreteTy) -> Vec<MonoEffectInstance> {
+    let Ty::EffectRow(row) = effect.as_ref() else {
         panic!("compiler-internal invariant violation: function effect is not an effect row")
     };
     assert!(
@@ -813,7 +843,6 @@ pub async fn instantiate_effect(
 ) -> MonoEffectInstance {
     let mut substitution = substitution.clone();
     substitution.apply_mut_subst(owner_substitution, self.engine()).await;
-    substitution.erase_lifetimes(self.engine()).await;
     MonoEffectInstance::new(effect_id, substitution, self).await
 }
 
