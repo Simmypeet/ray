@@ -5,7 +5,7 @@ use rayc_symbol::GlobalSymbolID;
 use crate::{
     fold::{TyFoldable, TyFolder},
     poly_var::{GlobalPolyVarID, get_poly_var_map},
-    refined::{LifetimeErased, Refined},
+    refined::{LifetimeErased, MaybeConcrete, Refined},
     subst::{Subst, Substitutable},
     ty::{
         Ty,
@@ -31,7 +31,7 @@ pub struct EffectLabel {
 }
 
 /// An [`EffectLabel`] with its lifetimes erased.
-pub type ErasedLabel = Refined<EffectLabel, LifetimeErased>;
+pub type ErasedLabel = Refined<EffectLabel, (LifetimeErased, MaybeConcrete)>;
 
 impl TyFoldable for Interned<EffectLabel> {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {

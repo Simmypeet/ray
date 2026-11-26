@@ -338,7 +338,8 @@ impl Resolver {
         dictionary
             .by_ref()
             .with_witness_async(async |witness| {
-                let Ty::Application(application) = witness.value().as_ref() else {
+                let (value, witness) = witness.into_parts();
+                let Ty::Application(application) = value.as_ref() else {
                     panic!("a `Coroutine` dictionary should be a concrete application")
                 };
                 let ApplicationView::CoroutineInstance(coroutine) = application.view() else {

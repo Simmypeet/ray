@@ -290,11 +290,11 @@ impl PolyVarMap {
     }
 
     #[must_use]
-    pub fn create_refined_subst_from_args<L, C>(
+    pub fn create_refined_subst_from_args<P>(
         &self,
         parent_id: GlobalSymbolID,
-        args: impl IntoIterator<Item = Refined<Interned<Ty>, L, C>>,
-    ) -> Refined<Subst, L, C> {
+        args: impl IntoIterator<Item = Refined<Interned<Ty>, P>>,
+    ) -> Refined<Subst, P> {
         self.iter()
             .zip(args)
             .map(|((poly_var_id, _), argument)| {

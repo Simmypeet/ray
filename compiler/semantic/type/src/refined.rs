@@ -13,21 +13,17 @@ use crate::{
     ty::{Ty, lifetime::Lifetime},
 };
 
-/// A `T` with one marker per property it is known to have.
+/// A `T` with the [`Properties`] `P` it is known to have.
 ///
 /// Only the operation that establishes a property builds its witness.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable)]
-pub struct Refined<T, LtErasure = MaybeLifetimeErased, Concreteness = MaybeConcrete>(
-    T,
-    PhantomData<LtErasure>,
-    PhantomData<Concreteness>,
-);
+pub struct Refined<T, P = Unrefined>(T, PhantomData<P>);
 
-impl<T: Clone, LtErasure, Concreteness> Clone for Refined<T, LtErasure, Concreteness> {
-    fn clone(&self) -> Self { Self(self.0.clone(), PhantomData, PhantomData) }
+impl<T: Clone, P> Clone for Refined<T, P> {
+    fn clone(&self) -> Self { Self(self.0.clone(), PhantomData) }
 }
 
-impl<T: Copy, LtErasure, Concreteness> Copy for Refined<T, LtErasure, Concreteness> {}
+impl<T: Copy, P> Copy for Refined<T, P> {}
 
 macro_rules! markers {
     ($($(#[$attr:meta])* $name:ident;)*) => {$(
@@ -64,6 +60,29 @@ markers! {
     MaybeConcrete;
 }
 
+/// One marker per refinable property, packaged as a tuple.
+pub trait Properties: sealed::Sealed {
+    type LtErasure;
+    type Concreteness;
+
+    /// `Self` with only the lifetime erasure replaced.
+    type WithLtErasure<L>: Properties<LtErasure = L, Concreteness = Self::Concreteness>;
+
+    /// `Self` with only the concreteness replaced.
+    type WithConcreteness<C>: Properties<LtErasure = Self::LtErasure, Concreteness = C>;
+}
+
+impl<L, C> Properties for (L, C) {
+    type LtErasure = L;
+    type Concreteness = C;
+
+    type WithLtErasure<NewL> = (NewL, C);
+    type WithConcreteness<NewC> = (L, NewC);
+}
+
+/// The properties of a value with nothing known about it.
+pub type Unrefined = (MaybeLifetimeErased, MaybeConcrete);
+
 /// A property that every part of a value with it also has.
 ///
 /// Holds only while each `TyFoldable` impl visits every type it can reach.
@@ -77,32 +96,30 @@ impl sealed::Sealed for LifetimeErased {}
 impl sealed::Sealed for MaybeLifetimeErased {}
 impl sealed::Sealed for Concrete {}
 impl sealed::Sealed for MaybeConcrete {}
+impl<L, C> sealed::Sealed for (L, C) {}
 
 impl Hereditary for LifetimeErased {}
 impl Hereditary for MaybeLifetimeErased {}
 impl Hereditary for Concrete {}
 impl Hereditary for MaybeConcrete {}
+impl<L: Hereditary, C: Hereditary> Hereditary for (L, C) {}
 
 impl<T> Refined<T> {
     /// Wraps `value` with no property known.
     #[must_use]
-    pub const fn new(value: T) -> Self { Self(value, PhantomData, PhantomData) }
+    pub const fn new(value: T) -> Self { Self(value, PhantomData) }
 }
 
-impl<T, LtErasure, Concreteness> Refined<T, LtErasure, Concreteness> {
+impl<T, P> Refined<T, P> {
     #[must_use]
     pub fn into_inner(self) -> T { self.0 }
 
     /// Borrows the value, keeping its properties.
     #[must_use]
-    pub const fn by_ref(&self) -> Refined<&T, LtErasure, Concreteness> {
-        Refined(&self.0, PhantomData, PhantomData)
-    }
+    pub const fn by_ref(&self) -> Refined<&T, P> { Refined(&self.0, PhantomData) }
 }
 
-impl<'a, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
-    Refined<&'a T, LtErasure, Concreteness>
-{
+impl<'a, T: ?Sized, P: Hereditary> Refined<&'a T, P> {
     /// Narrows to the part `pick` returns.
     ///
     /// Being generic over `'x`, `pick` can only return a part of its argument
@@ -110,27 +127,22 @@ impl<'a, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
     pub fn project<U: ?Sized>(
         self,
         pick: impl for<'x> FnOnce(&'x T) -> &'x U,
-    ) -> Refined<&'a U, LtErasure, Concreteness> {
-        Refined(pick(self.0), PhantomData, PhantomData)
+    ) -> Refined<&'a U, P> {
+        Refined(pick(self.0), PhantomData)
     }
 }
 
-impl<T: ?Sized + 'static, LtErasure: Hereditary, Concreteness: Hereditary>
-    Refined<&T, LtErasure, Concreteness>
-{
+impl<T: ?Sized + 'static, P: Hereditary> Refined<&T, P> {
     /// Runs `scope` with a [`WitnessAndVal`] that refines the parts of this
     /// value.
-    pub fn with_witness<R>(
-        self,
-        scope: impl for<'x> FnOnce(WitnessAndVal<'x, T, LtErasure, Concreteness>) -> R,
-    ) -> R {
+    pub fn with_witness<R>(self, scope: impl for<'x> FnOnce(WitnessAndVal<'x, T, P>) -> R) -> R {
         scope(WitnessAndVal::new(self))
     }
 
     /// Like [`Self::with_witness`], with an async `scope`.
     pub async fn with_witness_async<R>(
         self,
-        scope: impl for<'x> AsyncFnOnce(WitnessAndVal<'x, T, LtErasure, Concreteness>) -> R,
+        scope: impl for<'x> AsyncFnOnce(WitnessAndVal<'x, T, P>) -> R,
     ) -> R {
         scope(WitnessAndVal::new(self)).await
     }
@@ -141,28 +153,22 @@ impl<T: ?Sized + 'static, LtErasure: Hereditary, Concreteness: Hereditary>
 /// The value and the brand share one lifetime, so an async scope's future can
 /// still be proven `Send`.
 #[derive(Debug)]
-pub struct WitnessAndVal<'x, T: ?Sized, LtErasure, Concreteness> {
-    value: Refined<&'x T, LtErasure, Concreteness>,
-    witness: Witness<'x, LtErasure, Concreteness>,
+pub struct WitnessAndVal<'x, T: ?Sized, P> {
+    value: Refined<&'x T, P>,
+    witness: Witness<'x, P>,
 }
 
-impl<T: ?Sized, LtErasure, Concreteness> Clone for WitnessAndVal<'_, T, LtErasure, Concreteness> {
+impl<T: ?Sized, P> Clone for WitnessAndVal<'_, T, P> {
     fn clone(&self) -> Self { *self }
 }
 
-impl<T: ?Sized, LtErasure, Concreteness> Copy for WitnessAndVal<'_, T, LtErasure, Concreteness> {}
+impl<T: ?Sized, P> Copy for WitnessAndVal<'_, T, P> {}
 
-impl<'x, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
-    WitnessAndVal<'x, T, LtErasure, Concreteness>
-{
-    const fn new(value: Refined<&'x T, LtErasure, Concreteness>) -> Self {
-        Self { value, witness: Witness::new() }
-    }
+impl<'x, T: ?Sized, P: Hereditary> WitnessAndVal<'x, T, P> {
+    const fn new(value: Refined<&'x T, P>) -> Self { Self { value, witness: Witness::new() } }
 
     #[must_use]
-    pub const fn into_parts(
-        self,
-    ) -> (Refined<&'x T, LtErasure, Concreteness>, Witness<'x, LtErasure, Concreteness>) {
+    pub const fn into_parts(self) -> (Refined<&'x T, P>, Witness<'x, P>) {
         (self.value, self.witness)
     }
 }
@@ -172,24 +178,24 @@ impl<'x, T: ?Sized, LtErasure: Hereditary, Concreteness: Hereditary>
 /// The value and the brand share one lifetime, so an async scope's future can
 /// still be proven `Send`.
 #[derive(Debug)]
-pub struct Witness<'x, LtErasure, Concreteness> {
+pub struct Witness<'x, P> {
     // invariant: a covariant brand could shrink to a local borrow
     brand: PhantomData<fn(&'x ()) -> &'x ()>,
-    properties: PhantomData<(LtErasure, Concreteness)>,
+    properties: PhantomData<P>,
 }
 
-impl<LtErasure, Concreteness> Clone for Witness<'_, LtErasure, Concreteness> {
+impl<P> Clone for Witness<'_, P> {
     fn clone(&self) -> Self { *self }
 }
 
-impl<LtErasure, Concreteness> Copy for Witness<'_, LtErasure, Concreteness> {}
+impl<P> Copy for Witness<'_, P> {}
 
-impl<'x, LtErasure: Hereditary, Concreteness: Hereditary> Witness<'x, LtErasure, Concreteness> {
+impl<'x, P: Hereditary> Witness<'x, P> {
     const fn new() -> Self { Self { brand: PhantomData, properties: PhantomData } }
 
     #[must_use]
-    pub const fn part<U: ?Sized>(self, part: &'x U) -> Refined<&'x U, LtErasure, Concreteness> {
-        Refined(part, PhantomData, PhantomData)
+    pub const fn part<U: ?Sized>(self, part: &'x U) -> Refined<&'x U, P> {
+        Refined(part, PhantomData)
     }
 }
 
@@ -199,6 +205,7 @@ impl<'x, LtErasure: Hereditary, Concreteness: Hereditary> Witness<'x, LtErasure,
 /// use rayc_type::refined::Refined;
 ///
 /// Refined::new(1u32).by_ref().with_witness(|witness| {
+///     let (_, witness) = witness.into_parts();
 ///     let local = 2u32;
 ///     let _ = witness.part(&local);
 /// });
@@ -209,6 +216,7 @@ impl<'x, LtErasure: Hereditary, Concreteness: Hereditary> Witness<'x, LtErasure,
 ///
 /// let outside = 2u32;
 /// Refined::new(1u32).by_ref().with_witness(|witness| {
+///     let (_, witness) = witness.into_parts();
 ///     let _ = witness.part(&outside);
 /// });
 /// ```
@@ -217,31 +225,28 @@ impl<'x, LtErasure: Hereditary, Concreteness: Hereditary> Witness<'x, LtErasure,
 /// use rayc_type::refined::Refined;
 ///
 /// Refined::new((1u32, 2u32)).by_ref().with_witness(|witness| {
-///     let _ = witness.part(&witness.value().1);
+///     let (value, witness) = witness.into_parts();
+///     let _ = witness.part(&value.1);
 /// });
 /// ```
 #[cfg(doctest)]
 pub struct WitnessBrandIsInvariant;
 
-impl<'a, T, LtErasure: Hereditary, Concreteness: Hereditary>
-    Refined<&'a [T], LtErasure, Concreteness>
-{
+impl<'a, T, P: Hereditary> Refined<&'a [T], P> {
     #[must_use]
-    pub fn iter(self) -> impl ExactSizeIterator<Item = Refined<&'a T, LtErasure, Concreteness>> {
-        self.0.iter().map(|element| Refined(element, PhantomData, PhantomData))
+    pub fn iter(self) -> impl ExactSizeIterator<Item = Refined<&'a T, P>> {
+        self.0.iter().map(|element| Refined(element, PhantomData))
     }
 }
 
-impl<LtErasure: Hereditary, Concreteness: Hereditary>
-    Refined<&[Interned<Ty>], LtErasure, Concreteness>
-{
+impl<P: Hereditary> Refined<&[Interned<Ty>], P> {
     /// Like [`build_subst_from_args`](crate::poly_var::build_subst_from_args),
     /// keeping the properties of the arguments.
     pub async fn build_subst(
         self,
         symbol_id: GlobalSymbolID,
         engine: &TrackedEngine,
-    ) -> Refined<Subst, LtErasure, Concreteness> {
+    ) -> Refined<Subst, P> {
         let poly_vars = engine.get_poly_var_map(symbol_id).await;
 
         poly_vars
@@ -254,54 +259,47 @@ impl<LtErasure: Hereditary, Concreteness: Hereditary>
     }
 }
 
-impl<T: Clone, LtErasure, Concreteness> Refined<&T, LtErasure, Concreteness> {
+impl<T: Clone, P> Refined<&T, P> {
     #[must_use]
-    pub fn cloned(self) -> Refined<T, LtErasure, Concreteness> {
-        Refined(self.0.clone(), PhantomData, PhantomData)
-    }
+    pub fn cloned(self) -> Refined<T, P> { Refined(self.0.clone(), PhantomData) }
 }
 
 /// A substitution has the properties that all of its values have.
-impl<V: Into<Var>, LtErasure, Concreteness>
-    FromIterator<(V, Refined<Interned<Ty>, LtErasure, Concreteness>)>
-    for Refined<Subst, LtErasure, Concreteness>
-{
-    fn from_iter<I: IntoIterator<Item = (V, Refined<Interned<Ty>, LtErasure, Concreteness>)>>(
-        iter: I,
-    ) -> Self {
+impl<V: Into<Var>, P> FromIterator<(V, Refined<Interned<Ty>, P>)> for Refined<Subst, P> {
+    fn from_iter<I: IntoIterator<Item = (V, Refined<Interned<Ty>, P>)>>(iter: I) -> Self {
         let subst = iter.into_iter().map(|(var, ty)| (var, ty.0)).collect();
-        Self(subst, PhantomData, PhantomData)
+        Self(subst, PhantomData)
     }
 }
 
-impl<T, LtErasure, Concreteness> Deref for Refined<T, LtErasure, Concreteness> {
+impl<T, P> Deref for Refined<T, P> {
     type Target = T;
 
     fn deref(&self) -> &T { &self.0 }
 }
 
-impl<T: TyFoldable, Concreteness> Refined<T, MaybeLifetimeErased, Concreteness> {
-    /// Erases every lifetime; an erased lifetime is concrete, so concreteness
-    /// is kept.
+impl<T: TyFoldable, P: Properties<LtErasure = MaybeLifetimeErased>> Refined<T, P> {
+    /// Erases every lifetime; an erased lifetime is concrete, so the other
+    /// properties are kept.
     pub async fn erase_lifetimes(
         self,
         engine: &TrackedEngine,
-    ) -> Refined<T, LifetimeErased, Concreteness> {
+    ) -> Refined<T, P::WithLtErasure<LifetimeErased>> {
         let value = self.0.fold_with(&mut LifetimeEraser, engine).await.unwrap_or(self.0);
-        Refined(value, PhantomData, PhantomData)
+        Refined(value, PhantomData)
     }
 }
 
-impl<T: TyFoldable, LtErasure> Refined<T, LtErasure, MaybeConcrete> {
+impl<T: TyFoldable, P: Properties<Concreteness = MaybeConcrete>> Refined<T, P> {
     /// Checks that the value is concrete, or gives it back.
     pub async fn into_concrete(
         self,
         engine: &TrackedEngine,
-    ) -> Result<Refined<T, LtErasure, Concrete>, Self> {
+    ) -> Result<Refined<T, P::WithConcreteness<Concrete>>, Self> {
         let mut checker = ConcretenessChecker { concrete: true };
         let _ = self.0.fold_with(&mut checker, engine).await;
 
-        if checker.concrete { Ok(Refined(self.0, PhantomData, PhantomData)) } else { Err(self) }
+        if checker.concrete { Ok(Refined(self.0, PhantomData)) } else { Err(self) }
     }
 }
 
@@ -309,7 +307,10 @@ impl<T: TyFoldable, LtErasure> Refined<T, LtErasure, MaybeConcrete> {
 pub trait LifetimeErasable: TyFoldable {
     #[must_use]
     #[allow(async_fn_in_trait)]
-    async fn erase_lifetime(&self, engine: &TrackedEngine) -> Refined<Self, LifetimeErased>
+    async fn erase_lifetime(
+        &self,
+        engine: &TrackedEngine,
+    ) -> Refined<Self, (LifetimeErased, MaybeConcrete)>
     where
         Self: Clone,
     {

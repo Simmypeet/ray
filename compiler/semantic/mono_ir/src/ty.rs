@@ -19,16 +19,19 @@ use crate::{
     operand::Constant,
 };
 
-/// A type ready for lowering: concrete, with its lifetimes erased.
-pub type ConcreteTy = Refined<Interned<Ty>, LifetimeErased, Concrete>;
+/// What a value ready for lowering has: concrete, with its lifetimes erased.
+pub type ConcreteProperties = (LifetimeErased, Concrete);
+
+/// A type ready for lowering.
+pub type ConcreteTy = Refined<Interned<Ty>, ConcreteProperties>;
 
 /// A borrowed [`ConcreteTy`], or a part of one.
-pub type ConcreteTyRef<'a> = Refined<&'a Interned<Ty>, LifetimeErased, Concrete>;
+pub type ConcreteTyRef<'a> = Refined<&'a Interned<Ty>, ConcreteProperties>;
 
 /// A substitution that maps only to [`ConcreteTy`]s.
-pub type ConcreteSubst = Refined<Subst, LifetimeErased, Concrete>;
+pub type ConcreteSubst = Refined<Subst, ConcreteProperties>;
 
-pub type ConreteWitness<'a> = Witness<'a, LifetimeErased, Concrete>;
+pub type ConreteWitness<'a> = Witness<'a, ConcreteProperties>;
 
 /// Erases the lifetimes of `value`, which must be concrete.
 ///
@@ -37,7 +40,7 @@ pub type ConreteWitness<'a> = Witness<'a, LifetimeErased, Concrete>;
 pub async fn concretize<T: TyFoldable + std::fmt::Debug>(
     value: T,
     engine: &TrackedEngine,
-) -> Refined<T, LifetimeErased, Concrete> {
+) -> Refined<T, ConcreteProperties> {
     Refined::new(value).erase_lifetimes(engine).await.into_concrete(engine).await.unwrap_or_else(
         |value| {
             panic!(
@@ -74,6 +77,17 @@ pub enum MonoType {
 }
 
 impl MonoType {
+    /// Returns the runtime representation of the given primitive type.
+    #[must_use]
+    pub const fn from_primitive(primitive: Primitive) -> Self {
+        match primitive {
+            Primitive::Integer(integer) => Self::from_integer(integer),
+            Primitive::Float32 => Self::Float32,
+            Primitive::Bool => Self::Bool,
+            Primitive::CStr => Self::CStr,
+        }
+    }
+
     /// Returns the runtime representation of the given integer type.
     #[must_use]
     pub const fn from_integer(integer: Integer) -> Self {
@@ -693,13 +707,7 @@ async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> I
         match value.as_ref() {
             Ty::Application(application) => match application.view() {
                 ApplicationView::Primitive(primitive) => {
-                    let ty = match primitive {
-                        Primitive::Integer(integer) => MonoType::from_integer(integer),
-                        Primitive::Float32 => MonoType::Float32,
-                        Primitive::Bool => MonoType::Bool,
-                        Primitive::CStr => MonoType::CStr,
-                    };
-                    engine.intern(ty)
+                    engine.intern(MonoType::from_primitive(primitive))
                 }
 
                 ApplicationView::Closure(closure) => {

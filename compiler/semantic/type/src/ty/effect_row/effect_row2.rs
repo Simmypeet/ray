@@ -9,7 +9,7 @@ use rayc_qbice::TrackedEngine;
 
 use crate::{
     fold::{TyFoldable, TyFolder},
-    refined::{LifetimeErasable, LifetimeErased, Refined},
+    refined::{LifetimeErasable, LifetimeErased, MaybeConcrete, Refined},
     ty::{
         Ty,
         application::View,
@@ -178,7 +178,7 @@ pub struct EffectRow2 {
 }
 
 /// A [`Base`] with its lifetimes erased, which keys its family.
-pub type ErasedBase = Refined<Base, LifetimeErased>;
+pub type ErasedBase = Refined<Base, (LifetimeErased, MaybeConcrete)>;
 
 /// The terms of a row that share one lifetime-erased [`Base`].
 #[derive(
