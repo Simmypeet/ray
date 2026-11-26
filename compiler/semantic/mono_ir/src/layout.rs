@@ -27,7 +27,6 @@ use rayc_semantic_element::{
     struct_body::{FieldID, get_struct_body},
     variant_payload_ty::get_variant_payload_ty,
 };
-use rayc_solver::Solver;
 use rayc_symbol::{
     GlobalSymbolID,
     member::{get_enum_variants, get_members},
@@ -256,7 +255,6 @@ async fn build_enum_layout_executor(
     engine: &TrackedEngine,
 ) -> Interned<EnumLayout> {
     let instance = &key.instance;
-    let solver = Solver::without_givens(engine.clone()).await;
     let enum_id = instance.enum_id();
 
     // lower each payload's type under the concrete type argument substitution
@@ -265,7 +263,7 @@ async fn build_enum_layout_executor(
     for variant_id in variant_ids.iter().copied() {
         let variant_id = enum_id.target_id.make_global(variant_id);
         let payload = match engine.get_variant_payload_ty(variant_id).await {
-            Some(payload) => Some(lower_type(&solver, &payload, instance.substitution()).await),
+            Some(payload) => Some(lower_type(engine, &payload, instance.substitution()).await),
             None => None,
         };
         variants.push(EnumVariant { variant_id, payload });
@@ -356,7 +354,6 @@ async fn build_handler_layout_executor(
     engine: &TrackedEngine,
 ) -> Interned<EffectHandlerCallbackLayout> {
     let instance = &key.instance;
-    let solver = Solver::without_givens(engine.clone()).await;
     let members = engine.get_members(instance.effect_id()).await;
     let mut operations = members
         .namable_members()
@@ -369,11 +366,10 @@ async fn build_handler_layout_executor(
         let parameters = engine.get_parameter_map(operation_id).await;
         let mut parameter_types = Vec::new();
         for (_, parameter) in parameters.iter() {
-            parameter_types
-                .push(lower_type(&solver, parameter.ty(), instance.substitution()).await);
+            parameter_types.push(lower_type(engine, parameter.ty(), instance.substitution()).await);
         }
         let return_type = engine.get_return_type(operation_id).await;
-        let return_type = lower_type(&solver, &return_type, instance.substitution()).await;
+        let return_type = lower_type(engine, &return_type, instance.substitution()).await;
 
         // The callback is called without knowing its environment.
         let signature = FunctionSignature::builder()
@@ -407,13 +403,12 @@ async fn build_struct_layout_executor(
     engine: &TrackedEngine,
 ) -> Interned<StructLayout> {
     let instance = &key.instance;
-    let solver = Solver::without_givens(engine.clone()).await;
     let struct_body = engine.get_struct_body(instance.struct_id()).await;
 
     // Lower each field's type under the concrete type argument substitution.
     let mut fields = BTreeMap::new();
     for (field_id, field) in struct_body.iter() {
-        fields.insert(field_id, lower_type(&solver, field.ty(), instance.substitution()).await);
+        fields.insert(field_id, lower_type(engine, field.ty(), instance.substitution()).await);
     }
 
     engine.intern(StructLayout { instance: instance.clone(), fields })
@@ -543,7 +538,6 @@ async fn build_environment_layout_executor(
 ) -> Interned<EnvironmentLayout> {
     let instance = &key.instance;
     let substitution = instance.substitution();
-    let solver = Solver::without_givens(engine.clone()).await;
     let source = engine.get_ir(instance.def_id()).await;
     let capture_map = instance.capture_map();
 
@@ -553,7 +547,7 @@ async fn build_environment_layout_executor(
     let mut captures = FxHashMap::default();
     let mut capture_order = Vec::with_capacity(ordered_captures.len());
     for (capture_id, capture) in ordered_captures {
-        let ty = lower_type(&solver, &capture.storage_ty(engine), substitution).await;
+        let ty = lower_type(engine, &capture.storage_ty(engine), substitution).await;
         captures.insert(capture_id, ty);
         capture_order.push(capture_id);
     }
@@ -562,7 +556,7 @@ async fn build_environment_layout_executor(
     // which has no handler-record slots, so the handlers it performs with are
     // in its environment instead.
     let (handler_records, handler_record_ids_by_effect) =
-        handled_effects_of_capture_map(&source, capture_map, substitution, &solver).await;
+        handled_effects_of_capture_map(&source, capture_map, substitution, engine).await;
 
     engine.intern(EnvironmentLayout {
         instance: instance.clone(),
@@ -580,10 +574,8 @@ async fn handled_effects_of_capture_map(
     source: &IRFunctionMap,
     capture_map: CaptureMapID,
     substitution: &Subst,
-    solver: &Solver,
+    engine: &TrackedEngine,
 ) -> (OrderedArena<HandlerRecord>, FxHashMap<MonoEffectInstance, HandlerRecordID>) {
-    let engine = solver.engine();
-
     let mut handler_records = OrderedArena::new();
     let mut handler_record_ids_by_effect: FxHashMap<MonoEffectInstance, HandlerRecordID> =
         FxHashMap::default();
@@ -600,7 +592,7 @@ async fn handled_effects_of_capture_map(
         }
 
         let effect = source.effect_of(function_id, engine).await;
-        let lowered = lower_effects(solver, &effect, substitution).await;
+        let lowered = lower_effects(engine, &effect, substitution).await;
 
         for mono_effect_inst in lowered {
             match handler_record_ids_by_effect.entry(mono_effect_inst.clone()) {

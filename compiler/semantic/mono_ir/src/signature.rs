@@ -20,7 +20,6 @@ use rayc_ir::{
 };
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_semantic_element::parameter::get_parameter_map;
-use rayc_solver::Solver;
 use rayc_symbol::{
     GlobalSymbolID,
     symbol_kind::{SymbolKind, get_symbol_kind},
@@ -157,22 +156,20 @@ async fn declared_signature(
     engine: &TrackedEngine,
 ) -> FunctionSignature {
     let kind = DefKind::of(engine.get_symbol_kind(def_id).await);
-    let solver = Solver::without_givens(engine.clone()).await;
 
     // Source parameters, then a handler record per effect.
     let mut parameter_types = Vec::new();
     for (_, parameter) in engine.get_parameter_map(def_id).await.iter() {
-        parameter_types.push(lower_type(&solver, parameter.ty(), substitution).await);
+        parameter_types.push(lower_type(engine, parameter.ty(), substitution).await);
     }
 
     let effects = if kind.receives_handlers() {
-        EffectRow::new(&solver, &engine.get_effect_row(def_id).await, substitution).await
+        EffectRow::new(engine, &engine.get_effect_row(def_id).await, substitution).await
     } else {
         EffectRow::new_empty(engine)
     };
 
-    let return_type =
-        lower_type(&solver, &engine.get_return_type(def_id).await, substitution).await;
+    let return_type = lower_type(engine, &engine.get_return_type(def_id).await, substitution).await;
     let return_type = if kind.returns_unit_as_void() && return_type.is_unit() {
         ReturnType::Void
     } else {
@@ -201,7 +198,6 @@ async fn nested_function_signature(
     let substitution = instance.substitution();
     let function_id = instance.ir_function_id();
     let function = source.get_function(function_id);
-    let solver = Solver::without_givens(engine.clone()).await;
 
     // What the kind of the function decides: its source parameters, how it
     // receives its environment, and whether it receives handler records.
@@ -238,13 +234,13 @@ async fn nested_function_signature(
     // definition's substitution.
     let mut parameter_types = Vec::with_capacity(parameters.len());
     for parameter in &parameters {
-        parameter_types.push(lower_type(&solver, parameter, substitution).await);
+        parameter_types.push(lower_type(engine, parameter, substitution).await);
     }
     let return_type = function.context().return_ty(instance.def_id(), engine).await;
-    let return_type = lower_type(&solver, &return_type, substitution).await;
+    let return_type = lower_type(engine, &return_type, substitution).await;
     let handler_record_slots = if receives_handler_records {
         let effect = source.effect_of(function_id, engine).await;
-        Some(EffectRow::new(&solver, &effect, substitution).await)
+        Some(EffectRow::new(engine, &effect, substitution).await)
     } else {
         None
     };
@@ -300,7 +296,6 @@ async fn coroutine_signature_executor(
     key: &CoroutineSignatureKey,
     engine: &TrackedEngine,
 ) -> Interned<CoroutineSignature> {
-    let solver = Solver::without_givens(engine.clone()).await;
     let body = key.instance.body();
     let substitution = body.substitution();
     let source = engine.get_ir(body.def_id()).await;
@@ -309,9 +304,9 @@ async fn coroutine_signature_executor(
     // The coroutine performs what the function performs, and returns what it
     // returns.
     let effect = source.effect_of(body.ir_function_id(), engine).await;
-    let row = EffectRow::new(&solver, &effect, substitution).await;
+    let row = EffectRow::new(engine, &effect, substitution).await;
     let return_type = function.context().return_ty(body.def_id(), engine).await;
-    let return_type = lower_type(&solver, &return_type, substitution).await;
+    let return_type = lower_type(engine, &return_type, substitution).await;
     let progress = CoroutineProgress::new(row.clone(), return_type);
 
     // `coroutine_resume(frame, args)` returns the progress.

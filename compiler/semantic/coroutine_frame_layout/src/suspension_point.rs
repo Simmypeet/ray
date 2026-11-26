@@ -5,7 +5,6 @@ use rayc_ir::{
     ir_expr::{IRExprID, call::Call},
     suspension_point::SuspendingExpr,
 };
-use rayc_solver::Solver;
 use rayc_type::ty::{Ty, application::View as ApplicationView};
 
 use crate::{layout_context::LayoutContext, savable::Savable};
@@ -73,11 +72,7 @@ impl LayoutContext<'_> {
     /// when an expression emits an opaque effect variable that is later
     /// substituted to an empty effect row, which means that the expression is
     /// no longer a suspension point.
-    pub(crate) async fn is_still_a_suspension_point(
-        &self,
-        suspending: SuspendingExpr<'_>,
-        solver: &mut Solver,
-    ) -> bool {
+    pub(crate) async fn is_still_a_suspension_point(&self, suspending: SuspendingExpr<'_>) -> bool {
         let effect_row = match suspending {
             SuspendingExpr::Perform => return true,
             SuspendingExpr::Call(call) => call.callee_effect_row(self.engine()).await,
@@ -85,7 +80,7 @@ impl LayoutContext<'_> {
             SuspendingExpr::Handle(handle) => handle.forwarded_effect().clone(),
         };
 
-        !self.latest_type(&effect_row, solver).await.is_empty_effect_row()
+        !self.latest_type(&effect_row).await.is_empty_effect_row()
     }
 
     /// Iterates over every reachable suspension point of the IR function, with
@@ -104,18 +99,17 @@ impl LayoutContext<'_> {
     /// where it still suspends once the substitution is applied.
     pub(crate) async fn calculate_suspended_on_for_each_suspension_point(
         &self,
-        solver: &mut Solver,
     ) -> FxHashMap<SuspensionPointID, SuspendedOn> {
         let mut suspensions = FxHashMap::default();
 
         for (suspension_point_id, expression) in self.ir_suspension_points() {
             let suspending = self.ir_function().get_suspending_expr(expression);
-            let is_suspension_point = self.is_still_a_suspension_point(suspending, solver).await;
+            let is_suspension_point = self.is_still_a_suspension_point(suspending).await;
 
             // is still considered as a suspension point after the substitution
             // is applied
             if is_suspension_point {
-                let suspended_on = self.suspended_on(expression, suspending, solver).await;
+                let suspended_on = self.suspended_on(expression, suspending).await;
                 suspensions.insert(suspension_point_id, suspended_on);
             }
         }
@@ -129,7 +123,6 @@ impl LayoutContext<'_> {
         &self,
         expression: IRExprID,
         suspending: SuspendingExpr<'_>,
-        solver: &mut Solver,
     ) -> SuspendedOn {
         match suspending {
             SuspendingExpr::Perform => SuspendedOn::Handler,
@@ -138,7 +131,7 @@ impl LayoutContext<'_> {
             // `Def.call(k, arguments)` of a continuation takes it first. Any
             // other call runs its callee in a frame of its own.
             SuspendingExpr::Call(call) => {
-                if self.calls_continuation(call, solver).await {
+                if self.calls_continuation(call).await {
                     SuspendedOn::Continuation(call.arguments()[0])
                 } else {
                     SuspendedOn::ChildFrame(expression)
@@ -151,13 +144,13 @@ impl LayoutContext<'_> {
 
     /// Whether `call` dispatches through the `Def` dictionary of a
     /// continuation, once the substitution is applied.
-    async fn calls_continuation(&self, call: &Call, solver: &mut Solver) -> bool {
+    async fn calls_continuation(&self, call: &Call) -> bool {
         let Some(dictionary) = call.target().dispatch_instance() else {
             return false;
         };
 
         matches!(
-            &*self.latest_type(dictionary, solver).await,
+            &*self.latest_type(dictionary).await,
             Ty::Application(application)
                 if matches!(application.view(), ApplicationView::ContinuationDefInstance(_))
         )

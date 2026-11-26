@@ -23,7 +23,6 @@ use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::drop_plan::{
     DictionaryExpr, DropPlan, FieldDrop, GeneratedDropBody, VariantDrop, get_drop_plan,
 };
-use rayc_solver::Solver;
 use rayc_type::{subst::Subst, ty::Ty};
 
 use crate::{emitter::Emitter, resolver::Resolver};
@@ -35,7 +34,7 @@ pub(crate) async fn lower(
 ) -> MonoFunction {
     // The dictionary key is concrete, so no owner substitution applies.
     let substitution = concretize(Subst::new_empty(), engine).await;
-    let resolver = Resolver::new(Solver::without_givens(engine.clone()).await, substitution);
+    let resolver = Resolver::new(engine.clone(), substitution);
     let view = instance.view();
     let nominal = view.nominal().clone();
     let external_instances = view.external_instances();

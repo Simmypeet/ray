@@ -4,7 +4,6 @@ use qbice::{Decode, Encode, Identifiable, StableHash};
 use rayc_hash::FxHashMap;
 use rayc_ir::{self, get_ir, ir_expr::IRExprID, ir_function::IRFunctionID};
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::subst::Subst;
 
@@ -78,7 +77,6 @@ pub struct FrameLayout {
 impl FrameLayout {
     pub async fn compute(
         engine: TrackedEngine,
-        solver: &mut Solver,
         def_id: GlobalSymbolID,
         local_ir_function_id: IRFunctionID,
         subst: Subst,
@@ -88,7 +86,7 @@ impl FrameLayout {
             LayoutContext::new(subst, engine, def_id, local_ir_function_id, &ir_function_map).await;
 
         // place every value as if no two variants overlapped
-        let mut layout = layout_context.compute_initial_frame_layout(solver).await;
+        let mut layout = layout_context.compute_initial_frame_layout().await;
 
         // then move to the prefix the values that would overwrite a value of
         // another variant still in use
@@ -161,8 +159,8 @@ impl FrameLayout {
 }
 
 impl LayoutContext<'_> {
-    async fn compute_initial_frame_layout(&self, solver: &mut Solver) -> FrameLayout {
-        let points = self.calculate_suspended_on_for_each_suspension_point(solver).await;
+    async fn compute_initial_frame_layout(&self) -> FrameLayout {
+        let points = self.calculate_suspended_on_for_each_suspension_point().await;
 
         let mut layout = FrameLayout {
             placements: FxHashMap::default(),

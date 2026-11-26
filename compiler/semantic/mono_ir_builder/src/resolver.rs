@@ -3,9 +3,6 @@
 //! Both functions of source definitions and generated nominal Drop functions
 //! call through dictionaries. The owner substitution is empty for a generated
 //! Drop function because its dictionary key is already concrete.
-//!
-//! The resolver owns the single `Solver` of the function being lowered; every
-//! normalization while lowering it goes through it rather than a fresh solver.
 
 use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::frame_layout::FrameLayout;
@@ -31,7 +28,6 @@ use rayc_mono_ir::{
     },
 };
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::{
     GlobalSymbolID,
     core_item::{CoreItem, get_core_item},
@@ -75,20 +71,19 @@ pub(crate) enum InstanceCallable {
 /// Instance-resolution state of the function being lowered.
 pub(crate) struct Resolver {
     engine: TrackedEngine,
-    solver: Solver,
     substitution: ConcreteSubst,
 }
 
 impl Resolver {
-    pub(crate) fn new(solver: Solver, substitution: ConcreteSubst) -> Self {
-        Self { engine: solver.engine().clone(), solver, substitution }
+    pub(crate) const fn new(engine: TrackedEngine, substitution: ConcreteSubst) -> Self {
+        Self { engine, substitution }
     }
 
     pub(crate) const fn engine(&self) -> &TrackedEngine { &self.engine }
 
     /// Lowers a type from the owner's generic context.
     pub(crate) async fn lower_type(&self, ty: &Interned<Ty>) -> Interned<MonoType> {
-        lower_type(&self.solver, ty, &self.substitution).await
+        lower_type(&self.engine, ty, &self.substitution).await
     }
 
     /// The function that a direct call of `def_id` with `substitution` calls:
@@ -106,14 +101,13 @@ impl Resolver {
         self.definition_instance(def_id, substitution).await.into()
     }
 
-    /// Normalizes a callee's arguments into the key of its definition
-    /// function.
+    /// Turns a callee's arguments into the key of its definition function.
     pub(crate) async fn definition_instance(
         &self,
         def_id: GlobalSymbolID,
         substitution: Subst,
     ) -> MonoBodyInstance {
-        MonoBodyInstance::new_definition(def_id, substitution, &self.solver).await
+        MonoBodyInstance::new_definition(def_id, substitution, &self.engine).await
     }
 
     /// Resolves an abstract trait-method call to a definition or nominal
@@ -129,7 +123,6 @@ impl Resolver {
         // it into the concrete instance chosen at the caller, such as `EqInt`.
         let dictionary_ty =
             dictionary_ty.apply_subst_or_clone(&self.substitution, &self.engine).await;
-        let dictionary_ty = self.solver.normalize(&dictionary_ty).await;
         let Ty::Application(application) = &*dictionary_ty else {
             panic!("an instance call should resolve to a concrete instance application")
         };
@@ -148,7 +141,7 @@ impl Resolver {
                 assert_eq!(trait_def_id, self.engine.get_core_item(CoreItem::DropMethod).await);
                 let coroutine = concretize(instance.coroutine().clone(), &self.engine).await;
                 InstanceCallable::CoroutineDrop {
-                    coroutine: MonoCoroutineInstance::from_type(coroutine.by_ref(), &self.solver)
+                    coroutine: MonoCoroutineInstance::from_type(coroutine.by_ref(), &self.engine)
                         .await,
                     upvars: instance.upvar_instances().to_vec(),
                 }
@@ -174,7 +167,7 @@ impl Resolver {
                 // The generated body is a separate function so recursive
                 // nominal types do not expand indefinitely at the call site.
                 InstanceCallable::NominalDrop(
-                    MonoGeneratedAdtDropInstance::new(&dictionary_ty, &self.solver).await,
+                    MonoGeneratedAdtDropInstance::new(&dictionary_ty, &self.engine).await,
                 )
             }
             ApplicationView::CoroutineInstance(_) => {
@@ -235,7 +228,7 @@ impl Resolver {
         };
 
         // Leave body discovery to the backend worklist to allow cycles.
-        let instance = MonoBodyInstance::from_closure(&self.solver, closure).await;
+        let instance = MonoBodyInstance::from_closure(&self.engine, closure).await;
         let signature = self.callback_signature(&instance).await;
         InstanceCallable::Closure(instance, signature)
     }
@@ -244,7 +237,7 @@ impl Resolver {
     /// captured tuple, which is the order of its capture map.
     async fn closure_capture_ids(&self, closure_ty: &Interned<Ty>) -> Vec<CaptureID> {
         let closure = closure_ty.unwrap_as_closure_view();
-        let instance = MonoBodyInstance::from_closure(&self.solver, closure).await;
+        let instance = MonoBodyInstance::from_closure(&self.engine, closure).await;
         let source = self.engine.get_ir(instance.def_id()).await;
         source
             .get_captures_of_function(instance.ir_function_id())
@@ -324,7 +317,6 @@ impl Resolver {
         dictionary: &Interned<Ty>,
     ) -> Option<MonoCoroutineInstance> {
         let dictionary = dictionary.apply_subst_or_clone(&self.substitution, &self.engine).await;
-        let dictionary = self.solver.normalize(&dictionary).await;
         let Ty::Application(application) = &*dictionary else {
             return None;
         };
@@ -341,7 +333,7 @@ impl Resolver {
         &self,
         dictionary: &Interned<Ty>,
     ) -> MonoCoroutineInstance {
-        let dictionary = self.solver.monomorphize_type(dictionary, &self.substitution).await;
+        let dictionary = self.engine.monomorphize_type(dictionary, &self.substitution).await;
 
         dictionary
             .by_ref()
@@ -356,7 +348,7 @@ impl Resolver {
                     .as_reference_view()
                     .map_or(coroutine, |reference| reference.pointee());
 
-                MonoCoroutineInstance::from_type(witness.part(coroutine), &self.solver).await
+                MonoCoroutineInstance::from_type(witness.part(coroutine), &self.engine).await
             })
             .await
     }
@@ -442,6 +434,6 @@ impl Resolver {
         substitution: &Subst,
         owner_substituion: &Subst,
     ) -> MonoEffectInstance {
-        self.solver.instantiate_effect(effect_id, substitution, owner_substituion).await
+        self.engine.instantiate_effect(effect_id, substitution, owner_substituion).await
     }
 }

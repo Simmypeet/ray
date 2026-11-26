@@ -23,7 +23,6 @@ use rayc_driver::{
 use rayc_ir::{address::Local, cfg::Terminator, get_ir, ir_function::IRFunction};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::{
     name::get_qualified_name, source_map::to_absolute_span, symbol_kind::get_all_def_with_body_ids,
 };
@@ -96,10 +95,8 @@ async fn render_fixture(file_path: &Path) -> String {
         let ir = engine.get_ir(def_id).await;
         let root_id = ir.root_id();
 
-        let mut solver = Solver::new(engine.clone(), def_id).await;
         let layout =
-            FrameLayout::compute(engine.clone(), &mut solver, def_id, root_id, Subst::new_empty())
-                .await;
+            FrameLayout::compute(engine.clone(), def_id, root_id, Subst::new_empty()).await;
         if layout.suspension_points().next().is_none() {
             continue;
         }

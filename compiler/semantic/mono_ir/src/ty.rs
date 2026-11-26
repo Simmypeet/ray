@@ -1,7 +1,6 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_extend::extend;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     fold::TyFoldable,
@@ -427,9 +426,9 @@ pub struct EffectRow {
 impl EffectRow {
     /// Lowers a concrete, closed effect row using the supplied substitution.
     #[must_use]
-    pub async fn new(solver: &Solver, effect: &Interned<Ty>, substitution: &Subst) -> Self {
-        let effects = lower_effects(solver, effect, substitution).await;
-        Self { effects: solver.engine().intern_unsized(effects) }
+    pub async fn new(engine: &TrackedEngine, effect: &Interned<Ty>, substitution: &Subst) -> Self {
+        let effects = lower_effects(engine, effect, substitution).await;
+        Self { effects: engine.intern_unsized(effects) }
     }
 
     #[must_use]
@@ -676,20 +675,16 @@ impl FunctionSignature {
 }
 
 /// Lowers a type of kind star using the supplied concrete substitution.
-///
-/// `solver` normalizes projections; callers lowering many types should reuse
-/// one solver so any normalization state it keeps is shared.
 pub async fn lower_type(
-    solver: &Solver,
+    engine: &TrackedEngine,
     ty: &Interned<Ty>,
     substitution: &Subst,
 ) -> Interned<MonoType> {
-    let ty = solver.monomorphize_type(ty, substitution).await;
-    lower_concrete_type(solver, ty.by_ref()).await
+    let ty = engine.monomorphize_type(ty, substitution).await;
+    lower_concrete_type(engine, ty.by_ref()).await
 }
 
-async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned<MonoType> {
-    let engine = solver.engine();
+async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> Interned<MonoType> {
     ty.with_witness_async(async |witness| match witness.value().as_ref() {
         Ty::Application(application) => match application.view() {
             ApplicationView::Primitive(primitive) => {
@@ -703,7 +698,7 @@ async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned
             }
 
             ApplicationView::Closure(closure) => {
-                let body = MonoBodyInstance::from_closure(solver, closure).await;
+                let body = MonoBodyInstance::from_closure(engine, closure).await;
                 let environment = MonoEnvironmentInstance::of_body(&body, engine)
                     .await
                     .expect("a closure body has an environment");
@@ -714,7 +709,7 @@ async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned
                 let args = witness.part(tuple.args());
                 let mut fields = Vec::with_capacity(args.len());
                 for arg in args.iter() {
-                    fields.push(Box::pin(lower_concrete_type(solver, arg)).await);
+                    fields.push(Box::pin(lower_concrete_type(engine, arg)).await);
                 }
                 let fields = engine.intern_unsized(fields);
                 engine.intern(MonoType::Aggregate(AggregateType::Tuple(Tuple::new(fields))))
@@ -722,13 +717,13 @@ async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned
 
             ApplicationView::Pointer(pointer) => {
                 let target = witness.part(pointer.pointee());
-                let pointee_type = Box::pin(lower_concrete_type(solver, target)).await;
+                let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
                 MonoType::new_pointer(pointee_type, lower_mutability(pointer.mutability()), engine)
             }
             // A reference is spelled as a raw pointer, but is never null.
             ApplicationView::Reference(reference) => {
                 let target = witness.part(reference.pointee());
-                let pointee_type = Box::pin(lower_concrete_type(solver, target)).await;
+                let pointee_type = Box::pin(lower_concrete_type(engine, target)).await;
                 MonoType::new_non_null_pointer(
                     pointee_type,
                     lower_mutability(reference.mutability()),
@@ -745,7 +740,7 @@ async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned
                 panic!("unresolved associated type reached code generation")
             }
             ApplicationView::DefCoroutine(_) | ApplicationView::ClosureCoroutine(_) => {
-                let instance = MonoCoroutineInstance::from_type(ty, solver).await;
+                let instance = MonoCoroutineInstance::from_type(ty, engine).await;
                 engine.intern(MonoType::Aggregate(AggregateType::CoroutineFrame(instance)))
             }
             // Only the coroutine of a declared instance's method or of a
@@ -789,29 +784,31 @@ async fn lower_concrete_type(solver: &Solver, ty: ConcreteTyRef<'_>) -> Interned
     .await
 }
 
+/// Substitutes into `ty`; smart constructors leave it in normal form.
 #[extend]
 pub async fn monomorphize_type(
-    self: &Solver,
+    self: &TrackedEngine,
     ty: &Interned<Ty>,
     substitution: &Subst,
 ) -> ConcreteTy {
-    let ty = ty.apply_subst_or_clone(substitution, self.engine()).await;
-    let ty = self.normalize(&ty).await;
-
-    concretize(ty, self.engine()).await
+    let ty = ty.apply_subst_or_clone(substitution, self).await;
+    concretize(ty, self).await
 }
 
 /// Lowers a concrete, closed effect row using the supplied substitution.
 pub async fn lower_effects(
-    solver: &Solver,
+    engine: &TrackedEngine,
     effect: &Interned<Ty>,
     substitution: &Subst,
 ) -> Vec<MonoEffectInstance> {
-    let effect = solver.monomorphize_type(effect, substitution).await;
-    lower_concrete_effects(solver, &effect).await
+    let effect = engine.monomorphize_type(effect, substitution).await;
+    lower_concrete_effects(engine, &effect).await
 }
 
-async fn lower_concrete_effects(solver: &Solver, effect: &ConcreteTy) -> Vec<MonoEffectInstance> {
+async fn lower_concrete_effects(
+    engine: &TrackedEngine,
+    effect: &ConcreteTy,
+) -> Vec<MonoEffectInstance> {
     let Ty::EffectRow(row) = effect.as_ref() else {
         panic!("compiler-internal invariant violation: function effect is not an effect row")
     };
@@ -823,11 +820,9 @@ async fn lower_concrete_effects(solver: &Solver, effect: &ConcreteTy) -> Vec<Mon
 
     let mut effects = Vec::with_capacity(row.labels().len());
     for label in row.labels() {
-        let substitution = solver
-            .engine()
-            .build_subst_from_args(label.effect_symbol_id(), label.arguments())
-            .await;
-        effects.push(MonoEffectInstance::new(label.effect_symbol_id(), substitution, solver).await);
+        let substitution =
+            engine.build_subst_from_args(label.effect_symbol_id(), label.arguments()).await;
+        effects.push(MonoEffectInstance::new(label.effect_symbol_id(), substitution, engine).await);
     }
     effects.sort();
     effects.dedup();
@@ -836,13 +831,13 @@ async fn lower_concrete_effects(solver: &Solver, effect: &ConcreteTy) -> Vec<Mon
 
 #[extend]
 pub async fn instantiate_effect(
-    self: &Solver,
+    self: &TrackedEngine,
     effect_id: GlobalSymbolID,
     substitution: &Subst,
     owner_substitution: &Subst,
 ) -> MonoEffectInstance {
     let mut substitution = substitution.clone();
-    substitution.apply_mut_subst(owner_substitution, self.engine()).await;
+    substitution.apply_mut_subst(owner_substitution, self).await;
     MonoEffectInstance::new(effect_id, substitution, self).await
 }
 

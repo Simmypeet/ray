@@ -22,7 +22,6 @@ use rayc_ir::{
 };
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_semantic_element::parameter::get_parameter_map;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 
@@ -47,12 +46,10 @@ async fn build_frame_layout_executor(
     key: &BuildFrameLayout,
     engine: &TrackedEngine,
 ) -> Interned<FrameLayout> {
-    let mut solver = Solver::without_givens(engine.clone()).await;
     let body = key.key.body();
 
     let frame_layout = FrameLayout::compute(
         engine.clone(),
-        &mut solver,
         body.def_id(),
         body.ir_function_id(),
         body.substitution().clone().into_inner(),
@@ -184,10 +181,9 @@ async fn build_inline_frame_field_types_executor(
     key: &BuildInlineFrameFieldTypes,
     engine: &TrackedEngine,
 ) -> Interned<FrameFieldTypes> {
-    let solver = Solver::without_givens(engine.clone()).await;
     let body = key.instance.body();
     let source = engine.get_ir(body.def_id()).await;
-    let frame = SuspendedFunction { solver: &solver, body, source: &source };
+    let frame = SuspendedFunction { engine, body, source: &source };
     let layout = engine.build_frame_layout(key.instance.clone()).await;
 
     let mut types = BTreeMap::new();
@@ -242,18 +238,18 @@ static BUILD_FRAME_FIELD_TYPES_EXECUTOR: Registration<Config> =
 
 /// The function a coroutine suspends, whose values its frame holds.
 struct SuspendedFunction<'a> {
-    solver: &'a Solver,
+    engine: &'a TrackedEngine,
     body: &'a MonoBodyInstance,
     source: &'a IRFunctionMap,
 }
 
 impl SuspendedFunction<'_> {
-    const fn engine(&self) -> &TrackedEngine { self.solver.engine() }
+    const fn engine(&self) -> &TrackedEngine { self.engine }
 
     fn function(&self) -> &IRFunction { self.source.get_function(self.body.ir_function_id()) }
 
     async fn lower_type(&self, ty: &Interned<Ty>) -> Interned<MonoType> {
-        lower_type(self.solver, ty, self.body.substitution()).await
+        lower_type(self.engine, ty, self.body.substitution()).await
     }
 
     /// The type of a value that the frame holds.

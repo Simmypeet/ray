@@ -2,7 +2,6 @@
 
 use rayc_mono_ir::MonoBodyInstance;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::{
     GlobalSymbolID,
     symbol_kind::{SymbolKind, get_all_def_with_body_ids, get_symbol_kind},
@@ -21,7 +20,6 @@ use rayc_type::{
 pub(crate) async fn root_definitions(
     engine: &TrackedEngine,
     target_id: TargetID,
-    solver: &Solver,
 ) -> Vec<MonoBodyInstance> {
     let mut roots = Vec::new();
     for def_id in engine.get_all_def_with_body_ids(target_id).await.iter().copied() {
@@ -33,7 +31,7 @@ pub(crate) async fn root_definitions(
             continue;
         }
 
-        if let Some(root) = lifetime_erased_instance(engine, def_id, solver).await {
+        if let Some(root) = lifetime_erased_instance(engine, def_id).await {
             roots.push(root);
         }
     }
@@ -48,7 +46,6 @@ pub(crate) async fn root_definitions(
 pub(crate) async fn lifetime_erased_instance(
     engine: &TrackedEngine,
     def_id: GlobalSymbolID,
-    solver: &Solver,
 ) -> Option<MonoBodyInstance> {
     let poly_vars = engine.get_enclosing_poly_var_maps(def_id).await;
     if !poly_vars.has_only_lifetimes() {
@@ -58,7 +55,7 @@ pub(crate) async fn lifetime_erased_instance(
     let erased = Ty::new_lifetime(Lifetime::Erased, engine);
     let substitution =
         poly_vars.create_subst_from_args(std::iter::repeat_n(erased, poly_vars.all_poly_var_len()));
-    Some(MonoBodyInstance::new_definition(def_id, substitution, solver).await)
+    Some(MonoBodyInstance::new_definition(def_id, substitution, engine).await)
 }
 
 /// Whether a symbol with a body is generated from that body, as opposed to

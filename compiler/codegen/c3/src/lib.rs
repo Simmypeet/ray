@@ -32,7 +32,6 @@ use std::io::{self, BufWriter, Write};
 
 use rayc_mono_ir::MonoFunctionInstance;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_target::TargetID;
 
@@ -83,12 +82,10 @@ pub async fn write_c_translation_unit(
     options: CTranslationUnitOptions,
     output: &mut impl Write,
 ) -> io::Result<()> {
-    // every root instance is normalized with the same solver
-    let solver = Solver::without_givens(engine.clone()).await;
-    let roots = root_definitions(engine, target_id, &solver).await;
+    let roots = root_definitions(engine, target_id).await;
     let entry_point = match options.entry_point {
         Some(entry_point) => Some(
-            lifetime_erased_instance(engine, entry_point, &solver)
+            lifetime_erased_instance(engine, entry_point)
                 .await
                 .expect("a validated entry point should not be polymorphic"),
         ),

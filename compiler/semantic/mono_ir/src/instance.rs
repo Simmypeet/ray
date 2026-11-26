@@ -1,7 +1,6 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_ir::{get_ir, ir_closure::CaptureMapID, ir_expr::IRExprID, ir_function::IRFunctionID};
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     poly_var::get_enclosing_poly_var_maps,
@@ -38,21 +37,18 @@ impl MonoBodyInstance {
     /// The function `ir_function_id` of the IR of `def_id`, instantiated with
     /// `arguments`.
     ///
-    /// Retains only the definition's semantic arguments, with normalized
-    /// concrete values. Trait `SelfInstance` binders have already been replaced
-    /// by `InstanceMember` correspondence before instance-method IR is built;
-    /// they are not additional definition arguments. `solver` normalizes each
-    /// argument and is shared so callers can reuse its state.
+    /// Retains only the definition's semantic arguments, with concrete values.
+    /// Trait `SelfInstance` binders have already been replaced by
+    /// `InstanceMember` correspondence before instance-method IR is built; they
+    /// are not additional definition arguments.
     #[must_use]
     pub async fn new(
         def_id: GlobalSymbolID,
         ir_function_id: IRFunctionID,
         arguments: Subst,
-        solver: &Solver,
+        engine: &TrackedEngine,
     ) -> Self {
-        let engine = solver.engine();
-
-        // Empty keys already have no caller bindings or arguments to normalize.
+        // Empty keys have no caller bindings to restrict.
         if arguments.is_empty() {
             return Self {
                 def_id,
@@ -62,12 +58,9 @@ impl MonoBodyInstance {
         }
 
         let maps = engine.get_enclosing_poly_var_maps(def_id).await;
-        let mut substitution = maps
+        let substitution = maps
             .restrict_subst(&arguments)
             .expect("definition arguments must instantiate every polymorphic variable");
-        for value in substitution.codomain_mut() {
-            *value = solver.normalize(value).await;
-        }
 
         Self { def_id, substitution: concretize(substitution, engine).await, ir_function_id }
     }
@@ -75,20 +68,23 @@ impl MonoBodyInstance {
     /// The definition function of `def_id`, which must have a body,
     /// instantiated with `arguments`.
     #[must_use]
-    pub async fn new_definition(def_id: GlobalSymbolID, arguments: Subst, solver: &Solver) -> Self {
-        let root_id = solver.engine().get_ir(def_id).await.root_id();
-        Self::new(def_id, root_id, arguments, solver).await
+    pub async fn new_definition(
+        def_id: GlobalSymbolID,
+        arguments: Subst,
+        engine: &TrackedEngine,
+    ) -> Self {
+        let root_id = engine.get_ir(def_id).await.root_id();
+        Self::new(def_id, root_id, arguments, engine).await
     }
 
     /// The body of the concrete closure `closure`, which is a function of the
     /// IR of its owner.
-    pub async fn from_closure(solver: &Solver, closure: ClosureView<'_>) -> Self {
-        let engine = solver.engine();
+    pub async fn from_closure(engine: &TrackedEngine, closure: ClosureView<'_>) -> Self {
         let source = engine.get_ir(closure.owner_id()).await;
         let ir_function_id = source.get_function_id_of_closure(closure.local_closure_id());
         let substitution = closure.create_subst(engine).await;
 
-        Self::new(closure.owner_id(), ir_function_id, substitution, solver).await
+        Self::new(closure.owner_id(), ir_function_id, substitution, engine).await
     }
 
     /// Another function of the same IR, in the same instantiation, such as the
@@ -126,12 +122,12 @@ pub struct MonoEffectInstance {
 
 impl MonoEffectInstance {
     #[must_use]
-    pub async fn new(effect_id: GlobalSymbolID, mut substitution: Subst, solver: &Solver) -> Self {
-        for val in substitution.codomain_mut() {
-            *val = solver.normalize(val).await;
-        }
-
-        Self { effect_id, substitution: concretize(substitution, solver.engine()).await }
+    pub async fn new(
+        effect_id: GlobalSymbolID,
+        substitution: Subst,
+        engine: &TrackedEngine,
+    ) -> Self {
+        Self { effect_id, substitution: concretize(substitution, engine).await }
     }
 
     #[must_use]
@@ -155,13 +151,10 @@ pub struct MonoGeneratedAdtDropInstance {
 }
 
 impl MonoGeneratedAdtDropInstance {
-    /// Wraps a concrete `GeneratedAdtDropInstance` dictionary. The dictionary
-    /// is normalized, even when the caller already did so, and its
-    /// lifetimes are erased. `solver` is shared so callers can reuse its
-    /// state.
-    pub async fn new(dictionary: &Interned<Ty>, solver: &Solver) -> Self {
-        let dictionary = solver.normalize(dictionary).await;
-        Self { dictionary: concretize(dictionary, solver.engine()).await }
+    /// Wraps a concrete `GeneratedAdtDropInstance` dictionary, erasing its
+    /// lifetimes.
+    pub async fn new(dictionary: &Interned<Ty>, engine: &TrackedEngine) -> Self {
+        Self { dictionary: concretize(dictionary.clone(), engine).await }
     }
 
     /// The nominal type and the external dictionaries in plan requirement
@@ -193,21 +186,18 @@ impl MonoCoroutineInstance {
     #[must_use]
     pub const fn new(body: MonoBodyInstance) -> Self { Self(body) }
 
-    /// The coroutine of the coroutine type `coroutine`, which needs no
-    /// normalizing since it is concrete. `solver` is shared so callers can
-    /// reuse its state.
-    pub async fn from_type(coroutine: ConcreteTyRef<'_>, solver: &Solver) -> Self {
-        let engine = solver.engine();
+    /// The coroutine of the concrete coroutine type `coroutine`.
+    pub async fn from_type(coroutine: ConcreteTyRef<'_>, engine: &TrackedEngine) -> Self {
         let view = coroutine
             .as_concrete_coroutine_view()
             .unwrap_or_else(|| panic!("a coroutine must suspend a known function: {coroutine:?}"));
         let body = match view {
             ConcreteCoroutineView::Def(coroutine) => {
                 let substitution = coroutine.create_subst(engine).await;
-                MonoBodyInstance::new_definition(coroutine.def_id(), substitution, solver).await
+                MonoBodyInstance::new_definition(coroutine.def_id(), substitution, engine).await
             }
             ConcreteCoroutineView::Closure(coroutine) => {
-                MonoBodyInstance::from_closure(solver, coroutine.closure_view()).await
+                MonoBodyInstance::from_closure(engine, coroutine.closure_view()).await
             }
         };
 

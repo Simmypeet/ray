@@ -15,7 +15,6 @@ use rayc_mono_ir::{
     signature::get_coroutine_signature,
 };
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_solver::Solver;
 
 use crate::{context::Context, emitter::Emitter, resolver::Resolver};
 
@@ -62,10 +61,7 @@ async fn lower_function(engine: &TrackedEngine, instance: MonoFunctionInstance) 
 
 /// Lowers one function of the IR of a concrete definition in callback style.
 async fn lower_body(engine: &TrackedEngine, instance: MonoBodyInstance) -> MonoFunction {
-    // One solver serves the whole function, in the instantiation of its
-    // definition.
-    let solver = Solver::without_givens(engine.clone()).await;
-    let resolver = Resolver::new(solver, instance.substitution().clone());
+    let resolver = Resolver::new(engine.clone(), instance.substitution().clone());
     let source = engine.get_ir(instance.def_id()).await;
 
     // The function implements the signature its callers spell.
@@ -84,10 +80,7 @@ async fn lower_coroutine_resume(
     engine: &TrackedEngine,
     instance: MonoCoroutineInstance,
 ) -> MonoFunction {
-    // One solver serves the whole function, in the instantiation of the
-    // definition of the suspended function.
-    let solver = Solver::without_givens(engine.clone()).await;
-    let resolver = Resolver::new(solver, instance.body().substitution().clone());
+    let resolver = Resolver::new(engine.clone(), instance.body().substitution().clone());
     let source = engine.get_ir(instance.body().def_id()).await;
 
     let signature = engine.get_coroutine_signature(instance.clone()).await;
@@ -106,10 +99,7 @@ async fn lower_coroutine_drop(
     engine: &TrackedEngine,
     instance: MonoCoroutineInstance,
 ) -> MonoFunction {
-    // One solver serves the whole function, in the instantiation of the
-    // definition of the suspended function.
-    let solver = Solver::without_givens(engine.clone()).await;
-    let resolver = Resolver::new(solver, instance.body().substitution().clone());
+    let resolver = Resolver::new(engine.clone(), instance.body().substitution().clone());
     let source = engine.get_ir(instance.body().def_id()).await;
 
     let signature = engine.get_coroutine_signature(instance.clone()).await;

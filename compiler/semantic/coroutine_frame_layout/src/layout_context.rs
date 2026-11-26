@@ -7,7 +7,6 @@ use rayc_ir::{
     liveness::{expr::ExprLiveness, local::LocalLiveness},
 };
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_symbol::GlobalSymbolID;
 use rayc_transitive_closure::BitSet;
 use rayc_type::{
@@ -61,9 +60,8 @@ impl<'a> LayoutContext<'a> {
     }
 
     #[must_use]
-    pub(crate) async fn latest_type(&self, ty: &Interned<Ty>, solver: &mut Solver) -> Interned<Ty> {
-        let substed = ty.apply_subst_or_clone(&self.subst, &self.engine).await;
-        solver.normalize(&substed).await
+    pub(crate) async fn latest_type(&self, ty: &Interned<Ty>) -> Interned<Ty> {
+        ty.apply_subst_or_clone(&self.subst, &self.engine).await
     }
 
     #[must_use]
