@@ -10,7 +10,7 @@ expression: snapshot
  6 │
  7 │ trait Contract[a]:
  8 │     def count(first: int32, second: bool) -> ()
- 9 │     def signature(first: int32, second: bool) -> int32 \ {Logging}
+ 9 │     def signature(first: int32, second: bool) -> int32 \ Logging
 10 │     def generics(value: b) -> ()
 11 │     def kinds(first: b, second: c) -> ()
 12 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
@@ -38,16 +38,16 @@ expression: snapshot
    ┆ [error]: instance member `signature`: effect row mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:9
    ┆    │
-   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ {Logging}
-   ┆    │                                                        ─────────── the corresponding trait declaration is here
+   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
+   ┆    │                                                        ───────── the corresponding trait declaration is here
    ┆    ‡
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
-   ┆    ╰╴        ━━━━━━━━━ expected `{Logging}`, found `{}`
+   ┆    ╰╴        ━━━━━━━━━ expected `Logging`, found `{}`
    ┆
    ┆ [error]: instance member `signature`: parameter 1 type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:19
    ┆    │
-   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ {Logging}
+   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
    ┆    │                   ──────────── the corresponding trait declaration is here
    ┆    ‡
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
@@ -56,7 +56,7 @@ expression: snapshot
    ┆ [error]: instance member `signature`: parameter 2 type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:32
    ┆    │
-   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ {Logging}
+   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
    ┆    │                                 ──────────── the corresponding trait declaration is here
    ┆    ‡
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
@@ -65,7 +65,7 @@ expression: snapshot
    ┆ [error]: instance member `signature`: return type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:47
    ┆    │
-   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ {Logging}
+   ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
    ┆    │                                               ──────── the corresponding trait declaration is here
    ┆    ‡
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:

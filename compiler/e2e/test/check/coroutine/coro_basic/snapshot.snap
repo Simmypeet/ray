@@ -6,17 +6,17 @@ expression: snapshot
  2 │     def yield(value: t) -> ()
  3 │
  4 │
- 5 │ def numbers() -> () \ {Yield[int32]}:
+ 5 │ def numbers() -> () \ Yield[int32]:
  6 │     Yield.yield(1)
  7 │     Yield.yield(2)
  8 │
  9 │
-10 │ def countTo(limit: int32) -> int32 \ {Yield[int32]}:
+10 │ def countTo(limit: int32) -> int32 \ Yield[int32]:
 11 │     Yield.yield(limit)
 12 │     return limit
 13 │
 14 │
-15 │ def echo[t](value: t) given (_: core.Drop[t]) -> t \ {Yield[int32]}:
+15 │ def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
 16 │     Yield.yield(1)
 17 │     return value
 18 │

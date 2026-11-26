@@ -19,14 +19,14 @@ expression: snapshot
 15 │
 16 │     # OK: the effect-row tail reuses the trait's `e` rather than introducing
 17 │     # its own, so the instance definition conforms.
-18 │     def tail(handler: Handler[{IO | e}]) -> int32
+18 │     def tail(handler: Handler[IO + e]) -> int32
 19 │
 20 │     # OK: `r` instantiates the effect-row parameter of `this.Row`.
 21 │     def project(handler: Handler[this.Row[r]]) -> int32
 22 │
 23 │ inst Concrete for Scoped[{}]:
-24 │     type Row[r: Effect] = {IO | r}
-25 │     def tail(handler: Handler[{IO}]) -> int32:
+24 │     type Row[r: Effect] = IO + r
+25 │     def tail(handler: Handler[IO]) -> int32:
 26 │         return 0
 27 │     def project(handler: Handler[Concrete.Row[r]]) -> int32:
 28 │         return 0
@@ -36,7 +36,7 @@ expression: snapshot
 32 │     return 0
 33 │
 34 │ # OK: a type argument of an effect label introduces a variable.
-35 │ def labelArgument(callback: def() -> int32 \ {State[t]}) -> int32:
+35 │ def labelArgument(callback: def() -> int32 \ State[t]) -> int32:
 36 │     return 0
 37 │
 38 │ # OK: `'a` is a lifetime and `t` is a type.
@@ -66,15 +66,8 @@ expression: snapshot
    ┆
 56 │     return 0
 57 │
-58 │ # ERROR: `IO` names an effect, not an effect-row variable.
+58 │ # OK: `IO` names an effect, which is a row of its one label.
 59 │ def effectName(callback: def() -> int32 \ IO) -> int32:
-   │                                           ^^
-   ┆ [error]: expected a value type or an associated type projection
-   ┆    ╭▸ compiler/e2e/test/check/semantic/poly_var_discovery/main.ray:59:43
-   ┆    │
-   ┆ 59 │ def effectName(callback: def() -> int32 \ IO) -> int32:
-   ┆    ╰╴                                          ━━
-   ┆
 60 │     return 0
 61 │
 62 │ # OK: a lowercase name of any length introduces a variable.

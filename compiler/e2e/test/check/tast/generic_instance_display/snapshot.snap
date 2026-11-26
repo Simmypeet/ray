@@ -13,16 +13,16 @@ expression: snapshot
  9 │ eff Reader[a] given (equality: Eq[a]):
 10 │     def read() -> a
 11 │
-12 │ def requireBool(callback: def() -> () \ {Reader[bool; given GenericEq[bool]]}):
+12 │ def requireBool(callback: def() -> () \ Reader[bool; given GenericEq[bool]]):
 13 │     return ()
 14 │
-15 │ def mismatch(callback: def() -> () \ {Reader[int32; given GenericEq[int32]]}) -> ():
+15 │ def mismatch(callback: def() -> () \ Reader[int32; given GenericEq[int32]]) -> ():
 16 │     requireBool(callback)
    │     ^^^^^^^^^^^
    ┆ [error]: where-clause obligation for `main.requireBool` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/generic_instance_display/main.ray:16:5
    ┆    │
    ┆ 16 │     requireBool(callback)
-   ┆    ╰╴    ━━━━━━━━━━━ `callable dictionary.Effect` must equal `{Reader[bool; given GenericEq[bool]]}`
+   ┆    ╰╴    ━━━━━━━━━━━ `callable dictionary.Effect` must equal `Reader[bool; given GenericEq[bool]]`
    ┆
 17 │     return ()

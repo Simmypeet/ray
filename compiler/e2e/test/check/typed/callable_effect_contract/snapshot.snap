@@ -8,7 +8,7 @@ expression: snapshot
  4 │ def pure(fn: def() -> int32) -> int32:
  5 │     return 0
  6 │
- 7 │ def effectful(fn: def() -> int32 \ {E}) -> int32:
+ 7 │ def effectful(fn: def() -> int32 \ E) -> int32:
  8 │     return 0
  9 │
 10 │ def main() -> int32:
@@ -18,7 +18,7 @@ expression: snapshot
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_effect_contract/main.ray:11:13
    ┆    │
    ┆ 11 │     let a = pure(() -> E.value())
-   ┆    ╰╴            ━━━━ `{E}` must equal `{}`
+   ┆    ╰╴            ━━━━ `E` must equal `{}`
    ┆
 12 │     let closure = () -> 42
 13 │     let checked = pure(closure)
@@ -28,6 +28,6 @@ expression: snapshot
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_effect_contract/main.ray:14:13
    ┆    │
    ┆ 14 │     let b = effectful(closure)
-   ┆    ╰╴            ━━━━━━━━━ `{}` must equal `{E}`
+   ┆    ╰╴            ━━━━━━━━━ `{}` must equal `E`
    ┆
 15 │     return a + b

@@ -22,7 +22,7 @@ use rayc_symbol::{
     symbol_kind::{SymbolKind, get_symbol_kind},
 };
 use rayc_syntax::{
-    effect_row::{ConcreteEffectRow, EffectRowExclusion, EffectRowTail, EffectRowTerm},
+    effect_row::{EffectRowExclusion, EffectRowTerm},
     expression::{DirectCall, HandleOperationClause, Leaf, Postfix, RunWith, StructInitialization},
     given::{GivenArgument, GivenParameter},
     instance::Instance,
@@ -312,12 +312,6 @@ impl Position {
             || syntax
                 .get_deepest_ast::<EffectRowExclusion>(token_tree, byte)
                 .is_some_and(|x| is_path(x.label()))
-            || syntax
-                .get_deepest_ast::<ConcreteEffectRow>(token_tree, byte)
-                .is_some_and(|x| x.effects().any(|effect| is_path(Some(effect))))
-            || syntax
-                .get_deepest_ast::<EffectRowTail>(token_tree, byte)
-                .is_some_and(|x| is_path(x.variable()))
         {
             return Self::EffectRow;
         }

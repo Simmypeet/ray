@@ -16,6 +16,12 @@ use crate::{
 };
 
 impl Ty {
+    /// Returns whether this stands in for a term that was already reported.
+    #[must_use]
+    pub fn is_error(&self) -> bool {
+        matches!(self, Self::Application(application) if matches!(application.view(), ApplicationView::Error))
+    }
+
     /// Returns whether this is a built-in `Drop` dictionary that does nothing,
     /// so drop glue can skip it.
     #[must_use]

@@ -6,25 +6,25 @@ eff State[t]:
 
 
 # `+` and `-` read left to right; each row is one diagnostic
-def lift(f: def() -> () \ e + {Ask} - State[int32]) -> () \ e + {Ask}:
+def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
     return ()
 
 
-def grouped(f: def() -> () \ (e + g) - Ask) -> () \ {Ask} + (e - State[int32]):
+def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
     return ()
 
 
 # a row in type position
-def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = {Ask} + e):
+def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
     return ()
 
 
-def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + {Ask}):
+def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
     return ()
 
 
-# OK: the old syntax is unchanged
-def plain(f: def() -> () \ {Ask | e}) -> () \ {Ask | e}:
+# OK: labels, then one opaque row
+def plain(f: def() -> () \ Ask + e) -> () \ Ask + e:
     return ()
 
 
@@ -33,7 +33,7 @@ struct Tagged[r: Effect]:
 
 
 # ERROR: a row of the new effect system is printed as it is written
-def retag(tagged: Tagged[{Ask} + (e - State[int32])]) -> Tagged[e]:
+def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
     return tagged
 
 

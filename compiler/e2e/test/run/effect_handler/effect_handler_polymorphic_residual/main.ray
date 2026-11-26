@@ -8,7 +8,7 @@ eff Bonus:
     def get() -> int32
 
 def handleScale(
-    callback: def(int32) -> int32 \ {Scale | effects},
+    callback: def(int32) -> int32 \ Scale + effects,
     value: int32,
 ) -> int32 \ effects:
     return run:

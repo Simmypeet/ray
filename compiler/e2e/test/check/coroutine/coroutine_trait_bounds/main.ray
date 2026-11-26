@@ -6,24 +6,24 @@ eff Ask:
     def ask() -> int32
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
 
 
-def addTwo() -> int32 \ {Ask}:
+def addTwo() -> int32 \ Ask:
     return Ask.ask() + Ask.ask()
 
 
 def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
     co.Return = (),
-    co.Effect = {Yield[int32]},
+    co.Effect = Yield[int32],
 ):
     let held = k
 
 
 def asker(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
     co.Return = int32,
-    co.Effect = {Ask},
+    co.Effect = Ask,
 ):
     let held = k
 

@@ -19,7 +19,7 @@ expression: snapshot
 15 │
 16 │
 17 │ pub def composeTest(
-18 │     param: def() \ {A | i.Assoc}
-19 │ ) given (i: EffWithAssoc) \ {A, B, C} where (i.Assoc = {B}):
+18 │     param: def() \ A + i.Assoc
+19 │ ) given (i: EffWithAssoc) \ A + B + C where (i.Assoc = B):
 20 │     param()
 21 │     C.c()

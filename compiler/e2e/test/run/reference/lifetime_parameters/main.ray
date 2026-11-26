@@ -13,7 +13,7 @@ eff Reader['a]:
     def ask() -> &'a int32
 
 # `'r` is introduced by the parameter type, so the effect row can use it.
-def askTwice(base: &'r int32) -> int32 \ {Reader['r]}:
+def askTwice(base: &'r int32) -> int32 \ Reader['r]:
     return base.* + Reader.ask().* + Reader.ask().*
 
 def main() -> int32:

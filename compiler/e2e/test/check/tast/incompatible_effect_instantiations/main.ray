@@ -2,15 +2,15 @@ eff State[s]:
     def get() -> s
 
 
-def withIntState() -> () \ {State[int32]}:
+def withIntState() -> () \ State[int32]:
     return ()
 
 
-def withBoolState() -> () \ {State[bool]}:
+def withBoolState() -> () \ State[bool]:
     return ()
 
 
-def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ {State[s]}:
+def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
     return ()
 
 

@@ -9,16 +9,16 @@ eff Reader[a] given (equality: Eq[a]):
     def read() -> a
 
 # OK: the given argument implements `Eq[&'static int32]` exactly.
-def exact(callback: def() -> () \ {Reader[&'static int32; given EqStatic]}) -> ():
+def exact(callback: def() -> () \ Reader[&'static int32; given EqStatic]) -> ():
     return ()
 
 # ERROR: `EqStatic` implements `Eq[&'static int32]`. Trait arguments are
 # invariant, so passing it as `Eq[&'a int32]` requires `'a: 'static`.
-def shorter['a](callback: def() -> () \ {Reader[&'a int32; given EqStatic]}) -> ():
+def shorter['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> ():
     return ()
 
 # OK: the where clause says `'a` outlives `'static`.
-def bounded['a](callback: def() -> () \ {Reader[&'a int32; given EqStatic]}) -> () where (
+def bounded['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> () where (
     'a: 'static,
 ):
     return ()

@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def yield(value: t) -> ()
  3 │
  4 │
- 5 │ def lend(first: &'a int32, second: &'a int32) -> &'a int32 \ {Yield[&'a int32]}:
+ 5 │ def lend(first: &'a int32, second: &'a int32) -> &'a int32 \ Yield[&'a int32]:
  6 │     Yield.yield(first)
  7 │     return second
  8 │

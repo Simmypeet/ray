@@ -31,7 +31,7 @@ pub inst DefaultBool for Default[bool]:
 pub def savedYield[a]() given(
     defA: Default[a],
     dropA: core.Drop[a],
-) -> a \ {Yield}:
+) -> a \ Yield:
     let fst = defA.default()
 
     let result = run:
@@ -61,7 +61,7 @@ pub def handledRunWith[a]() given(
     return result
 
 
-pub def useYield() \ {Yield}:
+pub def useYield() \ Yield:
     # this will error since `int32` is saved and `int32` does not implement `Fizz`  
     requireFizz(coro savedYield[int32]())
     # Okay since `run-with` directly handles the yield

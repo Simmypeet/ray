@@ -7,7 +7,7 @@ expression: snapshot
  3 │
  4 │
  5 │ trait Reader[t]:
- 6 │     def read['a](self: t, value: &'a int32) -> int32 \ {Yield[int32]}
+ 6 │     def read['a](self: t, value: &'a int32) -> int32 \ Yield[int32]
  7 │
  8 │
  9 │ # ERROR: the coroutine is dropped at the end of the function, and that drop
@@ -39,7 +39,7 @@ expression: snapshot
 23 │
 24 │
 25 │ trait Counter[]:
-26 │     def count() -> int32 \ {Yield[int32]}
+26 │     def count() -> int32 \ Yield[int32]
 27 │
 28 │
 29 │ # ERROR: the coroutine is pinned to storage local to the closure, and the

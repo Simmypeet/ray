@@ -11,10 +11,10 @@ expression: snapshot
  7 │     type Extend[r: Effect]: Effect
  8 │     def use(callback: f) given (d: core.Def[f], drop: core.Drop[f]) -> int32 where (d.Args = (), d.Return = int32, d.Effect = this.Effects)
  9 │
-10 │ inst Concrete for Contract[{IO}]:
+10 │ inst Concrete for Contract[IO]:
 11 │     type Value = int32
-12 │     type Effects = {IO}
-13 │     type Extend[r: Effect] = {IO | r}
+12 │     type Effects = IO
+13 │     type Extend[r: Effect] = IO + r
 14 │     def use(callback: f) given (d: core.Def[f], drop: core.Drop[f]) -> int32 where (d.Args = (), d.Return = int32, d.Effect = Concrete.Effects):
 15 │         return 0
 16 │
@@ -27,7 +27,7 @@ expression: snapshot
 23 │ def opaque(callback: def() -> int32 \ i.Effects) given (i: Contract[{}]) -> int32:
 24 │     return 0
 25 │
-26 │ def tail(callback: def() -> int32 \ {IO | i.Effects}) given (i: Contract[{}]) -> int32:
+26 │ def tail(callback: def() -> int32 \ IO + i.Effects) given (i: Contract[{}]) -> int32:
 27 │     return 0
 28 │
 29 │ def concrete(callback: def() -> int32 \ Forwarded.Effects) -> int32:

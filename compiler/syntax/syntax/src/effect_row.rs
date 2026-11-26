@@ -1,5 +1,5 @@
-//! Effect rows: `{ A, B | e }` terms joined by `+ row` and `- Label`, left to
-//! right at one precedence.
+//! Effect rows: labels, rows and `{}` joined by `+ term` and `- Label`, left
+//! to right at one precedence.
 
 use qbice::{Decode, Encode, StableHash};
 use rayc_lexical::tree::DelimiterKind;
@@ -13,19 +13,8 @@ use crate::{Punctuation, path::Path};
 
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-    pub struct EffectRowTail {
-        pub pipe: Punctuation = '|',
-        pub variable: Path = ast::<Path>()
-    }
-}
-
-abstract_tree::abstract_tree! {
-    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Delimited(DelimiterKind::Brace)}
-    pub struct ConcreteEffectRow {
-        pub effects: #[multi] Path = ast::<Path>().repeat_with_separator(','),
-        pub tail: EffectRowTail = ast::<EffectRowTail>().optional()
-    }
+    pub struct EmptyEffectRow {}
 }
 
 abstract_tree::abstract_tree! {
@@ -39,7 +28,7 @@ abstract_tree::abstract_tree! {
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     pub enum EffectRowTerm {
-        ConcreteEffectRow(ConcreteEffectRow = ast::<ConcreteEffectRow>()),
+        Empty(EmptyEffectRow = ast::<EmptyEffectRow>()),
         Parenthesized(ParenthesizedEffectRow = ast::<ParenthesizedEffectRow>()),
         Path(Path = ast::<Path>())
     }
@@ -51,7 +40,7 @@ impl EffectRowTerm {
     pub fn into_path(self) -> Option<Path> {
         match self {
             Self::Path(path) => Some(path),
-            Self::ConcreteEffectRow(_) | Self::Parenthesized(_) => None,
+            Self::Empty(_) | Self::Parenthesized(_) => None,
         }
     }
 }

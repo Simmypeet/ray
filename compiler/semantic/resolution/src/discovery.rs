@@ -25,9 +25,7 @@ use rayc_symbol::{
 use rayc_syntax::{
     Identifier,
     def::{Callable, ParameterEntry, ParameterList, ParameterType},
-    effect_row::{
-        ConcreteEffectRow, EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm,
-    },
+    effect_row::{EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm},
     given::{GivenArguments, GivenParameterList, GivenParameters},
     path::{Path, PathRoot, PathSegment},
     r#type::{Lifetime as LifetimeSyntax, Type as TypeSyntax},
@@ -305,27 +303,12 @@ impl Discovery<'_> {
                 let kind = TyKind::of_effect_rows(self.engine).await;
                 self.discover_path(path, kind).await;
             }
-            EffectRowTerm::ConcreteEffectRow(row) => self.discover_concrete_effect_row(row).await,
+            EffectRowTerm::Empty(_) => {}
             EffectRowTerm::Parenthesized(parenthesized) => {
                 if let Some(row) = parenthesized.effect_row() {
                     Box::pin(self.discover_effect_row(&row)).await;
                 }
             }
-        }
-    }
-
-    /// Discovers the variables in the labels and the tail of `row`.
-    async fn discover_concrete_effect_row(&mut self, row: &ConcreteEffectRow) {
-        // A label names an effect, never a variable, but its arguments may
-        // introduce variables.
-        for label in row.effects() {
-            self.discover_path_arguments(&label).await;
-        }
-
-        // The tail is an effect row.
-        if let Some(tail) = row.tail().and_then(|tail| tail.variable()) {
-            let kind = TyKind::of_effect_rows(self.engine).await;
-            self.discover_path(&tail, kind).await;
         }
     }
 

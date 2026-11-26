@@ -11,12 +11,12 @@ expression: snapshot
  7 │     return value
  8 │
  9 │
-10 │ def explicitEffectArguments() -> int32 \ {State[int32]}:
+10 │ def explicitEffectArguments() -> int32 \ State[int32]:
 11 │     State[int32].put(1)
 12 │     return State[int32].get()
 13 │
 14 │
-15 │ def inferredEffectArguments() -> int32 \ {State[int32]}:
+15 │ def inferredEffectArguments() -> int32 \ State[int32]:
 16 │     State.put(1)
 17 │     return State.get()
 18 │

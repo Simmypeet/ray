@@ -17,7 +17,7 @@ eff Log:
 # The body of the `run` performs `Log`, which is forwarded, and `Ask`, which
 # the clause handles. The clause performs `Log` too, so both the body and the
 # clause yield out of `body` while it is suspended at the `run`.
-def body() -> int32 \ {Log}:
+def body() -> int32 \ Log:
     let before = Log.log(1)
     let result = run:
         let first = Log.log(2)
@@ -29,7 +29,7 @@ def body() -> int32 \ {Log}:
     return before + result
 
 
-def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = {Log}):
+def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
         case Log.log(value) resume next: drive(next, trace(value) + 1)
 

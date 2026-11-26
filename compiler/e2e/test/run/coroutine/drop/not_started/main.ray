@@ -16,7 +16,7 @@ eff Ask:
     def ask() -> int32
 
 
-def pair(first: Noisy, second: Noisy) -> int32 \ {Ask}:
+def pair(first: Noisy, second: Noisy) -> int32 \ Ask:
     return first.value + second.value + Ask.ask()
 
 

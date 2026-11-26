@@ -27,7 +27,7 @@ inst Instantiated for Choose:
 
 # ERROR: no variable of the implementation stands where the trait has `b`.
 inst Unpaired for Choose:
-    def pick(first: *x, second: Handler[{Read[y]}]) -> *x:
+    def pick(first: *x, second: Handler[Read[y]]) -> *x:
         return first
 
 trait Make[]:
@@ -71,11 +71,11 @@ struct Handler[e: Effect]:
     value: int32
 
 trait Rows[]:
-    def opened(handler: *Handler[{Read[a], Write[b]}], value: *b) -> *b
+    def opened(handler: *Handler[Read[a] + Write[b]], value: *b) -> *b
 
 # OK: effect labels are unordered, so `a` is `y` and `b` is `x`.
 inst RowsReordered for Rows:
-    def opened(handler: *Handler[{Write[x], Read[y]}], value: *x) -> *x:
+    def opened(handler: *Handler[Write[x] + Read[y]], value: *x) -> *x:
         return value
 
 # ERROR: the implementation has `int32` where the trait has `a`, so `a` has no
@@ -90,12 +90,12 @@ inst SwapMerged for Swap:
         return second
 
 trait Scoped[]:
-    def both(handler: *Handler[{Read[a], Write[c], Read[b]}], value: *a) -> *a
+    def both(handler: *Handler[Read[a] + Write[c] + Read[b]], value: *a) -> *a
 
 # OK: labels of the same effect keep their order, so the first `Read` is
 # `Read[x]` and the second is `Read[y]`: `a` is `x`, `b` is `y` and `c` is `z`.
 inst ScopedLabels for Scoped:
-    def both(handler: *Handler[{Write[z], Read[x], Read[y]}], value: *x) -> *x:
+    def both(handler: *Handler[Write[z] + Read[x] + Read[y]], value: *x) -> *x:
         return value
 
 trait Container[]:

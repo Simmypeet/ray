@@ -356,23 +356,20 @@ impl TyDisplay<'_> {
         f.write_char(']')
     }
 
-    /// Writes the unguarded labels as one `{…}`, then the other terms, all
-    /// joined by `+`.
+    /// Writes the unguarded labels, then the other terms, all joined by `+`.
     fn fmt_effect_row2(&self, row: &EffectRow2, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (labels, others): (Vec<_>, Vec<_>) =
             row.terms().partition(|(base, guard)| guard.is_empty() && base.as_label().is_some());
-        let terms = usize::from(!labels.is_empty()) + others.len();
+        let terms = labels.len() + others.len();
+        if terms == 0 {
+            return f.write_str("{}");
+        }
 
-        if terms == 0 || !labels.is_empty() {
-            f.write_char('{')?;
-            for (index, label) in labels.iter().filter_map(|(base, _)| base.as_label()).enumerate()
-            {
-                if index > 0 {
-                    f.write_str(", ")?;
-                }
-                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
+        for (index, label) in labels.iter().filter_map(|(base, _)| base.as_label()).enumerate() {
+            if index > 0 {
+                f.write_str(" + ")?;
             }
-            f.write_char('}')?;
+            self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
         }
 
         for (index, (base, guard)) in others.iter().enumerate() {
@@ -402,9 +399,7 @@ impl TyDisplay<'_> {
     fn fmt_row_base(&self, base: &Base, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match base {
             Base::Label(label) => {
-                f.write_char('{')?;
-                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
-                f.write_char('}')
+                self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)
             }
             Base::Atom(atom) => self.fmt_ty(atom.as_ty(), f),
         }
@@ -496,26 +491,25 @@ impl TyDisplay<'_> {
             }
 
             Ty::EffectRow(row) => {
-                f.write_char('{')?;
+                if row.labels().len() == 0 && row.tail().is_none() {
+                    return f.write_str("{}");
+                }
 
                 for (index, label) in row.labels().enumerate() {
                     if index > 0 {
-                        f.write_str(", ")?;
+                        f.write_str(" + ")?;
                     }
-
                     self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
                 }
 
                 if let Some(tail) = row.tail() {
                     if row.labels().len() > 0 {
-                        f.write_str(" | ")?;
-                    } else {
-                        f.write_str("| ")?;
+                        f.write_str(" + ")?;
                     }
                     self.fmt_ty(tail, f)?;
                 }
 
-                f.write_char('}')
+                Ok(())
             }
 
             Ty::EffectRow2(row) => self.fmt_effect_row2(row, f),

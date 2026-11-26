@@ -3,7 +3,7 @@ eff State[a]:
     def set(value: a) -> ()
 
 
-def counter() -> int32 \ {State[int32]}:
+def counter() -> int32 \ State[int32]:
     State.set(State.get() + 1)
     return State.get()
 

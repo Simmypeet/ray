@@ -19,20 +19,20 @@ def forget[t](x: t):
 
 
 # OK: `opened` is consumed before the first `perform`.
-def closeFirst(opened: Handle) -> () \ {Yield[int32]}:
+def closeFirst(opened: Handle) -> () \ Yield[int32]:
     close(opened)
     Yield.yield(1)
     Yield.yield(2)
 
 
 # OK: a `t` consumed before the `perform` needs no `Drop`.
-def forgetFirst[t](x: t) -> () \ {Yield[int32]}:
+def forgetFirst[t](x: t) -> () \ Yield[int32]:
     forget(x)
     Yield.yield(1)
 
 
 # OK: a suspension point in a branch that does not hold the value.
-def closeInBranch(opened: Handle, early: bool) -> () \ {Yield[int32]}:
+def closeInBranch(opened: Handle, early: bool) -> () \ Yield[int32]:
     if early:
         close(opened)
         Yield.yield(1)

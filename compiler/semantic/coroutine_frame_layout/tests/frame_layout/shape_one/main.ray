@@ -21,7 +21,7 @@ def take(value: int32) -> int32:
 # Shape 1: `a` is held only at the first suspension and `b` only at the
 # second, but both are live between `let b` and `take(a)`. One of them must
 # go to the prefix, or writing `b` would overwrite `a`.
-def overlap() -> int32 \ {Yield[int32]}:
+def overlap() -> int32 \ Yield[int32]:
     let a = big()
     Yield.yield(1)
     let b = other()

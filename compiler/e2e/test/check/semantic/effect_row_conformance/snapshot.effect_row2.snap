@@ -15,7 +15,7 @@ expression: snapshot
 11 │
 12 │ trait Runner[t]:
 13 │     def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
-14 │     def labelled(tagged: *Tagged[{State[a]} + e]) -> ()
+14 │     def labelled(tagged: *Tagged[State[a] + e]) -> ()
 15 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
 16 │
 17 │
@@ -25,7 +25,7 @@ expression: snapshot
 21 │         return ()
 22 │
 23 │     # OK: the one `State` pairs `b` with `a`, which leaves `z` for `e`
-24 │     def labelled(tagged: *Tagged[{State[b]} + z]) -> ():
+24 │     def labelled(tagged: *Tagged[State[b] + z]) -> ():
 25 │         return ()
 26 │
 27 │     # ERROR: either of `x` and `y` could be `e`, so neither is guessed

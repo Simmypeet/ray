@@ -1,8 +1,8 @@
 def value() -> ():
     return ()
 
-def invalid() -> () \ {value}:
+def invalid() -> () \ value:
     return ()
 
-def invalidClosure(callback: def() -> () \ {value}) -> ():
+def invalidClosure(callback: def() -> () \ value) -> ():
     return ()

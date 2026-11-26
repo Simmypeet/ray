@@ -329,7 +329,7 @@
       "patterns": [{ "include": "#type-content" }]
     },
     "effect-row": {
-      "comment": "`{Read[int32], State | rest}`",
+      "comment": "The empty effect row `{}`.",
       "begin": "\\{",
       "beginCaptures": {
         "0": { "name": "punctuation.definition.brace.begin.ray" }
@@ -338,13 +338,7 @@
       "endCaptures": {
         "0": { "name": "punctuation.definition.brace.end.ray" }
       },
-      "patterns": [
-        {
-          "name": "keyword.operator.effect-row.tail.ray",
-          "match": "\\|"
-        },
-        { "include": "#type-content" }
-      ]
+      "patterns": []
     },
     "struct-declaration": {
       "comment": "The struct body is the indented block that follows the header.",

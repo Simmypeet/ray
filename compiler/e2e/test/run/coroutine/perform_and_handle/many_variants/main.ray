@@ -263,7 +263,7 @@ eff Many:
 
 # Every operation of the row and every suspension point of the frame has its own
 # tag, and there are more of each than a `uint8_t` can tell apart.
-def script() -> int32 \ {Many}:
+def script() -> int32 \ Many:
     Many.op0()
     Many.op1()
     Many.op2()

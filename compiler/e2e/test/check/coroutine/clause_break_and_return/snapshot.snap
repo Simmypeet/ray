@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def yield(value: t) -> ()
  3 │
  4 │
- 5 │ def numbers() -> int32 \ {Yield[int32]}:
+ 5 │ def numbers() -> int32 \ Yield[int32]:
  6 │     Yield.yield(1)
  7 │     Yield.yield(2)
  8 │     return 3

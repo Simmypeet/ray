@@ -6,12 +6,12 @@ eff Ask:
     def ask() -> int32
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
     Yield.yield(2)
 
 
-def askThenYield() -> int32 \ {Ask, Yield[int32]}:
+def askThenYield() -> int32 \ Ask + Yield[int32]:
     let answer = Ask.ask()
     Yield.yield(answer)
     return answer
@@ -78,7 +78,7 @@ def twoEffects() -> int32:
 
 # OK: an effect without a clause is forwarded, so it stays in the effect of
 # the function.
-def forwardYield() -> int32 \ {Yield[int32]}:
+def forwardYield() -> int32 \ Yield[int32]:
     return handle coro askThenYield():
         case Ask.ask(): 7
 
@@ -94,7 +94,7 @@ def nested() -> int32:
 
 
 # OK: without clauses, a `handle` invokes the continuation.
-def noClause() -> () \ {Yield[int32]}:
+def noClause() -> () \ Yield[int32]:
     handle coro numbers()
 
 

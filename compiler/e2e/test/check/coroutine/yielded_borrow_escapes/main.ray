@@ -2,7 +2,7 @@ eff Yield[t]:
     def yield(value: t) -> ()
 
 
-def lend(first: &'a int32, second: &'a int32) -> &'a int32 \ {Yield[&'a int32]}:
+def lend(first: &'a int32, second: &'a int32) -> &'a int32 \ Yield[&'a int32]:
     Yield.yield(first)
     return second
 

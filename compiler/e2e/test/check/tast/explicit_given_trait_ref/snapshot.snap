@@ -113,24 +113,24 @@ expression: snapshot
 67 │ eff Reader[a] given (equality: Eq[a]):
 68 │     def read() -> a
 69 │
-70 │ def requireBool(callback: def() -> () \ {Reader[int32; given EqBool]}):
-   │                                                              ^^^^^^
+70 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
+   │                                                             ^^^^^^
    ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
-   ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:70:62
+   ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:70:61
    ┆    │
-   ┆ 70 │ def requireBool(callback: def() -> () \ {Reader[int32; given EqBool]}):
-   ┆    ╰╴                                                             ━━━━━━
+   ┆ 70 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
+   ┆    ╰╴                                                            ━━━━━━
    ┆
 71 │     return ()
 72 │
-73 │ def badLocal(callback: def() -> () \ {Reader[int32; given EqInt]}) -> ():
+73 │ def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
 74 │     requireBool(callback)
    │     ^^^^^^^^^^^
    ┆ [error]: where-clause obligation for `main.requireBool` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:74:5
    ┆    │
    ┆ 74 │     requireBool(callback)
-   ┆    ╰╴    ━━━━━━━━━━━ `callable dictionary.Effect` must equal `{Reader[int32; given EqBool]}`
+   ┆    ╰╴    ━━━━━━━━━━━ `callable dictionary.Effect` must equal `Reader[int32; given EqBool]`
    ┆
 75 │     return ()
 76 │

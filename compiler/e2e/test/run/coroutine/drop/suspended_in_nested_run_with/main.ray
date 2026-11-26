@@ -31,7 +31,7 @@ def abandoned() -> int32:
 
 # Answers the first `Ask` by dropping the continuation, so the coroutine stays
 # suspended there until its storage ends.
-def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = {Ask}):
+def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
         case Ask.ask() resume _: abandoned()
 
@@ -40,7 +40,7 @@ def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], 
 # yields `Ask` out of `gen`. Each level is suspended in the one around it, and
 # they are dropped innermost first: the inner clause, the inner body, the outer
 # clause, then the outer body.
-def gen() -> int32 \ {Ask}:
+def gen() -> int32 \ Ask:
     let result = run:
         let body_held = Noisy { value = 1 }
         return body_held.value + Counter.bump()

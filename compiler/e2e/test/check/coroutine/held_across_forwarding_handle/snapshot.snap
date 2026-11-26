@@ -21,18 +21,18 @@ expression: snapshot
 17 │     core.NoDrop { value = move opened }
 18 │
 19 │
-20 │ def numbers() -> () \ {Yield[int32], Log}:
+20 │ def numbers() -> () \ Yield[int32] + Log:
 21 │     Log.log(0)
 22 │     Yield.yield(1)
 23 │
 24 │
 25 │ # ERROR: the `handle` forwards `Log`, and `opened` is held across it.
-26 │ def forwarding(opened: Handle) -> () \ {Log}:
+26 │ def forwarding(opened: Handle) -> () \ Log:
    │                ^^^^^^^^^^^^^^
    ┆ [error]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/held_across_forwarding_handle/main.ray:26:16
    ┆    │
-   ┆ 26 │   def forwarding(opened: Handle) -> () \ {Log}:
+   ┆ 26 │   def forwarding(opened: Handle) -> () \ Log:
    ┆    │                  ━━━━━━━━━━━━━━ this value is held across a suspension point
    ┆ 27 │       let k = coro numbers()
    ┆ 28 │ ┌     handle k():
@@ -54,7 +54,7 @@ expression: snapshot
 33 │             close(opened)
 34 │
 35 │
-36 │ def quiet() -> () \ {Yield[int32]}:
+36 │ def quiet() -> () \ Yield[int32]:
 37 │     Yield.yield(1)
 38 │
 39 │

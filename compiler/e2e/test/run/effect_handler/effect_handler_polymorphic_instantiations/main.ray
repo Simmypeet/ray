@@ -7,7 +7,7 @@ eff Left:
 eff Right:
     def value() -> int32
 
-def handleTransform(callback: def() -> int32 \ {Transform | effects}) -> int32 \ effects:
+def handleTransform(callback: def() -> int32 \ Transform + effects) -> int32 \ effects:
     return run:
         return callback()
     with Transform:

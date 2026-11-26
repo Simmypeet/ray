@@ -35,7 +35,7 @@ expression: snapshot
 31 │ pub def savedYield[a]() given(
 32 │     defA: Default[a],
 33 │     dropA: core.Drop[a]
-34 │ ) -> a \ {Yield}:
+34 │ ) -> a \ Yield:
 35 │     let fst = defA.default()
 36 │
 37 │     Yield.yield()
@@ -45,7 +45,7 @@ expression: snapshot
 41 │     return fst
 42 │
 43 │
-44 │ pub def useYield() \ {Yield}:
+44 │ pub def useYield() \ Yield:
 45 │     # this will error since `int32` is saved and `int32` does not implement `Fizz`
 46 │     requireFizz(coro savedYield[int32]())
    │     ^^^^^^^^^^^

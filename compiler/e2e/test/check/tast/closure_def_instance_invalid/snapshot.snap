@@ -31,13 +31,13 @@ expression: snapshot
 13 │ def effectMismatch() -> int32:
 14 │     return invoke(() -> Read.read(), ())
    │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `{Read}` cannot be introduced into `{}`
+   ┆ [error]: effect `Read` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:14:12
    ┆    │
    ┆ 14 │     return invoke(() -> Read.read(), ())
    ┆    │            ┯━━━━━━━━━━━━┬──────────━━━━━
    ┆    │            │            │
-   ┆    │            │            effect `{Read}` introduced here
+   ┆    │            │            effect `Read` introduced here
    ┆    ╰╴           this expression introduces an incompatible effect
    ┆
 15 │

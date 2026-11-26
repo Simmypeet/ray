@@ -7,11 +7,11 @@ expression: snapshot
  3 │
  4 │
  5 │ trait Mapper[t]:
- 6 │     def map(self: t, value: u) given (_: core.Drop[u]) -> u \ {Yield[int32]}
+ 6 │     def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
  7 │
  8 │
  9 │ inst Doubler for Mapper[int32]:
-10 │     def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ {Yield[int32]}:
+10 │     def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
 11 │         Yield.yield(self * 2)
 12 │         return value
 13 │

@@ -27,7 +27,7 @@ def abandoned() -> int32:
 
 # Answers the first `Ask` by dropping the continuation, so the coroutine stays
 # suspended there until its storage ends.
-def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = {Ask}):
+def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
         case Ask.ask() resume _: abandoned()
 
@@ -36,7 +36,7 @@ def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], 
 # first `Ask` comes from the innermost `nest`, inside the bodies of two `run`s.
 # Dropping the coroutine drops each `nest` innermost first, and frees every
 # box.
-def nest(n: int32) -> int32 \ {Ask}:
+def nest(n: int32) -> int32 \ Ask:
     let held = Noisy { value = n }
     if n == 0:
         return held.value + Ask.ask()

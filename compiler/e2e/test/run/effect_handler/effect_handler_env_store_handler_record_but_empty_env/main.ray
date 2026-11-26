@@ -2,7 +2,7 @@
     def get() -> int32
 
 
-pub def propagate() -> int32 \ {Getter}:
+pub def propagate() -> int32 \ Getter:
     return run:
         return Getter.get()
     with Getter:

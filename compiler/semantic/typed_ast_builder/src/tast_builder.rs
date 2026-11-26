@@ -101,7 +101,7 @@ impl TAstBuilder {
     /// Whether the body's effects are checked.
     pub(crate) fn checks_effects(&self) -> bool { self.effect_row_kind == TyKind::EffectRow }
 
-    /// Creates the effect row `{labels | tail}`.
+    /// Creates the effect row `labels + tail`.
     pub(crate) async fn new_row(
         &self,
         labels: impl IntoIterator<Item = Interned<EffectLabel>>,

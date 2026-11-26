@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def ask() -> int32
  3 │
  4 │
- 5 │ def addTwo() -> int32 \ {Ask}:
+ 5 │ def addTwo() -> int32 \ Ask:
  6 │     return Ask.ask() + Ask.ask()
  7 │
  8 │
@@ -16,7 +16,7 @@ expression: snapshot
 12 │ # `int32`, so the driver is generic over `r` and recurses instead of storing
 13 │ # the continuation. There is no return clause, so the value the coroutine
 14 │ # completes with is the value of the innermost `handle`.
-15 │ def supply(k: core.Continuation[r, c], value: r, n: int32) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = {Ask}):
+15 │ def supply(k: core.Continuation[r, c], value: r, n: int32) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
 16 │     return handle k(value):
 17 │         case Ask.ask() resume next: supply(next, n, n + 1)
 18 │

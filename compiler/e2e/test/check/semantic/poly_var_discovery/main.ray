@@ -15,14 +15,14 @@ trait Scoped[e: Effect]:
 
     # OK: the effect-row tail reuses the trait's `e` rather than introducing
     # its own, so the instance definition conforms.
-    def tail(handler: Handler[{IO | e}]) -> int32
+    def tail(handler: Handler[IO + e]) -> int32
 
     # OK: `r` instantiates the effect-row parameter of `this.Row`.
     def project(handler: Handler[this.Row[r]]) -> int32
 
 inst Concrete for Scoped[{}]:
-    type Row[r: Effect] = {IO | r}
-    def tail(handler: Handler[{IO}]) -> int32:
+    type Row[r: Effect] = IO + r
+    def tail(handler: Handler[IO]) -> int32:
         return 0
     def project(handler: Handler[Concrete.Row[r]]) -> int32:
         return 0
@@ -32,7 +32,7 @@ def effectArgument(handler: Handler[e], callback: def() -> int32 \ e) -> int32:
     return 0
 
 # OK: a type argument of an effect label introduces a variable.
-def labelArgument(callback: def() -> int32 \ {State[t]}) -> int32:
+def labelArgument(callback: def() -> int32 \ State[t]) -> int32:
     return 0
 
 # OK: `'a` is a lifetime and `t` is a type.
@@ -55,7 +55,7 @@ def ownGivenCallable(callback: def() -> int32 \ d.Row[r]) given (d: Rows[int32])
 def bareLifetime(reference: Ref[a, int32]) -> int32:
     return 0
 
-# ERROR: `IO` names an effect, not an effect-row variable.
+# OK: `IO` names an effect, which is a row of its one label.
 def effectName(callback: def() -> int32 \ IO) -> int32:
     return 0
 

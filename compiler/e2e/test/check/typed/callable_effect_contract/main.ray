@@ -4,7 +4,7 @@ eff E:
 def pure(fn: def() -> int32) -> int32:
     return 0
 
-def effectful(fn: def() -> int32 \ {E}) -> int32:
+def effectful(fn: def() -> int32 \ E) -> int32:
     return 0
 
 def main() -> int32:

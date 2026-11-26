@@ -11,19 +11,19 @@ struct Wrapper[t]:
 
 
 # ERROR: `x` is live across the `perform`, and nothing says how to drop a `t`.
-def keep[t](x: t) -> t \ {Yield[int32]}:
+def keep[t](x: t) -> t \ Yield[int32]:
     Yield.yield(1)
     return x
 
 
 # OK: the given tells how to drop it.
-def keepWithDrop[t](x: t) given (_: core.Drop[t]) -> t \ {Yield[int32]}:
+def keepWithDrop[t](x: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
     Yield.yield(1)
     return x
 
 
 # ERROR: the drop of a `Wrapper[t]` needs the drop of a `t`.
-def keepWrapped[t](x: Wrapper[t]) -> Wrapper[t] \ {Yield[int32]}:
+def keepWrapped[t](x: Wrapper[t]) -> Wrapper[t] \ Yield[int32]:
     Yield.yield(1)
     return x
 
@@ -43,7 +43,7 @@ def aroundCallbackWithDrop(x: t, callback: def() -> () \ effects) given (_: core
 
 # ERROR: a `t` that is dropped on an ordinary path is reported as it is in a
 # function that never suspends.
-def dropped[t](x: t) -> () \ {Yield[int32]}:
+def dropped[t](x: t) -> () \ Yield[int32]:
     Yield.yield(1)
 
 

@@ -17,13 +17,13 @@ def close(opened: Handle):
     core.NoDrop { value = move opened }
 
 
-def numbers() -> () \ {Yield[int32], Log}:
+def numbers() -> () \ Yield[int32] + Log:
     Log.log(0)
     Yield.yield(1)
 
 
 # ERROR: the `handle` forwards `Log`, and `opened` is held across it.
-def forwarding(opened: Handle) -> () \ {Log}:
+def forwarding(opened: Handle) -> () \ Log:
     let k = coro numbers()
     handle k():
         case Yield.yield(value) resume next:
@@ -33,7 +33,7 @@ def forwarding(opened: Handle) -> () \ {Log}:
             close(opened)
 
 
-def quiet() -> () \ {Yield[int32]}:
+def quiet() -> () \ Yield[int32]:
     Yield.yield(1)
 
 

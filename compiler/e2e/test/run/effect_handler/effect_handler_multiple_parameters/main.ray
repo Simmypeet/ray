@@ -4,10 +4,10 @@ eff Tens:
 eff Ones:
     def value() -> int32
 
-def combine() -> int32 \ {Tens, Ones}:
+def combine() -> int32 \ Tens + Ones:
     return Tens.value() * 10 + Ones.value()
 
-def forwardBoth() -> int32 \ {Tens, Ones}:
+def forwardBoth() -> int32 \ Tens + Ones:
     return combine()
 
 def main() -> int32:

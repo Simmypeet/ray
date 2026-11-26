@@ -11,11 +11,11 @@ expression: snapshot
  7 │     def second() -> int32
  8 │
  9 │
-10 │ def numbers() -> () \ {Yield[int32]}:
+10 │ def numbers() -> () \ Yield[int32]:
 11 │     Yield.yield(1)
 12 │
 13 │
-14 │ def both() -> int32 \ {Pair}:
+14 │ def both() -> int32 \ Pair:
 15 │     return Pair.first() + Pair.second()
 16 │
 17 │
@@ -23,7 +23,7 @@ expression: snapshot
 19 │ def unknown() -> int32:
 20 │     handle coro numbers():
    │     ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `{Yield[int32]}` cannot be introduced into `{}`
+   ┆ [error]: effect `Yield[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:20:5
    ┆    │
    ┆ 20 │ ┏     handle coro numbers():
@@ -48,7 +48,7 @@ expression: snapshot
 28 │ def notOperation() -> int32:
 29 │     handle coro numbers():
    │     ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `{Yield[int32]}` cannot be introduced into `{}`
+   ┆ [error]: effect `Yield[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:29:5
    ┆    │
    ┆ 29 │ ┏     handle coro numbers():

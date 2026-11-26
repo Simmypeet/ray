@@ -21,7 +21,7 @@ def multiple(captured: int32) -> int32:
 def zero(value: a) -> a:
     return invoke(() -> value, ())
 
-def effectful() -> int32 \ {Read}:
+def effectful() -> int32 \ Read:
     return invoke(() -> Read.read(), ())
 
 trait Callable[f]:

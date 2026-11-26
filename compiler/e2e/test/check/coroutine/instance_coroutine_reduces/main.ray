@@ -3,11 +3,11 @@ eff Yield[t]:
 
 
 trait Mapper[t]:
-    def map(self: t, value: u) given (_: core.Drop[u]) -> u \ {Yield[int32]}
+    def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
 
 
 inst Doubler for Mapper[int32]:
-    def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ {Yield[int32]}:
+    def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
         Yield.yield(self * 2)
         return value
 

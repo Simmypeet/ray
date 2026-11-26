@@ -19,14 +19,14 @@ expression: snapshot
 15 │     core.NoDrop { value = move opened }
 16 │
 17 │
-18 │ def useHandle(opened: Handle) -> () \ {Yield[int32]}:
+18 │ def useHandle(opened: Handle) -> () \ Yield[int32]:
 19 │     close(opened)
 20 │     Yield.yield(1)
 21 │
 22 │
 23 │ # OK: an ordinary call starts the callee at once, so the argument is never
 24 │ # dropped by the caller.
-25 │ def called() -> () \ {Yield[int32]}:
+25 │ def called() -> () \ Yield[int32]:
 26 │     useHandle(make())
 27 │
 28 │

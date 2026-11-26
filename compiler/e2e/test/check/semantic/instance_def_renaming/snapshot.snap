@@ -73,7 +73,7 @@ expression: snapshot
  27 │
  28 │ # ERROR: no variable of the implementation stands where the trait has `b`.
  29 │ inst Unpaired for Choose:
- 30 │     def pick(first: *x, second: Handler[{Read[y]}]) -> *x:
+ 30 │     def pick(first: *x, second: Handler[Read[y]]) -> *x:
     │         ^^^^
     ┆ [error]: instance member `pick`: polymorphic variable `b` has no counterpart
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:30:9
@@ -81,7 +81,7 @@ expression: snapshot
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
     ┆    │                 ─ the trait's variable occurs here
     ┆    ‡
-    ┆ 30 │     def pick(first: *x, second: Handler[{Read[y]}]) -> *x:
+    ┆ 30 │     def pick(first: *x, second: Handler[Read[y]]) -> *x:
     ┆    │         ━━━━ no variable of this implementation's signature occurs where `b` occurs in the trait's
     ┆    │
     ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
@@ -151,11 +151,11 @@ expression: snapshot
  71 │     value: int32
  72 │
  73 │ trait Rows[]:
- 74 │     def opened(handler: *Handler[{Read[a], Write[b]}], value: *b) -> *b
+ 74 │     def opened(handler: *Handler[Read[a] + Write[b]], value: *b) -> *b
  75 │
  76 │ # OK: effect labels are unordered, so `a` is `y` and `b` is `x`.
  77 │ inst RowsReordered for Rows:
- 78 │     def opened(handler: *Handler[{Write[x], Read[y]}], value: *x) -> *x:
+ 78 │     def opened(handler: *Handler[Write[x] + Read[y]], value: *x) -> *x:
  79 │         return value
  80 │
  81 │ # ERROR: the implementation has `int32` where the trait has `a`, so `a` has no
@@ -194,12 +194,12 @@ expression: snapshot
  90 │         return second
  91 │
  92 │ trait Scoped[]:
- 93 │     def both(handler: *Handler[{Read[a], Write[c], Read[b]}], value: *a) -> *a
+ 93 │     def both(handler: *Handler[Read[a] + Write[c] + Read[b]], value: *a) -> *a
  94 │
  95 │ # OK: labels of the same effect keep their order, so the first `Read` is
  96 │ # `Read[x]` and the second is `Read[y]`: `a` is `x`, `b` is `y` and `c` is `z`.
  97 │ inst ScopedLabels for Scoped:
- 98 │     def both(handler: *Handler[{Write[z], Read[x], Read[y]}], value: *x) -> *x:
+ 98 │     def both(handler: *Handler[Write[z] + Read[x] + Read[y]], value: *x) -> *x:
  99 │         return value
 100 │
 101 │ trait Container[]:

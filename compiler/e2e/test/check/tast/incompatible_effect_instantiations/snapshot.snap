@@ -6,15 +6,15 @@ expression: snapshot
  2 │     def get() -> s
  3 │
  4 │
- 5 │ def withIntState() -> () \ {State[int32]}:
+ 5 │ def withIntState() -> () \ State[int32]:
  6 │     return ()
  7 │
  8 │
- 9 │ def withBoolState() -> () \ {State[bool]}:
+ 9 │ def withBoolState() -> () \ State[bool]:
 10 │     return ()
 11 │
 12 │
-13 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ {State[s]}:
+13 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
 14 │     return ()
 15 │
 16 │
@@ -24,13 +24,13 @@ expression: snapshot
 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
    │                       ^^^^^^^^^^^^^^^^^^^^^
    │                                                    ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `{State[int32]}` cannot be introduced into `{}`
+   ┆ [error]: effect `State[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/incompatible_effect_instantiations/main.ray:20:23
    ┆    │
    ┆ 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
    ┆    ╰╴                      ━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
    ┆
-   ┆ [error]: effect `{State[bool]}` cannot be introduced into `{}`
+   ┆ [error]: effect `State[bool]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/incompatible_effect_instantiations/main.ray:20:52
    ┆    │
    ┆ 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))

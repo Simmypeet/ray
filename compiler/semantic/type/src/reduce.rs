@@ -222,9 +222,9 @@ mod tests {
         );
     }
 
-    // input: {IO | c.Effect}
-    // premise: c.Effect = {State} is given
-    // output: {IO, State}, since rebuilding the row flattens its new tail
+    // input: IO + c.Effect
+    // premise: c.Effect = State is given
+    // output: IO + State, since rebuilding the row flattens its new tail
     #[tokio::test]
     async fn rewriting_a_row_tail_flattens_the_row() {
         use crate::{

@@ -37,7 +37,7 @@ def direct():
 
 # ERROR: if the coroutine is dropped at the `perform`, `counter` is dropped
 # before `guard`, whose drop writes through the borrow.
-def suspended() -> () \ {Yield[int32]}:
+def suspended() -> () \ Yield[int32]:
     let mut guard: Guard['_]
     let mut counter = Counter { value = 1 }
     guard = Guard { inner = counter.&mut }
@@ -46,7 +46,7 @@ def suspended() -> () \ {Yield[int32]}:
 
 
 # OK: released before the suspension point.
-def releasedFirst() -> () \ {Yield[int32]}:
+def releasedFirst() -> () \ Yield[int32]:
     let mut guard: Guard['_]
     let mut counter = Counter { value = 1 }
     guard = Guard { inner = counter.&mut }

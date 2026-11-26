@@ -15,14 +15,14 @@ def close(opened: Handle):
     core.NoDrop { value = move opened }
 
 
-def useHandle(opened: Handle) -> () \ {Yield[int32]}:
+def useHandle(opened: Handle) -> () \ Yield[int32]:
     close(opened)
     Yield.yield(1)
 
 
 # OK: an ordinary call starts the callee at once, so the argument is never
 # dropped by the caller.
-def called() -> () \ {Yield[int32]}:
+def called() -> () \ Yield[int32]:
     useHandle(make())
 
 

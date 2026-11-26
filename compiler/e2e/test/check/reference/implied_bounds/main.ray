@@ -32,7 +32,7 @@ inst GetReferenceBounded['a, t] for Project[(&'a t, int32)] where (t: 'a):
 eff Reader['a, t] where (t: 'a):
     def ask() -> &'a t
 
-def rowOnly['a, t]() given (project: Project[&'a t]) -> () \{Reader['a, t]}:
+def rowOnly['a, t]() given (project: Project[&'a t]) -> () \Reader['a, t]:
     return ()
 
 def main() -> ():

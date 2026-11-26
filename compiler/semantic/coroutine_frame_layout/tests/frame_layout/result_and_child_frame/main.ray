@@ -18,7 +18,7 @@ def take(value: int32) -> int32:
     return value
 
 
-def g() -> int32 \ {Yield[int32]}:
+def g() -> int32 \ Yield[int32]:
     Yield.yield(0)
     return 1
 
@@ -31,5 +31,5 @@ def pair(x: int32, y: int32) -> int32:
 # is in the variant of the second. It is written when the first `g()` resumes,
 # after the frame of that `g`, its child frame, is done: the two share memory
 # instead of conflicting.
-def result_and_child_frame() -> int32 \ {Yield[int32]}:
+def result_and_child_frame() -> int32 \ Yield[int32]:
     return pair(g(), g())

@@ -3,11 +3,11 @@ eff Yield[t]:
 
 
 trait Source[t]:
-    def next(self: t) -> int32 \ {Yield[int32]}
+    def next(self: t) -> int32 \ Yield[int32]
 
 
 inst CountFrom for Source[int32]:
-    def next(self: int32) -> int32 \ {Yield[int32]}:
+    def next(self: int32) -> int32 \ Yield[int32]:
         Yield.yield(self)
         Yield.yield(self + 1)
         return self + 2

@@ -7,11 +7,11 @@ eff Pair:
     def second() -> int32
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
 
 
-def both() -> int32 \ {Pair}:
+def both() -> int32 \ Pair:
     return Pair.first() + Pair.second()
 
 

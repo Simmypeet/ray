@@ -48,6 +48,7 @@ pub enum Diagnostic {
     UnsupportedCallableType(UnsupportedCallableType),
     /// An effect row written with `+`, `-` or `~`.
     RequiresNewEffectSystem(RequiresNewEffectSystem),
+    OpaqueEffectRowNotLast(OpaqueEffectRowNotLast),
     TooManyGivenArguments(TooManyGivenArguments),
     /// An explicit instance does not satisfy its given parameter.
     TraitRefCheck(TraitRefCheck),
@@ -102,6 +103,7 @@ impl Report for Diagnostic {
             Self::ExpectedValueType(diagnostic) => diagnostic.report(engine).await,
             Self::UnsupportedCallableType(diagnostic) => diagnostic.report(engine).await,
             Self::RequiresNewEffectSystem(diagnostic) => diagnostic.report(engine).await,
+            Self::OpaqueEffectRowNotLast(diagnostic) => diagnostic.report(engine).await,
             Self::TooManyGivenArguments(diagnostic) => diagnostic.report(engine).await,
             Self::TraitRefCheck(diagnostic) => diagnostic.report(engine).await,
             Self::PathSegmentNotFound(diagnostic) => diagnostic.report(engine).await,
@@ -821,7 +823,37 @@ pub struct RequiresNewEffectSystem {
 impl Report for RequiresNewEffectSystem {
     async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
         Rendered::builder()
-            .message("`+`, `-` and `~` on effect rows requires the new effect system")
+            .message("`-` and `~` on effect rows requires the new effect system")
+            .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
+            .build()
+    }
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+)]
+pub struct OpaqueEffectRowNotLast {
+    span: RelativeSpan,
+}
+
+impl Report for OpaqueEffectRowNotLast {
+    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+        Rendered::builder()
+            .message(
+                "only the last term of an effect row can be an opaque row without the new effect \
+                 system",
+            )
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
     }

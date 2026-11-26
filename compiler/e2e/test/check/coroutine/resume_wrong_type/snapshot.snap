@@ -10,11 +10,11 @@ expression: snapshot
  6 │     def ask() -> int32
  7 │
  8 │
- 9 │ def numbers() -> () \ {Yield[int32]}:
+ 9 │ def numbers() -> () \ Yield[int32]:
 10 │     Yield.yield(1)
 11 │
 12 │
-13 │ def addTwo() -> int32 \ {Ask}:
+13 │ def addTwo() -> int32 \ Ask:
 14 │     return Ask.ask() + Ask.ask()
 15 │
 16 │

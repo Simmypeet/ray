@@ -21,7 +21,7 @@ def take(value: int32) -> int32:
 # `a` conflicts with `b` on one branch and with `c` on the other, while `b`
 # and `c` never meet. Promoting `a`, the value with the most conflicts,
 # resolves both pairs, so `b` and `c` keep their variants.
-def two_pairs(x: bool) -> int32 \ {Yield[int32]}:
+def two_pairs(x: bool) -> int32 \ Yield[int32]:
     let a = big()
     Yield.yield(0)
     if x:

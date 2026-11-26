@@ -13,8 +13,8 @@ effect rows. This gives us:
 
 > Lifetime variance and subtyping is best illustrated as "`Vector[&'static T]` 
   can be used (supertype) in place of `Vector[&'a T]` (subtype) for any lifetime 
-  `'a`". In the lens of effect system, this is equivalent to "`{Reader[&'a T]}`
-  can be performed in a function that allows `{Reader[&'b T]}` as long as 
+  `'a`". In the lens of effect system, this is equivalent to "`Reader[&'a T]`
+  can be performed in a function that allows `Reader[&'b T]` as long as 
   `'a: 'b` (assuming `Reader` is a covariant effect). 
 
 
@@ -76,15 +76,15 @@ pub eff Reader[a]:
     fn read(self: a) -> int32 \ this.Eff
 
 pub inst FileReader for Reader[File]:
-    type Eff = {FileSystem}
+    type Eff = FileSystem
 
-    fn read(self: File) -> int32 \ {FileSystem}
+    fn read(self: File) -> int32 \ FileSystem
 
 
 pub inst NetworkReader for Reader[Network]:
-    type Eff = {Network}
+    type Eff = Network
 
-    fn read(self: Network) -> int32 \ {Network}
+    fn read(self: Network) -> int32 \ Network
 
 
 pub inst CombineReaders for Reader[(a, b)] given (rA: Reader[a], rB: Reader[b]):
@@ -120,12 +120,12 @@ pub eff Reader[a, e: Effect]:
     fn read(self: a) -> int32 \ e
 
 
-pub inst FileReader[e] for Reader[File, {FileSystem | e}]:
-    fn read(self: File) -> int32 \ {FileSystem | e}
+pub inst FileReader[e] for Reader[File, FileSystem + e]:
+    fn read(self: File) -> int32 \ FileSystem + e
 
 
-pub inst NetworkReader[e] for Reader[Network, {Network | e}]:
-    fn read(self: Network) -> int32 \ {Network | e}
+pub inst NetworkReader[e] for Reader[Network, Network + e]:
+    fn read(self: Network) -> int32 \ Network + e
 
 
 pub inst CombineReaders[e] for Reader[(a, b), e] given (rA: Reader[a, e], rB: Reader[b, e]):
@@ -147,7 +147,7 @@ In this example, we have added a new effect parameter `e` to the `Reader`
 representing the effect row that the `Reader.read` function will perform. 
 The `FileReader` and `NetworkReader` instances now accept an additional effect
 parameter `e`, which is used to widen the effect row, and implements the 
-`Reader` trait with the widened effect row `{MyEffect | tail}`.
+`Reader` trait with the widened effect row `MyEffect + tail`.
 
 The `readFromReaders` function now only performs a single effect row `\ e`,  
 which is the common effect row that both `rA` and `rB` can perform. 
@@ -163,8 +163,8 @@ of the trait will become very cluttered with effect parameters (for instance,
 `Reader[a, eForRead, eForWrite, eForClose, ...]`).
 - Widening: In this particular example, if we want to use both `FileReader` and
 `NetworkReader` in the same function, we have to widen the effect row of 
-`FileReader` by instantiating it with `FileReader[{Network}]` so that the 
-it implements `Reader[File, {FileSystem | Network}]` and thus can be used
+`FileReader` by instantiating it with `FileReader[Network]` so that the 
+it implements `Reader[File, FileSystem + Network]` and thus can be used
 together with `NetworkReader` in the same function. This means that, the
 `FileReader.read` function will perform both `FileSystem` and `Network` effects, 
 even though it only performs `FileSystem` effect. This is the imprecision 

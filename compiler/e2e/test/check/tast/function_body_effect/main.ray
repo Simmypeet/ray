@@ -2,7 +2,7 @@ eff State[s]:
     def get() -> s
 
 
-def withIntState() -> () \ {State[int32]}:
+def withIntState() -> () \ State[int32]:
     return ()
 
 
@@ -10,14 +10,14 @@ def mismatchedTopLevel() -> ():
     return withIntState()
 
 
-def matchingTopLevel() -> () \ {State[int32]}:
+def matchingTopLevel() -> () \ State[int32]:
     return withIntState()
 
 
 def requirePure(callback: def()):
     return ()
 
-def requireState(callback: def() \ {State[int32]}):
+def requireState(callback: def() \ State[int32]):
     return ()
 
 def mismatchedClosure() -> ():

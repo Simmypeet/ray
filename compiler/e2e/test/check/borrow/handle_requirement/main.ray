@@ -98,7 +98,7 @@ def notNearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
             return x
 
 
-def residual['a, 'b](x: &'a int32) -> () \ {Sink['b]}:
+def residual['a, 'b](x: &'a int32) -> () \ Sink['b]:
     # ERROR: the handler performs `Sink['b]` with `x`, in the effect of this
     # function, and nothing states `'a: 'b`.
     run:

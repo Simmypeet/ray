@@ -41,7 +41,7 @@ expression: snapshot
 37 │
 38 │ # ERROR: if the coroutine is dropped at the `perform`, `counter` is dropped
 39 │ # before `guard`, whose drop writes through the borrow.
-40 │ def suspended() -> () \ {Yield[int32]}:
+40 │ def suspended() -> () \ Yield[int32]:
 41 │     let mut guard: Guard['_]
 42 │     let mut counter = Counter { value = 1 }
 43 │     guard = Guard { inner = counter.&mut }
@@ -61,7 +61,7 @@ expression: snapshot
 46 │
 47 │
 48 │ # OK: released before the suspension point.
-49 │ def releasedFirst() -> () \ {Yield[int32]}:
+49 │ def releasedFirst() -> () \ Yield[int32]:
 50 │     let mut guard: Guard['_]
 51 │     let mut counter = Counter { value = 1 }
 52 │     guard = Guard { inner = counter.&mut }

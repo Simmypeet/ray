@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def yield(value: t) -> ()
  3 │
  4 │
- 5 │ def read(p: &'a int32) -> () \ {Yield[int32]}:
+ 5 │ def read(p: &'a int32) -> () \ Yield[int32]:
  6 │     Yield.yield(p.*)
  7 │
  8 │

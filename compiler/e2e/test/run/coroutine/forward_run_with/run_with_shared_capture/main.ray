@@ -18,7 +18,7 @@ eff Log:
 # The clauses share `total`. Each suspends on `Log` in the middle of using it,
 # so a clause frame is alive while the other clause's earlier write must
 # still be visible.
-def body() -> int32 \ {Log}:
+def body() -> int32 \ Log:
     let mut total = 1
     return run:
         let a = Counter.bump()
@@ -34,7 +34,7 @@ def body() -> int32 \ {Log}:
             return total + seen
 
 
-def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = {Log}):
+def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
         case Log.log(value) resume next: drive(next, trace(value))
 

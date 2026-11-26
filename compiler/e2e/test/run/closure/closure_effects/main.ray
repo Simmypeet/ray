@@ -4,7 +4,7 @@ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect
 eff Identity[t]:
     def apply(value: t) -> t
 
-def call(value: f) given (d: core.Def[f]) -> int32 \ {Identity[int32]} where (d.Args = (), d.Return = int32, d.Effect = {Identity[int32]}):
+def call(value: f) given (d: core.Def[f]) -> int32 \ Identity[int32] where (d.Args = (), d.Return = int32, d.Effect = Identity[int32]):
     return invoke(value, ())
 
 def main() -> int32:

@@ -67,10 +67,10 @@ def invalidPolyVarMember() given (member: Member[int32]) -> bool:
 eff Reader[a] given (equality: Eq[a]):
     def read() -> a
 
-def requireBool(callback: def() -> () \ {Reader[int32; given EqBool]}):
+def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
     return ()
 
-def badLocal(callback: def() -> () \ {Reader[int32; given EqInt]}) -> ():
+def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
     requireBool(callback)
     return ()
 

@@ -18,13 +18,13 @@ def close(opened: Handle):
     core.NoDrop { value = move opened }
 
 
-def useHandle(opened: Handle) -> () \ {Yield[int32]}:
+def useHandle(opened: Handle) -> () \ Yield[int32]:
     close(opened)
     Yield.yield(1)
 
 
 # OK: the linear argument is moved into the effectful call.
-def caller() -> () \ {Yield[int32]}:
+def caller() -> () \ Yield[int32]:
     let opened = make()
     useHandle(opened)
     useHandle(make())

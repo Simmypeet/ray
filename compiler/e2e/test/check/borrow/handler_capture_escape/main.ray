@@ -70,7 +70,7 @@ def stored() -> int32:
     return slot.*
 
 
-def performed['a]() -> () \ {Sink['a]}:
+def performed['a]() -> () \ Sink['a]:
     let mut a = 1
     # ERROR: the handler of `Sink['a]` may keep the borrow of `a` that `tick`
     # passes it, past this function, where `a` is gone.

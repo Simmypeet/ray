@@ -156,7 +156,7 @@ expression: snapshot
  98 │             return x
  99 │
 100 │
-101 │ def residual['a, 'b](x: &'a int32) -> () \ {Sink['b]}:
+101 │ def residual['a, 'b](x: &'a int32) -> () \ Sink['b]:
 102 │     # ERROR: the handler performs `Sink['b]` with `x`, in the effect of this
 103 │     # function, and nothing states `'a: 'b`.
 104 │     run:

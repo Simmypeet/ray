@@ -27,18 +27,18 @@ expression: snapshot
 23 │     close(opened)
 24 │
 25 │
-26 │ def effectful() -> () \ {Yield[int32]}:
+26 │ def effectful() -> () \ Yield[int32]:
 27 │     Yield.yield(1)
 28 │
 29 │
 30 │ # ERROR: `opened` is held across the `perform`, even though it is consumed
 31 │ # right after.
-32 │ def acrossPerform(opened: Handle) -> () \ {Yield[int32]}:
+32 │ def acrossPerform(opened: Handle) -> () \ Yield[int32]:
    │                   ^^^^^^^^^^^^^^
    ┆ [error]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/linear_across_suspension/main.ray:32:19
    ┆    │
-   ┆ 32 │ def acrossPerform(opened: Handle) -> () \ {Yield[int32]}:
+   ┆ 32 │ def acrossPerform(opened: Handle) -> () \ Yield[int32]:
    ┆    │                   ━━━━━━━━━━━━━━ this value is held across a suspension point
    ┆ 33 │     Yield.yield(1)
    ┆    │     ────────────── it is dropped here if the coroutine is dropped while suspended
@@ -50,7 +50,7 @@ expression: snapshot
 35 │
 36 │
 37 │ # ERROR: a call of an effectful function is a suspension point too.
-38 │ def acrossCall() -> () \ {Yield[int32]}:
+38 │ def acrossCall() -> () \ Yield[int32]:
 39 │     let opened = make()
    │         ^^^^^^
    ┆ [error]: no implicit instance found: `core.Drop[Handle]`
@@ -68,7 +68,7 @@ expression: snapshot
 42 │
 43 │
 44 │ # ERROR: an evaluated argument is held while a later argument suspends.
-45 │ def acrossArgument() -> () \ {Yield[int32]}:
+45 │ def acrossArgument() -> () \ Yield[int32]:
 46 │     closeLater(make(), Yield.yield(1))
    │                ^^^^^^
    ┆ [error]: no implicit instance found: `core.Drop[Handle]`
@@ -85,12 +85,12 @@ expression: snapshot
 48 │
 49 │ # ERROR: it is reported once, at the first suspension point it is held
 50 │ # across.
-51 │ def acrossSeveral(opened: Handle) -> () \ {Yield[int32]}:
+51 │ def acrossSeveral(opened: Handle) -> () \ Yield[int32]:
    │                   ^^^^^^^^^^^^^^
    ┆ [error]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/linear_across_suspension/main.ray:51:19
    ┆    │
-   ┆ 51 │ def acrossSeveral(opened: Handle) -> () \ {Yield[int32]}:
+   ┆ 51 │ def acrossSeveral(opened: Handle) -> () \ Yield[int32]:
    ┆    │                   ━━━━━━━━━━━━━━ this value is held across a suspension point
    ┆ 52 │     Yield.yield(1)
    ┆    │     ────────────── it is dropped here if the coroutine is dropped while suspended

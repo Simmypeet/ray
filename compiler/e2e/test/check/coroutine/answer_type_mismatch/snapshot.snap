@@ -7,7 +7,7 @@ expression: snapshot
  3 │     def set(value: a) -> ()
  4 │
  5 │
- 6 │ def counter() -> int32 \ {State[int32]}:
+ 6 │ def counter() -> int32 \ State[int32]:
  7 │     State.set(State.get() + 1)
  8 │     return State.get()
  9 │

@@ -23,7 +23,7 @@ def abandoned() -> int32:
 
 # Answers the first `Ask` by dropping the continuation, so the coroutine stays
 # suspended there until its storage ends.
-def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = {Ask}):
+def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
         case Ask.ask() resume _: abandoned()
 
@@ -32,7 +32,7 @@ def consume(first: Noisy, second: Noisy) -> int32:
     return first.value + second.value
 
 
-def suspend(callable: f) given (d: core.Def[f], _: core.Drop[f]) where (d.Args = (Noisy,), d.Return = int32, d.Effect = {Ask}):
+def suspend(callable: f) given (d: core.Def[f], _: core.Drop[f]) where (d.Args = (Noisy,), d.Return = int32, d.Effect = Ask):
     if true:
         let result = abandon(coro d.call(callable, (Noisy { value = 2 },)), ())
         printf("result %d\n", result)

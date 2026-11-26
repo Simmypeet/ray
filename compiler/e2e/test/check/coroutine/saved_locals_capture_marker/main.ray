@@ -33,7 +33,7 @@ pub def savedYield[a, b]() given(
     defB: Default[b],
     dropA: core.Drop[a], 
     dropB: core.Drop[b]
-) -> (a, b) \ {Yield}:
+) -> (a, b) \ Yield:
     let fst = defA.default()
     let snd = defB.default()
 
@@ -45,14 +45,14 @@ pub def savedYield[a, b]() given(
 pub def dontSave[a, b]() given(
     defA: Default[a],
     defB: Default[b]
-) -> (a, b) \ {Yield}:
+) -> (a, b) \ Yield:
     let fst = defA.default()
     let snd = defB.default()
 
     return (fst, snd)
 
 
-pub def useYield() \ {Yield}:
+pub def useYield() \ Yield:
     # this will error since `int32` is saved and `int32` does not implement `Fizz`  
     requireFizz(coro savedYield[int32, bool]())
     # Okay since `bool` is saved and `bool` implements `Fizz`

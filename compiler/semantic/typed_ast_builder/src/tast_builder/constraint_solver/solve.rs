@@ -419,8 +419,8 @@ impl TAstBuilder {
     }
 
     /// Retries a function-level relation of effect rows that conflicted, with
-    /// its lesser row opened: what performs `{IO}` can run where the effect is
-    /// `{IO, Exn}`. Returns `None` if there is nothing to open, or if opening
+    /// its lesser row opened: what performs `IO` can run where the effect is
+    /// `IO + Exn`. Returns `None` if there is nothing to open, or if opening
     /// it does not help either, so the error is the one of the original
     /// rows.
     async fn entail_opened_effect_row(

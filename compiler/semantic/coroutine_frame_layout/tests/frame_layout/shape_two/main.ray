@@ -21,7 +21,7 @@ def take(value: int32) -> int32:
 # Shape 2: the suspensions are on different branches, so neither comes before
 # the other, yet `a` and `b` are both live right after `let b`. The tie goes
 # to the smaller value, which moves to the prefix.
-def branches(cond: bool) -> int32 \ {Yield[int32]}:
+def branches(cond: bool) -> int32 \ Yield[int32]:
     let a = big()
     let b = other()
     if cond:

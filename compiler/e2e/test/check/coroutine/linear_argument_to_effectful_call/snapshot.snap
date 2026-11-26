@@ -22,13 +22,13 @@ expression: snapshot
 18 │     core.NoDrop { value = move opened }
 19 │
 20 │
-21 │ def useHandle(opened: Handle) -> () \ {Yield[int32]}:
+21 │ def useHandle(opened: Handle) -> () \ Yield[int32]:
 22 │     close(opened)
 23 │     Yield.yield(1)
 24 │
 25 │
 26 │ # OK: the linear argument is moved into the effectful call.
-27 │ def caller() -> () \ {Yield[int32]}:
+27 │ def caller() -> () \ Yield[int32]:
 28 │     let opened = make()
 29 │     useHandle(opened)
 30 │     useHandle(make())

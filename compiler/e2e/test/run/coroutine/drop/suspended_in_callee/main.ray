@@ -23,12 +23,12 @@ def abandoned() -> int32:
 
 # Answers the first `Ask` by dropping the continuation, so the coroutine stays
 # suspended there until its storage ends.
-def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = {Ask}):
+def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
         case Ask.ask() resume _: abandoned()
 
 
-def inner(param: Noisy) -> int32 \ {Ask}:
+def inner(param: Noisy) -> int32 \ Ask:
     let local = Noisy { value = 2 }
     return param.value + local.value + Ask.ask()
 
@@ -37,7 +37,7 @@ def inner(param: Noisy) -> int32 \ {Ask}:
 # in a frame that the frame of `outer` holds. Dropping the frame of `outer`
 # drops that of `inner` first, its variable and then its parameter, and then
 # what `outer` holds itself.
-def outer() -> int32 \ {Ask}:
+def outer() -> int32 \ Ask:
     let mine = Noisy { value = 1 }
     return inner(Noisy { value = 3 }) + mine.value
 

@@ -15,7 +15,7 @@ pub eff C:
 
 
 pub def composeTest(
-    param: def() \ {A | i.Assoc}
-) given (i: EffWithAssoc) \ {A, B, C} where (i.Assoc = {B}):
+    param: def() \ A + i.Assoc
+) given (i: EffWithAssoc) \ A + B + C where (i.Assoc = B):
     param()
     C.c()

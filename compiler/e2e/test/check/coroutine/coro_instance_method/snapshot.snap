@@ -7,18 +7,18 @@ expression: snapshot
  3 │
  4 │
  5 │ trait Source[t]:
- 6 │     def next(self: t) -> int32 \ {Yield[int32]}
+ 6 │     def next(self: t) -> int32 \ Yield[int32]
  7 │
  8 │
  9 │ trait Sink[t]:
-10 │     def put(self: t) -> () \ {Yield[int32]}
+10 │     def put(self: t) -> () \ Yield[int32]
 11 │
 12 │
 13 │ # The associated types of the coroutine of a call through an instance come
 14 │ # from the signature of the trait method.
 15 │ def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
 16 │     co.Return = int32,
-17 │     co.Effect = {Yield[int32]},
+17 │     co.Effect = Yield[int32],
 18 │ ):
 19 │     let held = k
 20 │
@@ -29,7 +29,7 @@ expression: snapshot
 25 │
 26 │
 27 │ # OK: resuming the coroutine runs the method and forwards its effect.
-28 │ def resumed[t](source: t) given (s: Source[t], _: core.Drop[t]) -> int32 \ {Yield[int32]}:
+28 │ def resumed[t](source: t) given (s: Source[t], _: core.Drop[t]) -> int32 \ Yield[int32]:
 29 │     let k = coro s.next(source)
 30 │     return k(())
 31 │

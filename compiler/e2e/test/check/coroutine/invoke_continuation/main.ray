@@ -6,12 +6,12 @@ eff Ask:
     def ask() -> int32
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
     Yield.yield(2)
 
 
-def addTwo() -> int32 \ {Ask}:
+def addTwo() -> int32 \ Ask:
     return Ask.ask() + Ask.ask()
 
 
@@ -26,12 +26,12 @@ def finish(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -
 
 
 # OK: every effect of the coroutine is forwarded to the caller.
-def forwardYield() -> () \ {Yield[int32]}:
+def forwardYield() -> () \ Yield[int32]:
     let k = coro numbers()
     k(())
 
 
-def forwardAsk() -> int32 \ {Ask}:
+def forwardAsk() -> int32 \ Ask:
     return finish(coro addTwo(), ())
 
 
@@ -43,7 +43,7 @@ def runPure() -> int32:
 
 # OK: a clause may invoke the continuation it binds, which forwards the rest
 # of what the coroutine performs.
-def answerFirst() -> int32 \ {Ask}:
+def answerFirst() -> int32 \ Ask:
     return handle coro addTwo():
         case Ask.ask() resume k: k(1)
 

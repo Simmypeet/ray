@@ -23,32 +23,32 @@ def closeLater(opened: Handle, unit: ()):
     close(opened)
 
 
-def effectful() -> () \ {Yield[int32]}:
+def effectful() -> () \ Yield[int32]:
     Yield.yield(1)
 
 
 # ERROR: `opened` is held across the `perform`, even though it is consumed
 # right after.
-def acrossPerform(opened: Handle) -> () \ {Yield[int32]}:
+def acrossPerform(opened: Handle) -> () \ Yield[int32]:
     Yield.yield(1)
     close(opened)
 
 
 # ERROR: a call of an effectful function is a suspension point too.
-def acrossCall() -> () \ {Yield[int32]}:
+def acrossCall() -> () \ Yield[int32]:
     let opened = make()
     effectful()
     close(opened)
 
 
 # ERROR: an evaluated argument is held while a later argument suspends.
-def acrossArgument() -> () \ {Yield[int32]}:
+def acrossArgument() -> () \ Yield[int32]:
     closeLater(make(), Yield.yield(1))
 
 
 # ERROR: it is reported once, at the first suspension point it is held
 # across.
-def acrossSeveral(opened: Handle) -> () \ {Yield[int32]}:
+def acrossSeveral(opened: Handle) -> () \ Yield[int32]:
     Yield.yield(1)
     Yield.yield(2)
     close(opened)

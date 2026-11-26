@@ -209,16 +209,17 @@ impl Describer<'_> {
         })
     }
 
-    /// An effect row, such as `{main.Read[int32], main.Log}`.
+    /// An effect row, such as `main.Read[int32] + main.Log`.
     async fn row(&mut self, row: &EffectRow) {
-        self.write("{");
+        if row.effects().is_empty() {
+            self.write("{}");
+        }
         for (index, effect) in row.effects().iter().enumerate() {
             if index != 0 {
-                self.write(", ");
+                self.write(" + ");
             }
             self.application(effect.effect_id(), effect.substitution()).await;
         }
-        self.write("}");
     }
 
     /// A type as generated code holds it, spelled as close to Ray as it can

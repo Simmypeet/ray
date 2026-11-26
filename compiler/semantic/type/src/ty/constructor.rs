@@ -461,7 +461,7 @@ impl Ty {
         engine.intern(Self::PolyVar(id))
     }
 
-    /// Creates the effect row `{labels | tail}`, flattened so that its tail is
+    /// Creates the effect row `labels + tail`, flattened so that its tail is
     /// never another effect row and a row of only a tail is that tail.
     #[must_use]
     pub fn new_effect_row(
@@ -487,7 +487,7 @@ impl Ty {
         }
     }
 
-    /// Creates the effect row `{labels | tail}` in the representation in use.
+    /// Creates the effect row `labels + tail` in the representation in use.
     pub async fn new_row(
         labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
         tail: Option<Interned<Self>>,
@@ -497,7 +497,7 @@ impl Ty {
         Self::new_row_of_kind(kind, labels, tail, engine).await
     }
 
-    /// Creates the effect row `{labels | tail}` of `kind`, either row kind.
+    /// Creates the effect row `labels + tail` of `kind`, either row kind.
     pub async fn new_row_of_kind(
         kind: TyKind,
         labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,

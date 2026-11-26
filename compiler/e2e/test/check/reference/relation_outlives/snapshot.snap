@@ -13,18 +13,18 @@ expression: snapshot
  9 │     def read() -> a
 10 │
 11 │ # OK: the given argument implements `Eq[&'static int32]` exactly.
-12 │ def exact(callback: def() -> () \ {Reader[&'static int32; given EqStatic]}) -> ():
+12 │ def exact(callback: def() -> () \ Reader[&'static int32; given EqStatic]) -> ():
 13 │     return ()
 14 │
 15 │ # ERROR: `EqStatic` implements `Eq[&'static int32]`. Trait arguments are
 16 │ # invariant, so passing it as `Eq[&'a int32]` requires `'a: 'static`.
-17 │ def shorter['a](callback: def() -> () \ {Reader[&'a int32; given EqStatic]}) -> ():
-   │                                                                  ^^^^^^^^
+17 │ def shorter['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> ():
+   │                                                                 ^^^^^^^^
    ┆ [error]: lifetime `'a` does not outlive `'static`
-   ┆    ╭▸ compiler/e2e/test/check/reference/relation_outlives/main.ray:17:66
+   ┆    ╭▸ compiler/e2e/test/check/reference/relation_outlives/main.ray:17:65
    ┆    │
-   ┆ 17 │ def shorter['a](callback: def() -> () \ {Reader[&'a int32; given EqStatic]}) -> ():
-   ┆    │                                                                  ━━━━━━━━ requires `'a: 'static`
+   ┆ 17 │ def shorter['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> ():
+   ┆    │                                                                 ━━━━━━━━ requires `'a: 'static`
    ┆    │
    ┆    ╰ help: consider adding `where ('a: 'static)`
    ┆ [note]: this is required when checking that `main.EqStatic` implements `main.Eq[&'a int32]`
@@ -32,7 +32,7 @@ expression: snapshot
 18 │     return ()
 19 │
 20 │ # OK: the where clause says `'a` outlives `'static`.
-21 │ def bounded['a](callback: def() -> () \ {Reader[&'a int32; given EqStatic]}) -> () where (
+21 │ def bounded['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> () where (
 22 │     'a: 'static,
 23 │ ):
 24 │     return ()

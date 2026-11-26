@@ -10,12 +10,12 @@ expression: snapshot
  6 │     def ask() -> int32
  7 │
  8 │
- 9 │ def numbers() -> () \ {Yield[int32]}:
+ 9 │ def numbers() -> () \ Yield[int32]:
 10 │     Yield.yield(1)
 11 │     Yield.yield(2)
 12 │
 13 │
-14 │ def addTwo() -> int32 \ {Ask}:
+14 │ def addTwo() -> int32 \ Ask:
 15 │     return Ask.ask() + Ask.ask()
 16 │
 17 │
@@ -30,12 +30,12 @@ expression: snapshot
 26 │
 27 │
 28 │ # OK: every effect of the coroutine is forwarded to the caller.
-29 │ def forwardYield() -> () \ {Yield[int32]}:
+29 │ def forwardYield() -> () \ Yield[int32]:
 30 │     let k = coro numbers()
 31 │     k(())
 32 │
 33 │
-34 │ def forwardAsk() -> int32 \ {Ask}:
+34 │ def forwardAsk() -> int32 \ Ask:
 35 │     return finish(coro addTwo(), ())
 36 │
 37 │
@@ -47,7 +47,7 @@ expression: snapshot
 43 │
 44 │ # OK: a clause may invoke the continuation it binds, which forwards the rest
 45 │ # of what the coroutine performs.
-46 │ def answerFirst() -> int32 \ {Ask}:
+46 │ def answerFirst() -> int32 \ Ask:
 47 │     return handle coro addTwo():
 48 │         case Ask.ask() resume k: k(1)
 49 │

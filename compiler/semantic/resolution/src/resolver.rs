@@ -107,6 +107,11 @@ impl Resolver<'_> {
             .receive(Diagnostic::RequiresNewEffectSystem(crate::RequiresNewEffectSystem { span }));
     }
 
+    pub(crate) fn report_opaque_effect_row_not_last(&self, span: RelativeSpan) {
+        self.handler
+            .receive(Diagnostic::OpaqueEffectRowNotLast(crate::OpaqueEffectRowNotLast { span }));
+    }
+
     pub fn report_unsupported_callable_type(&self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::UnsupportedCallableType(crate::UnsupportedCallableType { span }));

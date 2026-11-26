@@ -518,7 +518,7 @@ impl Provenance {
     /// defaulted.
     ///
     /// `effect_rows` must contain every effect row of the definition, so that
-    /// open tails such as the `?t` of an effect bound to `{Identity | ?t}` are
+    /// open tails such as the `?t` of an effect bound to `Identity + ?t` are
     /// defaulted directly rather than found through other bindings.
     pub(super) async fn default_unbound_effect_rows(
         &mut self,

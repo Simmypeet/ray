@@ -11,7 +11,7 @@ struct Tagged[r: Effect]:
 
 trait Runner[t]:
     def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
-    def labelled(tagged: *Tagged[{State[a]} + e]) -> ()
+    def labelled(tagged: *Tagged[State[a] + e]) -> ()
     def ambiguous(tagged: *Tagged[e + f]) -> ()
 
 
@@ -21,7 +21,7 @@ inst IntRunner for Runner[int32]:
         return ()
 
     # OK: the one `State` pairs `b` with `a`, which leaves `z` for `e`
-    def labelled(tagged: *Tagged[{State[b]} + z]) -> ():
+    def labelled(tagged: *Tagged[State[b] + z]) -> ():
         return ()
 
     # ERROR: either of `x` and `y` could be `e`, so neither is guessed

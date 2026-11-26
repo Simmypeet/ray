@@ -3,13 +3,13 @@ eff Scope:
 
 extern def printf(format: cstr, ...) -> c_int
 
-def readScope() -> int32 \ {Scope}:
+def readScope() -> int32 \ Scope:
     return Scope.current()
 
-def forwardScope() -> int32 \ {Scope}:
+def forwardScope() -> int32 \ Scope:
     return readScope()
 
-def invoke(callback: def() -> int32 \ {Scope}) -> int32 \ {Scope}:
+def invoke(callback: def() -> int32 \ Scope) -> int32 \ Scope:
     return callback()
 
 def main() -> int32:

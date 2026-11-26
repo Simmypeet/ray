@@ -2,7 +2,7 @@ eff Yield[t]:
     def yield(value: t) -> ()
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
 
 

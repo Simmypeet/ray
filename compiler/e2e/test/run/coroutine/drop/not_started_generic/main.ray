@@ -16,7 +16,7 @@ eff Ask:
     def ask() -> int32
 
 
-def hold[t](value: t) given (_: core.Drop[t]) -> int32 \ {Ask}:
+def hold[t](value: t) given (_: core.Drop[t]) -> int32 \ Ask:
     return Ask.ask()
 
 

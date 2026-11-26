@@ -7,12 +7,12 @@ def identity(value: a) -> a:
     return value
 
 
-def explicitEffectArguments() -> int32 \ {State[int32]}:
+def explicitEffectArguments() -> int32 \ State[int32]:
     State[int32].put(1)
     return State[int32].get()
 
 
-def inferredEffectArguments() -> int32 \ {State[int32]}:
+def inferredEffectArguments() -> int32 \ State[int32]:
     State.put(1)
     return State.get()
 

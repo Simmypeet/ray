@@ -23,20 +23,20 @@ expression: snapshot
 19 │
 20 │
 21 │ # OK: `opened` is consumed before the first `perform`.
-22 │ def closeFirst(opened: Handle) -> () \ {Yield[int32]}:
+22 │ def closeFirst(opened: Handle) -> () \ Yield[int32]:
 23 │     close(opened)
 24 │     Yield.yield(1)
 25 │     Yield.yield(2)
 26 │
 27 │
 28 │ # OK: a `t` consumed before the `perform` needs no `Drop`.
-29 │ def forgetFirst[t](x: t) -> () \ {Yield[int32]}:
+29 │ def forgetFirst[t](x: t) -> () \ Yield[int32]:
 30 │     forget(x)
 31 │     Yield.yield(1)
 32 │
 33 │
 34 │ # OK: a suspension point in a branch that does not hold the value.
-35 │ def closeInBranch(opened: Handle, early: bool) -> () \ {Yield[int32]}:
+35 │ def closeInBranch(opened: Handle, early: bool) -> () \ Yield[int32]:
 36 │     if early:
 37 │         close(opened)
 38 │         Yield.yield(1)

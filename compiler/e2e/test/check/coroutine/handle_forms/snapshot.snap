@@ -10,12 +10,12 @@ expression: snapshot
   6 │     def ask() -> int32
   7 │
   8 │
-  9 │ def numbers() -> () \ {Yield[int32]}:
+  9 │ def numbers() -> () \ Yield[int32]:
  10 │     Yield.yield(1)
  11 │     Yield.yield(2)
  12 │
  13 │
- 14 │ def askThenYield() -> int32 \ {Ask, Yield[int32]}:
+ 14 │ def askThenYield() -> int32 \ Ask + Yield[int32]:
  15 │     let answer = Ask.ask()
  16 │     Yield.yield(answer)
  17 │     return answer
@@ -82,7 +82,7 @@ expression: snapshot
  78 │
  79 │ # OK: an effect without a clause is forwarded, so it stays in the effect of
  80 │ # the function.
- 81 │ def forwardYield() -> int32 \ {Yield[int32]}:
+ 81 │ def forwardYield() -> int32 \ Yield[int32]:
  82 │     return handle coro askThenYield():
  83 │         case Ask.ask(): 7
  84 │
@@ -98,7 +98,7 @@ expression: snapshot
  94 │
  95 │
  96 │ # OK: without clauses, a `handle` invokes the continuation.
- 97 │ def noClause() -> () \ {Yield[int32]}:
+ 97 │ def noClause() -> () \ Yield[int32]:
  98 │     handle coro numbers()
  99 │
 100 │

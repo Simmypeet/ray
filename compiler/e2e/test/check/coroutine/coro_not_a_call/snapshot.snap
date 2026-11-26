@@ -9,7 +9,7 @@ expression: snapshot
  5 │ extern def abs(value: c_int) -> c_int
  6 │
  7 │
- 8 │ def numbers() -> () \ {Yield[int32]}:
+ 8 │ def numbers() -> () \ Yield[int32]:
  9 │     Yield.yield(1)
 10 │
 11 │

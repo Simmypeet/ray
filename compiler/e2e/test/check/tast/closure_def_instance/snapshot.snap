@@ -25,7 +25,7 @@ expression: snapshot
 21 │ def zero(value: a) -> a:
 22 │     return invoke(() -> value, ())
 23 │
-24 │ def effectful() -> int32 \ {Read}:
+24 │ def effectful() -> int32 \ Read:
 25 │     return invoke(() -> Read.read(), ())
 26 │
 27 │ trait Callable[f]:

@@ -9,7 +9,7 @@ expression: snapshot
  5 │     def decode(value: int32) -> a
  6 │     def encode(value: a) -> int32
  7 │     def convert(value: b) given (drop: core.Drop[b]) -> b
- 8 │     def useEffect() -> () \ {Logging}
+ 8 │     def useEffect() -> () \ Logging
  9 │
 10 │ inst BadCodec for Codec[int32]:
    │      ^^^^^^^^
@@ -51,11 +51,11 @@ expression: snapshot
    ┆ [error]: instance member `useEffect`: effect row mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_conformance_invalid/main.ray:15:9
    ┆    │
-   ┆  8 │     def useEffect() -> () \ {Logging}
-   ┆    │                           ─────────── the corresponding trait declaration is here
+   ┆  8 │     def useEffect() -> () \ Logging
+   ┆    │                           ───────── the corresponding trait declaration is here
    ┆    ‡
    ┆ 15 │     def useEffect() -> ():
-   ┆    ╰╴        ━━━━━━━━━ expected `{Logging}`, found `{}`
+   ┆    ╰╴        ━━━━━━━━━ expected `Logging`, found `{}`
    ┆
 16 │         return ()
 17 │

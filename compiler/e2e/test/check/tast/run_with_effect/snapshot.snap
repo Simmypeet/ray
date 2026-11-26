@@ -18,7 +18,7 @@ expression: snapshot
 14 │ def test() -> ():
 15 │     run:
    │     ^^^^
-   ┆ [error]: effect `{FirstHandlerResidual, SecondHandlerResidual, BodyResidual}` cannot be introduced into `{}`
+   ┆ [error]: effect `FirstHandlerResidual + SecondHandlerResidual + BodyResidual` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_effect/main.ray:15:5
    ┆    │
    ┆ 15 │ ┏     run:
@@ -27,13 +27,13 @@ expression: snapshot
    ┆ 18 │ ┃     with Handled:
    ┆ 19 │ ┃         def first():
    ┆ 20 │ ┃             FirstHandlerResidual.perform()
-   ┆    │ ┃             ────────────────────────────── effect `{FirstHandlerResidual}` introduced here
+   ┆    │ ┃             ────────────────────────────── effect `FirstHandlerResidual` introduced here
    ┆ 21 │ ┃         def second():
    ┆ 22 │ ┃             SecondHandlerResidual.perform()
    ┆    │ ┃             ┬─────────────────────────────╿
    ┆    │ ┗━━━━━━━━━━━━━│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┥
    ┆    │               │                             this expression introduces an incompatible effect
-   ┆    ╰╴              effect `{SecondHandlerResidual}` introduced here
+   ┆    ╰╴              effect `SecondHandlerResidual` introduced here
    ┆
 16 │         Handled.first()
 17 │         BodyResidual.perform()

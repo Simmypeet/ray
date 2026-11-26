@@ -20,7 +20,7 @@ eff Log:
 #
 # The body forwards the `Log` of the inner `nest`, and the clause performs
 # `Log` itself, so both yield out of `nest` while it is suspended at the `run`.
-def nest(n: int32) -> int32 \ {Log}:
+def nest(n: int32) -> int32 \ Log:
     if n == 0:
         return Log.log(0)
     let result = run:
@@ -33,7 +33,7 @@ def nest(n: int32) -> int32 \ {Log}:
     return result
 
 
-def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = {Log}):
+def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
         case Log.log(value) resume next: drive(next, trace(value) + 1)
 

@@ -2,7 +2,7 @@ eff Yield[t]:
     def yield(value: t) -> ()
 
 
-def hold[t](value: t) -> t \ {Yield[int32]}:
+def hold[t](value: t) -> t \ Yield[int32]:
     return value
 
 

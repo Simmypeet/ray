@@ -2,7 +2,7 @@ eff Yield[t]:
     def yield(value: t) -> ()
 
 
-def read(p: &'a int32) -> () \ {Yield[int32]}:
+def read(p: &'a int32) -> () \ Yield[int32]:
     Yield.yield(p.*)
 
 

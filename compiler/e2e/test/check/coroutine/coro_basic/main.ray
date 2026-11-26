@@ -2,17 +2,17 @@ eff Yield[t]:
     def yield(value: t) -> ()
 
 
-def numbers() -> () \ {Yield[int32]}:
+def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
     Yield.yield(2)
 
 
-def countTo(limit: int32) -> int32 \ {Yield[int32]}:
+def countTo(limit: int32) -> int32 \ Yield[int32]:
     Yield.yield(limit)
     return limit
 
 
-def echo[t](value: t) given (_: core.Drop[t]) -> t \ {Yield[int32]}:
+def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
     Yield.yield(1)
     return value
 

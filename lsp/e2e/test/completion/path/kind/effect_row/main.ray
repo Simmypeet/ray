@@ -5,5 +5,5 @@ eff State:
 struct Point:
   x: int32
 
-def count() -> int32 \ {St<cursor>}:
+def count() -> int32 \ St<cursor>:
   return 0

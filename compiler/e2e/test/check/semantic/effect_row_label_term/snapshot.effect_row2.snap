@@ -1,0 +1,75 @@
+---
+source: compiler/e2e/test/check/shadow.rs
+expression: snapshot
+---
+ 1 │ eff Ask:
+ 2 │     def ask() -> int32
+ 3 │
+ 4 │ eff State[t]:
+ 5 │     def get() -> t
+ 6 │
+ 7 │
+ 8 │ struct Tagged[r: Effect]:
+ 9 │     value: int32
+10 │
+11 │
+12 │ # OK: grouping and order don't change a row
+13 │ def bare(tagged: Tagged[Ask + State[int32] + e]) -> Tagged[State[int32] + (Ask + e)]:
+14 │     return tagged
+15 │
+16 │
+17 │ def lift(f: def() -> () \ Ask + e - State[int32]) -> () \ Ask + e:
+18 │     return ()
+19 │
+20 │
+21 │ # OK: a lone effect is a row of one label
+22 │ def single(f: def() -> () \ State[int32]) -> () \ State[int32] + {}:
+23 │     return ()
+24 │
+25 │
+26 │ def lone(tagged: Tagged[Ask]) -> Tagged[{} + Ask]:
+27 │     return tagged
+28 │
+29 │
+30 │ def drive[c]() given (co: core.Coroutine[c]) -> () where (co.Effect = State[int32]):
+31 │     return ()
+32 │
+33 │
+34 │ # ERROR: the labels still have to agree
+35 │ def swapped(tagged: Tagged[Ask + e]) -> Tagged[State[int32] + e]:
+36 │     return tagged
+   │            ^^^^^^
+   ┆ [error]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:36:12
+   ┆    │
+   ┆ 36 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+37 │
+38 │
+39 │ # ERROR: a struct is neither an effect nor a row
+40 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   │                                  ^^^^^^^^^
+   ┆ [error]: type kind mismatch
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:40:34
+   ┆    │
+   ┆ 40 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   ┆    ╰╴                                 ━━━━━━━━━ expected an effect row, found a value type
+   ┆
+41 │     return ()
+42 │
+43 │
+44 │ # ERROR: braces only write the empty row
+45 │ def braced(f: def() -> () \ {Ask}) -> ():
+   │                              ^^^
+   ┆ [error]: unexpected `Ask` identifier, expected `}` punctuation
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:45:30
+   ┆    │
+   ┆ 45 │ def braced(f: def() -> () \ {Ask}) -> ():
+   ┆    ╰╴                             ━━━
+   ┆
+46 │     return ()
+47 │
+48 │
+49 │ def main() -> int32:
+50 │     return 0

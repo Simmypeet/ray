@@ -6,12 +6,12 @@ eff Log:
     def log(value: int32) -> int32
 
 
-def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = {Log}):
+def drive(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
         case Log.log(value) resume next: drive(next, value + 1)
 
 
-def suspend(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {Log}):
+def suspend(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = Log):
     return drive(coro d.call(callable, (2,)), ())
 
 

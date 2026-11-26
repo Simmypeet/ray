@@ -63,22 +63,22 @@ expression: snapshot
 32 │ eff Reader['a, t] where (t: 'a):
 33 │     def ask() -> &'a t
 34 │
-35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () \{Reader['a, t]}:
+35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
    │                                              ^^^^^
-   │                                                              ^^^^^^^^^^^^^
+   │                                                             ^^^^^^^^^^^^^
    ┆ [error]: the type `t` may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:35:46
    ┆    │
-   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () \{Reader['a, t]}:
+   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
    ┆    │                                              ━━━━━ the reference requires `t: 'a`
    ┆    │
    ┆    ╰ help: consider adding `where (t: 'a)`
    ┆
    ┆ [error]: where-clause obligation for `main.Reader` is not satisfied
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:35:62
+   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:35:61
    ┆    │
-   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () \{Reader['a, t]}:
-   ┆    ╰╴                                                             ━━━━━━━━━━━━━ `t` must outlive `'a`
+   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
+   ┆    ╰╴                                                            ━━━━━━━━━━━━━ `t` must outlive `'a`
    ┆
 36 │     return ()
 37 │

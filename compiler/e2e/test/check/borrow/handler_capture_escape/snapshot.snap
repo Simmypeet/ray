@@ -104,7 +104,7 @@ expression: snapshot
  70 │     return slot.*
  71 │
  72 │
- 73 │ def performed['a]() -> () \ {Sink['a]}:
+ 73 │ def performed['a]() -> () \ Sink['a]:
  74 │     let mut a = 1
  75 │     # ERROR: the handler of `Sink['a]` may keep the borrow of `a` that `tick`
  76 │     # passes it, past this function, where `a` is gone.

@@ -3,6 +3,6 @@ eff State:
     def get() -> int32
     def set(value: int32) -> ()
 
-def counter() -> int32 \ {St<cursor>ate}:
+def counter() -> int32 \ St<cursor>ate:
     State.set(State.get() + 1)
     return State.get()

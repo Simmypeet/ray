@@ -2,13 +2,13 @@ eff Ask:
     def ask(value: int32) -> int32
 
 
-def body() -> int32 \ {Ask}:
+def body() -> int32 \ Ask:
     return Ask.ask(1) + Ask.ask(2)
 
 
 # Calling a continuation has no clauses: every operation goes to the handler of
 # this ordinary function, and the coroutine runs to completion.
-def finish(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 \ {Ask} where (co.Return = int32, co.Effect = {Ask}):
+def finish(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask):
     return k(value)
 
 

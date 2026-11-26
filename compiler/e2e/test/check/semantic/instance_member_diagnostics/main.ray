@@ -6,7 +6,7 @@ trait Relation[a, b]:
 
 trait Contract[a]:
     def count(first: int32, second: bool) -> ()
-    def signature(first: int32, second: bool) -> int32 \ {Logging}
+    def signature(first: int32, second: bool) -> int32 \ Logging
     def generics(value: b) -> ()
     def kinds(first: b, second: c) -> ()
     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
