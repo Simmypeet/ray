@@ -5,7 +5,7 @@ use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     fold::TyFoldable,
     poly_var::build_subst_from_args,
-    refined::{Concrete, LifetimeErased, Refined, Witness},
+    refined::{Concrete, LifetimeErased, Refined, RefinedSubst, RefinedTy, Witness},
     subst::{MutSubstitutable, Subst, Substitutable},
     ty::{Integer, Mutability, Primitive, Ty, application::View as ApplicationView},
 };
@@ -23,13 +23,13 @@ use crate::{
 pub type ConcreteProperties = (LifetimeErased, Concrete);
 
 /// A type ready for lowering.
-pub type ConcreteTy = Refined<Interned<Ty>, ConcreteProperties>;
+pub type ConcreteTy = RefinedTy<ConcreteProperties>;
 
 /// A borrowed [`ConcreteTy`], or a part of one.
 pub type ConcreteTyRef<'a> = Refined<&'a Interned<Ty>, ConcreteProperties>;
 
 /// A substitution that maps only to [`ConcreteTy`]s.
-pub type ConcreteSubst = Refined<Subst, ConcreteProperties>;
+pub type ConcreteSubst = RefinedSubst<ConcreteProperties>;
 
 pub type ConreteWitness<'a> = Witness<'a, ConcreteProperties>;
 

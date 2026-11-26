@@ -8,7 +8,7 @@ use rayc_symbol::GlobalSymbolID;
 
 use crate::{
     fold::{TyFoldable, TyFolder},
-    poly_var::{GlobalPolyVarID, get_poly_var_map},
+    poly_var::build_refined_subst_from_args,
     subst::{Subst, Var},
     ty::{Ty, lifetime::Lifetime},
 };
@@ -18,6 +18,12 @@ use crate::{
 /// Only the operation that establishes a property builds its witness.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable)]
 pub struct Refined<T, P = Unrefined>(T, PhantomData<P>);
+
+/// A type with the properties `P`.
+pub type RefinedTy<P = Unrefined> = Refined<Interned<Ty>, P>;
+
+/// A substitution whose values all have the properties `P`.
+pub type RefinedSubst<P = Unrefined> = Refined<Subst, P>;
 
 impl<T: Clone, P> Clone for Refined<T, P> {
     fn clone(&self) -> Self { Self(self.0.clone(), PhantomData) }
@@ -246,16 +252,8 @@ impl<P: Hereditary> Refined<&[Interned<Ty>], P> {
         self,
         symbol_id: GlobalSymbolID,
         engine: &TrackedEngine,
-    ) -> Refined<Subst, P> {
-        let poly_vars = engine.get_poly_var_map(symbol_id).await;
-
-        poly_vars
-            .iter()
-            .zip(self.iter())
-            .map(|((poly_var_id, _), argument)| {
-                (GlobalPolyVarID::new(symbol_id, poly_var_id), argument.cloned())
-            })
-            .collect()
+    ) -> RefinedSubst<P> {
+        engine.build_refined_subst_from_args(symbol_id, self.iter().map(Refined::cloned)).await
     }
 }
 
@@ -265,8 +263,8 @@ impl<T: Clone, P> Refined<&T, P> {
 }
 
 /// A substitution has the properties that all of its values have.
-impl<V: Into<Var>, P> FromIterator<(V, Refined<Interned<Ty>, P>)> for Refined<Subst, P> {
-    fn from_iter<I: IntoIterator<Item = (V, Refined<Interned<Ty>, P>)>>(iter: I) -> Self {
+impl<V: Into<Var>, P> FromIterator<(V, RefinedTy<P>)> for RefinedSubst<P> {
+    fn from_iter<I: IntoIterator<Item = (V, RefinedTy<P>)>>(iter: I) -> Self {
         let subst = iter.into_iter().map(|(var, ty)| (var, ty.0)).collect();
         Self(subst, PhantomData)
     }

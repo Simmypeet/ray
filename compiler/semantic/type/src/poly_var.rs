@@ -15,7 +15,7 @@ use rayc_symbol::{
 };
 
 use crate::{
-    refined::Refined,
+    refined::{RefinedSubst, RefinedTy},
     subst::Subst,
     trait_ref::TraitRef,
     ty::{Ty, TyKind},
@@ -293,8 +293,8 @@ impl PolyVarMap {
     pub fn create_refined_subst_from_args<P>(
         &self,
         parent_id: GlobalSymbolID,
-        args: impl IntoIterator<Item = Refined<Interned<Ty>, P>>,
-    ) -> Refined<Subst, P> {
+        args: impl IntoIterator<Item = RefinedTy<P>>,
+    ) -> RefinedSubst<P> {
         self.iter()
             .zip(args)
             .map(|((poly_var_id, _), argument)| {
@@ -485,15 +485,19 @@ pub async fn build_subst_from_args<'a>(
     symbol_id: GlobalSymbolID,
     args: impl IntoIterator<Item = &'a Interned<Ty>>,
 ) -> Subst {
-    let poly_vars = self.get_poly_var_map(symbol_id).await;
+    self.get_poly_var_map(symbol_id)
+        .await
+        .create_subst_from_args(symbol_id, args.into_iter().cloned())
+}
 
-    poly_vars
-        .iter()
-        .zip(args)
-        .map(|((poly_var_id, _), argument)| {
-            (GlobalPolyVarID::new(symbol_id, poly_var_id), argument.clone())
-        })
-        .collect()
+/// Like [`build_subst_from_args`], keeping the properties of the arguments.
+#[extend]
+pub async fn build_refined_subst_from_args<P>(
+    self: &TrackedEngine,
+    symbol_id: GlobalSymbolID,
+    args: impl IntoIterator<Item = RefinedTy<P>>,
+) -> RefinedSubst<P> {
+    self.get_poly_var_map(symbol_id).await.create_refined_subst_from_args(symbol_id, args)
 }
 
 impl Index<PolyVarID> for PolyVarMap {
