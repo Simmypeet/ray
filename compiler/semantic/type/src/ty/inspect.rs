@@ -248,6 +248,54 @@ impl Ty {
         }
     }
 
+    /// Pairs the parts of two types that are equal exactly when the parts
+    /// are, or returns `None` if their shapes don't decide that.
+    #[must_use]
+    pub fn equal_parts(
+        left: &Interned<Self>,
+        right: &Interned<Self>,
+        engine: &TrackedEngine,
+    ) -> Option<Vec<(Interned<Self>, Interned<Self>)>> {
+        match (&**left, &**right) {
+            // Projections aren't injective.
+            (Self::Application(left), Self::Application(right)) => {
+                if left.is_projection() || right.is_projection() {
+                    return None;
+                }
+                Some(
+                    left.structural_match(right)?
+                        .map(|(left, right)| (left.clone(), right.clone()))
+                        .collect(),
+                )
+            }
+            (Self::EffectRow(left), Self::EffectRow(right)) => left.equal_parts(right, engine),
+            (
+                Self::Application(_)
+                | Self::EffectRow(_)
+                | Self::EffectRow2(_)
+                | Self::Inference(_)
+                | Self::PolyVar(_)
+                | Self::SelfInstance(_)
+                | Self::Lifetime(_),
+                _,
+            ) => None,
+        }
+    }
+
+    /// Returns whether `ty` is `within` or nested in it, up to lifetimes.
+    pub async fn occurs_in(
+        ty: &Interned<Self>,
+        within: &Interned<Self>,
+        engine: &TrackedEngine,
+    ) -> bool {
+        for nested in Self::interned_recursive_iter(within) {
+            if Self::equal_modulo_lifetimes(ty, nested, engine).await.is_some() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Returns the outlives constraints that make `left` and `right` equal up
     /// to lifetimes, or `None` if they differ otherwise.
     pub async fn equal_modulo_lifetimes(

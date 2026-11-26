@@ -98,14 +98,27 @@ async fn engine_without_marker_implementations(
     Arc::new(engine).tracked().await
 }
 
-// input: move from component 0 of a type alias
-// premise: the solver normalizes the alias to (int32, int32)
+// input: move from component 0 of an opaque projection
+// premise: the solver normalizes the projection to (int32, int32)
 // output: component 0 is moved and component 1 remains initialized
 #[tokio::test]
 async fn projected_move_normalizes_the_type_before_inspecting_its_shape() {
-    let engine = create_minimal_engine().await;
     let owner = TargetID::TEST.make_global(SymbolID::from_u128(1));
-    let alias = engine.intern(Ty::SelfInstance(SelfInstance::new(owner)));
+    let member_id = TargetID::TEST.make_global(SymbolID::from_u128(2));
+    let mut engine = Engine::new_with(
+        qbice::serialize::Plugin::default(),
+        InMemoryFactory,
+        qbice::stable_hash::SeededStableHasherBuilder::new(0),
+    )
+    .await
+    .unwrap();
+    engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
+        rayc_type::associated_type_kind::Key { symbol_id: member_id },
+        TyKind::Star,
+    )]))));
+    let engine = Arc::new(engine).tracked().await;
+    let dictionary = engine.intern(Ty::SelfInstance(SelfInstance::new(owner)));
+    let alias = Ty::new_instance_associated(member_id, dictionary, [], &engine).await;
     let normalized = tuple_type(&engine);
     let solver =
         Solver::with_givens(engine.clone(), owner, [PredicateKind::AssociatedTypeEquality(

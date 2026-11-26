@@ -1,0 +1,16 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │
+ 4 │ # The second equality is trivial once the first is a rule.
+ 5 │ def cycle(value: c.Item) given (c: Container, d: Container) -> d.Item where (
+ 6 │     c.Item = d.Item,
+ 7 │     d.Item = c.Item,
+ 8 │ ):
+ 9 │     return value
+10 │
+11 │ def main() -> int32:
+12 │     return 0

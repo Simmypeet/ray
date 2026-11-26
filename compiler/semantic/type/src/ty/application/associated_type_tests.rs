@@ -187,5 +187,11 @@ async fn leaves_unknown_instances_unreduced() {
         &engine,
     )
     .await;
-    assert_eq!(projection.reduce(&engine, &[]).await.map(|(reduced, _)| reduced), None);
+    assert_eq!(
+        projection
+            .reduce(&engine, &crate::reduce::GivenEqualities::default())
+            .await
+            .map(|(reduced, _)| reduced),
+        None
+    );
 }

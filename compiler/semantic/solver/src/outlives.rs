@@ -17,7 +17,7 @@ use rayc_type::{
     where_clause::{OutlivesPredicate, PredicateKind},
 };
 
-use crate::givens::get_givens;
+use crate::givens::{get_givens, get_site_equalities};
 
 pub mod implied;
 
@@ -38,7 +38,8 @@ pub async fn outlives_environment_executor(
     engine: &TrackedEngine,
 ) -> Interned<OutlivesEnvironment> {
     let givens = engine.get_givens(site).await;
-    let facts = outlives_givens(&givens).cloned();
+    let equalities = engine.get_site_equalities(site).await;
+    let facts = outlives_givens(&givens).chain(equalities.equalities().outlives()).cloned();
     engine.intern(OutlivesEnvironment::new(facts, engine).await)
 }
 

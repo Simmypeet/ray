@@ -1,0 +1,41 @@
+trait Container[]:
+    type Item
+    type Generic[a]
+
+trait Effects[]:
+    type Row: Effect
+
+eff Log:
+    def log()
+
+# A given's left side reduces by another given.
+def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
+    c.Item = int32,
+    c.Generic[c.Item] = bool,
+):
+    return value
+
+# Givens sharing a left side equate their right sides.
+def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
+    c.Item = d.Item,
+    c.Item = int32,
+):
+    let first: int32 = value
+    return other
+
+# Equal type constructors equate their arguments.
+def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
+    c.Item = (int32, d.Item),
+    c.Item = (int32, bool),
+):
+    return value
+
+# Rows with the same labels equate their tails.
+def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
+    c.Row = Log + e.Row,
+    c.Row = Log + f.Row,
+):
+    callback()
+
+def main() -> int32:
+    return 0

@@ -1,0 +1,44 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │     type Out['x]
+ 4 │
+ 5 │ # OK: both equalities give `c.Item`, so `'a` and `'b` are equal.
+ 6 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+ 7 │     return value
+ 8 │
+ 9 │ # OK: the equal components relate the lifetimes too.
+10 │ def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
+11 │     return value
+12 │
+13 │ # ERROR: nothing relates `'a` and `'b`.
+14 │ def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
+15 │     return value
+   │            ^^^^^
+   ┆ [error]: lifetime may not live long enough
+   ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:15:12
+   ┆    │
+   ┆ 15 │     return value
+   ┆    │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+16 │
+17 │ # ERROR: `c.Out['a]` and `c.Out['b]` may differ, so their values relate nothing.
+18 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+19 │     return value
+   │            ^^^^^
+   ┆ [error]: lifetime may not live long enough
+   ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:19:12
+   ┆    │
+   ┆ 19 │     return value
+   ┆    │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+20 │
+21 │ def main() -> int32:
+22 │     return 0

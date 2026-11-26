@@ -1,0 +1,22 @@
+trait Container[]:
+    type Item
+    type Out['x]
+
+# OK: both equalities give `c.Item`, so `'a` and `'b` are equal.
+def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+    return value
+
+# OK: the equal components relate the lifetimes too.
+def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
+    return value
+
+# ERROR: nothing relates `'a` and `'b`.
+def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
+    return value
+
+# ERROR: `c.Out['a]` and `c.Out['b]` may differ, so their values relate nothing.
+def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+    return value
+
+def main() -> int32:
+    return 0

@@ -4,7 +4,7 @@ use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     constraint::{outlives::OutlivesConstraints, ty_relate::TyRelate},
-    reduce::Reduce,
+    reduce::{GivenEqualities, Reduce},
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{InferenceConstraint, Ty, TyKind, inference::Inference},
@@ -12,7 +12,7 @@ use rayc_type::{
 };
 
 use crate::{
-    givens::get_givens,
+    givens::{get_givens, get_site_equalities, saturate_equalities},
     inference_generator::{CountingInferenceGenerator, InferenceGenerator},
     outlives::{OutlivesEnvironment, get_outlives_environment, outlives_givens},
     solver::{
@@ -83,6 +83,9 @@ pub struct Solver {
     instance_resolution: InstanceResolutionState,
     marker_entailment: MarkerEntailmentState,
     givens: Interned<[PredicateKind]>,
+
+    /// The equalities among `givens`, saturated into rewrite rules.
+    equalities: Interned<GivenEqualities>,
 
     /// The outlives facts visible at `site`; see [`OutlivesEnvironment`].
     outlives_environment: Interned<OutlivesEnvironment>,
@@ -332,16 +335,7 @@ impl Solver {
     where
         T: Reduce + Clone + PartialEq + Send,
     {
-        let mut normalized = value.clone();
-        let mut outlives = OutlivesConstraints::new();
-        while let Some((reduced, new_outlives)) =
-            normalized.reduce(self.engine(), self.givens()).await
-        {
-            assert!(reduced != normalized, "reduction must make progress");
-            normalized = reduced;
-            outlives = outlives.union(new_outlives);
-        }
-        (normalized, outlives)
+        value.normalize(self.engine(), &self.equalities).await
     }
 
     /// The generator of this solver's inference variables, which callers can
@@ -386,14 +380,19 @@ impl Solver {
         #[builder(default = CoroutineSavedLocalsVisibility::Visible)]
         coroutine_visiblity: CoroutineSavedLocalsVisibility,
     ) -> Self {
-        let (givens, outlives_environment) = match givens {
+        let (givens, equalities, outlives_environment) = match givens {
             Some(givens) => {
-                let outlives_environment = engine.intern(
-                    OutlivesEnvironment::new(outlives_givens(&givens).cloned(), &engine).await,
-                );
-                (givens, outlives_environment)
+                let equalities = engine.intern(saturate_equalities(&givens, &engine).await);
+                let facts = outlives_givens(&givens).chain(equalities.outlives()).cloned();
+                let outlives_environment =
+                    engine.intern(OutlivesEnvironment::new(facts, &engine).await);
+                (givens, equalities, outlives_environment)
             }
-            None => (engine.get_givens(site).await, engine.get_outlives_environment(site).await),
+            None => (
+                engine.get_givens(site).await,
+                engine.get_site_equalities(site).await.equalities().clone(),
+                engine.get_outlives_environment(site).await,
+            ),
         };
 
         Self {
@@ -402,6 +401,7 @@ impl Solver {
             instance_resolution: InstanceResolutionState::new(limits),
             marker_entailment: MarkerEntailmentState::new(coroutine_visiblity),
             givens,
+            equalities,
             outlives_environment,
             engine,
         }

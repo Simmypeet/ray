@@ -12,6 +12,7 @@ borrow/conflicting_borrow                        differs borrowck
 borrow/does_not_live_long_enough                 differs borrowck
 borrow/drop_check                                differs borrowck
 borrow/dropped_while_borrowed                    differs borrowck
+borrow/given_equality_lifetimes                  differs borrowck
 borrow/handle_requirement                        differs borrowck
 borrow/handler_capture_escape                    differs borrowck
 borrow/instance_trait_ref                        differs borrowck

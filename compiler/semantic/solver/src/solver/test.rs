@@ -283,10 +283,10 @@ async fn self_instance_entails_its_identity_trait_reference() {
 }
 
 // input: a solver at a trait method, nested inside a trait and module
-// premise: method gives Item = int32; trait gives Item = bool and Other = bool
-// output: the local Item equality wins; the inherited Other equality is visible
+// premise: trait gives Item = Other; method gives Other = int32
+// output: both normalize to int32, since saturation combines the scopes
 #[tokio::test]
-async fn site_givens_include_parents_and_prefer_the_nearest_scope() {
+async fn site_equalities_combine_with_enclosing_scopes() {
     use std::{collections::HashMap, sync::Arc};
 
     use rayc_lexical::tree::{OffsetMode, RelativeLocation, RelativeSpan};
@@ -308,7 +308,6 @@ async fn site_givens_include_parents_and_prefer_the_nearest_scope() {
     let item = Ty::new_instance_associated(site, dictionary.clone(), [], &types).await;
     let other = Ty::new_instance_associated(module, dictionary, [], &types).await;
     let int_ty = Ty::new_primitive(Primitive::Integer(Integer::Int32), &types);
-    let bool_ty = Ty::new_primitive(Primitive::Bool, &types);
     let location = RelativeLocation {
         offset: 0,
         mode: OffsetMode::Start,
@@ -347,15 +346,14 @@ async fn site_givens_include_parents_and_prefer_the_nearest_scope() {
         (
             Key { symbol_id: site },
             types.intern(WhereClause::new(
-                types.intern_unsized([predicate(item.clone(), int_ty.clone())]),
+                types.intern_unsized([predicate(other.clone(), int_ty.clone())]),
             )),
         ),
         (
             Key { symbol_id: owner },
-            types.intern(WhereClause::new(types.intern_unsized([
-                predicate(item.clone(), bool_ty.clone()),
-                predicate(other.clone(), bool_ty.clone()),
-            ]))),
+            types.intern(WhereClause::new(
+                types.intern_unsized([predicate(item.clone(), other.clone())]),
+            )),
         ),
     ]))));
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
@@ -363,6 +361,7 @@ async fn site_givens_include_parents_and_prefer_the_nearest_scope() {
         (rayc_type::associated_type_kind::Key { symbol_id: module }, TyKind::Star),
     ]))));
     engine.register_executor(Arc::new(crate::givens::GivensExecutor));
+    engine.register_executor(Arc::new(crate::givens::EqualitiesExecutor));
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         crate::outlives::OutlivesEnvironmentKey { site },
         types.intern(crate::outlives::OutlivesEnvironment::new([], &types).await),
@@ -370,7 +369,7 @@ async fn site_givens_include_parents_and_prefer_the_nearest_scope() {
     let solver = Solver::new(Arc::new(engine).tracked().await, site).await;
 
     assert_eq!(solver.normalize(&item).await, int_ty);
-    assert_eq!(solver.normalize(&other).await, bool_ty);
+    assert_eq!(solver.normalize(&other).await, int_ty);
 }
 
 // input: Show['static] matched against Show['?0]

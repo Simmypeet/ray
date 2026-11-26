@@ -157,6 +157,35 @@ impl EffectRow {
     #[must_use]
     pub const fn tail(&self) -> Option<&Interned<Ty>> { self.tail.as_ref() }
 
+    /// Pairs the label arguments and tails of rows whose labels match in
+    /// order; a missing tail pairs as the empty row.
+    #[must_use]
+    pub fn equal_parts(
+        &self,
+        other: &Self,
+        engine: &TrackedEngine,
+    ) -> Option<Vec<(Interned<Ty>, Interned<Ty>)>> {
+        if self.labels.len() != other.labels.len() {
+            return None;
+        }
+
+        let mut parts = Vec::new();
+        for (left, right) in self.labels().zip(other.labels()) {
+            parts.extend(
+                left.structural_match(right)?.map(|(left, right)| (left.clone(), right.clone())),
+            );
+        }
+
+        let empty = || Ty::new_effect_row([], None, engine);
+        if self.tail.is_some() || other.tail.is_some() {
+            parts.push((
+                self.tail.clone().unwrap_or_else(empty),
+                other.tail.clone().unwrap_or_else(empty),
+            ));
+        }
+        Some(parts)
+    }
+
     /// Returns whether this row is syntactically empty; a row variable tail is
     /// not, since it may be instantiated with an effect.
     #[must_use]

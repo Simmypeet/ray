@@ -372,7 +372,13 @@ async fn self_instance_substitution_composes_without_capturing_other_traits() {
             .await
     };
     let original = projection(this).await;
-    assert_eq!(original.reduce(&engine, &[]).await.map(|(reduced, _)| reduced), None);
+    assert_eq!(
+        original
+            .reduce(&engine, &crate::reduce::GivenEqualities::default())
+            .await
+            .map(|(reduced, _)| reduced),
+        None
+    );
     let other = projection(SelfInstance::new(id(2))).await;
     let tuple = Ty::new_tuple(engine.intern_unsized([original, other.clone()]), &engine);
     let inference = Inference::new(TyKind::Instance, 0);
