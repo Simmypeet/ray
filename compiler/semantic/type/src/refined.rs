@@ -296,13 +296,22 @@ pub trait LifetimeErasable: TyFoldable {
         engine: &TrackedEngine,
     ) -> Refined<Self, (LifetimeErased, MaybeConcrete)>
     where
+        Self: Clone;
+}
+
+// The bodies live in the impl, since async trait defaults overflow callers'
+// `Send` checks.
+impl<T: TyFoldable> LifetimeErasable for T {
+    async fn erase_lifetime(
+        &self,
+        engine: &TrackedEngine,
+    ) -> Refined<Self, (LifetimeErased, MaybeConcrete)>
+    where
         Self: Clone,
     {
         Refined::new(self.clone()).erase_lifetimes(engine).await
     }
 }
-
-impl<T: TyFoldable> LifetimeErasable for T {}
 
 /// The [`TyFolder`] behind [`Refined::erase_lifetimes`].
 struct LifetimeEraser;

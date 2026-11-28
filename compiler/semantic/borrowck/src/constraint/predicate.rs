@@ -2,14 +2,13 @@
 
 use rayc_ir::cfg::Point;
 use rayc_lexical::tree::RelativeSpan;
-use rayc_solver::givens::get_givens;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     outlives::OutlivesComponent,
     subst::{Subst, Substitutable},
     ty::Ty,
     variance::Variance,
-    where_clause::{OutlivesPredicate, PredicateKind},
+    where_clause::{OutlivesPredicate, PredicateKind, get_ambient_predicates},
 };
 
 use super::ConstraintCollector;
@@ -24,7 +23,7 @@ impl ConstraintCollector<'_> {
         symbol_id: GlobalSymbolID,
         substitution: &Subst,
     ) {
-        let predicates = self.solver.engine().get_givens(symbol_id).await;
+        let predicates = self.solver.engine().get_ambient_predicates(symbol_id).await;
 
         for predicate in predicates.iter() {
             let predicate =

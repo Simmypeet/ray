@@ -121,15 +121,23 @@ impl OutlivesEnvironment {
         loop {
             let environment = Self::new(facts.clone(), engine).await;
 
-            let (proven, unproven) = conditional
-                .into_iter()
-                .partition::<Vec<_>, _>(|(_, premises)| environment.all_outlive(premises));
-            if proven.is_empty() {
-                return environment;
+            let mut i = 0;
+            let mut proven = false;
+            while i < conditional.len() {
+                // proven, add it to the facts and remove it from the
+                // conditional list
+                if environment.all_outlive(&conditional[i].1) {
+                    let (fact, _) = conditional.remove(i);
+                    proven = true;
+                    facts.push(fact);
+                } else {
+                    i += 1;
+                }
             }
 
-            facts.extend(proven.into_iter().map(|(fact, _)| fact));
-            conditional = unproven;
+            if !proven {
+                return environment;
+            }
         }
     }
 

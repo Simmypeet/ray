@@ -10,12 +10,10 @@ use crate::ty::Ty;
 pub trait TyFolder: Sized {
     /// Returns the replacement for `ty`, or `None` to keep it.
     ///
-    /// The default descends into `ty`; an override chooses the traversal
-    /// order by when it calls [`Ty::super_fold_with`], if at all.
+    /// When it calls [`Ty::super_fold_with`], if at all, chooses the traversal
+    /// order.
     #[allow(async_fn_in_trait)]
-    async fn fold_ty(&mut self, ty: &Interned<Ty>, engine: &TrackedEngine) -> Option<Interned<Ty>> {
-        Ty::super_fold_with(ty, self, engine).await
-    }
+    async fn fold_ty(&mut self, ty: &Interned<Ty>, engine: &TrackedEngine) -> Option<Interned<Ty>>;
 }
 
 /// A value whose nested types a [`TyFolder`] can replace.
@@ -28,15 +26,21 @@ pub trait TyFoldable: Sized {
     #[must_use]
     #[allow(async_fn_in_trait)]
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self>;
+}
 
+/// Folding helpers for every [`TyFoldable`].
+pub trait TyFoldableExt: TyFoldable + Clone {
     /// Like [`TyFoldable::fold_with`], but returns a clone of `self` when
     /// nothing changes.
     #[must_use]
     #[allow(async_fn_in_trait)]
-    async fn fold_or_clone(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Self
-    where
-        Self: Clone,
-    {
+    async fn fold_or_clone(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Self;
+}
+
+// The bodies live in the impl, since async trait defaults overflow callers'
+// `Send` checks.
+impl<T: TyFoldable + Clone> TyFoldableExt for T {
+    async fn fold_or_clone(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Self {
         self.fold_with(folder, engine).await.unwrap_or_else(|| self.clone())
     }
 }

@@ -186,12 +186,25 @@ impl TyFoldable for Subst {
 pub trait Substitutable: TyFoldable {
     #[must_use]
     #[allow(async_fn_in_trait)]
+    async fn apply_subst(&self, subst: &Subst, engine: &TrackedEngine) -> Option<Self>;
+
+    #[must_use]
+    #[allow(async_fn_in_trait)]
+    async fn apply_subst_or_clone(&self, subst: &Subst, engine: &TrackedEngine) -> Self
+    where
+        Self: Clone;
+
+    #[allow(async_fn_in_trait)]
+    async fn apply_in_place(&mut self, subst: &Subst, engine: &TrackedEngine);
+}
+
+// The bodies live in the impl, since async trait defaults overflow callers'
+// `Send` checks.
+impl<T: TyFoldable> Substitutable for T {
     async fn apply_subst(&self, subst: &Subst, engine: &TrackedEngine) -> Option<Self> {
         self.fold_with(&mut SubstFolder { subst }, engine).await
     }
 
-    #[must_use]
-    #[allow(async_fn_in_trait)]
     async fn apply_subst_or_clone(&self, subst: &Subst, engine: &TrackedEngine) -> Self
     where
         Self: Clone,
@@ -199,15 +212,12 @@ pub trait Substitutable: TyFoldable {
         self.apply_subst(subst, engine).await.unwrap_or_else(|| self.clone())
     }
 
-    #[allow(async_fn_in_trait)]
     async fn apply_in_place(&mut self, subst: &Subst, engine: &TrackedEngine) {
         if let Some(new_self) = self.apply_subst(subst, engine).await {
             *self = new_self;
         }
     }
 }
-
-impl<T: TyFoldable> Substitutable for T {}
 
 /// The [`TyFolder`] behind [`Substitutable`], which replaces the variables
 /// that `subst` maps.

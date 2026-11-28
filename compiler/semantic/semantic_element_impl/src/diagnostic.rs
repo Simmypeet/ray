@@ -6,7 +6,6 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
-use rayc_solver::givens::get_site_equalities;
 use rayc_symbol::{
     GlobalSymbolID,
     symbol_kind::{get_all_symbol_ids, get_symbol_kind},
@@ -50,8 +49,15 @@ async fn single_rendered_executor(
         for diagnostic in diagnostics.iter() {
             rendered.push(diagnostic.report(engine).await);
         }
-        for conflict in engine.get_site_equalities(symbol_id).await.conflicts() {
-            rendered.push(conflict.report(engine).await);
+
+        let equalities_key = crate::givens::SaturatedGivensKey { symbol_id };
+        for diagnostic in engine.query(&DiagnosticKey::new(equalities_key)).await.iter() {
+            rendered.push(diagnostic.report(engine).await);
+        }
+
+        let givens_key = rayc_type::where_clause::GivensKey { symbol_id };
+        for diagnostic in engine.query(&DiagnosticKey::new(givens_key)).await.iter() {
+            rendered.push(diagnostic.report(engine).await);
         }
     }
 

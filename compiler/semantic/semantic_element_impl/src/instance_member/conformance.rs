@@ -36,7 +36,7 @@ async fn check_where_clause(
     instance_id: GlobalSymbolID,
     compatibility: &Compatibility<'_>,
 ) -> bool {
-    use rayc_solver::givens::get_givens;
+    use rayc_type::where_clause::get_ambient_predicates;
 
     use crate::build::DiagnosticKey;
 
@@ -74,7 +74,7 @@ async fn check_where_clause(
     // instance assumptions and the enclosing trait assumptions translated to
     // the instance's variables. Member-local predicates are added only to the
     // direction in which they act as givens.
-    let mut ambient = engine.get_givens(instance_id).await.to_vec();
+    let mut ambient = engine.get_ambient_predicates(instance_id).await.to_vec();
     let trait_id = engine.get_parent_global(trait_member_id).await.expect("trait member parent");
 
     // Technically, we don't need to extend the ambient givens with the trait's
@@ -82,7 +82,7 @@ async fn check_where_clause(
     // trait's where clause, in other words, the trait's givens are already covered
     // by the instance's givens. However, we do this since users might write
     // malformed instances that don't entail the trait's where clause.
-    for predicate in engine.get_givens(trait_id).await.iter() {
+    for predicate in engine.get_ambient_predicates(trait_id).await.iter() {
         ambient.push(predicate.apply_subst_or_clone(member.poly_var_substitution(), engine).await);
     }
 

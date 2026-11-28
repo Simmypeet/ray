@@ -9,7 +9,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::Solver;
 use rayc_type::{
-    fold::{TyFoldable, TyFolder},
+    fold::{TyFoldableExt, TyFolder},
     ty::{Ty, lifetime::Lifetime},
     where_clause::OutlivesPredicate,
 };

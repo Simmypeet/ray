@@ -195,6 +195,22 @@ impl Rule for ConditionalRule {
     fn right(&self) -> &Interned<Ty> { self.equality.right() }
 }
 
+/// Collects the lifetime relations that matching [`ConditionalRule`]s needs.
+#[derive(Default)]
+struct PremiseObserver {
+    matched: OutlivesConstraints,
+    conditional: OutlivesConstraints,
+}
+
+impl RewriteObserver for PremiseObserver {
+    type Rule = ConditionalRule;
+
+    fn on_matched(&mut self, rule: &Self::Rule, equal_modulo: OutlivesConstraints) {
+        self.matched = std::mem::take(&mut self.matched).union(equal_modulo);
+        self.conditional = std::mem::take(&mut self.conditional).union(rule.conditional.clone());
+    }
+}
+
 impl SaturatedEqualities {
     /// Saturates `equalities`, leaving out those that can never hold.
     pub async fn saturate(
@@ -208,32 +224,15 @@ impl SaturatedEqualities {
         saturated
     }
 
-    async fn normal(
+    /// Normalizes `value`, returning the lifetime relations its matches need
+    /// and those the matched rules were derived under.
+    pub async fn normalize<T: Rewrite + Clone + PartialEq>(
         &self,
-        ty: &Interned<Ty>,
-        egnein: &TrackedEngine,
-    ) -> (Interned<Ty>, OutlivesConstraints, OutlivesConstraints) {
-        struct Observer {
-            matched: OutlivesConstraints,
-            conditional: OutlivesConstraints,
-        }
-
-        impl RewriteObserver for Observer {
-            type Rule = ConditionalRule;
-
-            fn on_matched(&mut self, rule: &Self::Rule, equal_modulo: OutlivesConstraints) {
-                self.matched = std::mem::take(&mut self.matched).union(equal_modulo);
-                self.conditional =
-                    std::mem::take(&mut self.conditional).union(rule.conditional.clone());
-            }
-        }
-
-        let mut observer = Observer {
-            matched: OutlivesConstraints::new(),
-            conditional: OutlivesConstraints::new(),
-        };
-
-        let normalized = ty.rewrite_fixpoint(egnein, self.rules.iter(), &mut observer).await;
+        value: &T,
+        engine: &TrackedEngine,
+    ) -> (T, OutlivesConstraints, OutlivesConstraints) {
+        let mut observer = PremiseObserver::default();
+        let normalized = value.rewrite_fixpoint(engine, self.rules.iter(), &mut observer).await;
 
         (normalized, observer.matched, observer.conditional)
     }
@@ -251,13 +250,15 @@ impl SaturatedEqualities {
             VecDeque::from([ConditionalRule { equality, conditional: OutlivesConstraints::new() }]);
 
         while let Some(ConditionalRule { equality, conditional }) = pending.pop_front() {
-            let (left, l_matched, l_conditional) = self.normal(equality.left(), engine).await;
-            let (right, r_matched, r_conditional) = self.normal(equality.right(), engine).await;
+            let mut observer = PremiseObserver::default();
+            let left =
+                equality.left().rewrite_fixpoint(engine, self.rules.iter(), &mut observer).await;
+            let right =
+                equality.right().rewrite_fixpoint(engine, self.rules.iter(), &mut observer).await;
 
-            let matched = l_matched.union(r_matched);
             let conditional =
-                conditional.union(l_conditional).union(r_conditional).union(matched.clone());
-            required = required.union(matched);
+                conditional.union(observer.conditional).union(observer.matched.clone());
+            required = required.union(observer.matched);
 
             // Equalities never imply lifetime relations; the declaration
             // states them.
