@@ -274,3 +274,14 @@ pub struct Key {
 pub struct DeclaredKey {
     pub symbol_id: GlobalSymbolID,
 }
+
+/// Retrieves all the predicates that's assumed to hold at a particular site.
+/// All the predicates and equalities shall be normalized and saturated.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Interned<[PredicateKind]>)]
+#[extend(by_val, name = get_givens)]
+pub struct GivensKey {
+    pub symbol_id: GlobalSymbolID,
+}
