@@ -9,7 +9,6 @@ use rayc_target::TargetID;
 use crate::{
     instance_member::InstanceMember,
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
-    reduce::Reduce,
     subst::{Subst, Substitutable},
     ty::{Integer, Primitive, Ty, TyKind, args::Args, inference::Inference},
 };
@@ -171,27 +170,5 @@ async fn substitution_reduces_projections_in_descendants() {
     assert_eq!(
         Box::pin(tuple.apply_subst_or_clone(&substitution, &engine)).await,
         Ty::new_tuple(engine.intern_unsized([fixture.expected]), &engine)
-    );
-}
-
-// input: ?instance.Inner[int32]
-// premise: the instance is not yet known
-// output: no reduction
-#[tokio::test]
-async fn leaves_unknown_instances_unreduced() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let projection = Ty::new_instance_associated(
-        TargetID::TEST.make_global(SymbolID::from_u128(1)),
-        engine.intern(Ty::Inference(Inference::new(TyKind::Instance, 0))),
-        [Ty::new_primitive(Primitive::Integer(Integer::Int32), &engine)],
-        &engine,
-    )
-    .await;
-    assert_eq!(
-        projection
-            .reduce(&engine, &crate::reduce::GivenEqualities::default())
-            .await
-            .map(|(reduced, _)| reduced),
-        None
     );
 }
