@@ -14,10 +14,8 @@ use rayc_type::{
     constraint::outlives::OutlivesConstraints,
     outlives::OutlivesComponent,
     ty::{Ty, lifetime::Lifetime},
-    where_clause::{OutlivesPredicate, PredicateKind},
+    where_clause::{OutlivesPredicate, PredicateKind, get_givens},
 };
-
-use crate::givens::{get_givens, get_site_equalities};
 
 pub mod implied;
 
@@ -38,9 +36,7 @@ pub async fn outlives_environment_executor(
     engine: &TrackedEngine,
 ) -> Interned<OutlivesEnvironment> {
     let givens = engine.get_givens(site).await;
-    let equalities = engine.get_site_equalities(site).await;
-    let facts = outlives_givens(&givens).chain(equalities.equalities().outlives()).cloned();
-    engine.intern(OutlivesEnvironment::new(facts, engine).await)
+    engine.intern(OutlivesEnvironment::from_givens(givens.iter(), engine).await)
 }
 
 #[distributed_slice(RAY_PROGRAM)]
@@ -65,6 +61,14 @@ pub struct OutlivesEnvironment {
 }
 
 impl OutlivesEnvironment {
+    /// Builds the environment from the outlives givens.
+    pub async fn from_givens(
+        givens: impl IntoIterator<Item = &PredicateKind>,
+        engine: &TrackedEngine,
+    ) -> Self {
+        Self::new(givens.into_iter().filter_map(PredicateKind::as_outlives).cloned(), engine).await
+    }
+
     /// Builds the environment from outlives facts. Each fact is decomposed
     /// into its components first, so `&'b int32: 'a` becomes `'b: 'a`.
     pub async fn new(
@@ -105,6 +109,28 @@ impl OutlivesEnvironment {
             TransitiveClosure::new(edges.into_iter().chain(static_outlives_all), size, true);
 
         Self { lifetimes, closure, type_facts }
+    }
+
+    /// Builds the environment from `facts` and from each conditional fact
+    /// whose premises follow from the facts before it, until none more do.
+    pub async fn with_conditional_facts(
+        mut facts: Vec<OutlivesPredicate>,
+        mut conditional: Vec<(OutlivesPredicate, OutlivesConstraints)>,
+        engine: &TrackedEngine,
+    ) -> Self {
+        loop {
+            let environment = Self::new(facts.clone(), engine).await;
+
+            let (proven, unproven) = conditional
+                .into_iter()
+                .partition::<Vec<_>, _>(|(_, premises)| environment.all_outlive(premises));
+            if proven.is_empty() {
+                return environment;
+            }
+
+            facts.extend(proven.into_iter().map(|(fact, _)| fact));
+            conditional = unproven;
+        }
     }
 
     /// Iterates over the lifetimes the region facts mention, in unspecified
@@ -250,8 +276,8 @@ impl crate::Solver {
         // the to-be-solved instance can mention other lifetimes that doesn't
         // initially appear in `TraitRef`. For instance, if we have a triat-ref
         // `TraitRef['x, 'y]` the instance symbol could potentially write `inst
-        // MyInst['x, 'y, 'z] for TraitRef['x, 'y]` where `'z` is a lifetime that
-        // doesn't appear in the trait-ref.
+        // MyInst['x, 'y, 'z] for TraitRef['x, 'y]` where `'z` is a lifetime
+        // that doesn't appear in the trait-ref.
         let Some(view) = projection.as_instance_associated_view() else {
             return false;
         };
@@ -269,13 +295,6 @@ impl crate::Solver {
         }
         true
     }
-}
-
-/// Collects the outlives predicates among `givens`.
-pub(crate) fn outlives_givens(
-    givens: &[PredicateKind],
-) -> impl Iterator<Item = &OutlivesPredicate> {
-    givens.iter().filter_map(PredicateKind::as_outlives)
 }
 
 #[cfg(test)]

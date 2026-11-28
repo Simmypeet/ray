@@ -1,5 +1,5 @@
 pub mod explain;
-pub mod givens;
+mod givens;
 pub mod inference_generator;
 pub mod instance_resolution;
 pub mod outlives;

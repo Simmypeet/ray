@@ -258,14 +258,9 @@ impl Solver {
         let matching_givens = self
             .givens()
             .iter()
-            .filter_map(|predicate| match predicate {
-                PredicateKind::Marker(predicate) if predicate.marker_id() == goal.marker_id() => {
-                    Some(predicate.implementor().clone())
-                }
-                PredicateKind::AssociatedTypeEquality(_)
-                | PredicateKind::Marker(_)
-                | PredicateKind::Outlives(_) => None,
-            })
+            .filter_map(PredicateKind::as_marker)
+            .filter(|predicate| predicate.marker_id() == goal.marker_id())
+            .map(|predicate| predicate.implementor().clone())
             // we have to collect here because the `eq_without_unify` call below mutably borrows
             // `self`, which prevents us from using the iterator directly
             .collect::<Vec<_>>();

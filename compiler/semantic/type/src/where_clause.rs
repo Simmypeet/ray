@@ -119,7 +119,6 @@ pub enum PredicateKind {
 }
 
 impl PredicateKind {
-    /// Returns the outlives predicate, if this is one.
     #[must_use]
     pub const fn as_outlives(&self) -> Option<&OutlivesPredicate> {
         match self {
@@ -128,12 +127,22 @@ impl PredicateKind {
         }
     }
 
-    /// Returns the associated type equality, if this is one.
+    #[must_use]
+    pub const fn is_equality(&self) -> bool { matches!(self, Self::AssociatedTypeEquality(_)) }
+
     #[must_use]
     pub const fn as_equality(&self) -> Option<&AssociatedTypeEquality> {
         match self {
             Self::AssociatedTypeEquality(equality) => Some(equality),
             Self::Outlives(_) | Self::Marker(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_marker(&self) -> Option<&MarkerPredicate> {
+        match self {
+            Self::Marker(predicate) => Some(predicate),
+            Self::AssociatedTypeEquality(_) | Self::Outlives(_) => None,
         }
     }
 
@@ -264,8 +273,8 @@ pub struct Key {
     pub symbol_id: GlobalSymbolID,
 }
 
-/// Retrieves only the written predicates of a symbol, for computing implied
-/// bounds without cycles; prefer [`get_where_clause`].
+/// Retrieves only the written predicates of a symbol, the implied bounds are
+/// not included; prefer [`get_where_clause`] for most purposes.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
@@ -283,5 +292,16 @@ pub struct DeclaredKey {
 #[value(Interned<[PredicateKind]>)]
 #[extend(by_val, name = get_givens)]
 pub struct GivensKey {
+    pub symbol_id: GlobalSymbolID,
+}
+
+/// Retrieves all the [`get_where_clause`] including those of its parents.
+/// Mostly, you want [`get_givens`] instead.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Interned<[PredicateKind]>)]
+#[extend(by_val, name = get_ambient_predicates)]
+pub struct AmbientKey {
     pub symbol_id: GlobalSymbolID,
 }

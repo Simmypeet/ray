@@ -14,15 +14,48 @@ use crate::{
 pub trait Rewrite: TyFoldable + Sync {
     /// Reduces until no rule matches.
     #[allow(async_fn_in_trait)]
-    async fn rewrite_fixpoint<'x, T: RewriteObserver>(
+    async fn rewrite_fixpoint<'s, T: RewriteObserver>(
         &self,
         engine: &TrackedEngine,
-        rules: impl Iterator<Item = &'x T::Rule> + Clone,
+        rules: impl Iterator<Item = &'s T::Rule> + Clone,
         observer: &mut T,
     ) -> Self
     where
+        T::Rule: 's,
+        Self: Clone + PartialEq;
+
+    /// Reduces the term by using the given [`AssociatedTypeEquality`] rules,
+    /// ignoring any outlives constraints they emit.
+    #[allow(async_fn_in_trait)]
+    async fn normalize_without_outlives(
+        &self,
+        rules: impl Iterator<Item = &AssociatedTypeEquality> + Clone,
+        engine: &TrackedEngine,
+    ) -> Self
+    where
+        Self: Clone + PartialEq;
+
+    /// Reduces the term by using the given [`AssociatedTypeEquality`] rules.
+    #[expect(async_fn_in_trait)]
+    async fn normalize<'x>(
+        &self,
+        rules: impl Iterator<Item = &'x AssociatedTypeEquality> + Clone,
+        engine: &TrackedEngine,
+    ) -> (Self, OutlivesConstraints)
+    where
+        Self: Clone + PartialEq;
+}
+
+impl<T: TyFoldable + Sync> Rewrite for T {
+    async fn rewrite_fixpoint<'s, U: RewriteObserver>(
+        &self,
+        engine: &TrackedEngine,
+        rules: impl Iterator<Item = &'s U::Rule> + Clone,
+        observer: &mut U,
+    ) -> Self
+    where
         Self: Clone + PartialEq,
-        T::Rule: 'x,
+        U::Rule: 's,
     {
         // Folds directly, since one more nested future overflows callers'
         // `Send` checks.
@@ -36,9 +69,52 @@ pub trait Rewrite: TyFoldable + Sync {
 
         normalized
     }
-}
 
-impl<T: TyFoldable + Sync> Rewrite for T {}
+    async fn normalize_without_outlives(
+        &self,
+        rules: impl Iterator<Item = &AssociatedTypeEquality> + Clone,
+        engine: &TrackedEngine,
+    ) -> Self
+    where
+        Self: Clone + PartialEq,
+    {
+        struct Obs;
+
+        impl RewriteObserver for Obs {
+            type Rule = AssociatedTypeEquality;
+
+            fn on_matched(&mut self, _rule: &Self::Rule, _equal_modulo: OutlivesConstraints) {}
+        }
+
+        self.rewrite_fixpoint(engine, rules, &mut Obs).await
+    }
+
+    async fn normalize<'x>(
+        &self,
+        rules: impl Iterator<Item = &'x AssociatedTypeEquality> + Clone,
+        engine: &TrackedEngine,
+    ) -> (Self, OutlivesConstraints)
+    where
+        Self: Clone + PartialEq,
+    {
+        struct Obs {
+            outlives: OutlivesConstraints,
+        }
+
+        impl RewriteObserver for Obs {
+            type Rule = AssociatedTypeEquality;
+
+            fn on_matched(&mut self, _rule: &Self::Rule, equal_modulo: OutlivesConstraints) {
+                self.outlives = std::mem::take(&mut self.outlives).union(equal_modulo);
+            }
+        }
+
+        let mut obs = Obs { outlives: OutlivesConstraints::new() };
+        let normalized = self.rewrite_fixpoint(engine, rules, &mut obs).await;
+
+        (normalized, obs.outlives)
+    }
+}
 
 /// A rewrite rule, which rewrites `left` to `right`.
 pub trait Rule {
@@ -95,6 +171,14 @@ where
 #[derive(Debug, Clone, PartialEq, Eq, Default, StableHash, Encode, Decode, Identifiable)]
 pub struct SaturatedEqualities {
     rules: Vec<ConditionalRule>,
+}
+
+impl SaturatedEqualities {
+    pub fn associated_type_equalities(
+        &self,
+    ) -> impl Iterator<Item = &AssociatedTypeEquality> + Clone {
+        self.rules.iter().map(|rule| &rule.equality)
+    }
 }
 
 /// A rewrite rule, and the lifetime relations it was derived under, which
