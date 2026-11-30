@@ -49,8 +49,7 @@ async fn find_cover(
     engine: &TrackedEngine,
 ) -> Option<Cover> {
     let [wanted] = EffectRow2::view_of(wanted).collect::<Vec<_>>().try_into().unwrap();
-    let greater = EffectRow2::view_of(greater).collect::<Vec<_>>();
-    wanted.find_cover(&greater, engine).await
+    wanted.find_cover(EffectRow2::view_of(greater), engine).await
 }
 
 // input: {} <= r
@@ -280,11 +279,11 @@ async fn only_fixed_labels_take_their_part() {
     let greater_row = sum([fixed_row.clone(), minus(r.clone(), [e], &engine).await], &engine).await;
     let [wanted]: [EntryView<'_>; 1] =
         EffectRow2::view_of(&r).collect::<Vec<_>>().try_into().unwrap();
-    let fixed = EffectRow2::view_of(&fixed_row).collect::<Vec<_>>();
-    let greater = EffectRow2::view_of(&greater_row).collect::<Vec<_>>();
+    let fixed = EffectRow2::view_of(&fixed_row);
+    let greater = EffectRow2::view_of(&greater_row);
 
-    assert!(wanted.find_cover_in(&fixed, &greater, &engine).await.is_some());
-    assert!(wanted.find_cover_in(&[], &greater, &engine).await.is_none());
+    assert!(wanted.find_cover_in(fixed, greater.clone(), &engine).await.is_some());
+    assert!(wanted.find_cover_in(std::iter::empty(), greater, &engine).await.is_none());
 }
 
 // input: r - Yield[a] <= (r - Yield[a]) + (r - Yield[int32])

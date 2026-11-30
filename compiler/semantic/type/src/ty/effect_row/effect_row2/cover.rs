@@ -39,10 +39,10 @@ impl EffectRow2 {
         greater: &Interned<Ty>,
         engine: &TrackedEngine,
     ) -> bool {
-        let greater = Self::view_of(greater).collect::<Vec<_>>();
+        let greater = Self::view_of(greater);
 
         for wanted in Self::view_of(lesser) {
-            if wanted.find_cover(&greater, engine).await.is_none() {
+            if wanted.find_cover(greater.clone(), engine).await.is_none() {
                 return false;
             }
         }
@@ -62,29 +62,29 @@ impl EffectRow2 {
 
 impl<'a> EntryView<'a> {
     /// Returns how `greater` covers this entry; all of `greater` is fixed.
-    pub async fn find_cover(
+    pub async fn find_cover<'g>(
         &self,
-        greater: &[EntryView<'_>],
+        greater: impl Iterator<Item = EntryView<'g>> + Clone,
         engine: &TrackedEngine,
     ) -> Option<Cover> {
-        self.find_cover_in(greater, greater, engine).await
+        self.find_cover_in(greater.clone(), greater, engine).await
     }
 
     /// Returns how `greater` covers this entry, where only `fixed` is known for
     /// good; the rest of `greater` only provides what the labels leave.
-    pub async fn find_cover_in(
+    pub async fn find_cover_in<'f, 'g>(
         &self,
-        fixed: &[EntryView<'_>],
-        greater: &[EntryView<'_>],
+        fixed: impl Iterator<Item = EntryView<'f>> + Clone,
+        greater: impl Iterator<Item = EntryView<'g>> + Clone,
         engine: &TrackedEngine,
     ) -> Option<Cover> {
         self.cover_with_seen(&FxHashSet::default(), fixed, greater, engine).await
     }
 
     /// The labels of `fixed` that capture a part of this entry, and the rest.
-    pub async fn split(
+    pub async fn split<'f>(
         &self,
-        fixed: &[EntryView<'_>],
+        fixed: impl Iterator<Item = EntryView<'f>> + Clone,
         engine: &TrackedEngine,
     ) -> (Vec<EffectLabel>, EntryView<'a>) {
         self.labels_first(&FxHashSet::default(), fixed, engine).await
@@ -92,14 +92,14 @@ impl<'a> EntryView<'a> {
 
     /// `seen` are the points being provided further up, which aren't tried
     /// again: two guarded labels can wait for each other.
-    async fn cover_with_seen(
+    async fn cover_with_seen<'f, 'g>(
         &self,
         seen: &FxHashSet<ErasedLabel>,
-        fixed: &[EntryView<'_>],
-        greater: &[EntryView<'_>],
+        fixed: impl Iterator<Item = EntryView<'f>> + Clone,
+        greater: impl Iterator<Item = EntryView<'g>>,
         engine: &TrackedEngine,
     ) -> Option<Cover> {
-        let matched = self.outright(fixed, engine).await;
+        let matched = self.outright(fixed.clone(), engine).await;
         if !matched.is_empty() {
             return Some(Cover { matched, captured: Vec::new() });
         }
@@ -115,7 +115,11 @@ impl<'a> EntryView<'a> {
 
     /// The bases of the entries of `greater` with the same base that leave out
     /// nothing this entry may have.
-    async fn outright(&self, greater: &[EntryView<'_>], engine: &TrackedEngine) -> Vec<Base> {
+    async fn outright<'g>(
+        &self,
+        greater: impl Iterator<Item = EntryView<'g>>,
+        engine: &TrackedEngine,
+    ) -> Vec<Base> {
         let mut matched = Vec::new();
 
         'entries: for entry in greater {
@@ -131,7 +135,7 @@ impl<'a> EntryView<'a> {
                 }
             }
 
-            matched.push(entry.base.clone().into_owned());
+            matched.push(entry.base.into_owned());
         }
 
         matched
@@ -139,16 +143,16 @@ impl<'a> EntryView<'a> {
 
     /// Takes out of this entry every label of `fixed` it may have and `fixed`
     /// provides, capturing what provides it.
-    async fn labels_first(
+    async fn labels_first<'f>(
         &self,
         seen: &FxHashSet<ErasedLabel>,
-        fixed: &[EntryView<'_>],
+        fixed: impl Iterator<Item = EntryView<'f>> + Clone,
         engine: &TrackedEngine,
     ) -> (Vec<EffectLabel>, EntryView<'a>) {
         let own = self.base.erased_label(engine).await;
 
         let mut points = BTreeSet::new();
-        for entry in fixed {
+        for entry in fixed.clone() {
             points.extend(entry.base.erased_label(engine).await);
         }
 
@@ -173,7 +177,9 @@ impl<'a> EntryView<'a> {
                 guard: self.guard.clone(),
             };
 
-            let found = Box::pin(wanted.cover_with_seen(&point_seen, fixed, fixed, engine)).await;
+            let found =
+                Box::pin(wanted.cover_with_seen(&point_seen, fixed.clone(), fixed.clone(), engine))
+                    .await;
 
             if let Some(found) = found {
                 let labels = found

@@ -20,6 +20,7 @@ mod effect_row2;
 
 pub use effect_row2::{
     AtomState, Base, EffectAtom, EffectRow2, ErasedBase, Family, Guard, LabelOrType, Matching,
+    agree::{AgreementFact, AgreementFacts},
 };
 
 #[derive(
@@ -84,6 +85,11 @@ impl EffectLabel {
 
     #[must_use]
     pub fn has_arguments(&self) -> bool { !self.args.is_empty() }
+
+    /// Returns whether the label is closed and has no place for a lifetime,
+    /// so two labels of its instance always agree.
+    #[must_use]
+    pub fn is_plain(&self) -> bool { self.args.iter().all(Ty::is_plain) }
 
     /// Returns each argument with the variance of its position.
     pub fn arguments_with_variance<'a>(

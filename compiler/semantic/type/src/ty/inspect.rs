@@ -394,6 +394,19 @@ impl Ty {
         Some(lifetimes)
     }
 
+    /// Returns whether the type is closed and has no place for a lifetime, so
+    /// no substitution changes it.
+    #[must_use]
+    pub fn is_plain(&self) -> bool {
+        self.recursive_iter().all(|ty| match ty {
+            Self::Application(application) => !application.is_projection(),
+            Self::EffectRow(_) | Self::EffectRow2(_) => true,
+            Self::Inference(_) | Self::PolyVar(_) | Self::SelfInstance(_) | Self::Lifetime(_) => {
+                false
+            }
+        })
+    }
+
     /// Returns whether the type mentions any polymorphic variable.
     #[must_use]
     pub fn contains_poly_var(&self) -> bool {

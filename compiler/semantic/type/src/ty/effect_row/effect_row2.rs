@@ -18,6 +18,7 @@ use crate::{
     },
 };
 
+pub mod agree;
 pub mod cover;
 
 /// An opaque effect row atom, which we can't look inside what's in it
@@ -751,8 +752,31 @@ pub struct EntryView<'a> {
     guard: Cow<'a, BTreeSet<ErasedLabel>>,
 }
 
+/// A term held on its own, outside any row.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct Entry {
+    base: Base,
+    guard: BTreeSet<ErasedLabel>,
+}
+
+impl Entry {
+    #[must_use]
+    pub const fn view(&self) -> EntryView<'_> {
+        EntryView { base: Cow::Borrowed(&self.base), guard: Cow::Borrowed(&self.guard) }
+    }
+}
+
+impl EntryView<'_> {
+    #[must_use]
+    pub fn into_entry(self) -> Entry {
+        Entry { base: self.base.into_owned(), guard: self.guard.into_owned() }
+    }
+}
+
 impl EffectRow2 {
-    pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> {
+    pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> + Clone {
         self.families.values().flat_map(|fam| {
             fam.guards.iter().map(move |guard| EntryView {
                 base: Cow::Borrowed(&fam.representative),
@@ -762,7 +786,7 @@ impl EffectRow2 {
     }
 
     /// The entries of the row `ty`, which may be a lone atom.
-    pub fn view_of(ty: &Interned<Ty>) -> impl Iterator<Item = EntryView<'_>> {
+    pub fn view_of(ty: &Interned<Ty>) -> impl Iterator<Item = EntryView<'_>> + Clone {
         let (row, atom) = match &**ty {
             Ty::EffectRow2(row) => (Some(row), None),
             Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => (None, Some(ty)),

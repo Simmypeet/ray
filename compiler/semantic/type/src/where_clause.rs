@@ -6,8 +6,9 @@ use rayc_qbice::TrackedEngine;
 use rayc_symbol::{GlobalSymbolID, name::get_qualified_name};
 
 use crate::{
+    constraint::outlives::OutlivesConstraints,
     fold::{TyFoldable, TyFolder, fold_pair},
-    ty::Ty,
+    ty::{Ty, effect_row::AgreementFacts},
 };
 
 /// An equality between types, including associated type projections.
@@ -108,6 +109,35 @@ impl TyFoldable for OutlivesPredicate {
     }
 }
 
+/// A requirement that two effect rows give each instance they share the
+/// same label.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct AgreementPredicate {
+    left: Interned<Ty>,
+    right: Interned<Ty>,
+}
+
+impl AgreementPredicate {
+    #[must_use]
+    pub const fn new(left: Interned<Ty>, right: Interned<Ty>) -> Self { Self { left, right } }
+
+    #[must_use]
+    pub const fn left(&self) -> &Interned<Ty> { &self.left }
+
+    #[must_use]
+    pub const fn right(&self) -> &Interned<Ty> { &self.right }
+}
+
+impl TyFoldable for AgreementPredicate {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        fold_pair(&self.left, &self.right, folder, engine)
+            .await
+            .map(|(left, right)| Self::new(left, right))
+    }
+}
+
 /// The requirement expressed by a where-clause predicate.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
@@ -116,6 +146,7 @@ pub enum PredicateKind {
     AssociatedTypeEquality(AssociatedTypeEquality),
     Marker(MarkerPredicate),
     Outlives(OutlivesPredicate),
+    Agreement(AgreementPredicate),
 }
 
 impl PredicateKind {
@@ -123,7 +154,7 @@ impl PredicateKind {
     pub const fn as_outlives(&self) -> Option<&OutlivesPredicate> {
         match self {
             Self::Outlives(predicate) => Some(predicate),
-            Self::AssociatedTypeEquality(_) | Self::Marker(_) => None,
+            Self::AssociatedTypeEquality(_) | Self::Marker(_) | Self::Agreement(_) => None,
         }
     }
 
@@ -134,7 +165,7 @@ impl PredicateKind {
     pub const fn as_equality(&self) -> Option<&AssociatedTypeEquality> {
         match self {
             Self::AssociatedTypeEquality(equality) => Some(equality),
-            Self::Outlives(_) | Self::Marker(_) => None,
+            Self::Outlives(_) | Self::Marker(_) | Self::Agreement(_) => None,
         }
     }
 
@@ -142,7 +173,15 @@ impl PredicateKind {
     pub const fn as_marker(&self) -> Option<&MarkerPredicate> {
         match self {
             Self::Marker(predicate) => Some(predicate),
-            Self::AssociatedTypeEquality(_) | Self::Outlives(_) => None,
+            Self::AssociatedTypeEquality(_) | Self::Outlives(_) | Self::Agreement(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_agreement(&self) -> Option<&AgreementPredicate> {
+        match self {
+            Self::Agreement(predicate) => Some(predicate),
+            Self::AssociatedTypeEquality(_) | Self::Marker(_) | Self::Outlives(_) => None,
         }
     }
 
@@ -164,6 +203,11 @@ impl PredicateKind {
                 let bound = predicate.greater().display(engine).await;
                 format!("`{subject}` must outlive `{bound}`")
             }
+            Self::Agreement(predicate) => {
+                let left = predicate.left().display(engine).await;
+                let right = predicate.right().display(engine).await;
+                format!("`{left}` must agree with `{right}`")
+            }
         }
     }
 }
@@ -177,6 +221,9 @@ impl TyFoldable for PredicateKind {
             Self::Marker(predicate) => predicate.fold_with(folder, engine).await.map(Self::Marker),
             Self::Outlives(predicate) => {
                 predicate.fold_with(folder, engine).await.map(Self::Outlives)
+            }
+            Self::Agreement(predicate) => {
+                predicate.fold_with(folder, engine).await.map(Self::Agreement)
             }
         }
     }
@@ -284,12 +331,52 @@ pub struct DeclaredKey {
     pub symbol_id: GlobalSymbolID,
 }
 
-/// Retrieves all the predicates that's assumed to hold at a particular site.
-/// All the predicates and equalities shall be normalized and saturated.
+/// What holds at a site: normalized predicates, with each agreement settled
+/// into facts of entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub struct Givens {
+    predicates: Vec<PredicateKind>,
+    agreements: AgreementFacts,
+}
+
+impl Givens {
+    /// Adds a normalized predicate. Returns the lifetime relations an
+    /// agreement requires, which the where clause must state.
+    pub async fn push(
+        &mut self,
+        predicate: PredicateKind,
+        engine: &TrackedEngine,
+    ) -> OutlivesConstraints {
+        // settled only now: folding can turn an entry back into a row
+        if let Some(agreement) = predicate.as_agreement() {
+            let (mut required, facts) = agreement.settle(engine).await;
+
+            for fact in facts {
+                required = required.union(self.agreements.insert(fact, engine).await);
+            }
+
+            return required;
+        }
+
+        self.predicates.push(predicate);
+        OutlivesConstraints::new()
+    }
+
+    #[must_use]
+    pub fn predicates(&self) -> impl ExactSizeIterator<Item = &PredicateKind> + Clone {
+        self.predicates.iter()
+    }
+
+    #[must_use]
+    pub const fn agreements(&self) -> &AgreementFacts { &self.agreements }
+}
+
+/// Retrieves the [`Givens`] at a particular site. All the predicates and
+/// equalities shall be normalized and saturated.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
-#[value(Interned<[PredicateKind]>)]
+#[value(Interned<Givens>)]
 #[extend(by_val, name = get_givens)]
 pub struct GivensKey {
     pub symbol_id: GlobalSymbolID,
