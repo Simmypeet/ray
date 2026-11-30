@@ -367,6 +367,10 @@ impl Givens {
         self.predicates.iter()
     }
 
+    pub fn equalities(&self) -> impl Iterator<Item = &AssociatedTypeEquality> + Clone {
+        self.predicates.iter().filter_map(PredicateKind::as_equality)
+    }
+
     #[must_use]
     pub const fn agreements(&self) -> &AgreementFacts { &self.agreements }
 }

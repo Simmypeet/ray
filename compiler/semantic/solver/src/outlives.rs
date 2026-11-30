@@ -36,7 +36,7 @@ pub async fn outlives_environment_executor(
     engine: &TrackedEngine,
 ) -> Interned<OutlivesEnvironment> {
     let givens = engine.get_givens(site).await;
-    engine.intern(OutlivesEnvironment::from_givens(givens.iter(), engine).await)
+    engine.intern(OutlivesEnvironment::from_givens(givens.predicates(), engine).await)
 }
 
 #[distributed_slice(RAY_PROGRAM)]

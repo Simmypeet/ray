@@ -72,8 +72,9 @@ impl Solver {
                                 premise,
                             )),
 
-                            // An outlives premise always holds.
+                            // An outlives or agreement premise always holds.
                             PredicateKind::Outlives(_)
+                            | PredicateKind::Agreement(_)
                             | PredicateKind::AssociatedTypeEquality(_) => None,
                         })
                         .collect()

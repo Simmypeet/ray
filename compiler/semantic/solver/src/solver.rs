@@ -8,7 +8,7 @@ use rayc_type::{
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{InferenceConstraint, Ty, TyKind, inference::Inference},
-    where_clause::{AssociatedTypeEquality, PredicateKind, get_givens},
+    where_clause::{AgreementPredicate, AssociatedTypeEquality, Givens, PredicateKind, get_givens},
 };
 
 use crate::{
@@ -82,7 +82,7 @@ pub struct Solver {
     site: GlobalSymbolID,
     instance_resolution: InstanceResolutionState,
     marker_entailment: MarkerEntailmentState,
-    givens: Interned<[PredicateKind]>,
+    givens: Interned<Givens>,
 
     /// The outlives facts visible at `site`; see [`OutlivesEnvironment`].
     outlives_environment: Interned<OutlivesEnvironment>,
@@ -153,7 +153,34 @@ impl Solver {
                 self.entails_marker_predicate(predicate.clone()).await.holds()
             }
             PredicateKind::Outlives(predicate) => self.entails_outlives(predicate).await,
+            PredicateKind::Agreement(predicate) => self.entails_agreement(predicate).await,
         }
+    }
+
+    /// Returns the lifetime relations under which the given agreements prove
+    /// `predicate`, or `None` if they don't.
+    pub async fn agreement_outlives(
+        &self,
+        predicate: &AgreementPredicate,
+    ) -> Option<OutlivesConstraints> {
+        let predicate = self.normalize(predicate).await;
+        let facts = self.givens.agreements();
+        predicate.entailed_by(facts, &self.engine).await
+    }
+
+    /// Returns whether the givens prove `predicate`, lifetimes included.
+    pub async fn entails_agreement(&mut self, predicate: &AgreementPredicate) -> bool {
+        let Some(required) = self.agreement_outlives(predicate).await else {
+            return false;
+        };
+
+        for outlives in required.iter() {
+            if !self.entails_outlives(outlives).await {
+                return false;
+            }
+        }
+
+        true
     }
 
     /// Matches an instance head against an expected trait reference, binding
@@ -304,7 +331,9 @@ impl Solver {
     /// The normalized givens visible at this solver's site, nearest scope
     /// first.
     #[must_use]
-    pub fn givens(&self) -> &[PredicateKind] { &self.givens }
+    pub fn givens(&self) -> impl ExactSizeIterator<Item = &PredicateKind> + Clone {
+        self.givens.predicates()
+    }
 
     #[must_use]
     pub const fn engine(&self) -> &TrackedEngine { &self.engine }
@@ -333,13 +362,7 @@ impl Solver {
 
         let mut obs = CollectOutlives;
 
-        value
-            .rewrite_fixpoint(
-                self.engine(),
-                self.givens.iter().filter_map(|x| x.as_equality()),
-                &mut obs,
-            )
-            .await
+        value.rewrite_fixpoint(self.engine(), self.givens.equalities(), &mut obs).await
     }
 
     /// Like [`Self::normalize`], but also returns the outlives constraints
@@ -362,13 +385,8 @@ impl Solver {
 
         let mut obs = CollectOutlives { outlives: OutlivesConstraints::new() };
 
-        let normalized = value
-            .rewrite_fixpoint(
-                self.engine(),
-                self.givens.iter().filter_map(|x| x.as_equality()),
-                &mut obs,
-            )
-            .await;
+        let normalized =
+            value.rewrite_fixpoint(self.engine(), self.givens.equalities(), &mut obs).await;
 
         (normalized, obs.outlives)
     }
@@ -418,8 +436,8 @@ impl Solver {
         let (givens, outlives_environment) = match givens {
             Some(givens) => {
                 let givens = normalize_and_saturate_givens(&givens, &engine).await;
-                let outlives_environment =
-                    engine.intern(OutlivesEnvironment::from_givens(givens.iter(), &engine).await);
+                let outlives_environment = engine
+                    .intern(OutlivesEnvironment::from_givens(givens.predicates(), &engine).await);
                 (givens, outlives_environment)
             }
             None => (engine.get_givens(site).await, engine.get_outlives_environment(site).await),

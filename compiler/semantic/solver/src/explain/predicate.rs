@@ -44,7 +44,9 @@ impl Solver {
                 }
                 self.explain_marker(marker.clone()).await
             }
-            PredicateKind::AssociatedTypeEquality(_) | PredicateKind::Outlives(_) => None,
+            PredicateKind::AssociatedTypeEquality(_)
+            | PredicateKind::Outlives(_)
+            | PredicateKind::Agreement(_) => None,
         }
     }
 }

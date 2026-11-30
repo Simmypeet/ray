@@ -257,7 +257,6 @@ impl Solver {
         // without allowing entailment to bind either side.
         let matching_givens = self
             .givens()
-            .iter()
             .filter_map(PredicateKind::as_marker)
             .filter(|predicate| predicate.marker_id() == goal.marker_id())
             .map(|predicate| predicate.implementor().clone())
@@ -352,7 +351,9 @@ impl Solver {
             // Lifetimes never decide marker entailment, so
             // an outlives premise, such as a bound implied by
             // the implementor, is not checked here.
-            PredicateKind::Outlives(_) => MarkerEntailment::Holds,
+            // An agreement is implied by naming the head, which is checked
+            // where it's named.
+            PredicateKind::Outlives(_) | PredicateKind::Agreement(_) => MarkerEntailment::Holds,
 
             // shouldn't happen because marker implementation predicates can only
             // be marker predicates

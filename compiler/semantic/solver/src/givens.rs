@@ -4,7 +4,7 @@ use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 use rayc_type::{
     rewrite::{Rewrite, SaturatedEqualities},
-    where_clause::PredicateKind,
+    where_clause::{Givens, PredicateKind},
 };
 
 // we manually enforce `Send` here so that it doesn't overflow the callers'
@@ -13,7 +13,7 @@ use rayc_type::{
 pub(crate) fn normalize_and_saturate_givens<'a>(
     givens: &'a [PredicateKind],
     engine: &'a TrackedEngine,
-) -> impl Future<Output = Interned<[PredicateKind]>> + Send + 'a {
+) -> impl Future<Output = Interned<Givens>> + Send + 'a {
     async move {
         let equalities = SaturatedEqualities::saturate(
             givens.iter().filter_map(PredicateKind::as_equality).cloned(),
@@ -21,23 +21,20 @@ pub(crate) fn normalize_and_saturate_givens<'a>(
         )
         .await;
 
-        let mut normalized = Vec::new();
+        let mut normalized = Givens::default();
 
         for given in givens.iter().filter(|x| !x.is_equality()) {
-            normalized.push(
-                given
-                    .normalize_without_outlives(equalities.associated_type_equalities(), engine)
-                    .await,
-            );
+            let given = given
+                .normalize_without_outlives(equalities.associated_type_equalities(), engine)
+                .await;
+            normalized.push(given, engine).await;
         }
 
-        normalized.extend(
-            equalities
-                .associated_type_equalities()
-                .cloned()
-                .map(PredicateKind::AssociatedTypeEquality),
-        );
+        for equality in equalities.associated_type_equalities() {
+            let equality = PredicateKind::AssociatedTypeEquality(equality.clone());
+            normalized.push(equality, engine).await;
+        }
 
-        engine.intern_unsized(normalized)
+        engine.intern(normalized)
     }
 }
