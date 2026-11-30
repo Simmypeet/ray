@@ -34,6 +34,15 @@ impl TraitRef {
     #[must_use]
     pub const fn args(&self) -> &Args { &self.args }
 
+    /// Returns the argument when there's exactly one, as for a trait of a
+    /// single type.
+    #[must_use]
+    pub fn single_argument(&self) -> Option<&Interned<Ty>> {
+        let mut args = self.args.interned_iter();
+        let argument = args.next()?;
+        args.next().is_none().then_some(argument)
+    }
+
     /// Whether any argument recursively contains an inference variable.
     #[must_use]
     pub fn contains_inference(&self) -> bool { self.args.contains_inference() }
@@ -94,6 +103,19 @@ impl Display for TraitRefDisplay<'_> {
 #[value(Option<TraitRef>)]
 #[extend(by_val, name = get_instance_trait_ref)]
 pub struct InstanceTraitRefKey {
+    /// A `SymbolKind::Instance` symbol.
+    pub symbol_id: GlobalSymbolID,
+}
+
+/// Retrieves the trait reference of an instance symbol, normalized by the
+/// instance's own given equalities. The instance's givens depend on
+/// [`InstanceTraitRefKey`], so the normalized head is a query of its own.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Option<TraitRef>)]
+#[extend(by_val, name = get_normalized_instance_trait_ref)]
+pub struct NormalizedInstanceTraitRefKey {
     /// A `SymbolKind::Instance` symbol.
     pub symbol_id: GlobalSymbolID,
 }
