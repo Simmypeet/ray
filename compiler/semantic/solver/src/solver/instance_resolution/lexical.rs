@@ -46,12 +46,9 @@ pub(super) async fn resolve(
             term: Ty::new_poly_var(*candidate, solver.engine()),
             outlives: std::mem::take(outlives),
         }),
-        [_, _, ..] => {
-            solver.record_instance(|recorder| {
-                let givens = candidates.iter().map(|(candidate, _)| *candidate).collect();
-                recorder.leaf(required, Leaf::AmbiguousLexical(givens));
-            });
-            Err(InstanceResolutionError::Failed)
-        }
+        [_, _, ..] => Err(solver.leaf_failure(required, || {
+            let givens = candidates.iter().map(|(candidate, _)| *candidate).collect();
+            Leaf::AmbiguousLexical(givens)
+        })),
     }
 }

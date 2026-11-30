@@ -1,7 +1,7 @@
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::trait_ref::{TraitRef, get_instance_trait_ref};
 
-use super::{InstanceResolutionError, InstanceResolutionResult, ResolvedInstance};
+use super::{InstanceResolutionResult, ResolvedInstance};
 use crate::{Solver, explain::Leaf};
 
 #[derive(Debug)]
@@ -38,15 +38,12 @@ pub(super) async fn select(
     match maxima.as_slice() {
         [winner] => Ok(candidates.remove(*winner).resolved),
         [] => unreachable!("a non-empty finite partial order has a maximal element"),
-        [_, _, ..] => {
-            solver.record_instance(|recorder| {
-                let mut ambiguous =
-                    maxima.iter().map(|index| candidates[*index].instance_id).collect::<Vec<_>>();
-                ambiguous.sort_unstable();
-                recorder.leaf(required, Leaf::AmbiguousGlobal(ambiguous));
-            });
-            Err(InstanceResolutionError::Failed)
-        }
+        [_, _, ..] => Err(solver.leaf_failure(required, || {
+            let mut ambiguous =
+                maxima.iter().map(|index| candidates[*index].instance_id).collect::<Vec<_>>();
+            ambiguous.sort_unstable();
+            Leaf::AmbiguousGlobal(ambiguous)
+        })),
     }
 }
 

@@ -27,9 +27,7 @@ use super::{
     BuiltInMarkerRule, CandidateFailure, CoroutineSavedLocal, DropComponent, Goal, Leaf,
     ProofFailure, Reason, Step, StructuralComponent,
 };
-use crate::instance_resolution::{
-    InstanceResolutionCycle, InstanceResolutionFrame, InstanceResolutionLimit,
-};
+use crate::solver::{InstanceResolutionCycle, InstanceResolutionFrame, InstanceResolutionLimit};
 
 /// The most step notes shown for one chain. A longer chain shows its first
 /// [`HEAD_STEPS`] and last [`TAIL_STEPS`] steps.
@@ -216,6 +214,7 @@ impl Leaf {
             | Self::NegativeImplementation(_)
             | Self::BuiltIn(_)
             | Self::Opaque
+            | Self::Overflow { .. }
             | Self::Unexplained => Headline::NoInstance,
             Self::AmbiguousLexical(_) => Headline::AmbiguousLexical,
             Self::AmbiguousGlobal(_) => Headline::AmbiguousGlobal,
@@ -239,6 +238,7 @@ impl Leaf {
             Self::NegativeImplementation(_) => "is excluded by a negative implementation",
             Self::BuiltIn(_) => "is never satisfied",
             Self::Opaque => "is not known to hold",
+            Self::Overflow { .. } => "is too deep to decide",
             Self::Unexplained => "does not hold",
         }
     }
@@ -481,6 +481,9 @@ impl Explanation {
             Leaf::Cycle(cycle) => self.cycle(engine, cycle).await,
             Leaf::Limit { limit, recent_goals } => self.limit(engine, *limit, recent_goals).await,
             Leaf::NotReady | Leaf::Unexplained => {}
+            Leaf::Overflow { limit } => {
+                self.help = Some(format!("the search stopped at its depth limit of {limit}"));
+            }
             Leaf::NegativeImplementation(implementation_id) => self.note(
                 format!(
                     "`{}` is excluded by this negative implementation",

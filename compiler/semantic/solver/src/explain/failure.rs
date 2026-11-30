@@ -8,9 +8,7 @@ use rayc_semantic_element::{
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{poly_var::GlobalPolyVarID, trait_ref::TraitRef, where_clause::MarkerPredicate};
 
-use crate::instance_resolution::{
-    InstanceResolutionCycle, InstanceResolutionFrame, InstanceResolutionLimit,
-};
+use crate::solver::{InstanceResolutionCycle, InstanceResolutionFrame, InstanceResolutionLimit};
 
 /// A goal the solver was asked to prove.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
@@ -92,6 +90,7 @@ impl Reason {
                 | Leaf::DropPlan(_)
                 | Leaf::Limit { .. }
                 | Leaf::NotReady
+                | Leaf::Overflow { .. }
                 | Leaf::NegativeImplementation(_)
                 | Leaf::BuiltIn(_)
                 | Leaf::Opaque
@@ -107,9 +106,6 @@ impl Reason {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct CandidateFailure {
     instance_id: GlobalSymbolID,
-
-    /// Either a given that failed, as [`Reason::Requires`] with
-    /// [`Step::InstanceGiven`], or a [`Leaf::UndeterminedParameter`].
     reason: Reason,
 }
 
@@ -286,6 +282,9 @@ pub enum Leaf {
     /// No marker rule applies to the type, and no given provides the goal:
     /// the type is a type variable, a reference or a pointer.
     Opaque,
+
+    /// The marker goal nests deeper than the search's depth limit.
+    Overflow { limit: usize },
 
     /// The marker goal fails, but its failing premise is not known.
     Unexplained,

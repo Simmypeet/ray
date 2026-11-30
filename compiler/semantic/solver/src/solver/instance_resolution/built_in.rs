@@ -106,8 +106,9 @@ impl Solver {
             TraitRef::new(coroutine_trait, Args::new([coroutine.clone()], self.engine()));
 
         let step = Step::ContinuationCoroutine;
-        let resolution =
-            Box::pin(self.resolve_instance_from(coroutine_requirement, Some(step))).await;
+        let resolution = Box::pin(self.resolve_instance_from(&coroutine_requirement, Some(step)))
+            .await
+            .map_err(|error| error.through_part(step, required));
         Some(resolution.map(|resolved| {
             let (coroutine_instance, obligations, outlives) = resolved.into_parts();
             let term = Ty::new_continuation_def_instance(
@@ -172,11 +173,7 @@ impl Solver {
         let elements = tuple.as_tuple_view()?.args();
 
         let resolution = self
-            .resolve_element_drop_instances(
-                elements,
-                required.trait_id(),
-                DropComponent::TupleElement,
-            )
+            .resolve_element_drop_instances(elements, required, DropComponent::TupleElement)
             .await;
         Some(resolution.map(|resolved| {
             let term =
@@ -199,11 +196,7 @@ impl Solver {
         let captures = captured_tuple.as_tuple_view()?.args();
 
         let resolution = self
-            .resolve_element_drop_instances(
-                captures,
-                required.trait_id(),
-                DropComponent::ClosureCapture,
-            )
+            .resolve_element_drop_instances(captures, required, DropComponent::ClosureCapture)
             .await;
         Some(resolution.map(|resolved| {
             let term =
@@ -233,11 +226,7 @@ impl Solver {
         }
 
         let resolution = self
-            .resolve_element_drop_instances(
-                &upvars,
-                required.trait_id(),
-                DropComponent::CoroutineUpvar,
-            )
+            .resolve_element_drop_instances(&upvars, required, DropComponent::CoroutineUpvar)
             .await;
 
         Some(resolution.map(|resolved| {
@@ -247,12 +236,12 @@ impl Solver {
         }))
     }
 
-    /// Resolves one `Drop` dictionary per element, naming the failing element
-    /// through `component`.
+    /// Resolves one `Drop` dictionary per element of the dictionary
+    /// `required`, naming the failing element through `component`.
     async fn resolve_element_drop_instances(
         &mut self,
         elements: &[Interned<Ty>],
-        drop_trait: GlobalSymbolID,
+        required: &TraitRef,
         component: fn(usize) -> DropComponent,
     ) -> Result<ResolvedElementInstances, InstanceResolutionError> {
         let mut resolved = ResolvedElementInstances::with_capacity(elements.len());
@@ -262,9 +251,12 @@ impl Solver {
         Box::pin(async move {
             for (index, element) in elements.iter().enumerate() {
                 let element_requirement =
-                    TraitRef::new(drop_trait, Args::new([element.clone()], self.engine()));
+                    TraitRef::new(required.trait_id(), Args::new([element.clone()], self.engine()));
                 let step = Step::DropComponent(component(index));
-                let element = self.resolve_instance_from(element_requirement, Some(step)).await?;
+                let element = self
+                    .resolve_instance_from(&element_requirement, Some(step))
+                    .await
+                    .map_err(|error| error.through_part(step, required))?;
                 resolved.push(element);
             }
 
@@ -287,28 +279,21 @@ impl Solver {
             DropPlan::Explicit(instance_id) => {
                 Some(self.resolve_planned_explicit_drop(required, *instance_id).await)
             }
-            DropPlan::Linear => {
-                self.record_instance(|recorder| recorder.leaf(required, Leaf::LinearType));
-                Some(Err(InstanceResolutionError::Failed))
-            }
+            DropPlan::Linear => Some(Err(self.leaf_failure(required, || Leaf::LinearType))),
             DropPlan::CannotDerive(error) => {
-                self.record_instance(|recorder| {
-                    recorder.leaf(required, Leaf::DropPlan(error.clone()));
-                });
-                Some(Err(InstanceResolutionError::Failed))
+                Some(Err(self.leaf_failure(required, || Leaf::DropPlan(error.clone()))))
             }
             DropPlan::Generated(generated) => {
-                let drop_trait = required.trait_id();
-                Some(self.resolve_planned_generated_drop(nominal, generated, drop_trait).await)
+                Some(self.resolve_planned_generated_drop(required, nominal, generated).await)
             }
         }
     }
 
     async fn resolve_planned_generated_drop(
         &mut self,
+        required: &TraitRef,
         nominal: Interned<Ty>,
         generated: &GeneratedDropPlan,
-        drop_trait: GlobalSymbolID,
     ) -> InstanceResolutionResult {
         let adt = nominal.as_adt_view().expect("a nominal type must be a struct or an enum");
 
@@ -325,9 +310,13 @@ impl Solver {
 
             for (index, ty) in generated.requirements().iter().enumerate() {
                 let ty = ty.apply_subst_or_clone(&substitution, &engine).await;
-                let requirement = TraitRef::new(drop_trait, Args::new([ty], &engine));
+                let requirement = TraitRef::new(required.trait_id(), Args::new([ty], &engine));
                 let step = Step::DropComponent(DropComponent::DropPlanRequirement(index));
-                external.push(self.resolve_instance_from(requirement, Some(step)).await?);
+                let resolved = self
+                    .resolve_instance_from(&requirement, Some(step))
+                    .await
+                    .map_err(|error| error.through_part(step, required))?;
+                external.push(resolved);
             }
 
             let term =
@@ -343,25 +332,21 @@ impl Solver {
         instance_id: GlobalSymbolID,
     ) -> InstanceResolutionResult {
         let Some(candidate) = candidates::selected(self, required, instance_id).await else {
-            self.record_instance(|recorder| recorder.candidates_failed(required));
-            return Err(InstanceResolutionError::Failed);
+            return Err(self.candidate_failures().into_error(required));
         };
 
         // Reuse normal premise and where-clause instantiation, but never
         // collect or rank any other global instance for this nominal type.
         match self.resolve_candidate(candidate).await {
             Ok(resolved) => Ok(resolved),
-            Err(failure) => {
-                if let Some(err) = failure.as_limit_error() {
-                    return Err(err.clone());
+            Err(failure) => match failure.try_into_limit_error() {
+                Ok(limit) => Err(limit),
+                Err(failure) => {
+                    let mut failures = self.candidate_failures();
+                    failures.push(instance_id, failure);
+                    Err(failures.into_error(required))
                 }
-
-                self.record_instance(|recorder| {
-                    recorder.candidate_failed(instance_id, &failure);
-                    recorder.candidates_failed(required);
-                });
-                Err(InstanceResolutionError::Failed)
-            }
+            },
         }
     }
 

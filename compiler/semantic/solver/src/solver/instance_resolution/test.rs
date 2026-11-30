@@ -180,7 +180,7 @@ async fn invalid_nominal_drop_plan_cannot_resolve() {
     let mut solver = Solver::with_givens(engine, site, []).await;
 
     let error = solver.resolve_instance(required.clone()).await.unwrap_err();
-    assert_eq!(error, InstanceResolutionError::Failed);
+    assert_eq!(error, InstanceResolutionError::Failed(None));
 
     let leaf = Leaf::DropPlan(DropPlanError::NonConvergentRequirements);
     assert_eq!(

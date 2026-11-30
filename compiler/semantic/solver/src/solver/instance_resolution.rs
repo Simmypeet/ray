@@ -13,7 +13,6 @@ use rayc_type::{
 mod built_in;
 mod candidates;
 mod error;
-mod explain;
 mod lexical;
 mod ranking;
 mod resolved;
@@ -21,10 +20,9 @@ mod resolved;
 use candidates::InstanceCandidate;
 use error::InstanceCandidateFailure;
 pub use error::{
-    InstanceResolutionCycle, InstanceResolutionError, InstanceResolutionFrame,
+    Explained, InstanceResolutionCycle, InstanceResolutionError, InstanceResolutionFrame,
     InstanceResolutionLimit,
 };
-use explain::InstanceRecorder;
 use lexical::LexicalResolution;
 use ranking::ViableInstance;
 use resolved::extend_unique_obligations;
@@ -70,7 +68,9 @@ pub(crate) struct InstanceResolutionState {
     max_candidate_visits: usize,
     remaining_candidate_visits: usize,
     goals: GoalStack<TraitRef, InstanceResolutionResult>,
-    recorder: Option<InstanceRecorder>,
+
+    /// Whether failures carry why they failed.
+    explaining: bool,
 }
 
 impl InstanceResolutionState {
@@ -80,20 +80,23 @@ impl InstanceResolutionState {
             max_candidate_visits: limits.max_candidate_visits,
             remaining_candidate_visits: limits.max_candidate_visits,
             goals: GoalStack::new(limits.max_depth),
-            recorder: None,
+            explaining: false,
         }
     }
 
-    const fn recorder(&mut self) -> Option<&mut InstanceRecorder> { self.recorder.as_mut() }
+    const fn explaining(&self) -> bool { self.explaining }
 
-    fn start_recording(&mut self) {
-        assert!(self.goals.is_empty(), "a goal is recorded between root goals");
+    /// Explains the failures from now on, resolving the memoized ones again.
+    fn start_explaining(&mut self) {
+        assert!(self.goals.is_empty(), "a goal is explained between root goals");
         self.goals.forget(Result::is_ok);
-        self.recorder = Some(InstanceRecorder::default());
+        self.explaining = true;
     }
 
-    const fn stop_recording(&mut self) -> InstanceRecorder {
-        self.recorder.take().expect("recording must have started")
+    /// Stops explaining, forgetting the explained failures.
+    fn stop_explaining(&mut self) {
+        self.goals.forget(Result::is_ok);
+        self.explaining = false;
     }
 
     /// Returns a cached completion, diagnoses an exact cycle, or pushes the
@@ -106,19 +109,19 @@ impl InstanceResolutionState {
         let active = match self.goals.enter(goal.clone(), introduced_by) {
             Entered::Memoized(resolution) => return Ok(EnteredInstanceGoal::Memoized(resolution)),
             Entered::Repeated(start) => {
-                if let Some(recorder) = &mut self.recorder {
+                let cycle = self.explaining.then(|| {
                     let path = self.goals.frames_from(start);
-                    let path = Self::with_entered(path, goal, introduced_by);
-                    recorder.cycle(InstanceResolutionCycle::new(path));
-                }
-                return Err(InstanceResolutionError::Failed);
+                    Explained::cycle(InstanceResolutionCycle::new(Self::with_entered(
+                        path,
+                        goal,
+                        introduced_by,
+                    )))
+                });
+                return Err(InstanceResolutionError::Failed(cycle));
             }
             Entered::TooDeep => {
                 let recent_goals = Self::with_entered(self.goals.frames(), goal, introduced_by);
                 let limit = InstanceResolutionLimit::Depth { limit: self.goals.max_depth() };
-                if let Some(recorder) = &mut self.recorder {
-                    recorder.limit(limit, &recent_goals);
-                }
                 return Err(InstanceResolutionError::Limit { limit, recent_goals });
             }
             Entered::Active(active) => active,
@@ -164,9 +167,6 @@ impl InstanceResolutionState {
                     InstanceResolutionFrame::new(goal.clone(), introduced_by)
                 })
                 .collect::<Vec<_>>();
-            if let Some(recorder) = &mut self.recorder {
-                recorder.limit(limit, &recent_goals);
-            }
             return Err(InstanceResolutionError::Limit { limit, recent_goals });
         }
 
@@ -179,32 +179,18 @@ impl Solver {
     /// Resolves a ground trait requirement to a dictionary term and the
     /// instantiated predicates required by its proof tree.
     pub async fn resolve_instance(&mut self, required: TraitRef) -> InstanceResolutionResult {
-        self.resolve_instance_from(required, None).await
+        self.resolve_instance_from(&required, None).await
     }
 
     pub(crate) async fn resolve_instance_from(
         &mut self,
-        required: TraitRef,
+        required: &TraitRef,
         introduced_by: Option<Step>,
     ) -> InstanceResolutionResult {
-        if let Some(recorder) = self.instance_resolution.recorder() {
-            recorder.open();
-        }
-
-        // Normalizing the requirement through a given equality that matches
-        // it modulo lifetimes relates those lifetimes. The resolution relies
-        // on that normalization, so it requires the constraints too.
-        let (required, normalization_outlives) = self.normalize_with_outlives(&required).await;
-        let result = self
-            .resolve_normalized_instance(required, introduced_by)
+        let (required, normalization_outlives) = self.normalize_with_outlives(required).await;
+        self.resolve_normalized_instance(required, introduced_by)
             .await
-            .map(|resolved| resolved.with_outlives(normalization_outlives));
-
-        if let Some(recorder) = self.instance_resolution.recorder() {
-            recorder.close(introduced_by, &result);
-        }
-
-        result
+            .map(|resolved| resolved.with_outlives(normalization_outlives))
     }
 
     async fn resolve_normalized_instance(
@@ -212,34 +198,21 @@ impl Solver {
         required: TraitRef,
         introduced_by: Option<Step>,
     ) -> InstanceResolutionResult {
-        // A dictionary that its type alone determines is resolved without
-        // waiting for the rest of the requirement to be inferred.
         if let Some(resolution) = self.resolve_early_built_in_instance(&required).await {
             return resolution;
         }
 
-        // Lifetimes never decide which instance is selected.
         if required.contains_non_lifetime_inference() {
-            self.record_instance(|recorder| recorder.not_ready(&required));
             return Err(InstanceResolutionError::NotReady);
         }
         if required.contains_error() {
-            self.record_instance(|recorder| recorder.contains_error(&required));
             return Err(InstanceResolutionError::ContainsError);
         }
 
         let active = match self.instance_resolution.enter_goal(required.clone(), introduced_by)? {
-            EnteredInstanceGoal::Memoized(result) => {
-                if result.is_err() {
-                    self.record_instance(|recorder| recorder.memoized(&required));
-                }
-
-                return result;
-            }
-
+            EnteredInstanceGoal::Memoized(result) => return result,
             EnteredInstanceGoal::Active(active) => active,
         };
-        self.record_instance(|recorder| recorder.searched(&required));
 
         let result = self.search_active_goal(&required).await;
         self.instance_resolution.goals.complete(active, result.clone());
@@ -274,28 +247,23 @@ impl Solver {
             Err(error) => return Err(error),
         };
         let mut viable = Vec::new();
+        let mut failures = self.candidate_failures();
 
         for candidate in candidates {
             let instance_id = candidate.instance_id();
             match self.resolve_candidate(candidate).await {
                 Ok(resolved) => viable.push(ViableInstance::new(instance_id, resolved)),
-                Err(failure) => {
-                    if let Some(err) = failure.as_limit_error() {
-                        return Err(err.clone());
-                    }
-
-                    self.record_instance(|recorder| {
-                        recorder.candidate_failed(instance_id, &failure);
-                    });
-                }
+                Err(failure) => match failure.try_into_limit_error() {
+                    Ok(limit) => return Err(limit),
+                    Err(failure) => failures.push(instance_id, failure),
+                },
             }
         }
 
         // has no viable candidates at all; a candidate that failed due to a
         // cycle is reported among the others
         if viable.is_empty() {
-            self.record_instance(|recorder| recorder.candidates_failed(required));
-            return Err(InstanceResolutionError::Failed);
+            return Err(failures.into_error(required));
         }
 
         ranking::select(self, required, viable).await
@@ -323,10 +291,10 @@ impl Solver {
                 let step =
                     Step::NestedInstanceGiven { instance_id, parameter: global_parameter_id };
 
-                let resolved = self
-                    .resolve_instance_from(required, Some(step))
-                    .await
-                    .map_err(InstanceCandidateFailure::UnsatisfiedGiven)?;
+                let resolved =
+                    self.resolve_instance_from(&required, Some(step)).await.map_err(|error| {
+                        InstanceCandidateFailure::unsatisfied_given(step, required, error)
+                    })?;
                 let (argument, nested_obligations, nested_outlives) = resolved.into_parts();
 
                 subst
