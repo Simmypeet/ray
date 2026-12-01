@@ -30,3 +30,19 @@ expression: snapshot
    ┆    ╰╴        ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
    ┆
 14 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff State:
+ 2 │     def perform()
+ 3 │
+ 4 │
+ 5 │ def effectInIf(condition: bool) -> ():
+ 6 │     if condition:
+ 7 │         State.perform()
+ 8 │     return ()
+ 9 │
+10 │
+11 │ def effectInWhile() -> ():
+12 │     while false:
+13 │         State.perform()
+14 │     return ()

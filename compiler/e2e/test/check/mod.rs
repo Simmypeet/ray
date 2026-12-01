@@ -1,6 +1,8 @@
 #![allow(missing_docs)]
 
 use std::{
+    any::Any,
+    fmt::Write as _,
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -13,7 +15,84 @@ use rayc_driver::{
 use rayc_target::{Arguments, Input};
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
-mod shadow;
+/// The directive marking a fixture whose flag-on output is the future
+/// expected output.
+const INTENDED: &str = "# EFFECT_ROW2: intended";
+
+/// How a fixture's output with `use_effect_row_2` compares to its output
+/// without.
+enum EffectRow2 {
+    Same,
+    Differs(String),
+    Intended(String),
+    Panics(String),
+}
+
+impl EffectRow2 {
+    /// Checks the fixture with the flag on and compares it to `legacy`.
+    fn of(file_path: &Path, source: &str, legacy: &str) -> Self {
+        let intended = Self::is_intended(source);
+        let result = std::panic::catch_unwind(|| check_blocking(file_path, true));
+
+        match result {
+            Ok(diagnostics) => {
+                let rendered = render(source, &diagnostics);
+                match (rendered == legacy, intended) {
+                    (true, true) => {
+                        panic!(
+                            "the output with `use_effect_row_2` is the same; remove `{INTENDED}`"
+                        )
+                    }
+                    (true, false) => Self::Same,
+                    (false, true) => Self::Intended(rendered),
+                    (false, false) => Self::Differs(rendered),
+                }
+            }
+            Err(payload) => {
+                assert!(!intended, "a panic is never intended; remove `{INTENDED}`");
+                Self::Panics(Self::panic_message(payload.as_ref()))
+            }
+        }
+    }
+
+    fn is_intended(source: &str) -> bool {
+        let mut directives = source
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| line.starts_with("# EFFECT_ROW2:"))
+            .peekable();
+
+        let intended = directives.peek().is_some();
+        for directive in directives {
+            assert!(directive.starts_with(INTENDED), "unknown directive `{directive}`");
+        }
+
+        intended
+    }
+
+    /// The first line of the message, since the rest can name source paths.
+    fn panic_message(payload: &(dyn Any + Send)) -> String {
+        let message = payload
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("<non-string panic payload>");
+
+        format!("{}\n", message.lines().next().unwrap_or_default())
+    }
+
+    /// Appends the flag-on output under a greppable marker.
+    fn append_to(&self, snapshot: &mut String) {
+        let (marker, output) = match self {
+            Self::Same => return,
+            Self::Differs(output) => ("EFFECT_ROW2_DIFFER", output),
+            Self::Intended(output) => ("EFFECT_ROW2_INTENDED", output),
+            Self::Panics(message) => ("EFFECT_ROW2_PANIC", message),
+        };
+
+        write!(snapshot, "\n══════ {marker} ══════\n{output}").unwrap();
+    }
+}
 
 #[test_generator::test_resources("compiler/e2e/test/check/**/main.ray")]
 fn main(resource: &str) {
@@ -33,26 +112,31 @@ fn main(resource: &str) {
         let file_path = PathBuf::from(resource);
         std::env::set_current_dir(env!("RAYC_CARGO_WORKSPACE_DIR")).unwrap();
 
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .thread_stack_size(
-                // in the debug build, the stack size of the future is not
-                // optimized well, so we need a larger stack size
-                {
-                    #[cfg(debug_assertions)]
-                    {
-                        8 * 1024 * 1024 // 8MB stack for debug build
-                    }
-                    #[cfg(not(debug_assertions))]
-                    {
-                        2 * 1024 * 1024 // 2MB stack default
-                    }
-                },
-            )
-            .build()
-            .expect("Failed to create Tokio runtime")
-            .block_on(test(&file_path));
+        test(&file_path);
     });
+}
+
+/// Checks the fixture on a runtime of its own, so a panic leaves none behind.
+fn check_blocking(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(
+            // in the debug build, the stack size of the future is not
+            // optimized well, so we need a larger stack size
+            {
+                #[cfg(debug_assertions)]
+                {
+                    8 * 1024 * 1024 // 8MB stack for debug build
+                }
+                #[cfg(not(debug_assertions))]
+                {
+                    2 * 1024 * 1024 // 2MB stack default
+                }
+            },
+        )
+        .build()
+        .expect("Failed to create Tokio runtime")
+        .block_on(check(file_path, use_effect_row_2))
 }
 
 /// The rewrites applied to a rendered fixture before it's compared.
@@ -205,9 +289,10 @@ fn render(source: &str, diagnostics: &[Diagnostic]) -> String {
     rendered
 }
 
-async fn test(file_path: &Path) {
+fn test(file_path: &Path) {
     let source = std::fs::read_to_string(file_path).unwrap();
-    let snapshot = render(&source, &check(file_path, false).await);
+    let mut snapshot = render(&source, &check_blocking(file_path, false));
+    EffectRow2::of(file_path, &source, &snapshot).append_to(&mut snapshot);
 
     let mut settings = insta::Settings::clone_current();
     for (pattern, replacement) in FILTERS {

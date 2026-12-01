@@ -2,129 +2,191 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ eff Ask:
- 2 │     def ask() -> int32
- 3 │
- 4 │ eff State[t]:
- 5 │     def get() -> t
- 6 │
- 7 │
- 8 │ # `+` and `-` read left to right; each row is one diagnostic
- 9 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+ 1 │ # EFFECT_ROW2: intended, row operators and opaque rows in any position exist only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff State[t]:
+ 7 │     def get() -> t
+ 8 │
+ 9 │
+10 │ # `+` and `-` read left to right; each row is one diagnostic
+11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
    │                           ^
    │                                   ^^^^^^^^^^^^^^
    │                                                           ^
    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
-   ┆   ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:9:27
-   ┆   │
-   ┆ 9 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
-   ┆   ╰╴                          ━
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:27
+   ┆    │
+   ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                          ━
    ┆
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆   ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:9:35
-   ┆   │
-   ┆ 9 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
-   ┆   ╰╴                                  ━━━━━━━━━━━━━━
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:35
+   ┆    │
+   ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                                  ━━━━━━━━━━━━━━
    ┆
    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
-   ┆   ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:9:59
-   ┆   │
-   ┆ 9 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
-   ┆   ╰╴                                                          ━
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:59
+   ┆    │
+   ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                                                          ━
    ┆
-10 │     return ()
-11 │
-12 │
-13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+12 │     return ()
+13 │
+14 │
+15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    │                               ^
    │                                      ^^^^^
    │                                                              ^^^^^^^^^^^^^^
    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:13:31
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:31
    ┆    │
-   ┆ 13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    ┆    ╰╴                              ━
    ┆
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:13:38
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:38
    ┆    │
-   ┆ 13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    ┆    ╰╴                                     ━━━━━
    ┆
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:13:62
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:62
    ┆    │
-   ┆ 13 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    ┆    ╰╴                                                             ━━━━━━━━━━━━━━
    ┆
-14 │     return ()
-15 │
-16 │
-17 │ # a row in type position
-18 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
-19 │     return ()
-20 │
-21 │
-22 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+16 │     return ()
+17 │
+18 │
+19 │ # a row in type position
+20 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+21 │     return ()
+22 │
+23 │
+24 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
    │                                                                ^^^^^^^^^^^
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:22:64
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:24:64
    ┆    │
-   ┆ 22 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+   ┆ 24 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
    ┆    ╰╴                                                               ━━━━━━━━━━━
    ┆
-23 │     return ()
-24 │
-25 │
-26 │ # OK: labels, then one opaque row
-27 │ def plain(f: def() -> () \ Ask + e) -> () \ Ask + e:
-28 │     return ()
-29 │
-30 │
-31 │ struct Tagged[r: Effect]:
-32 │     value: int32
-33 │
-34 │
-35 │ # ERROR: a row of the new effect system is printed as it is written
-36 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+25 │     return ()
+26 │
+27 │
+28 │ # OK: labels, then one opaque row
+29 │ def plain(f: def() -> () \ Ask + e) -> () \ Ask + e:
+30 │     return ()
+31 │
+32 │
+33 │ struct Tagged[r: Effect]:
+34 │     value: int32
+35 │
+36 │
+37 │ # ERROR: a row of the new effect system is printed as it is written
+38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
    │                                   ^^^^^^^^^^^^^^
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:36:35
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:38:35
    ┆    │
-   ┆ 36 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+   ┆ 38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
    ┆    ╰╴                                  ━━━━━━━━━━━━━━
    ┆
-37 │     return tagged
+39 │     return tagged
    │            ^^^^^^
    ┆ [error]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + e]`
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:37:12
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:39:12
    ┆    │
-   ┆ 37 │     return tagged
+   ┆ 39 │     return tagged
    ┆    ╰╴           ━━━━━━
    ┆
-38 │
-39 │
-40 │ # ERROR: an unknown row is reported once
-41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+40 │
+41 │
+42 │ # ERROR: an unknown row is reported once
+43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    │                              ^
    │                                  ^^^^^^^
    │                                          ^^^^^
    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:41:30
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:30
    ┆    │
-   ┆ 41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    ┆    ╰╴                             ━
    ┆
    ┆ [error]: symbol `Missing` is not found
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:41:34
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:34
    ┆    │
-   ┆ 41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    ┆    ╰╴                                 ━━━━━━━ symbol `Missing` is not found
    ┆
    ┆ [error]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:41:42
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:42
    ┆    │
-   ┆ 41 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    ┆    ╰╴                                         ━━━━━
    ┆
-42 │     return ()
+44 │     return ()
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, row operators and opaque rows in any position exist only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff State[t]:
+ 7 │     def get() -> t
+ 8 │
+ 9 │
+10 │ # `+` and `-` read left to right; each row is one diagnostic
+11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+12 │     return ()
+13 │
+14 │
+15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+16 │     return ()
+17 │
+18 │
+19 │ # a row in type position
+20 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+21 │     return ()
+22 │
+23 │
+24 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+25 │     return ()
+26 │
+27 │
+28 │ # OK: labels, then one opaque row
+29 │ def plain(f: def() -> () \ Ask + e) -> () \ Ask + e:
+30 │     return ()
+31 │
+32 │
+33 │ struct Tagged[r: Effect]:
+34 │     value: int32
+35 │
+36 │
+37 │ # ERROR: a row of the new effect system is printed as it is written
+38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+39 │     return tagged
+   │            ^^^^^^
+   ┆ [error]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + (e - State[int32])]`
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:39:12
+   ┆    │
+   ┆ 39 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+40 │
+41 │
+42 │ # ERROR: an unknown row is reported once
+43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   │                                  ^^^^^^^
+   ┆ [error]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:34
+   ┆    │
+   ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                                 ━━━━━━━ symbol `Missing` is not found
+   ┆
+44 │     return ()

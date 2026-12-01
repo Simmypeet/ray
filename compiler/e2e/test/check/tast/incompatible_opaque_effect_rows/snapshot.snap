@@ -15,3 +15,11 @@ expression: snapshot
   ┆   ╰╴                  ━━━━━━ this expression introduces an incompatible effect
   ┆
 6 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+1 │ def compose(
+2 │     left: def() -> () \ a,
+3 │     right: def() -> () \ b,
+4 │ ) -> () \ b:
+5 │     let result = (left(), right())
+6 │     return ()

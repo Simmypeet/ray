@@ -38,3 +38,27 @@ expression: snapshot
    ┆
 21 │
 22 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
+ 4 │
+ 5 │ def withIntState() -> () \ State[int32]:
+ 6 │     return ()
+ 7 │
+ 8 │
+ 9 │ def withBoolState() -> () \ State[bool]:
+10 │     return ()
+11 │
+12 │
+13 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+14 │     return ()
+15 │
+16 │
+17 │ def main() -> ():
+18 │     let varBool = true
+19 │     let varInt = 42
+20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+21 │
+22 │     return ()

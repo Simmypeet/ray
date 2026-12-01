@@ -26,3 +26,17 @@ expression: snapshot
 10 │
 11 │     value = 42          # <-- Expect NO error here: `address` is not used again.
 12 │     return read + other
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def main() -> int32:
+ 2 │     let mut value = 32
+ 3 │     let mut other = 0
+ 4 │
+ 5 │     # The closure holds the borrow of its capture for as long as it is live.
+ 6 │     let address = () -> value.&
+ 7 │     other = 1           # <-- Expect NO error here: `other` is not captured.
+ 8 │     value = 42          # <-- Expect an error here: `address` borrows `value`.
+ 9 │     let read = address().*
+10 │
+11 │     value = 42          # <-- Expect NO error here: `address` is not used again.
+12 │     return read + other

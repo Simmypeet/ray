@@ -89,3 +89,53 @@ expression: snapshot
 46 │     mutableTwice()
 47 │     sharedTwice()
 48 │     mutableAfterLastUse()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def consume(x: t) given(_: core.Drop[t]):
+ 2 │     let _ = x
+ 3 │
+ 4 │ def mutableWhileShared():
+ 5 │     let mut x = 1
+ 6 │     let shared = x.&
+ 7 │     # ERROR: `shared` is used after `x` is borrowed mutably.
+ 8 │     let unique = x.&mut
+ 9 │     unique.* = 2
+10 │     consume(shared.*)
+11 │
+12 │ def sharedWhileMutable():
+13 │     let mut x = 1
+14 │     let unique = x.&mut
+15 │     # ERROR: `unique` is used after `x` is borrowed again.
+16 │     let shared = x.&
+17 │     consume(shared.*)
+18 │     unique.* = 2
+19 │
+20 │ def mutableTwice():
+21 │     let mut x = 1
+22 │     let first = x.&mut
+23 │     # ERROR: `first` is used after `x` is borrowed mutably again.
+24 │     let second = x.&mut
+25 │     second.* = 2
+26 │     first.* = 3
+27 │
+28 │ def sharedTwice():
+29 │     let x = 1
+30 │     # OK: shared borrows do not conflict.
+31 │     let first = x.&
+32 │     let second = x.&
+33 │     consume(first.* + second.*)
+34 │
+35 │ def mutableAfterLastUse():
+36 │     let mut x = 1
+37 │     let shared = x.&
+38 │     consume(shared.*)
+39 │     # OK: `shared` is not used after this point.
+40 │     let unique = x.&mut
+41 │     unique.* = 2
+42 │
+43 │ def main():
+44 │     mutableWhileShared()
+45 │     sharedWhileMutable()
+46 │     mutableTwice()
+47 │     sharedTwice()
+48 │     mutableAfterLastUse()

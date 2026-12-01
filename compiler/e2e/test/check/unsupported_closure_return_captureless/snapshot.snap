@@ -40,3 +40,37 @@ expression: snapshot
   ┆ 5 │     return makeIncrement()(45)
   ┆   ╰╴                          ━━━━
   ┆
+
+══════ EFFECT_ROW2_DIFFER ══════
+1 │ def makeIncrement() -> def(int32) -> int32:
+  │                        ^^^
+  ┆ [error]: unexpected `def` keyword, expected type
+  ┆   ╭▸ compiler/e2e/test/check/unsupported_closure_return_captureless/main.ray:1:24
+  ┆   │
+  ┆ 1 │ def makeIncrement() -> def(int32) -> int32:
+  ┆   ╰╴                       ━━━
+  ┆
+2 │     return (value) -> value + 1
+3 │
+4 │ def main() -> int32:
+5 │     return makeIncrement()(45)
+  │            ^^^^^^^^^^^^^^^^^^^
+  │                           ^^^^
+  ┆ [error]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+  ┆   ╭▸ compiler/e2e/test/check/unsupported_closure_return_captureless/main.ray:5:12
+  ┆   │
+  ┆ 5 │     return makeIncrement()(45)
+  ┆   ╰╴           ━━━━━━━━━━━━━━━━━━━
+  ┆
+  ┆ [error]: no implicit instance found: `core.Def[()]`
+  ┆   ╭▸ compiler/e2e/test/check/unsupported_closure_return_captureless/main.ray:5:12
+  ┆   │
+  ┆ 5 │     return makeIncrement()(45)
+  ┆   ╰╴           ━━━━━━━━━━━━━━━━━━━
+  ┆
+  ┆ [error]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
+  ┆   ╭▸ compiler/e2e/test/check/unsupported_closure_return_captureless/main.ray:5:27
+  ┆   │
+  ┆ 5 │     return makeIncrement()(45)
+  ┆   ╰╴                          ━━━━
+  ┆

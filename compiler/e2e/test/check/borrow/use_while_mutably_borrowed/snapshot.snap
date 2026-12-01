@@ -115,3 +115,70 @@ expression: snapshot
 63 │     readWhileShared()
 64 │     readSiblingOfMutablyBorrowedField()
 65 │     readAfterLastUse()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def consume(x: t) given(_: core.Drop[t]):
+ 2 │     let _ = x
+ 3 │
+ 4 │ def readWhileMutablyBorrowed():
+ 5 │     let mut x = 1
+ 6 │     let unique = x.&mut
+ 7 │     # ERROR: `x` is read while `unique` is used afterwards.
+ 8 │     let y = x
+ 9 │     unique.* = 2
+10 │     consume(y)
+11 │
+12 │ def readFieldOfMutablyBorrowed():
+13 │     let mut pair = (1, 2)
+14 │     let unique = pair.&mut
+15 │     # ERROR: `pair.0` lies within the mutably borrowed `pair`.
+16 │     let first = pair.0
+17 │     unique.*.1 = 3
+18 │     consume(first)
+19 │
+20 │ def readWholeOfMutablyBorrowedField():
+21 │     let mut pair = (1, 2)
+22 │     let unique = pair.0.&mut
+23 │     # ERROR: `pair` contains the mutably borrowed `pair.0`.
+24 │     let copy = pair
+25 │     unique.* = 3
+26 │     consume(copy)
+27 │
+28 │ def readThroughReborrowed(p: &mut int32):
+29 │     let unique = p.*.&mut
+30 │     # ERROR: `p.*` is read while it is mutably reborrowed.
+31 │     let y = p.*
+32 │     unique.* = 2
+33 │     consume(y)
+34 │
+35 │ def readWhileShared():
+36 │     let x = 1
+37 │     let shared = x.&
+38 │     # OK: a shared borrow allows reads.
+39 │     let y = x
+40 │     consume(shared.* + y)
+41 │
+42 │ def readSiblingOfMutablyBorrowedField():
+43 │     let mut pair = (1, 2)
+44 │     let unique = pair.0.&mut
+45 │     # OK: `pair.1` does not overlap `pair.0`.
+46 │     let second = pair.1
+47 │     unique.* = 3
+48 │     consume(second)
+49 │
+50 │ def readAfterLastUse():
+51 │     let mut x = 1
+52 │     let unique = x.&mut
+53 │     unique.* = 2
+54 │     # OK: `unique` is not used after this point.
+55 │     consume(x)
+56 │
+57 │ def main():
+58 │     let mut value = 0
+59 │     readWhileMutablyBorrowed()
+60 │     readFieldOfMutablyBorrowed()
+61 │     readWholeOfMutablyBorrowedField()
+62 │     readThroughReborrowed(value.&mut)
+63 │     readWhileShared()
+64 │     readSiblingOfMutablyBorrowedField()
+65 │     readAfterLastUse()

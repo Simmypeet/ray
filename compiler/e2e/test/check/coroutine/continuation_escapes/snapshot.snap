@@ -60,3 +60,41 @@ expression: snapshot
 34 │
 35 │ def main() -> int32:
 36 │     return 0
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ def numbers() -> () \ Yield[int32]:
+ 6 │     Yield.yield(1)
+ 7 │
+ 8 │
+ 9 │ def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+10 │     let held = k
+11 │
+12 │
+13 │ # ERROR: the coroutine is pinned to storage local to the closure, and the
+14 │ # continuation that is returned refers to it.
+15 │ def returned():
+16 │     let make = () -> coro numbers()
+17 │
+18 │
+19 │ # ERROR: the storage of the second coroutine ends with the block, while `k`
+20 │ # still refers to it afterwards.
+21 │ def outlivesBlock(condition: bool):
+22 │     let mut k = coro numbers()
+23 │     if condition:
+24 │         k = coro numbers()
+25 │     keep(k)
+26 │
+27 │
+28 │ # OK: the continuation never leaves the block that owns the storage.
+29 │ def staysInBlock(condition: bool):
+30 │     if condition:
+31 │         let k = coro numbers()
+32 │         keep(k)
+33 │
+34 │
+35 │ def main() -> int32:
+36 │     return 0

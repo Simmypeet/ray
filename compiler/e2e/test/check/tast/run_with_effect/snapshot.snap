@@ -44,3 +44,29 @@ expression: snapshot
 22 │             SecondHandlerResidual.perform()
 23 │
 24 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Handled:
+ 2 │     def first()
+ 3 │     def second()
+ 4 │
+ 5 │ eff BodyResidual:
+ 6 │     def perform()
+ 7 │
+ 8 │ eff FirstHandlerResidual:
+ 9 │     def perform()
+10 │
+11 │ eff SecondHandlerResidual:
+12 │     def perform()
+13 │
+14 │ def test() -> ():
+15 │     run:
+16 │         Handled.first()
+17 │         BodyResidual.perform()
+18 │     with Handled:
+19 │         def first():
+20 │             FirstHandlerResidual.perform()
+21 │         def second():
+22 │             SecondHandlerResidual.perform()
+23 │
+24 │     return ()
