@@ -1,0 +1,2 @@
+trait Service[]:
+    extern def invoke() -> c_int

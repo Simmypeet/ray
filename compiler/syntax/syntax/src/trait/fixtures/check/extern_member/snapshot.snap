@@ -1,0 +1,13 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+1 │ trait Service[]:
+2 │     extern def invoke() -> c_int
+  │     ^^^^^^
+  ┆ [error][parser::unexpected_syntax]: unexpected `extern` keyword, expected trait member
+  ┆   ╭▸ compiler/syntax/syntax/src/trait/fixtures/check/extern_member/main.ray:2:5
+  ┆   │
+  ┆ 2 │     extern def invoke() -> c_int
+  ┆   ╰╴    ━━━━━━
+  ┆

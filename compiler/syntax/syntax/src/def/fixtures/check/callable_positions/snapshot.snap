@@ -1,0 +1,83 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Holder[a]:
+ 2 │     type Value
+ 3 │
+ 4 │ inst Invalid for Holder[int32]:
+ 5 │     type Value = def(int32) -> int32
+   │                  ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
+   ┆   ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:5:18
+   ┆   │
+   ┆ 5 │     type Value = def(int32) -> int32
+   ┆   ╰╴                 ━━━
+   ┆
+ 6 │
+ 7 │ def result() -> def(int32) -> int32:
+   │                 ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
+   ┆   ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:7:17
+   ┆   │
+   ┆ 7 │ def result() -> def(int32) -> int32:
+   ┆   ╰╴                ━━━
+   ┆
+ 8 │     return (x) -> x
+ 9 │
+10 │ def nested(fn: def(def(int32) -> int32)):
+   │                    ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:10:20
+   ┆    │
+   ┆ 10 │ def nested(fn: def(def(int32) -> int32)):
+   ┆    ╰╴                   ━━━
+   ┆
+11 │     return ()
+12 │
+13 │ def components(pair: (def(int32),), pointer: *def(int32)):
+   │                       ^^^
+   │                                               ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:13:23
+   ┆    │
+   ┆ 13 │ def components(pair: (def(int32),), pointer: *def(int32)):
+   ┆    ╰╴                      ━━━
+   ┆
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type or `mut` keyword
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:13:47
+   ┆    │
+   ┆ 13 │ def components(pair: (def(int32),), pointer: *def(int32)):
+   ┆    ╰╴                                              ━━━
+   ┆
+14 │     return ()
+15 │
+16 │ def arguments(value: a) given (d: Holder[def(int32)], drop: core.Drop[a]):
+   │                                   ^^^^^^
+   │                                          ^^^
+   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Holder` here
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:16:35
+   ┆    │
+   ┆ 16 │ def arguments(value: a) given (d: Holder[def(int32)], drop: core.Drop[a]):
+   ┆    │                                   ━━━━━━ expected 1 type arguments
+   ┆    │
+   ┆    ╰ help: provide all type arguments explicitly
+   ┆
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type, `]` punctuation, or `given` keyword
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:16:42
+   ┆    │
+   ┆ 16 │ def arguments(value: a) given (d: Holder[def(int32)], drop: core.Drop[a]):
+   ┆    ╰╴                                         ━━━
+   ┆
+17 │     return ()
+18 │
+19 │ def main() -> int32:
+20 │     let local: def(int32) -> int32 = (x) -> x
+   │                ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
+   ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:20:16
+   ┆    │
+   ┆ 20 │     let local: def(int32) -> int32 = (x) -> x
+   ┆    ╰╴               ━━━
+   ┆
+21 │     return 0

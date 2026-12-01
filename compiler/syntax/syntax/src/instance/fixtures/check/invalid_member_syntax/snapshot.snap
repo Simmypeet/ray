@@ -1,0 +1,32 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Service[]:
+ 2 │     type Item
+ 3 │
+ 4 │ inst ServiceImpl for Service:
+ 5 │     type Item = int32
+ 6 │
+ 7 │     extern def invoke() -> c_int:
+   │     ^^^^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `extern` keyword, expected instance member
+   ┆   ╭▸ compiler/syntax/syntax/src/instance/fixtures/check/invalid_member_syntax/main.ray:7:5
+   ┆   │
+   ┆ 7 │     extern def invoke() -> c_int:
+   ┆   ╰╴    ━━━━━━
+   ┆
+ 8 │         return 0
+ 9 │
+10 │ trait MissingBody[]:
+11 │     def invoke() -> c_int
+12 │
+13 │ inst MissingBodyImpl for MissingBody:
+14 │     def invoke() -> c_int
+   │                          ^
+   ┆ [error][parser::unexpected_syntax]: unexpected new line, expected `\` punctuation, `where` keyword, or indentation block
+   ┆    ╭▸ compiler/syntax/syntax/src/instance/fixtures/check/invalid_member_syntax/main.ray:14:26
+   ┆    │
+   ┆ 14 │     def invoke() -> c_int
+   ┆    ╰╴                         ━
+   ┆

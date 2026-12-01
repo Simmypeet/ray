@@ -1,7 +1,9 @@
 trait Service[]:
-    extern def invoke() -> c_int
+    type Item
 
 inst ServiceImpl for Service:
+    type Item = int32
+
     extern def invoke() -> c_int:
         return 0
 
