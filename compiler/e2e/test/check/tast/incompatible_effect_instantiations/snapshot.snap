@@ -24,13 +24,13 @@ expression: snapshot
 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
    │                       ^^^^^^^^^^^^^^^^^^^^^
    │                                                    ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `State[int32]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/incompatible_effect_instantiations/main.ray:20:23
    ┆    │
    ┆ 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
    ┆    ╰╴                      ━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
    ┆
-   ┆ [error]: effect `State[bool]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State[bool]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/incompatible_effect_instantiations/main.ray:20:52
    ┆    │
    ┆ 20 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))

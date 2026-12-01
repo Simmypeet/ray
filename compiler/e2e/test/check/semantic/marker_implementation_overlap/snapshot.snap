@@ -8,7 +8,7 @@ expression: snapshot
  4 │ impl[a, b] Send for (a, b)
  5 │ impl[b, c] Send for (b, c)
    │ ^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: overlapping marker implementations
+   ┆ [error][semantic_element_impl::overlapping_implementation]: overlapping marker implementations
    ┆   ╭▸ compiler/e2e/test/check/semantic/marker_implementation_overlap/main.ray:5:1
    ┆   │
    ┆ 4 │ impl[a, b] Send for (a, b)

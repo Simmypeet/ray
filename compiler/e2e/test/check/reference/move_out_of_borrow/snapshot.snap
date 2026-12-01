@@ -18,7 +18,7 @@ expression: snapshot
 14 │     # ERROR: `holder.*.resource` is only borrowed.
 15 │     consume(holder.*.resource)
    │             ^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot move out of a borrow
+   ┆ [error][memory::move_out_of_borrow]: cannot move out of a borrow
    ┆    ╭▸ compiler/e2e/test/check/reference/move_out_of_borrow/main.ray:15:13
    ┆    │
    ┆ 15 │     consume(holder.*.resource)
@@ -32,7 +32,7 @@ expression: snapshot
 19 │     # ERROR: a unique borrow is still a borrow.
 20 │     let resource = holder.*.resource
    │                    ^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot move out of a borrow
+   ┆ [error][memory::move_out_of_borrow]: cannot move out of a borrow
    ┆    ╭▸ compiler/e2e/test/check/reference/move_out_of_borrow/main.ray:20:20
    ┆    │
    ┆ 20 │     let resource = holder.*.resource
@@ -46,7 +46,7 @@ expression: snapshot
 24 │     # ERROR: `move` moves even a `Copy` value.
 25 │     return move value.*
    │            ^^^^^^^^^^^^
-   ┆ [error]: cannot move out of a borrow
+   ┆ [error][memory::move_out_of_borrow]: cannot move out of a borrow
    ┆    ╭▸ compiler/e2e/test/check/reference/move_out_of_borrow/main.ray:25:12
    ┆    │
    ┆ 25 │     return move value.*

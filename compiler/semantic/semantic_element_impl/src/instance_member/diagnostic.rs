@@ -2,7 +2,7 @@
 //! member.
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -87,8 +87,20 @@ pub enum Mismatch {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
+#[code(instance_member_mismatch)]
 pub struct Diagnostic {
     name: Interned<str>,
     instance_span: RelativeSpan,
@@ -276,10 +288,10 @@ impl Mismatch {
     }
 }
 
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for Diagnostic {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let (problem, detail) = self.mismatch.describe(engine).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("instance member `{}`: {problem}", &*self.name))
             .maybe_help_message(self.mismatch.help())
             .primary_highlight(

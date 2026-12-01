@@ -13,7 +13,7 @@ expression: snapshot
  9 │ def main() -> int32:
 10 │     return needShow(() -> 1)
    │            ^^^^^^^^
-   ┆ [error]: no implicit instance found: `main.Show[<closure>() -> int32 \ {}]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Show[<closure>() -> int32 \ {}]`
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_default_residual/main.ray:10:12
    ┆    │
    ┆ 10 │     return needShow(() -> 1)

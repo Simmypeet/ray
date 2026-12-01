@@ -4,7 +4,7 @@ use qbice::{
     Decode, Encode, Identifiable, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
@@ -51,6 +51,7 @@ use crate::{
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct InvalidEqualityLeft {
     span: RelativeSpan,
@@ -88,14 +89,15 @@ enum InvalidMarkerImplementationPredicateKind {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct InvalidMarkerImplementationPredicate {
     span: RelativeSpan,
     kind: InvalidMarkerImplementationPredicateKind,
 }
 
-impl Report for InvalidMarkerImplementationPredicate {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidMarkerImplementationPredicate {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let message = match self.kind {
             InvalidMarkerImplementationPredicateKind::NonMarkerPredicate => {
                 "marker implementation where clauses may only contain marker predicates"
@@ -106,7 +108,7 @@ impl Report for InvalidMarkerImplementationPredicate {
             }
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message("invalid marker implementation where-clause predicate")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -116,9 +118,9 @@ impl Report for InvalidMarkerImplementationPredicate {
     }
 }
 
-impl Report for InvalidEqualityLeft {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidEqualityLeft {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(
                 "the left-hand side of a where equality must be an opaque instance associated type",
             )
@@ -145,23 +147,12 @@ impl Report for InvalidEqualityLeft {
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
     InvalidEqualityLeft(InvalidEqualityLeft),
     InvalidMarkerImplementationPredicate(InvalidMarkerImplementationPredicate),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidEqualityLeft(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidMarkerImplementationPredicate(diagnostic) => {
-                diagnostic.report(engine).await
-            }
-        }
-    }
 }
 
 impl Build for DeclaredKey {

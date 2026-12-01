@@ -11,7 +11,7 @@ expression: snapshot
  7 │     # ERROR: reading through `pointer` reads `pointer` itself.
  8 │     return unsafe: pointer.*
    │                    ^^^^^^^^^
-   ┆ [error]: use of value before initialization
+   ┆ [error][memory::use_before_initialization]: use of value before initialization
    ┆   ╭▸ compiler/e2e/test/check/memory/deref_before_initialization/main.ray:8:20
    ┆   │
    ┆ 8 │     return unsafe: pointer.*
@@ -26,7 +26,7 @@ expression: snapshot
 15 │     unsafe:
 16 │         pointer.* = 1
    │         ^^^^^^^^^^^^^
-   ┆ [error]: use of value before initialization
+   ┆ [error][memory::use_before_initialization]: use of value before initialization
    ┆    ╭▸ compiler/e2e/test/check/memory/deref_before_initialization/main.ray:16:9
    ┆    │
    ┆ 16 │         pointer.* = 1
@@ -34,7 +34,7 @@ expression: snapshot
    ┆
 17 │         pointer.* = 2
    │         ^^^^^^^^^^^^^
-   ┆ [error]: use of value before initialization
+   ┆ [error][memory::use_before_initialization]: use of value before initialization
    ┆    ╭▸ compiler/e2e/test/check/memory/deref_before_initialization/main.ray:17:9
    ┆    │
    ┆ 17 │         pointer.* = 2
@@ -48,7 +48,7 @@ expression: snapshot
 23 │     # ERROR: borrowing through `pointer` reads `pointer`.
 24 │     let inner = unsafe: pointer.*.&mut
    │                         ^^^^^^^^^^^^^^
-   ┆ [error]: use of value before initialization
+   ┆ [error][memory::use_before_initialization]: use of value before initialization
    ┆    ╭▸ compiler/e2e/test/check/memory/deref_before_initialization/main.ray:24:25
    ┆    │
    ┆ 24 │     let inner = unsafe: pointer.*.&mut
@@ -63,7 +63,7 @@ expression: snapshot
 31 │     # ERROR: `pointer` was moved out.
 32 │     return unsafe: pointer.*
    │                    ^^^^^^^^^
-   ┆ [error]: use of moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/e2e/test/check/memory/deref_before_initialization/main.ray:32:20
    ┆    │
    ┆ 29 │     consume(move pointer)

@@ -20,7 +20,7 @@ expression: snapshot
 16 │     let x = point.x
 17 │     let y = point.y
    │                   ^
-   ┆ [error]: field `y` of struct `main.geometry.Point` is not accessible here
+   ┆ [error][typed_ast_builder::inaccessible_struct_field]: field `y` of struct `main.geometry.Point` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/access/private_field/main.ray:17:19
    ┆    │
    ┆  4 │         y: int32
@@ -33,7 +33,7 @@ expression: snapshot
    ┆
 18 │     let other = geometry.Point { x = 3, y = 4 }
    │                                         ^
-   ┆ [error]: field `y` of struct `main.geometry.Point` is not accessible here
+   ┆ [error][typed_ast_builder::inaccessible_struct_field]: field `y` of struct `main.geometry.Point` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/access/private_field/main.ray:18:41
    ┆    │
    ┆  4 │         y: int32

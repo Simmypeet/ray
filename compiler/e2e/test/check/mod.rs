@@ -187,9 +187,19 @@ async fn check(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
                     .then_some(span.start..span.end)
             });
 
-            Diagnostic { span, text: render_plain(diagnostic, &source_map).trim_end().to_owned() }
+            let text = render_plain(diagnostic, &source_map);
+            Diagnostic { span, text: with_code(text.trim_end(), diagnostic.code()) }
         })
         .collect()
+}
+
+/// Shows the diagnostic's code after its severity, which the CLI hides from
+/// users while the fixtures assert it.
+fn with_code(text: &str, code: &str) -> String {
+    let (severity, rest) =
+        text.split_once(']').expect("a rendered diagnostic starts with its severity");
+
+    format!("{severity}][{code}]{rest}")
 }
 
 /// Renders the fixture source with every diagnostic placed right below the

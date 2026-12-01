@@ -9,25 +9,25 @@ expression: snapshot
 5 │     return callback(1)
   │            ^^^^^^^^^^^
   │                    ^^^
-  ┆ [error]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+  ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error]: no implicit instance found: `core.Def[int32]`
+  ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error]: effect `{any}.Effect` cannot be introduced into `{}`
+  ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `{any}.Effect` cannot be introduced into `{}`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━ this expression introduces an incompatible effect
   ┆
-  ┆ [error]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
+  ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:20
   ┆   │
   ┆ 5 │     return callback(1)
@@ -42,19 +42,19 @@ expression: snapshot
 5 │     return callback(1)
   │            ^^^^^^^^^^^
   │                    ^^^
-  ┆ [error]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+  ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error]: no implicit instance found: `core.Def[int32]`
+  ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
+  ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:20
   ┆   │
   ┆ 5 │     return callback(1)

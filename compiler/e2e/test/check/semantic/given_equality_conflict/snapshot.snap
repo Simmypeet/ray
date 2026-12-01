@@ -8,7 +8,7 @@ expression: snapshot
  4 │ # ERROR: `int32` never equals `bool`.
  5 │ def mismatched(value: c.Item) given (c: Container) -> int32 where (c.Item = int32, c.Item = bool):
    │                                                                                    ^^^^^^^^^^^^^
-   ┆ [error]: conflicting type equality in where clause
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
    ┆   ╭▸ compiler/e2e/test/check/semantic/given_equality_conflict/main.ray:5:84
    ┆   │
    ┆ 5 │ def mismatched(value: c.Item) given (c: Container) -> int32 where (c.Item = int32, c.Item = bool):
@@ -20,7 +20,7 @@ expression: snapshot
  9 │ def nested(value: int32) given (c: Container, d: Container) -> int32 where (
 10 │     c.Item = (int32, d.Item),
    │                              ^
-   ┆ [error]: conflicting type equality in where clause
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
    ┆    ╭▸ compiler/e2e/test/check/semantic/given_equality_conflict/main.ray:10:30
    ┆    │
    ┆ 10 │       c.Item = (int32, d.Item),
@@ -35,7 +35,7 @@ expression: snapshot
 15 │ # ERROR: no finite type contains itself.
 16 │ def infinite(value: int32) given (c: Container) -> int32 where (c.Item = (c.Item, int32)):
    │                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: conflicting type equality in where clause
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
    ┆    ╭▸ compiler/e2e/test/check/semantic/given_equality_conflict/main.ray:16:65
    ┆    │
    ┆ 16 │ def infinite(value: int32) given (c: Container) -> int32 where (c.Item = (c.Item, int32)):
@@ -46,7 +46,7 @@ expression: snapshot
 19 │ # ERROR: distinct type parameters stay distinct.
 20 │ def parameters[a, b](value: int32) given (c: Container) -> int32 where (c.Item = a, c.Item = b):
    │                                                                                     ^^^^^^^^^^
-   ┆ [error]: conflicting type equality in where clause
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
    ┆    ╭▸ compiler/e2e/test/check/semantic/given_equality_conflict/main.ray:20:85
    ┆    │
    ┆ 20 │ def parameters[a, b](value: int32) given (c: Container) -> int32 where (c.Item = a, c.Item = b):

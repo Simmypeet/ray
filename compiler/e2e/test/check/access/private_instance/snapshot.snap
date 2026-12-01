@@ -25,7 +25,7 @@ expression: snapshot
 21 │     let boolean = Describe.describe(true)
 22 │     let int = Describe.describe(number)
    │               ^^^^^^^^^^^^^^^^^
-   ┆ [error]: no implicit instance found: `main.Describe[int32]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Describe[int32]`
    ┆    ╭▸ compiler/e2e/test/check/access/private_instance/main.ray:22:15
    ┆    │
    ┆ 22 │     let int = Describe.describe(number)
@@ -33,7 +33,7 @@ expression: snapshot
    ┆
 23 │     let explicit = numbers.DescribeInt.describe(number)
    │                            ^^^^^^^^^^^
-   ┆ [error]: instance `DescribeInt` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: instance `DescribeInt` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/access/private_instance/main.ray:23:28
    ┆    │
    ┆  7 │     inst DescribeInt for super.Describe[int32]:

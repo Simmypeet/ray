@@ -11,7 +11,7 @@ expression: snapshot
  7 │     # ERROR: nothing states `'a: 'b`.
  8 │     return x
    │            ^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆   ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:8:12
    ┆   │
    ┆ 8 │     return x
@@ -30,7 +30,7 @@ expression: snapshot
 17 │     # ERROR: `'a` is not known to outlive `'static`.
 18 │     return x
    │            ^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:18:12
    ┆    │
    ┆ 18 │     return x
@@ -48,7 +48,7 @@ expression: snapshot
 28 │     let y = x
 29 │     out.* = y
    │     ^^^^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:29:5
    ┆    │
    ┆ 28 │     let y = x
@@ -74,7 +74,7 @@ expression: snapshot
 43 │     # `x` is fine.
 44 │     return r
    │            ^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:44:12
    ┆    │
    ┆ 41 │         r = y
@@ -92,7 +92,7 @@ expression: snapshot
 49 │     let s = shorten(x)
 50 │     return s
    │            ^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:50:12
    ┆    │
    ┆ 49 │     let s = shorten(x)
@@ -119,7 +119,7 @@ expression: snapshot
 65 │     # bound is `'b: 'a`, not `'a: 'b`.
 66 │     return x.*.*.&mut
    │            ^^^^^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:66:12
    ┆    │
    ┆ 66 │     return x.*.*.&mut
@@ -136,7 +136,7 @@ expression: snapshot
 73 │     # as `'a: 'c`.
 74 │     out.* = mid.*
    │     ^^^^^^^^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/universal_region/main.ray:74:5
    ┆    │
    ┆ 74 │     out.* = mid.*

@@ -1,6 +1,6 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -29,8 +29,20 @@ use crate::{
 };
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
+#[code(missing_trait_member_definition)]
 pub struct MissingDefinition {
     name: Interned<str>,
     instance_span: RelativeSpan,
@@ -71,6 +83,7 @@ enum ReservedDropHeadKind {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ReservedDropImplementation {
     span: RelativeSpan,
@@ -111,6 +124,7 @@ enum NonNominalDropHeadKind {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct NonNominalDropImplementation {
     span: RelativeSpan,
@@ -130,13 +144,25 @@ pub struct NonNominalDropImplementation {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ForeignNominalDropImplementation {
     span: RelativeSpan,
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct LinearDropImplementation {
     span: RelativeSpan,
@@ -144,9 +170,9 @@ pub struct LinearDropImplementation {
     struct_span: Option<RelativeSpan>,
 }
 
-impl Report for MissingDefinition {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for MissingDefinition {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!("instance is missing trait method `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder()
@@ -167,7 +193,18 @@ impl Report for MissingDefinition {
 /// An instance implementing a trait with a member that is not accessible
 /// where the instance is declared, which seals the trait.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct InaccessibleTraitMember {
     name: Interned<str>,
@@ -176,8 +213,8 @@ pub struct InaccessibleTraitMember {
     accessibility: Accessibility,
 }
 
-impl Report for InaccessibleTraitMember {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InaccessibleTraitMember {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let help_message = match self.accessibility {
             Accessibility::Public => None,
             Accessibility::Scoped(scope) => Some(format!(
@@ -187,7 +224,7 @@ impl Report for InaccessibleTraitMember {
             )),
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "cannot implement the trait here, its member `{}` is not accessible",
                 &*self.name
@@ -209,8 +246,8 @@ impl Report for InaccessibleTraitMember {
     }
 }
 
-impl Report for ReservedDropImplementation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ReservedDropImplementation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let type_kind = match self.kind {
             ReservedDropHeadKind::Primitive => "primitive",
             ReservedDropHeadKind::Pointer => "pointer",
@@ -218,7 +255,7 @@ impl Report for ReservedDropImplementation {
             ReservedDropHeadKind::Tuple => "tuple",
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message("reserved Drop implementation")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -228,15 +265,15 @@ impl Report for ReservedDropImplementation {
     }
 }
 
-impl Report for NonNominalDropImplementation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for NonNominalDropImplementation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let found = match self.kind {
             NonNominalDropHeadKind::TypeVariable => "found a type variable",
             NonNominalDropHeadKind::AssociatedType => "found an associated type",
             NonNominalDropHeadKind::Other => "found a type that is not a struct",
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message("Drop instance must be declared for a struct or enum type")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -246,9 +283,9 @@ impl Report for NonNominalDropImplementation {
     }
 }
 
-impl Report for ForeignNominalDropImplementation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ForeignNominalDropImplementation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("Drop instance must be declared in the nominal type's target")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -258,8 +295,8 @@ impl Report for ForeignNominalDropImplementation {
     }
 }
 
-impl Report for LinearDropImplementation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for LinearDropImplementation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let related = match &self.struct_span {
             Some(span) => Some(vec![Highlight::new(
                 engine.to_absolute_span(span).await,
@@ -268,7 +305,7 @@ impl Report for LinearDropImplementation {
             None => None,
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "cannot implement Drop for the linear struct `{}`",
                 &*self.struct_name
@@ -295,6 +332,7 @@ impl Report for LinearDropImplementation {
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
@@ -304,20 +342,6 @@ pub enum Diagnostic {
     NonNominalDropImplementation(NonNominalDropImplementation),
     ForeignNominalDropImplementation(ForeignNominalDropImplementation),
     LinearDropImplementation(LinearDropImplementation),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingDefinition(diagnostic) => diagnostic.report(engine).await,
-            Self::InaccessibleTraitMember(diagnostic) => diagnostic.report(engine).await,
-            Self::ReservedDropImplementation(diagnostic) => diagnostic.report(engine).await,
-            Self::NonNominalDropImplementation(diagnostic) => diagnostic.report(engine).await,
-            Self::ForeignNominalDropImplementation(diagnostic) => diagnostic.report(engine).await,
-            Self::LinearDropImplementation(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }
 
 /// How the implementor of a Drop instance head relates to the rule that

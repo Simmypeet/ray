@@ -16,7 +16,7 @@ expression: snapshot
 12 │     x = x + 1           # <-- Expect NO error here: `p` only borrows `y`.
 13 │     y = y + 1           # <-- Expect an error here: `p` came from `y.&`.
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/tuple_and_phi/main.ray:13:5
    ┆    │
    ┆ 10 │     let pair = (x.&, y.&)
@@ -35,7 +35,7 @@ expression: snapshot
 19 │     x = x + 1           # <-- Expect NO error here: neither branch borrows `x`.
 20 │     z = z + 1           # <-- Expect an error here: `q` may borrow `z`.
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/tuple_and_phi/main.ray:20:5
    ┆    │
    ┆ 18 │     let q = if true: y.& else: z.&

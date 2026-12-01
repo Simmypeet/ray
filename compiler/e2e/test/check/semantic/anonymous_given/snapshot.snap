@@ -12,7 +12,7 @@ expression: snapshot
  8 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
  9 │     return named.equals(value, value) and Eq.equals(value, value)
    │                                           ^^^^^^^^^
-   ┆ [error]: ambiguous lexical instances: `main.Eq[a]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous lexical instances: `main.Eq[a]`
    ┆   ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:9:43
    ┆   │
    ┆ 8 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
@@ -35,7 +35,7 @@ expression: snapshot
 20 │ def anonymousByName() -> bool:
 21 │     return underscores[given _ = EqInt]()
    │                              ^
-   ┆ [error]: given parameter `_` is not found
+   ┆ [error][resolution::given_argument_not_found]: given parameter `_` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:21:30
    ┆    │
    ┆ 21 │     return underscores[given _ = EqInt]()
@@ -45,7 +45,7 @@ expression: snapshot
 23 │ def anonymousIsNotAName(value: a) given (Eq[a]) -> bool:
 24 │     return _.equals(value, value)
    │            ^
-   ┆ [error]: symbol `_` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `_` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:24:12
    ┆    │
    ┆ 24 │     return _.equals(value, value)
@@ -54,7 +54,7 @@ expression: snapshot
 25 │
 26 │ def needsDrop(value: a) -> ():
    │               ^^^^^^^^
-   ┆ [error]: no implicit instance found: `core.Drop[a]`
+   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[a]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:26:15
    ┆    │
    ┆ 26 │ def needsDrop(value: a) -> ():

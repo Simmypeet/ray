@@ -73,7 +73,7 @@ expression: snapshot
 69 │ def mismatched() -> Maybe[int32]:
 70 │     return Maybe[int32].Some(true)
    │                              ^^^^
-   ┆ [error]: mismatched type in variant payload: expected `int32`, but found `bool`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched type in variant payload: expected `int32`, but found `bool`
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression/main.ray:70:30
    ┆    │
    ┆ 70 │     return Maybe[int32].Some(true)

@@ -25,7 +25,7 @@ expression: snapshot
 21 │
 22 │ inst TriangleShape for sealed.Shape[Triangle]:
    │                        ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot implement the trait here, its member `corners` is not accessible
+   ┆ [error][semantic_element_impl::inaccessible_trait_member]: cannot implement the trait here, its member `corners` is not accessible
    ┆    ╭▸ compiler/e2e/test/check/access/sealed_trait/main.ray:22:24
    ┆    │
    ┆  4 │         def corners(shape: t) -> int32
@@ -49,7 +49,7 @@ expression: snapshot
 33 │     # An instance member has the accessibility of its trait member.
 34 │     let corners = sealed.SquareShape.corners(sealed.Square { side = 1 })
    │                                      ^^^^^^^
-   ┆ [error]: instance def `corners` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: instance def `corners` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/access/sealed_trait/main.ray:34:38
    ┆    │
    ┆ 14 │         def corners(shape: Square) -> int32:
@@ -62,7 +62,7 @@ expression: snapshot
    ┆
 35 │     return sides + corners + sealed.Shape.corners(sealed.Square { side = 1 })
    │                                           ^^^^^^^
-   ┆ [error]: trait def `corners` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: trait def `corners` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/access/sealed_trait/main.ray:35:43
    ┆    │
    ┆  4 │         def corners(shape: t) -> int32

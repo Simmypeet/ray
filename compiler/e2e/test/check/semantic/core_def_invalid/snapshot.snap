@@ -7,7 +7,7 @@ expression: snapshot
  3 │     type Return = int32
  4 │     type Effect = int32
    │                   ^^^^^
-   ┆ [error]: type kind mismatch
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
    ┆   ╭▸ compiler/e2e/test/check/semantic/core_def_invalid/main.ray:4:19
    ┆   │
    ┆ 4 │     type Effect = int32
@@ -16,7 +16,7 @@ expression: snapshot
  5 │     def call(value: bool, a: int32) -> bool:
    │              ^^^^^^^^^^^
    │                                     ^^^^^^^
-   ┆ [error]: instance member `call`: parameter 1 type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `call`: parameter 1 type mismatch
    ┆   ╭▸ __ray_core__/core.ray:6:18
    ┆   │
    ┆ 6 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
@@ -27,7 +27,7 @@ expression: snapshot
    ┆ 5 │     def call(value: bool, a: int32) -> bool:
    ┆   ╰╴             ━━━━━━━━━━━ expected `int32`, found `bool`
    ┆
-   ┆ [error]: instance member `call`: return type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `call`: return type mismatch
    ┆   ╭▸ __ray_core__/core.ray:6:39
    ┆   │
    ┆ 6 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
@@ -42,7 +42,7 @@ expression: snapshot
  7 │
  8 │ inst Missing for core.Def[bool]:
    │      ^^^^^^^
-   ┆ [error]: instance is missing trait method `Args`
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `Args`
    ┆   ╭▸ __ray_core__/core.ray:2:14
    ┆   │
    ┆ 2 │     pub type Args
@@ -53,7 +53,7 @@ expression: snapshot
    ┆ 8 │ inst Missing for core.Def[bool]:
    ┆   ╰╴     ━━━━━━━ implement `Args` in this instance
    ┆
-   ┆ [error]: instance is missing trait method `Effect`
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `Effect`
    ┆   ╭▸ __ray_core__/core.ray:4:14
    ┆   │
    ┆ 4 │     pub type Effect: Effect
@@ -64,7 +64,7 @@ expression: snapshot
    ┆ 8 │ inst Missing for core.Def[bool]:
    ┆   ╰╴     ━━━━━━━ implement `Effect` in this instance
    ┆
-   ┆ [error]: instance is missing trait method `call`
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `call`
    ┆   ╭▸ __ray_core__/core.ray:6:13
    ┆   │
    ┆ 6 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
@@ -82,7 +82,7 @@ expression: snapshot
 13 │
 14 │ inst Bare for Def[int32]:
    │               ^^^
-   ┆ [error]: symbol `Def` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `Def` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/core_def_invalid/main.ray:14:15
    ┆    │
    ┆ 14 │ inst Bare for Def[int32]:
@@ -93,13 +93,13 @@ expression: snapshot
 17 │ def projection(value: core.Def.Return):
    │                       ^^^^^^^^^^^^^^^
    │                            ^^^
-   ┆ [error]: an associated type requires an instance dictionary, not a named trait
+   ┆ [error][resolution::named_trait_type_projection]: an associated type requires an instance dictionary, not a named trait
    ┆    ╭▸ compiler/e2e/test/check/semantic/core_def_invalid/main.ray:17:23
    ┆    │
    ┆ 17 │ def projection(value: core.Def.Return):
    ┆    ╰╴                      ━━━━━━━━━━━━━━━
    ┆
-   ┆ [error]: type inference is not allowed for `Def` here
+   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Def` here
    ┆    ╭▸ compiler/e2e/test/check/semantic/core_def_invalid/main.ray:17:28
    ┆    │
    ┆ 17 │ def projection(value: core.Def.Return):

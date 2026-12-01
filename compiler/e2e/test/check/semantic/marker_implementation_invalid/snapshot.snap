@@ -15,7 +15,7 @@ expression: snapshot
 11 │
 12 │ impl NotMarker for int32
    │      ^^^^^^^^^
-   ┆ [error]: expected a marker, found trait
+   ┆ [error][resolution::expected_marker]: expected a marker, found trait
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:12:6
    ┆    │
    ┆ 12 │ impl NotMarker for int32
@@ -23,7 +23,7 @@ expression: snapshot
    ┆
 13 │ impl Missing for int32
    │      ^^^^^^^
-   ┆ [error]: symbol `Missing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:13:6
    ┆    │
    ┆ 13 │ impl Missing for int32
@@ -32,7 +32,7 @@ expression: snapshot
 14 │ impl Send for IntContainer.Item
 15 │ impl[a] Send for a
    │                  ^
-   ┆ [error]: invalid marker implementation head
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:15:18
    ┆    │
    ┆ 15 │ impl[a] Send for a
@@ -40,7 +40,7 @@ expression: snapshot
    ┆
 16 │ impl[a] Send for *int32
    │                  ^^^^^^
-   ┆ [error]: invalid marker implementation head
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:16:18
    ┆    │
    ┆ 16 │ impl[a] Send for *int32
@@ -48,7 +48,7 @@ expression: snapshot
    ┆
 17 │ impl[a] Send for (a, a)
    │      ^
-   ┆ [error]: invalid marker implementation head
+   ┆ [error][semantic_element_impl::invalid_type_variable_occurrence]: invalid marker implementation head
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:17:6
    ┆    │
    ┆ 17 │ impl[a] Send for (a, a)
@@ -56,7 +56,7 @@ expression: snapshot
    ┆
 18 │ impl[a] Send for int32
    │      ^
-   ┆ [error]: invalid marker implementation head
+   ┆ [error][semantic_element_impl::invalid_type_variable_occurrence]: invalid marker implementation head
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:18:6
    ┆    │
    ┆ 18 │ impl[a] Send for int32
@@ -64,7 +64,7 @@ expression: snapshot
    ┆
 19 │ impl Send for IntContainer
    │               ^^^^^^^^^^^^
-   ┆ [error]: expected a value type or an associated type projection
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_invalid/main.ray:19:15
    ┆    │
    ┆ 19 │ impl Send for IntContainer

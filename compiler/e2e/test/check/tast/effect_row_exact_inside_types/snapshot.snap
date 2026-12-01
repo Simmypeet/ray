@@ -28,7 +28,7 @@ expression: snapshot
 24 │ def argumentDiffers() -> int32 \ Uses[Ask + Wide]:
 25 │     return narrow()
    │            ^^^^^^^^
-   ┆ [error]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:25:12
    ┆    │
    ┆ 25 │     return narrow()
@@ -45,7 +45,7 @@ expression: snapshot
 34 │ def argumentsMeetInBody() -> int32 \ Uses[Ask + Wide]:
 35 │     return narrow() + wider()
    │            ^^^^^^^^
-   ┆ [error]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:35:12
    ┆    │
    ┆ 35 │     return narrow() + wider()
@@ -57,7 +57,7 @@ expression: snapshot
 39 │ def argumentsMeetInBodyOtherOrder() -> int32 \ Uses[Ask + Wide]:
 40 │     return wider() + narrow()
    │                      ^^^^^^^^
-   ┆ [error]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:40:22
    ┆    │
    ┆ 40 │     return wider() + narrow()
@@ -83,7 +83,7 @@ expression: snapshot
 58 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
 59 │     return takesCallback(callable)
    │            ^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.takesCallback` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.takesCallback` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:59:12
    ┆    │
    ┆ 59 │     return takesCallback(callable)
@@ -95,7 +95,7 @@ expression: snapshot
 63 │ def signatureNotOpened() -> int32 \ Ask:
 64 │     return askOnly() + Wide.wide()
    │                        ^^^^^^^^^^^
-   ┆ [error]: effect `Wide` cannot be introduced into `Ask`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Wide` cannot be introduced into `Ask`
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:64:24
    ┆    │
    ┆ 64 │     return askOnly() + Wide.wide()
@@ -167,7 +167,7 @@ expression: snapshot
 58 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
 59 │     return takesCallback(callable)
    │            ^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.takesCallback` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.takesCallback` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:59:12
    ┆    │
    ┆ 59 │     return takesCallback(callable)

@@ -39,7 +39,7 @@ pub trait Report {
     ) -> impl Future<Output = Rendered<ByteIndex>> + Send + use<'s, 'e, Self>;
 }
 
-/// Gives a diagnostic its [`Code`]; derive it rather than implementing it.
+/// Gives a diagnostic its [`Code`]; derive it, or forward a derived code.
 pub trait Codable {
     /// Returns the code of the diagnostic.
     fn code(&self) -> Code;

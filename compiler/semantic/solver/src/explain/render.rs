@@ -1,7 +1,7 @@
 //! The one renderer of goals that could not be proved.
 
 use qbice::{Decode, Encode, StableHash};
-use rayc_diagnostic::{ByteIndex, Highlight, Note, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Code, Explain, Explanation, Highlight, Note, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::{
@@ -78,7 +78,7 @@ impl UnexplainedPredicate {
 
 /// A where-clause predicate that does not hold, explained by its proof
 /// failure when the solver has one.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Report)]
 pub enum UnsatisfiedPredicate {
     Explained(Box<ExplainedGoal>),
     Unexplained(UnexplainedPredicate),
@@ -95,22 +95,29 @@ impl UnsatisfiedPredicate {
     }
 }
 
-/// Why the site required the goal. It decides the label at the primary span.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+/// Why the site required the goal. It decides the label at the primary span
+/// and the code of the failure.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub enum RequiredBy {
     /// An implicit given of a call or a path.
+    #[code(unsatisfied_implicit_instance)]
     ImplicitInstance,
 
     /// The where clause of a resolved symbol, or of an instance selected for
     /// an implicit given.
+    #[code(unsatisfied_where_clause)]
     WhereClause { symbol_id: GlobalSymbolID },
 
     /// A value dropped when its scope ends, or, with a suspension span, because
     /// its function may be dropped while suspended there.
+    #[code(unsatisfied_scope_drop)]
     ScopeDrop { suspension: Option<RelativeSpan> },
 
     /// The arguments a `coro` stores, which are dropped if the coroutine is
     /// never resumed or is dropped while suspended.
+    #[code(unsatisfied_coroutine_argument_drop)]
     CoroutineArguments { suspension: Option<RelativeSpan> },
 }
 
@@ -317,13 +324,13 @@ impl ProofFailure {
 
 /// The notes, related highlights and help that explain a failure.
 #[derive(Debug, Default)]
-struct Explanation {
+struct FailureExplanation {
     notes: Vec<Note<ByteIndex>>,
     related: Vec<Highlight<ByteIndex>>,
     help: Option<String>,
 }
 
-impl Explanation {
+impl FailureExplanation {
     fn note(&mut self, message: String, highlight: Option<Highlight<ByteIndex>>) {
         self.notes
             .push(Note::builder().message(message).maybe_primary_highlight(highlight).build());
@@ -963,8 +970,8 @@ async fn labeled(
     Highlight::builder().span(engine.to_absolute_span(&span).await).message(message).build()
 }
 
-impl Report for ExplainedGoal {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExplainedGoal {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         // The headline states what failed, taken from the innermost part of
         // a compiler-built dictionary, and names the goal the site asked for.
         let failure = self.required_by.headline_failure(&self.failure);
@@ -979,7 +986,7 @@ impl Report for ExplainedGoal {
 
         // A value held across a suspension point is dropped there if the
         // function is abandoned, which needs explaining.
-        let mut explanation = Explanation::default();
+        let mut explanation = FailureExplanation::default();
         if let Some(suspension) = self.required_by.suspension() {
             explanation.related.push(
                 labeled(
@@ -1001,7 +1008,7 @@ impl Report for ExplainedGoal {
             );
         }
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(primary)
             .related(explanation.related)
@@ -1011,23 +1018,23 @@ impl Report for ExplainedGoal {
     }
 }
 
-impl Report for UnexplainedPredicate {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for UnexplainedPredicate {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let name = engine.get_qualified_name(self.symbol_id).await;
         let requirement = self.predicate.describe_requirement(engine).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("where-clause obligation for `{name}` is not satisfied"))
             .primary_highlight(labeled(engine, self.span, requirement).await)
             .build()
     }
 }
 
-impl Report for UnsatisfiedPredicate {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Explained(diagnostic) => diagnostic.report(engine).await,
-            Self::Unexplained(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
+impl Codable for ExplainedGoal {
+    fn code(&self) -> Code { self.required_by.code() }
+}
+
+impl Codable for UnexplainedPredicate {
+    // only a where-clause predicate goes unexplained
+    fn code(&self) -> Code { RequiredBy::WhereClause { symbol_id: self.symbol_id }.code() }
 }

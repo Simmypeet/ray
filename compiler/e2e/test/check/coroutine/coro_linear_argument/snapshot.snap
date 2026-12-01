@@ -35,7 +35,7 @@ expression: snapshot
 31 │ def suspended():
 32 │     let k = coro useHandle(make())
    │             ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][solver::unsatisfied_coroutine_argument_drop]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/coro_linear_argument/main.ray:32:13
    ┆    │
    ┆ 32 │     let k = coro useHandle(make())

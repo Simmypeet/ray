@@ -18,7 +18,7 @@ expression: snapshot
     │                    ^^^^^^^^^
     │                               ^^^^^^^^^^
     │                                           ^^^^^
-    ┆ [error]: instance member `pick`: parameter 1 type mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: parameter 1 type mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:13:20
     ┆    │
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
@@ -27,7 +27,7 @@ expression: snapshot
     ┆ 13 │     def pick[x, y](first: *y, second: *x) -> *y:
     ┆    ╰╴                   ━━━━━━━━━ expected `*x`, found `*y`
     ┆
-    ┆ [error]: instance member `pick`: parameter 2 type mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: parameter 2 type mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:13:31
     ┆    │
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
@@ -36,7 +36,7 @@ expression: snapshot
     ┆ 13 │     def pick[x, y](first: *y, second: *x) -> *y:
     ┆    ╰╴                              ━━━━━━━━━━ expected `*y`, found `*x`
     ┆
-    ┆ [error]: instance member `pick`: return type mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: return type mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:13:43
     ┆    │
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
@@ -58,7 +58,7 @@ expression: snapshot
  24 │ inst Instantiated for Choose:
  25 │     def pick(first: *x, second: *(y, int32)) -> *x:
     │         ^^^^
-    ┆ [error]: instance member `pick`: polymorphic variable `b` has no counterpart
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: polymorphic variable `b` has no counterpart
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:25:9
     ┆    │
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
@@ -75,7 +75,7 @@ expression: snapshot
  29 │ inst Unpaired for Choose:
  30 │     def pick(first: *x, second: Handler[Read[y]]) -> *x:
     │         ^^^^
-    ┆ [error]: instance member `pick`: polymorphic variable `b` has no counterpart
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: polymorphic variable `b` has no counterpart
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:30:9
     ┆    │
     ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
@@ -96,7 +96,7 @@ expression: snapshot
  38 │ inst MakeDiscovered for Make:
  39 │     def make(value: *x) -> *x:
     │         ^^^^
-    ┆ [error]: instance member `make`: type parameters must be declared explicitly
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `make`: type parameters must be declared explicitly
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:39:9
     ┆    │
     ┆ 34 │     def make[a, b](value: *a) -> *a
@@ -130,7 +130,7 @@ expression: snapshot
  60 │ inst KeepNoGiven for Keep:
  61 │     def keep(value: *a) -> *a:
     │         ^^^^
-    ┆ [error]: instance member `keep`: given parameter count mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `keep`: given parameter count mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:61:9
     ┆    │
     ┆ 57 │     def keep(value: *a) given (drop: core.Drop[a]) -> *a
@@ -163,7 +163,7 @@ expression: snapshot
  83 │ inst SwapInstantiated for Swap:
  84 │     def swap[x, y](first: *int32, second: *y) -> *y:
     │         ^^^^
-    ┆ [error]: instance member `swap`: polymorphic variable `a` has no counterpart
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `swap`: polymorphic variable `a` has no counterpart
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:84:9
     ┆    │
     ┆ 48 │     def swap(first: *a, second: *b) -> *b
@@ -180,7 +180,7 @@ expression: snapshot
  88 │ inst SwapMerged for Swap:
  89 │     def swap[x, y](first: *x, second: *x) -> *x:
     │         ^^^^
-    ┆ [error]: instance member `swap`: polymorphic variable `b` has no counterpart
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `swap`: polymorphic variable `b` has no counterpart
     ┆    ╭▸ compiler/e2e/test/check/semantic/instance_def_renaming/main.ray:89:9
     ┆    │
     ┆ 48 │     def swap(first: *a, second: *b) -> *b

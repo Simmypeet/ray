@@ -9,7 +9,7 @@ expression: snapshot
  5 │ # Error: a linear struct cannot have a Drop instance.
  6 │ inst HandleDrop for core.Drop[Handle]:
    │                     ^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot implement Drop for the linear struct `Handle`
+   ┆ [error][semantic_element_impl::linear_drop_implementation]: cannot implement Drop for the linear struct `Handle`
    ┆   ╭▸ compiler/e2e/test/check/semantic/linear_struct_declaration/main.ray:6:21
    ┆   │
    ┆ 2 │ struct Handle:
@@ -25,7 +25,7 @@ expression: snapshot
 11 │ @linear
 12 │ @linear
    │ ^^^^^^^
-   ┆ [error]: attribute `@linear` is specified more than once
+   ┆ [error][symbol_impl::invalid_attribute]: attribute `@linear` is specified more than once
    ┆    ╭▸ compiler/e2e/test/check/semantic/linear_struct_declaration/main.ray:12:1
    ┆    │
    ┆ 12 │ @linear
@@ -37,7 +37,7 @@ expression: snapshot
 16 │ # Error: the attribute is not known.
 17 │ @inline
    │ ^^^^^^^
-   ┆ [error]: unknown attribute `@inline`
+   ┆ [error][symbol_impl::invalid_attribute]: unknown attribute `@inline`
    ┆    ╭▸ compiler/e2e/test/check/semantic/linear_struct_declaration/main.ray:17:1
    ┆    │
    ┆ 17 │ @inline

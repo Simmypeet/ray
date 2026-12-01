@@ -12,7 +12,7 @@ expression: snapshot
   8 │     # `t: 'a`.
   9 │     return pick(anchor, value)
     │            ^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆   ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:9:12
     ┆   │
     ┆ 9 │     return pick(anchor, value)
@@ -49,7 +49,7 @@ expression: snapshot
  36 │     # the `return` requires to outlive `'a`.
  37 │     let picked = pick(anchor, value)
     │                  ^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:37:18
     ┆    │
     ┆ 37 │     let picked = pick(anchor, value)
@@ -70,7 +70,7 @@ expression: snapshot
  46 │     # ERROR: nothing states `t: 'static`.
  47 │     needsStatic(value)
     │     ^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:47:5
     ┆    │
     ┆ 47 │     needsStatic(value)
@@ -94,7 +94,7 @@ expression: snapshot
  61 │     # ERROR: the where clause of `Tagged` requires `t: 'a`.
  62 │     let tagged = Tagged{anchor=anchor, value=value}
     │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:62:18
     ┆    │
     ┆ 62 │     let tagged = Tagged{anchor=anchor, value=value}
@@ -130,7 +130,7 @@ expression: snapshot
  86 │     # ERROR: nothing states `s.Item['x]: 'a`.
  87 │     return pickItem(anchor, item)
     │            ^^^^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `s.Item['x]` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `s.Item['x]` may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:87:12
     ┆    │
     ┆ 87 │     return pickItem(anchor, item)
@@ -154,7 +154,7 @@ expression: snapshot
 101 │     # ERROR: the where clause is about `s.Item['y]`, which is another type.
 102 │     return pickItem(anchor, item)
     │            ^^^^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `s.Item['x]` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `s.Item['x]` may not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/type_test/main.ray:102:12
     ┆     │
     ┆ 102 │     return pickItem(anchor, item)

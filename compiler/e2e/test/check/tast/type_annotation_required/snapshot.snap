@@ -14,7 +14,7 @@ expression: snapshot
 10 │ def unusedClosureParameter() -> ():
 11 │     let closure = (x) -> 1
    │                    ^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:11:20
    ┆    │
    ┆ 11 │     let closure = (x) -> 1
@@ -28,7 +28,7 @@ expression: snapshot
 15 │ def polymorphicClosureParameter() -> ():
 16 │     let closure = (x) -> identity(x)
    │                          ^^^^^^^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:16:26
    ┆    │
    ┆  1 │ def identity(value: a) -> a:
@@ -43,7 +43,7 @@ expression: snapshot
 18 │ def uninitializedVariable() -> ():
 19 │     let value
    │         ^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:19:9
    ┆    │
    ┆ 19 │     let value
@@ -57,7 +57,7 @@ expression: snapshot
 23 │     let value
 24 │     let copy = identity(identity(value))
    │                         ^^^^^^^^^^^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:24:25
    ┆    │
    ┆  1 │ def identity(value: a) -> a:
@@ -73,7 +73,7 @@ expression: snapshot
 27 │ def unusedTypeParameter() -> int32:
 28 │     return make()
    │            ^^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:28:12
    ┆    │
    ┆  4 │ def make[a]() -> int32:
@@ -89,7 +89,7 @@ expression: snapshot
 31 │ def unknownStructArgument() -> ():
 32 │     let wrapped = Phantom { x = 1 }
    │                   ^^^^^^^^^^^^^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:32:19
    ┆    │
    ┆  7 │ struct Phantom[a]:
@@ -120,7 +120,7 @@ expression: snapshot
 50 │ def unboundName() -> ():
 51 │     let value = missing
    │                 ^^^^^^^
-   ┆ [error]: unbound name `missing`
+   ┆ [error][typed_ast_builder::unbound_name]: unbound name `missing`
    ┆    ╭▸ compiler/e2e/test/check/tast/type_annotation_required/main.ray:51:17
    ┆    │
    ┆ 51 │     let value = missing

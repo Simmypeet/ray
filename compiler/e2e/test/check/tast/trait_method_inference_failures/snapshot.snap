@@ -8,7 +8,7 @@ expression: snapshot
  4 │ def missing() -> bool:
  5 │     return Missing[bool].get(true)
    │            ^^^^^^^^^^^^^^^^^
-   ┆ [error]: no implicit instance found: `main.Missing[bool]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Missing[bool]`
    ┆   ╭▸ compiler/e2e/test/check/tast/trait_method_inference_failures/main.ray:5:12
    ┆   │
    ┆ 5 │     return Missing[bool].get(true)
@@ -29,7 +29,7 @@ expression: snapshot
 18 │ def ambiguous() -> bool:
 19 │     return Choice[bool].get(true)
    │            ^^^^^^^^^^^^^^^^
-   ┆ [error]: ambiguous global instances: `main.Choice[bool]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous global instances: `main.Choice[bool]`
    ┆    ╭▸ compiler/e2e/test/check/tast/trait_method_inference_failures/main.ray:19:12
    ┆    │
    ┆ 10 │ inst First for Choice[bool]:

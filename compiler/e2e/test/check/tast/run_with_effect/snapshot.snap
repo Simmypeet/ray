@@ -18,7 +18,7 @@ expression: snapshot
 14 │ def test() -> ():
 15 │     run:
    │     ^^^^
-   ┆ [error]: effect `FirstHandlerResidual + SecondHandlerResidual + BodyResidual` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `FirstHandlerResidual + SecondHandlerResidual + BodyResidual` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_effect/main.ray:15:5
    ┆    │
    ┆ 15 │ ┏     run:

@@ -14,7 +14,7 @@ expression: snapshot
  10 │     let same = (value) -> value
  11 │     return same(x)
     │            ^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:11:12
     ┆    │
     ┆ 11 │     return same(x)
@@ -35,7 +35,7 @@ expression: snapshot
  22 │     # The error points at the store, within the closure.
  23 │     let store = (value) -> out.* = value
     │                            ^^^^^^^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:23:28
     ┆    │
     ┆ 23 │     let store = (value) -> out.* = value
@@ -60,7 +60,7 @@ expression: snapshot
  36 │     let outer = (value) -> ((inner) -> inner)(value)
  37 │     return outer(x)
     │            ^^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:37:12
     ┆    │
     ┆ 37 │     return outer(x)
@@ -76,7 +76,7 @@ expression: snapshot
  43 │     # states `t: 'a`.
  44 │     let picker = (other) -> pick(other, value)
     │                             ^^^^^^^^^^^^^^^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:44:29
     ┆    │
     ┆ 44 │     let picker = (other) -> pick(other, value)
@@ -111,7 +111,7 @@ expression: snapshot
  67 │     let p = address()
  68 │     value = 42          # <-- Expect an error here: `p` borrows `value`.
     │     ^^^^^^^^^^
-    ┆ [error]: cannot assign to a place because it is borrowed
+    ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:68:5
     ┆    │
     ┆ 66 │     let address = () -> value.&
@@ -132,7 +132,7 @@ expression: snapshot
  76 │     y = 3               # <-- Expect NO error here: `q` did not come from `y.&`.
  77 │     x = 3               # <-- Expect an error here: `q` came from `x.&`.
     │     ^^^^^
-    ┆ [error]: cannot assign to a place because it is borrowed
+    ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:77:5
     ┆    │
     ┆ 75 │     let q = first(x.&, y.&)
@@ -153,7 +153,7 @@ expression: snapshot
  85 │         let b = 2
  86 │         assign(b.&)     # <-- Expect an error here: `r` is used after `b`.
     │                ^^^
-    ┆ [error]: borrowed value does not live long enough
+    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:86:16
     ┆    │
     ┆ 85 │         let b = 2
@@ -178,7 +178,7 @@ expression: snapshot
  98 │     # closure type, and the arguments of a projection are invariant.
  99 │     let local = item
     │     ^^^^^^^^^^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:99:5
     ┆     │
     ┆  99 │     let local = item
@@ -192,7 +192,7 @@ expression: snapshot
 100 │     let same = (value) -> value
 101 │     return same(local)
     │            ^^^^^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/closure_requirement/main.ray:101:12
     ┆     │
     ┆  99 │     let local = item

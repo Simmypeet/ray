@@ -18,7 +18,7 @@ expression: snapshot
 14 │         case State[int32].get() resume k: 1
 15 │         case State[int32].set(value) resume k: true
    │                                              ^^^^^^
-   ┆ [error]: mismatched types in `handle` clauses: expected `int32`, but found `bool`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in `handle` clauses: expected `int32`, but found `bool`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/answer_type_mismatch/main.ray:15:46
    ┆    │
    ┆ 15 │         case State[int32].set(value) resume k: true
@@ -32,7 +32,7 @@ expression: snapshot
 21 │         case State[int32].get() resume k: 1
 22 │         case State[int32].set(value) resume k:
    │                                              ^
-   ┆ [error]: mismatched types in `handle` clauses: expected `int32`, but found `()`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in `handle` clauses: expected `int32`, but found `()`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/answer_type_mismatch/main.ray:22:46
    ┆    │
    ┆ 22 │           case State[int32].set(value) resume k:
@@ -48,7 +48,7 @@ expression: snapshot
 28 │ def implicitReturn() -> bool:
 29 │     return handle coro counter():
    │            ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: mismatched types in `handle` clauses: expected `bool`, but found `int32`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in `handle` clauses: expected `bool`, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/answer_type_mismatch/main.ray:29:12
    ┆    │
    ┆ 29 │       return handle coro counter():
@@ -68,7 +68,7 @@ expression: snapshot
 38 │         case State[int32].set(value) resume k: 2
 39 │         case return x: true
    │                      ^^^^^^
-   ┆ [error]: mismatched types in `handle` clauses: expected `int32`, but found `bool`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in `handle` clauses: expected `int32`, but found `bool`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/answer_type_mismatch/main.ray:39:22
    ┆    │
    ┆ 39 │         case return x: true

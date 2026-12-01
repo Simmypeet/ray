@@ -14,7 +14,7 @@ expression: snapshot
 10 │ def throughGiven(value: a) given (dictionary: Transform[int32]) -> a:
 11 │     return dictionary.transform[bool](value)
    │                                ^^^^^^
-   ┆ [error]: explicit type arguments are not allowed for a definition
+   ┆ [error][resolution::explicit_type_arguments_not_allowed]: explicit type arguments are not allowed for a definition
    ┆    ╭▸ compiler/e2e/test/check/semantic/implicit_trait_instance_def_type_arguments/main.ray:11:32
    ┆    │
    ┆ 11 │     return dictionary.transform[bool](value)
@@ -25,7 +25,7 @@ expression: snapshot
 14 │ def throughInstance(value: int32) -> int32:
 15 │     return TransformInt.transform[bool](value)
    │                                  ^^^^^^
-   ┆ [error]: explicit type arguments are not allowed for a definition
+   ┆ [error][resolution::explicit_type_arguments_not_allowed]: explicit type arguments are not allowed for a definition
    ┆    ╭▸ compiler/e2e/test/check/semantic/implicit_trait_instance_def_type_arguments/main.ray:15:34
    ┆    │
    ┆ 15 │     return TransformInt.transform[bool](value)
@@ -36,7 +36,7 @@ expression: snapshot
 18 │ def throughTrait(value: int32) -> int32:
 19 │     return Transform[int32].transform[bool](value)
    │                                      ^^^^^^
-   ┆ [error]: explicit type arguments are not allowed for a definition
+   ┆ [error][resolution::explicit_type_arguments_not_allowed]: explicit type arguments are not allowed for a definition
    ┆    ╭▸ compiler/e2e/test/check/semantic/implicit_trait_instance_def_type_arguments/main.ray:19:38
    ┆    │
    ┆ 19 │     return Transform[int32].transform[bool](value)

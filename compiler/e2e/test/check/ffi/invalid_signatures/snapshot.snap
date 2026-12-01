@@ -4,7 +4,7 @@ expression: snapshot
 ---
 1 │ extern def unitParameter(value: ()) -> c_int
   │                                ^^^
-  ┆ [error]: unit is not allowed in an extern parameter
+  ┆ [error][semantic_element_impl::invalid_extern_signature]: unit is not allowed in an extern parameter
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:1:32
   ┆   │
   ┆ 1 │ extern def unitParameter(value: ()) -> c_int
@@ -12,7 +12,7 @@ expression: snapshot
   ┆
 2 │ extern def tupleParameter(value: (c_int, c_int)) -> c_int
   │                                 ^^^^^^^^^^^^^^^
-  ┆ [error]: this type is not supported in an extern parameter
+  ┆ [error][semantic_element_impl::invalid_extern_signature]: this type is not supported in an extern parameter
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:2:33
   ┆   │
   ┆ 2 │ extern def tupleParameter(value: (c_int, c_int)) -> c_int
@@ -20,7 +20,7 @@ expression: snapshot
   ┆
 3 │ extern def closureReturn() -> def(c_int) -> c_int
   │                               ^^^
-  ┆ [error]: unexpected `def` keyword, expected type
+  ┆ [error][parser::unexpected_syntax]: unexpected `def` keyword, expected type
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:3:31
   ┆   │
   ┆ 3 │ extern def closureReturn() -> def(c_int) -> c_int
@@ -30,25 +30,25 @@ expression: snapshot
   │            ^^^^^^^^^^^
   │                               ^
   │                                     ^
-  ┆ [error]: an extern definition cannot be polymorphic
+  ┆ [error][semantic_element_impl::invalid_extern_signature]: an extern definition cannot be polymorphic
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:4:12
   ┆   │
   ┆ 4 │ extern def polymorphic(value: a) -> a
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error]: symbol `a` is not found
+  ┆ [error][resolution::path_segment_not_found]: symbol `a` is not found
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:4:31
   ┆   │
   ┆ 4 │ extern def polymorphic(value: a) -> a
   ┆   ╰╴                              ━ symbol `a` is not found
   ┆
-  ┆ [error]: this type is not supported as an extern return type
+  ┆ [error][semantic_element_impl::invalid_extern_signature]: this type is not supported as an extern return type
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:4:37
   ┆   │
   ┆ 4 │ extern def polymorphic(value: a) -> a
   ┆   ╰╴                                    ━
   ┆
-  ┆ [error]: symbol `a` is not found
+  ┆ [error][resolution::path_segment_not_found]: symbol `a` is not found
   ┆   ╭▸ compiler/e2e/test/check/ffi/invalid_signatures/main.ray:4:37
   ┆   │
   ┆ 4 │ extern def polymorphic(value: a) -> a

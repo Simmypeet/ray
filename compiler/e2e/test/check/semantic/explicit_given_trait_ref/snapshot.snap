@@ -25,7 +25,7 @@ expression: snapshot
 21 │
 22 │ def wrongTrait() -> () \ Reader[int32; given OrdBool]:
    │                                              ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:22:46
    ┆    │
    ┆ 22 │ def wrongTrait() -> () \ Reader[int32; given OrdBool]:
@@ -35,7 +35,7 @@ expression: snapshot
 24 │
 25 │ def wrongType() -> () \ Reader[int32; given equality = EqBool]:
    │                                                        ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:25:56
    ┆    │
    ┆ 25 │ def wrongType() -> () \ Reader[int32; given equality = EqBool]:
@@ -45,7 +45,7 @@ expression: snapshot
 27 │
 28 │ def wrongPolyVar() given (ordering: Ord[bool]) -> () \ Reader[int32; given ordering]:
    │                                                                            ^^^^^^^^
-   ┆ [error]: given argument `ordering` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `ordering` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:28:76
    ┆    │
    ┆ 28 │ def wrongPolyVar() given (ordering: Ord[bool]) -> () \ Reader[int32; given ordering]:
@@ -64,7 +64,7 @@ expression: snapshot
 39 │
 40 │ inst BadHead for Nested[int32; given EqBool]:
    │                                      ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:40:38
    ┆    │
    ┆ 40 │ inst BadHead for Nested[int32; given EqBool]:
@@ -75,7 +75,7 @@ expression: snapshot
 43 │
 44 │ def badRequirement() given (nested: Nested[int32; given OrdBool]) -> ():
    │                                                         ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:44:57
    ┆    │
    ┆ 44 │ def badRequirement() given (nested: Nested[int32; given OrdBool]) -> ():
@@ -85,7 +85,7 @@ expression: snapshot
 46 │
 47 │ def badParameter(callback: def() -> () \ Reader[int32; given EqBool]) -> ():
    │                                                              ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:47:62
    ┆    │
    ┆ 47 │ def badParameter(callback: def() -> () \ Reader[int32; given EqBool]) -> ():
@@ -95,7 +95,7 @@ expression: snapshot
 49 │
 50 │ def badReturn(callback: def() -> () \ Reader[int32; given EqInt]) -> () \ Reader[int32; given OrdBool]:
    │                                                                                               ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:50:95
    ┆    │
    ┆ 50 │ def badReturn(callback: def() -> () \ Reader[int32; given EqInt]) -> () \ Reader[int32; given OrdBool]:
@@ -103,7 +103,7 @@ expression: snapshot
    ┆
 51 │     return callback()
    │            ^^^^^^^^^^
-   ┆ [error]: effect `Reader[int32; given EqInt]` cannot be introduced into `Reader[int32; given OrdBool]`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Reader[int32; given EqInt]` cannot be introduced into `Reader[int32; given OrdBool]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:51:12
    ┆    │
    ┆ 51 │     return callback()
@@ -144,7 +144,7 @@ expression: snapshot
 21 │
 22 │ def wrongTrait() -> () \ Reader[int32; given OrdBool]:
    │                                              ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:22:46
    ┆    │
    ┆ 22 │ def wrongTrait() -> () \ Reader[int32; given OrdBool]:
@@ -154,7 +154,7 @@ expression: snapshot
 24 │
 25 │ def wrongType() -> () \ Reader[int32; given equality = EqBool]:
    │                                                        ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:25:56
    ┆    │
    ┆ 25 │ def wrongType() -> () \ Reader[int32; given equality = EqBool]:
@@ -164,7 +164,7 @@ expression: snapshot
 27 │
 28 │ def wrongPolyVar() given (ordering: Ord[bool]) -> () \ Reader[int32; given ordering]:
    │                                                                            ^^^^^^^^
-   ┆ [error]: given argument `ordering` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `ordering` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:28:76
    ┆    │
    ┆ 28 │ def wrongPolyVar() given (ordering: Ord[bool]) -> () \ Reader[int32; given ordering]:
@@ -183,7 +183,7 @@ expression: snapshot
 39 │
 40 │ inst BadHead for Nested[int32; given EqBool]:
    │                                      ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:40:38
    ┆    │
    ┆ 40 │ inst BadHead for Nested[int32; given EqBool]:
@@ -194,7 +194,7 @@ expression: snapshot
 43 │
 44 │ def badRequirement() given (nested: Nested[int32; given OrdBool]) -> ():
    │                                                         ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:44:57
    ┆    │
    ┆ 44 │ def badRequirement() given (nested: Nested[int32; given OrdBool]) -> ():
@@ -204,7 +204,7 @@ expression: snapshot
 46 │
 47 │ def badParameter(callback: def() -> () \ Reader[int32; given EqBool]) -> ():
    │                                                              ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:47:62
    ┆    │
    ┆ 47 │ def badParameter(callback: def() -> () \ Reader[int32; given EqBool]) -> ():
@@ -214,7 +214,7 @@ expression: snapshot
 49 │
 50 │ def badReturn(callback: def() -> () \ Reader[int32; given EqInt]) -> () \ Reader[int32; given OrdBool]:
    │                                                                                               ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_given_trait_ref/main.ray:50:95
    ┆    │
    ┆ 50 │ def badReturn(callback: def() -> () \ Reader[int32; given EqInt]) -> () \ Reader[int32; given OrdBool]:

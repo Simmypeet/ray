@@ -20,7 +20,7 @@ expression: snapshot
 16 │ # invariant, so passing it as `Eq[&'a int32]` requires `'a: 'static`.
 17 │ def shorter['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> ():
    │                                                                 ^^^^^^^^
-   ┆ [error]: lifetime `'a` does not outlive `'static`
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'a` does not outlive `'static`
    ┆    ╭▸ compiler/e2e/test/check/reference/relation_outlives/main.ray:17:65
    ┆    │
    ┆ 17 │ def shorter['a](callback: def() -> () \ Reader[&'a int32; given EqStatic]) -> ():
@@ -55,7 +55,7 @@ expression: snapshot
 41 │ # that is, `'a: 'static`.
 42 │ def equalityShorter['a](value: has.Value[given StaticBox]) given (has: HasValue['a]) -> ():
    │                                    ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: lifetime `'a` does not outlive `'static`
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'a` does not outlive `'static`
    ┆    ╭▸ compiler/e2e/test/check/reference/relation_outlives/main.ray:42:36
    ┆    │
    ┆ 42 │ def equalityShorter['a](value: has.Value[given StaticBox]) given (has: HasValue['a]) -> ():

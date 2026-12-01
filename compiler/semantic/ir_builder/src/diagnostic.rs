@@ -1,7 +1,7 @@
 use bon::Builder;
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::explain::UnsatisfiedPredicate;
@@ -20,14 +20,15 @@ use rayc_symbol::source_map::to_absolute_span;
     Decode,
     Identifiable,
     Builder,
+    Codable,
 )]
 pub struct NotAllPathsReturnValue {
     span: RelativeSpan,
 }
 
-impl Report for NotAllPathsReturnValue {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for NotAllPathsReturnValue {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("not all paths return a value")
             .primary_highlight(
                 Highlight::builder()
@@ -41,7 +42,18 @@ impl Report for NotAllPathsReturnValue {
 
 /// A diagnostic found while building the IR of a definition.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable, From,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    From,
+    Report,
 )]
 #[allow(clippy::large_enum_variant)]
 pub enum Diagnostic {
@@ -51,14 +63,4 @@ pub enum Diagnostic {
     /// A deferred marker predicate does not hold once the saved locals of the
     /// coroutines are known.
     UnsatisfiedDeferredMarker(UnsatisfiedPredicate),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::NotAllPathsReturnValue(diagnostic) => diagnostic.report(engine).await,
-            Self::Memory(diagnostic) => diagnostic.report(engine).await,
-            Self::UnsatisfiedDeferredMarker(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }

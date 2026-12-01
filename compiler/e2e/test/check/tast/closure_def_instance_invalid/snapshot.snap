@@ -11,7 +11,7 @@ expression: snapshot
  7 │ def argsMismatch() -> int32:
  8 │     return invoke((x) -> x + 1, (true,))
    │                                ^^^^^^^^
-   ┆ [error]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
    ┆   ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:8:32
    ┆   │
    ┆ 8 │     return invoke((x) -> x + 1, (true,))
@@ -21,7 +21,7 @@ expression: snapshot
 10 │ def returnMismatch() -> bool:
 11 │     return invoke(() -> 42, ())
    │            ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `bool`, but found `int32`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:11:12
    ┆    │
    ┆ 11 │     return invoke(() -> 42, ())
@@ -31,7 +31,7 @@ expression: snapshot
 13 │ def effectMismatch() -> int32:
 14 │     return invoke(() -> Read.read(), ())
    │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `Read` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Read` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:14:12
    ┆    │
    ┆ 14 │     return invoke(() -> Read.read(), ())
@@ -52,7 +52,7 @@ expression: snapshot
 24 │     let result: bool = invoke(closure, ())
 25 │     return local(closure)
    │            ^^^^^
-   ┆ [error]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:25:12
    ┆    │
    ┆ 25 │     return local(closure)
@@ -72,7 +72,7 @@ expression: snapshot
  7 │ def argsMismatch() -> int32:
  8 │     return invoke((x) -> x + 1, (true,))
    │                                ^^^^^^^^
-   ┆ [error]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
    ┆   ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:8:32
    ┆   │
    ┆ 8 │     return invoke((x) -> x + 1, (true,))
@@ -82,7 +82,7 @@ expression: snapshot
 10 │ def returnMismatch() -> bool:
 11 │     return invoke(() -> 42, ())
    │            ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `bool`, but found `int32`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:11:12
    ┆    │
    ┆ 11 │     return invoke(() -> 42, ())
@@ -103,7 +103,7 @@ expression: snapshot
 24 │     let result: bool = invoke(closure, ())
 25 │     return local(closure)
    │            ^^^^^
-   ┆ [error]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_def_instance_invalid/main.ray:25:12
    ┆    │
    ┆ 25 │     return local(closure)

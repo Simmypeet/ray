@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Rendered, Report};
+use rayc_diagnostic::Report;
 use rayc_handler::{Handler, Storage};
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{lifetime::LifetimeElision, resolver::Resolver};
@@ -38,19 +38,11 @@ use crate::{
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
     InvalidExternSignature(InvalidExternSignature),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidExternSignature(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }
 
 /// Returns the one lifetime the parameter types of `symbol_id` mention, or

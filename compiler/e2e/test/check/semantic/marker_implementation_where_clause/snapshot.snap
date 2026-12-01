@@ -17,7 +17,7 @@ expression: snapshot
 13 │ impl[a, b, c] Copy for (a, b, c) where (
 14 │     (a, b, a): Send,
    │ ^^^^^^^^^^^^^
-   ┆ [error]: invalid marker implementation where-clause predicate
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_predicate]: invalid marker implementation where-clause predicate
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_where_clause/main.ray:14:1
    ┆    │
    ┆ 14 │     (a, b, a): Send,
@@ -25,7 +25,7 @@ expression: snapshot
    ┆
 15 │     a = b,
    │       ^
-   ┆ [error]: invalid marker implementation where-clause predicate
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_predicate]: invalid marker implementation where-clause predicate
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_where_clause/main.ray:15:7
    ┆    │
    ┆ 15 │     a = b,
@@ -33,7 +33,7 @@ expression: snapshot
    ┆
 16 │     a: NotMarker,
    │        ^^^^^^^^^
-   ┆ [error]: expected a marker, found trait
+   ┆ [error][resolution::expected_marker]: expected a marker, found trait
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_implementation_where_clause/main.ray:16:8
    ┆    │
    ┆ 16 │     a: NotMarker,

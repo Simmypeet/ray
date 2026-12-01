@@ -13,7 +13,7 @@ expression: snapshot
  9 │ def mismatchedTopLevel() -> ():
 10 │     return withIntState()
    │            ^^^^^^^^^^^^^^
-   ┆ [error]: effect `State[int32]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/function_body_effect/main.ray:10:12
    ┆    │
    ┆ 10 │     return withIntState()
@@ -34,7 +34,7 @@ expression: snapshot
 23 │ def mismatchedClosure() -> ():
 24 │     requirePure(() -> withIntState())
    │     ^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.requirePure` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.requirePure` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/function_body_effect/main.ray:24:5
    ┆    │
    ┆ 24 │     requirePure(() -> withIntState())

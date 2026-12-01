@@ -9,7 +9,7 @@ use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{Highlight, Rendered, Report};
+use rayc_diagnostic::{Codable, Explain, Explanation, Highlight, Rendered, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
 use rayc_source_file::ByteIndex;
@@ -29,7 +29,18 @@ use crate::{
 /// Enumeration of all diagnostics that can be reported while building table
 /// tree.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Report,
 )]
 #[allow(missing_docs)]
 pub enum Diagnostic {
@@ -41,19 +52,6 @@ pub enum Diagnostic {
     InvalidAccessModifier(InvalidAccessModifier),
 }
 
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> rayc_diagnostic::Rendered<ByteIndex> {
-        match self {
-            Self::ItemRedefinition(diagnostic) => diagnostic.report(engine).await,
-            Self::SourceFileLoadFail(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidDefDeclaration(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidEffectOperationDeclaration(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidAttribute(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidAccessModifier(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum InvalidAttributeKind {
     Unknown,
@@ -61,7 +59,9 @@ pub enum InvalidAttributeKind {
 }
 
 /// An attribute that the declaration does not accept, or that is repeated.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Codable,
+)]
 pub struct InvalidAttribute {
     kind: InvalidAttributeKind,
     name: Interned<str>,
@@ -78,15 +78,15 @@ impl InvalidAttribute {
     }
 }
 
-impl Report for InvalidAttribute {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidAttribute {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let message = match self.kind {
             InvalidAttributeKind::Unknown => format!("unknown attribute `@{}`", self.name.as_ref()),
             InvalidAttributeKind::Duplicated => {
                 format!("attribute `@{}` is specified more than once", self.name.as_ref())
             }
         };
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -105,7 +105,9 @@ pub enum InvalidAccessModifierKind {
 }
 
 /// An access modifier written on a declaration that can't have one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Codable,
+)]
 pub struct InvalidAccessModifier {
     kind: InvalidAccessModifierKind,
     span: RelativeSpan,
@@ -117,8 +119,8 @@ impl InvalidAccessModifier {
     }
 }
 
-impl Report for InvalidAccessModifier {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidAccessModifier {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let (message, help_message) = match self.kind {
             InvalidAccessModifierKind::InstanceMember => (
                 "an instance member cannot have an access modifier",
@@ -129,7 +131,7 @@ impl Report for InvalidAccessModifier {
                 "a marker implementation applies wherever its marker is accessible",
             ),
         };
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .help_message(help_message)
@@ -137,7 +139,9 @@ impl Report for InvalidAccessModifier {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Codable,
+)]
 pub struct InvalidEffectOperationDeclaration {
     span: RelativeSpan,
 }
@@ -146,9 +150,9 @@ impl InvalidEffectOperationDeclaration {
     pub(crate) const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for InvalidEffectOperationDeclaration {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidEffectOperationDeclaration {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("an effect operation cannot have a variadic parameter")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -161,7 +165,9 @@ pub enum InvalidDefDeclarationKind {
     VariadicNotLast,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Codable,
+)]
 pub struct InvalidDefDeclaration {
     kind: InvalidDefDeclarationKind,
     span: RelativeSpan,
@@ -173,8 +179,8 @@ impl InvalidDefDeclaration {
     }
 }
 
-impl Report for InvalidDefDeclaration {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidDefDeclaration {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let message = match self.kind {
             InvalidDefDeclarationKind::NonExternVariadic => {
                 "a variadic parameter list is only allowed on an extern definition"
@@ -183,7 +189,7 @@ impl Report for InvalidDefDeclaration {
                 "the variadic marker must be last in the parameter list"
             }
         };
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -192,7 +198,19 @@ impl Report for InvalidDefDeclaration {
 
 /// The item symbol with the same name already exists in the given scope.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Builder,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Builder,
+    Codable,
 )]
 pub struct ItemRedefinition {
     /// The ID of the existing symbol.
@@ -205,8 +223,8 @@ pub struct ItemRedefinition {
     in_id: GlobalSymbolID,
 }
 
-impl Report for ItemRedefinition {
-    async fn report(&self, engine: &TrackedEngine) -> rayc_diagnostic::Rendered<ByteIndex> {
+impl Explain for ItemRedefinition {
+    async fn explain(&self, engine: &TrackedEngine) -> rayc_diagnostic::Explanation<ByteIndex> {
         let existing_symbol_span = engine.get_span(self.existing_id).await;
         let existing_symbol_name = engine.get_name(self.existing_id).await;
         let in_name = engine.get_qualified_name(self.in_id).await;
@@ -220,7 +238,7 @@ impl Report for ItemRedefinition {
             None
         };
 
-        rayc_diagnostic::Rendered::builder()
+        rayc_diagnostic::Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.redefinition_span).await,
                 Some("redefinition here".to_string()),
@@ -235,7 +253,9 @@ impl Report for ItemRedefinition {
 }
 
 /// Failed to load source file when building the symbol table.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Codable,
+)]
 pub struct SourceFileLoadFail {
     /// The error message from the file loading failure.
     pub error_message: String,
@@ -248,8 +268,8 @@ pub struct SourceFileLoadFail {
     pub submodule_span: Option<RelativeSpan>,
 }
 
-impl Report for SourceFileLoadFail {
-    async fn report(&self, engine: &TrackedEngine) -> rayc_diagnostic::Rendered<ByteIndex> {
+impl Explain for SourceFileLoadFail {
+    async fn explain(&self, engine: &TrackedEngine) -> rayc_diagnostic::Explanation<ByteIndex> {
         let (highlight, context_message) = match self.submodule_span.as_ref() {
             Some(submodule_span) => (
                 Some(Highlight::new(
@@ -261,7 +281,7 @@ impl Report for SourceFileLoadFail {
             None => (None, format!("failed to load root file `{}`", self.path.display())),
         };
 
-        rayc_diagnostic::Rendered::builder()
+        rayc_diagnostic::Explanation::builder()
             .maybe_primary_highlight(highlight)
             .message(format!("{}: {}", context_message, self.error_message))
             .help_message("check if the file exists and is accessible")

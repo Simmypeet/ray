@@ -1,7 +1,7 @@
 //! Resolution of lifetimes, including lifetime elision.
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::SourceElement;
@@ -49,16 +49,27 @@ pub enum LifetimeElision {
 
 /// A named lifetime that is not declared.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct LifetimeNotFound {
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for LifetimeNotFound {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for LifetimeNotFound {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("lifetime `{}` is not declared", &*self.name)),
@@ -97,14 +108,15 @@ pub enum MissingLifetimeContext {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct MissingLifetime {
     context: MissingLifetimeContext,
     span: RelativeSpan,
 }
 
-impl Report for MissingLifetime {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MissingLifetime {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let help = match self.context {
             MissingLifetimeContext::Declaration => {
                 "lifetimes can only be elided in the signatures of plain `def`s and in function \
@@ -119,7 +131,7 @@ impl Report for MissingLifetime {
                  is not supported yet; name the lifetime instead"
             }
         };
-        Rendered::builder()
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some("expected a named lifetime".to_owned()),

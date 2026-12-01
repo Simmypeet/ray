@@ -18,7 +18,7 @@ expression: snapshot
 14 │     # ERROR: the field is reached through references, so it is only borrowed.
 15 │     consume(holder.resource)
    │             ^^^^^^^^^^^^^^^
-   ┆ [error]: cannot move out of a borrow
+   ┆ [error][memory::move_out_of_borrow]: cannot move out of a borrow
    ┆    ╭▸ compiler/e2e/test/check/reference/auto_deref/main.ray:15:13
    ┆    │
    ┆ 15 │     consume(holder.resource)
@@ -32,7 +32,7 @@ expression: snapshot
 19 │     # ERROR: the inner reference is shared.
 20 │     holder.count = 1
    │     ^^^^^^^^^^^^
-   ┆ [error]: assignment requires a mutable lvalue
+   ┆ [error][typed_ast_builder::immutable_lvalue]: assignment requires a mutable lvalue
    ┆    ╭▸ compiler/e2e/test/check/reference/auto_deref/main.ray:20:5
    ┆    │
    ┆ 20 │     holder.count = 1
@@ -53,7 +53,7 @@ expression: snapshot
 33 │     # ERROR: a raw pointer is not dereferenced implicitly.
 34 │     return unsafe: holder.count
    │                    ^^^^^^
-   ┆ [error]: expected a struct type, but found `*Holder`
+   ┆ [error][typed_ast_builder::expected_struct_type]: expected a struct type, but found `*Holder`
    ┆    ╭▸ compiler/e2e/test/check/reference/auto_deref/main.ray:34:20
    ┆    │
    ┆ 34 │     return unsafe: holder.count
@@ -64,7 +64,7 @@ expression: snapshot
 37 │     # ERROR: the type behind the references has no fields.
 38 │     return value.count
    │            ^^^^^
-   ┆ [error]: expected a struct type, but found `int32`
+   ┆ [error][typed_ast_builder::expected_struct_type]: expected a struct type, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/reference/auto_deref/main.ray:38:12
    ┆    │
    ┆ 38 │     return value.count

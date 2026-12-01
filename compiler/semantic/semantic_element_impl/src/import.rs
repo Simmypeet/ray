@@ -2,7 +2,7 @@
 //! their names are bound to.
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_handler::Storage;
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
@@ -22,7 +22,18 @@ use crate::{
 
 /// A diagnostic reported while resolving the imports of a module.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Report,
 )]
 pub enum Diagnostic {
     /// An imported path could not be resolved into something importable.
@@ -33,16 +44,6 @@ pub enum Diagnostic {
 
     /// An import of a keyword path, such as `super`, without an alias.
     Unnamed(UnnamedImport),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::NameCollision(diagnostic) => diagnostic.report(engine).await,
-            Self::Unnamed(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }
 
 /// What already owns the name that an import binds.
@@ -90,7 +91,18 @@ impl ImportNameOwner {
 /// An import binding a name that a member of the module or an earlier import
 /// already has.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct ImportNameCollision {
     name: Interned<str>,
@@ -104,12 +116,12 @@ pub struct ImportNameCollision {
     module_id: GlobalSymbolID,
 }
 
-impl Report for ImportNameCollision {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ImportNameCollision {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let module_name = engine.get_qualified_name(self.module_id).await;
         let related = self.owner.highlight(engine).await.map(|highlight| vec![highlight]);
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "the name `{}` is already defined in the scope `{module_name}`",
                 self.name.as_ref()
@@ -139,14 +151,15 @@ impl Report for ImportNameCollision {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct UnnamedImport {
     span: RelativeSpan,
 }
 
-impl Report for UnnamedImport {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UnnamedImport {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("the imported path has no name to bind")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .help_message("name the import with `as`, as in `import super as parent`")

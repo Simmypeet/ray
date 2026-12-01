@@ -17,7 +17,7 @@ expression: snapshot
 13 │             pass
 14 │         case Yield[int32].yield(other) resume k:
    │              ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: duplicate clause for effect operation `main.Yield.yield`
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate clause for effect operation `main.Yield.yield`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_duplicate/main.ray:14:14
    ┆    │
    ┆ 12 │         case Yield.yield(value):
@@ -31,7 +31,7 @@ expression: snapshot
 17 │             pass
 18 │         case return x:
    │              ^^^^^^
-   ┆ [error]: duplicate `case return` clause
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate `case return` clause
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_duplicate/main.ray:18:14
    ┆    │
    ┆ 16 │         case return:

@@ -28,7 +28,7 @@ expression: snapshot
 24 │     keep(k)
 25 │     keep(k)
    │          ^
-   ┆ [error]: use of moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_not_copy/main.ray:25:10
    ┆    │
    ┆ 24 │     keep(k)
@@ -42,7 +42,7 @@ expression: snapshot
 29 │ def continuationIsNotCopy():
 30 │     requireCopy(coro numbers())
    │     ^^^^^^^^^^^
-   ┆ [error]: `Continuation[(), &mut <coroutine of numbers>]` does not satisfy marker `core.Copy`
+   ┆ [error][solver::unsatisfied_where_clause]: `Continuation[(), &mut <coroutine of numbers>]` does not satisfy marker `core.Copy`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_not_copy/main.ray:30:5
    ┆    │
    ┆ 30 │     requireCopy(coro numbers())
@@ -56,7 +56,7 @@ expression: snapshot
 34 │ def coroutineIsNotCopy():
 35 │     requireCopyCoroutine(coro numbers())
    │     ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: `<coroutine of numbers>` does not satisfy marker `core.Copy`
+   ┆ [error][solver::unsatisfied_where_clause]: `<coroutine of numbers>` does not satisfy marker `core.Copy`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_not_copy/main.ray:35:5
    ┆    │
    ┆ 35 │     requireCopyCoroutine(coro numbers())

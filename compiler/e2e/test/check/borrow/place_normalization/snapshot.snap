@@ -14,7 +14,7 @@ expression: snapshot
 10 │     # same lifetime.
 11 │     return item.*.&
    │            ^^^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:11:12
    ┆    │
    ┆ 11 │     return item.*.&
@@ -22,7 +22,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: consider adding `'a: 'b` to the where clause
    ┆
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:11:12
    ┆    │
    ┆ 11 │     return item.*.&
@@ -54,7 +54,7 @@ expression: snapshot
 33 │     # ERROR: the inner reference is read out of `item` as a `&'b &'b int32`.
 34 │     return item.*
    │            ^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:34:12
    ┆    │
    ┆ 34 │     return item.*
@@ -62,7 +62,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: consider adding `'a: 'b` to the where clause
    ┆
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:34:12
    ┆    │
    ┆ 34 │     return item.*
@@ -85,7 +85,7 @@ expression: snapshot
 47 │     # ERROR: the value is written through `item` as a `&'b mut &'b int32`.
 48 │     item.* = value
    │     ^^^^^^^^^^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:48:5
    ┆    │
    ┆ 48 │     item.* = value
@@ -93,7 +93,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: consider adding `'a: 'b` to the where clause
    ┆
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/place_normalization/main.ray:48:5
    ┆    │
    ┆ 48 │     item.* = value

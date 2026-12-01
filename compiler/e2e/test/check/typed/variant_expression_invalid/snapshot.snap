@@ -20,7 +20,7 @@ expression: snapshot
 16 │ def missingPayload() -> Maybe[int32]:
 17 │     return Maybe.Some
    │            ^^^^^^^^^^
-   ┆ [error]: variant `main.Maybe.Some` carries a payload
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Some` carries a payload
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:17:12
    ┆    │
    ┆ 17 │     return Maybe.Some
@@ -33,7 +33,7 @@ expression: snapshot
 20 │ def calledNothing() -> Maybe[int32]:
 21 │     return Maybe.Nothing()
    │            ^^^^^^^^^^^^^^^
-   ┆ [error]: variant `main.Maybe.Nothing` carries no payload
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Nothing` carries no payload
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:21:12
    ┆    │
    ┆ 21 │     return Maybe.Nothing()
@@ -46,7 +46,7 @@ expression: snapshot
 24 │ def twoArguments() -> Maybe[(int32, int32)]:
 25 │     return Maybe.Some(1, 2)
    │            ^^^^^^^^^^^^^^^^
-   ┆ [error]: variant `main.Maybe.Some` expects 1 payload value, but 2 were provided
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Some` expects 1 payload value, but 2 were provided
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:25:12
    ┆    │
    ┆ 25 │     return Maybe.Some(1, 2)
@@ -59,7 +59,7 @@ expression: snapshot
 28 │ def undetermined():
 29 │     let value = Maybe.Nothing
    │                 ^^^^^^^^^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:29:17
    ┆    │
    ┆  1 │ enum Maybe[t]:
@@ -75,7 +75,7 @@ expression: snapshot
 32 │ def notValues():
 33 │     let enum_ = Maybe
    │                 ^^^^^
-   ┆ [error]: unbound name `Maybe`
+   ┆ [error][typed_ast_builder::unbound_name]: unbound name `Maybe`
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:33:17
    ┆    │
    ┆ 33 │     let enum_ = Maybe
@@ -83,7 +83,7 @@ expression: snapshot
    ┆
 34 │     let enum_path = target.Maybe
    │                     ^^^^^^^^^^^^
-   ┆ [error]: enum `main.Maybe` is not a value
+   ┆ [error][typed_ast_builder::symbol_not_value]: enum `main.Maybe` is not a value
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:34:21
    ┆    │
    ┆ 34 │     let enum_path = target.Maybe
@@ -91,7 +91,7 @@ expression: snapshot
    ┆
 35 │     let function = target.helper
    │                    ^^^^^^^^^^^^^
-   ┆ [error]: def `main.helper` is not a value
+   ┆ [error][typed_ast_builder::symbol_not_value]: def `main.helper` is not a value
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:35:20
    ┆    │
    ┆ 35 │     let function = target.helper
@@ -102,7 +102,7 @@ expression: snapshot
 38 │ def unknownVariant() -> Maybe[int32]:
 39 │     return Maybe.Other
    │                  ^^^^^
-   ┆ [error]: symbol `Other` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `Other` is not found
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:39:18
    ┆    │
    ┆ 39 │     return Maybe.Other
@@ -113,7 +113,7 @@ expression: snapshot
 42 │ def hidden() -> int32:
 43 │     let value = shapes.Hidden.Secret(1)
    │                        ^^^^^^
-   ┆ [error]: enum `Hidden` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: enum `Hidden` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:43:24
    ┆    │
    ┆  6 │     enum Hidden:
@@ -130,7 +130,7 @@ expression: snapshot
 47 │ def suspended():
 48 │     let continuation = coro Maybe.Some(1)
    │                             ^^^^^^^^^^^^^
-   ┆ [error]: `coro` is not supported on this call yet
+   ┆ [error][typed_ast_builder::unsupported_coro_callee]: `coro` is not supported on this call yet
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:48:29
    ┆    │
    ┆ 48 │     let continuation = coro Maybe.Some(1)
@@ -143,7 +143,7 @@ expression: snapshot
 51 │ def fieldArguments(point: Point) -> int32:
 52 │     return point.x[int32]
    │                   ^^^^^^^
-   ┆ [error]: a field takes no type arguments
+   ┆ [error][typed_ast_builder::field_type_arguments]: a field takes no type arguments
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:52:19
    ┆    │
    ┆ 52 │     return point.x[int32]
@@ -154,7 +154,7 @@ expression: snapshot
 55 │ def unknownField(point: Point) -> int32:
 56 │     return point.z
    │                  ^
-   ┆ [error]: struct `main.Point` has no field named `z`
+   ┆ [error][typed_ast_builder::unknown_struct_field]: struct `main.Point` has no field named `z`
    ┆    ╭▸ compiler/e2e/test/check/typed/variant_expression_invalid/main.ray:56:18
    ┆    │
    ┆ 56 │     return point.z

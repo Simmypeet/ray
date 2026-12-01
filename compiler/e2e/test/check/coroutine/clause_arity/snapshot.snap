@@ -18,7 +18,7 @@ expression: snapshot
 14 │         case State.get(): 0
 15 │         case State.set() resume k: 0
    │                       ^^
-   ┆ [error]: clause for `main.State.set` expects 1 parameters, but 0 were provided
+   ┆ [error][typed_ast_builder::mismatched_handle_clause_parameter_count]: clause for `main.State.set` expects 1 parameters, but 0 were provided
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_arity/main.ray:15:23
    ┆    │
    ┆ 15 │         case State.set() resume k: 0
@@ -33,7 +33,7 @@ expression: snapshot
 20 │     return handle coro counter():
 21 │         case State.get(k): 0
    │                       ^^^
-   ┆ [error]: clause for `main.State.get` expects 0 parameters, but 1 were provided
+   ┆ [error][typed_ast_builder::mismatched_handle_clause_parameter_count]: clause for `main.State.get` expects 0 parameters, but 1 were provided
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_arity/main.ray:21:23
    ┆    │
    ┆ 21 │         case State.get(k): 0
@@ -43,7 +43,7 @@ expression: snapshot
    ┆
 22 │         case State.set(value, k): 0
    │                       ^^^^^^^^^^
-   ┆ [error]: clause for `main.State.set` expects 1 parameters, but 2 were provided
+   ┆ [error][typed_ast_builder::mismatched_handle_clause_parameter_count]: clause for `main.State.set` expects 1 parameters, but 2 were provided
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_arity/main.ray:22:23
    ┆    │
    ┆ 22 │         case State.set(value, k): 0
@@ -57,7 +57,7 @@ expression: snapshot
 26 │ def resumeArity() -> int32:
 27 │     return handle (coro counter())(1, 2):
    │                                   ^^^^^^
-   ┆ [error]: a continuation is resumed with one value, but 2 were provided
+   ┆ [error][typed_ast_builder::mismatched_resume_value_count]: a continuation is resumed with one value, but 2 were provided
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_arity/main.ray:27:35
    ┆    │
    ┆ 27 │     return handle (coro counter())(1, 2):
@@ -75,7 +75,7 @@ expression: snapshot
 35 │         case State.get(): 0
 36 │         case State.set(k) resume k: 0
    │                                  ^
-   ┆ [error]: duplicate name binding for `k`
+   ┆ [error][typed_ast_builder::duplicate_name_binding]: duplicate name binding for `k`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_arity/main.ray:36:34
    ┆    │
    ┆ 36 │         case State.set(k) resume k: 0

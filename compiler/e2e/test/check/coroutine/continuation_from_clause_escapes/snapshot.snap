@@ -24,7 +24,7 @@ expression: snapshot
 20 │     if condition:
 21 │         let inner = coro numbers()
    │                     ^^^^^^^^^^^^^^
-   ┆ [error]: borrowed value does not live long enough
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_from_clause_escapes/main.ray:21:21
    ┆    │
    ┆ 21 │         let inner = coro numbers()

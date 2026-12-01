@@ -19,7 +19,7 @@ expression: snapshot
 15 │
 16 │ def missing(value: Concrete.Item[int32]) -> int32:
    │                             ^^^^^^^^^^^
-   ┆ [error]: missing required given argument `eq`
+   ┆ [error][resolution::missing_given_argument]: missing required given argument `eq`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:16:29
    ┆    │
    ┆ 16 │ def missing(value: Concrete.Item[int32]) -> int32:
@@ -29,7 +29,7 @@ expression: snapshot
 18 │
 19 │ def wrong(value: Concrete.Item[int32; given BoolEqual]) -> int32:
    │                                             ^^^^^^^^^
-   ┆ [error]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:19:45
    ┆    │
    ┆ 19 │ def wrong(value: Concrete.Item[int32; given BoolEqual]) -> int32:
@@ -40,13 +40,13 @@ expression: snapshot
 22 │ def named(value: Concrete.Item[int32; given absent = IntEqual]) -> int32:
    │                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │                                             ^^^^^^
-   ┆ [error]: missing required given argument `eq`
+   ┆ [error][resolution::missing_given_argument]: missing required given argument `eq`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:22:27
    ┆    │
    ┆ 22 │ def named(value: Concrete.Item[int32; given absent = IntEqual]) -> int32:
    ┆    ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ supply the required given argument `eq`
    ┆
-   ┆ [error]: given parameter `absent` is not found
+   ┆ [error][resolution::given_argument_not_found]: given parameter `absent` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:22:45
    ┆    │
    ┆ 22 │ def named(value: Concrete.Item[int32; given absent = IntEqual]) -> int32:
@@ -57,7 +57,7 @@ expression: snapshot
 25 │ def kind(
 26 │     value: i.Item[int32; given BoolEqual]
    │                                ^^^^^^^^^
-   ┆ [error]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:26:32
    ┆    │
    ┆ 26 │     value: i.Item[int32; given BoolEqual]
@@ -67,7 +67,7 @@ expression: snapshot
 28 │     i: Container,
 29 │     d: core.Drop[i.Item[int32; given BoolEqual]]
    │                                      ^^^^^^^^^
-   ┆ [error]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.BoolEqual` does not implement `main.Equal[int32]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_given_errors/main.ray:29:38
    ┆    │
    ┆ 29 │     d: core.Drop[i.Item[int32; given BoolEqual]]

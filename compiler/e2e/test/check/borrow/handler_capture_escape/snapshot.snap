@@ -30,7 +30,7 @@ expression: snapshot
  26 │         def get():
  27 │             return a.&      # <-- Expect an error here.
     │                    ^^^
-    ┆ [error]: captured variable cannot escape the operation handler
+    ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
     ┆    ╭▸ compiler/e2e/test/check/borrow/handler_capture_escape/main.ray:27:20
     ┆    │
     ┆ 27 │             return a.&      # <-- Expect an error here.
@@ -65,7 +65,7 @@ expression: snapshot
  52 │         def get():
  53 │             return x.*.&
     │                    ^^^^^
-    ┆ [error]: captured variable cannot escape the operation handler
+    ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
     ┆    ╭▸ compiler/e2e/test/check/borrow/handler_capture_escape/main.ray:53:20
     ┆    │
     ┆ 53 │             return x.*.&
@@ -89,7 +89,7 @@ expression: snapshot
  67 │             a = a + 1
  68 │             slot = a.&      # <-- Expect an error here: `slot` outlives a run.
     │             ^^^^^^^^^^
-    ┆ [error]: captured variable cannot escape the operation handler
+    ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
     ┆    ╭▸ compiler/e2e/test/check/borrow/handler_capture_escape/main.ray:68:13
     ┆    │
     ┆ 68 │             slot = a.&      # <-- Expect an error here: `slot` outlives a run.
@@ -110,7 +110,7 @@ expression: snapshot
  76 │     # passes it, past this function, where `a` is gone.
  77 │     run:
     │     ^^^^
-    ┆ [error]: borrowed value does not live long enough
+    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/handler_capture_escape/main.ray:77:5
     ┆    │
     ┆ 74 │       let mut a = 1
@@ -133,7 +133,7 @@ expression: snapshot
  83 │             # this run of `tick`.
  84 │             Sink.put(a.&)
     │             ^^^^^^^^^^^^^
-    ┆ [error]: captured variable cannot escape the operation handler
+    ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
     ┆    ╭▸ compiler/e2e/test/check/borrow/handler_capture_escape/main.ray:84:13
     ┆    │
     ┆ 84 │             Sink.put(a.&)

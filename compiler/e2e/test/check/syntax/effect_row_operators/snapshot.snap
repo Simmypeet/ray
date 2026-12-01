@@ -16,19 +16,19 @@ expression: snapshot
    │                           ^
    │                                   ^^^^^^^^^^^^^^
    │                                                           ^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:27
    ┆    │
    ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
    ┆    ╰╴                          ━
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:35
    ┆    │
    ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
    ┆    ╰╴                                  ━━━━━━━━━━━━━━
    ┆
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:11:59
    ┆    │
    ┆ 11 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
@@ -41,19 +41,19 @@ expression: snapshot
    │                               ^
    │                                      ^^^^^
    │                                                              ^^^^^^^^^^^^^^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:31
    ┆    │
    ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    ┆    ╰╴                              ━
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:38
    ┆    │
    ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
    ┆    ╰╴                                     ━━━━━
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:15:62
    ┆    │
    ┆ 15 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
@@ -69,7 +69,7 @@ expression: snapshot
 23 │
 24 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
    │                                                                ^^^^^^^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:24:64
    ┆    │
    ┆ 24 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
@@ -90,7 +90,7 @@ expression: snapshot
 37 │ # ERROR: a row of the new effect system is printed as it is written
 38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
    │                                   ^^^^^^^^^^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:38:35
    ┆    │
    ┆ 38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
@@ -98,7 +98,7 @@ expression: snapshot
    ┆
 39 │     return tagged
    │            ^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + e]`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + e]`
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:39:12
    ┆    │
    ┆ 39 │     return tagged
@@ -111,19 +111,19 @@ expression: snapshot
    │                              ^
    │                                  ^^^^^^^
    │                                          ^^^^^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:30
    ┆    │
    ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    ┆    ╰╴                             ━
    ┆
-   ┆ [error]: symbol `Missing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:34
    ┆    │
    ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    ┆    ╰╴                                 ━━━━━━━ symbol `Missing` is not found
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:42
    ┆    │
    ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
@@ -172,7 +172,7 @@ expression: snapshot
 38 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
 39 │     return tagged
    │            ^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + (e - State[int32])]`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + (e - State[int32])]`
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:39:12
    ┆    │
    ┆ 39 │     return tagged
@@ -183,7 +183,7 @@ expression: snapshot
 42 │ # ERROR: an unknown row is reported once
 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
    │                                  ^^^^^^^
-   ┆ [error]: symbol `Missing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
    ┆    ╭▸ compiler/e2e/test/check/syntax/effect_row_operators/main.ray:43:34
    ┆    │
    ┆ 43 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():

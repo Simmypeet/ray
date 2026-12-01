@@ -16,7 +16,7 @@ expression: snapshot
 12 │ trait Clashing[] given (outer: Box) where (outer.Item = outer.Other):
 13 │     def clash(value: outer.Item) -> int32 where (outer.Other = int32, outer.Item = bool)
    │                                                                       ^^^^^^^^^^^^^^^^^
-   ┆ [error]: conflicting type equality in where clause
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
    ┆    ╭▸ compiler/e2e/test/check/semantic/given_equality_scopes/main.ray:13:71
    ┆    │
    ┆ 13 │     def clash(value: outer.Item) -> int32 where (outer.Other = int32, outer.Item = bool)

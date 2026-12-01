@@ -15,7 +15,7 @@ expression: snapshot
 11 │     handle k():
 12 │         case Yield[int32].yield(value) resume next:
    │              ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot handle `Yield[int32]`: it is not visible in `co.Effect`, the effect the coroutine has left to handle
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: cannot handle `Yield[int32]`: it is not visible in `co.Effect`, the effect the coroutine has left to handle
    ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_opaque_row/main.ray:12:14
    ┆    │
    ┆ 11 │ ┌     handle k():
@@ -32,7 +32,7 @@ expression: snapshot
 18 │     handle k():
 19 │         case Yield[int32].yield(value) resume next:
    │              ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot handle `Yield[int32]`: it is not visible in `Ask + rest`, the effect the coroutine has left to handle
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: cannot handle `Yield[int32]`: it is not visible in `Ask + rest`, the effect the coroutine has left to handle
    ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_opaque_row/main.ray:19:14
    ┆    │
    ┆ 18 │ ┌     handle k():

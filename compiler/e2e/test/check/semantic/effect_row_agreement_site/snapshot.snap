@@ -18,7 +18,7 @@ expression: snapshot
 14 │
 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
    │                                           ^^^^^^^^^^^^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:15:43
    ┆    │
    ┆ 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
@@ -38,7 +38,7 @@ expression: snapshot
 27 │
 28 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
    │                                            ^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:28:44
    ┆    │
    ┆ 28 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
@@ -52,13 +52,13 @@ expression: snapshot
 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
    │                                                  ^^^^^^^^^^^^^^^^^^^^
    │                                                                        ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:50
    ┆    │
    ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
    ┆    ╰╴                                                 ━━━━━━━━━━━━━━━━━━━━
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:72
    ┆    │
    ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
@@ -70,7 +70,7 @@ expression: snapshot
 38 │ # OK: once they're stated, the first fact proves what the second would
 39 │ def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
    │                                                                                             ^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:39:93
    ┆    │
    ┆ 39 │   def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
@@ -80,7 +80,7 @@ expression: snapshot
    ┆
 40 │     State[&'a int32] ~ e,
    │                          ^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:40:26
    ┆    │
    ┆ 40 │       State[&'a int32] ~ e,
@@ -99,13 +99,13 @@ expression: snapshot
 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
    │                                                                          ^^^^^^^^^^^^^^^^^^
    │                                                                                              ^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:49:74
    ┆    │
    ┆ 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
    ┆    ╰╴                                                                         ━━━━━━━━━━━━━━━━━━
    ┆
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:49:94
    ┆    │
    ┆ 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
@@ -151,7 +151,7 @@ expression: snapshot
 14 │
 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
    │                                           ^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:15:43
    ┆    │
    ┆ 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
@@ -179,7 +179,7 @@ expression: snapshot
 33 │ # first's
 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
    │                                                                        ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:72
    ┆    │
    ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
@@ -211,7 +211,7 @@ expression: snapshot
 56 │     first: def() -> () \ State[&'a int32] + e,
 57 │     second: def() -> () \ State[&'b int32] + e,
    │                                            ^
-   ┆ [error]: lifetime `'a` does not outlive `'b`
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'a` does not outlive `'b`
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
    ┆    │
    ┆ 57 │     second: def() -> () \ State[&'b int32] + e,
@@ -220,7 +220,7 @@ expression: snapshot
    ┆    ╰ help: consider adding `where ('a: 'b)`
    ┆ [note]: this is required for `State[&'b int32]` and `e` to agree
    ┆
-   ┆ [error]: lifetime `'b` does not outlive `'a`
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'b` does not outlive `'a`
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
    ┆    │
    ┆ 57 │     second: def() -> () \ State[&'b int32] + e,
@@ -229,7 +229,7 @@ expression: snapshot
    ┆    ╰ help: consider adding `where ('b: 'a)`
    ┆ [note]: this is required for `State[&'b int32]` and `e` to agree
    ┆
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
    ┆    │
    ┆ 57 │     second: def() -> () \ State[&'b int32] + e,

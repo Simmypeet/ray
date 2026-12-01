@@ -39,7 +39,7 @@ expression: snapshot
 35 │             # before the handler returns.
 36 │             let taken = restored
    │                         ^^^^^^^^
-   ┆ [error]: cannot move out of a value captured by an operation handler
+   ┆ [error][memory::move_out_of_handler_capture]: cannot move out of a value captured by an operation handler
    ┆    ╭▸ compiler/e2e/test/check/memory/handler_capture_move/main.ray:36:25
    ┆    │
    ┆ 19 │     let mut restored = Resource { value = 1 }
@@ -53,7 +53,7 @@ expression: snapshot
 39 │             # Error: the capture is moved out and never restored.
 40 │             consume(moved)
    │                     ^^^^^
-   ┆ [error]: cannot move out of a value captured by an operation handler
+   ┆ [error][memory::move_out_of_handler_capture]: cannot move out of a value captured by an operation handler
    ┆    ╭▸ compiler/e2e/test/check/memory/handler_capture_move/main.ray:40:21
    ┆    │
    ┆ 20 │     let moved = Resource { value = 2 }
@@ -66,7 +66,7 @@ expression: snapshot
 42 │             # Error: moving out a single field is a move out of the capture.
 43 │             consume(pair.first)
    │                     ^^^^^^^^^^
-   ┆ [error]: cannot move out of a value captured by an operation handler
+   ┆ [error][memory::move_out_of_handler_capture]: cannot move out of a value captured by an operation handler
    ┆    ╭▸ compiler/e2e/test/check/memory/handler_capture_move/main.ray:43:21
    ┆    │
    ┆ 21 │     let pair = Pair { first = Resource { value = 3 }, second = 4 }
@@ -79,7 +79,7 @@ expression: snapshot
 45 │             # Error: a forced move of a Copy value still moves it.
 46 │             let forced = move counter
    │                          ^^^^^^^^^^^^
-   ┆ [error]: cannot move out of a value captured by an operation handler
+   ┆ [error][memory::move_out_of_handler_capture]: cannot move out of a value captured by an operation handler
    ┆    ╭▸ compiler/e2e/test/check/memory/handler_capture_move/main.ray:46:26
    ┆    │
    ┆ 22 │     let mut counter = 0

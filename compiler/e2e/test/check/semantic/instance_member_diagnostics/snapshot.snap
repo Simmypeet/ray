@@ -20,7 +20,7 @@ expression: snapshot
 16 │ inst BadContract for Contract[int32]:
 17 │     def count(first: int32) -> ():
    │         ^^^^^
-   ┆ [error]: instance member `count`: parameter count mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `count`: parameter count mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:17:9
    ┆    │
    ┆  8 │     def count(first: int32, second: bool) -> ()
@@ -35,7 +35,7 @@ expression: snapshot
    │                   ^^^^^^^^^^^
    │                                ^^^^^^^^^^^^^
    │                                               ^^^^^^^
-   ┆ [error]: instance member `signature`: effect row mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: effect row mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:9
    ┆    │
    ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
@@ -44,7 +44,7 @@ expression: snapshot
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
    ┆    ╰╴        ━━━━━━━━━ expected `Logging`, found `{}`
    ┆
-   ┆ [error]: instance member `signature`: parameter 1 type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: parameter 1 type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:19
    ┆    │
    ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
@@ -53,7 +53,7 @@ expression: snapshot
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
    ┆    ╰╴                  ━━━━━━━━━━━ expected `int32`, found `bool`
    ┆
-   ┆ [error]: instance member `signature`: parameter 2 type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: parameter 2 type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:32
    ┆    │
    ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
@@ -62,7 +62,7 @@ expression: snapshot
    ┆ 19 │     def signature(first: bool, second: int32) -> bool:
    ┆    ╰╴                               ━━━━━━━━━━━━━ expected `bool`, found `int32`
    ┆
-   ┆ [error]: instance member `signature`: return type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: return type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:19:47
    ┆    │
    ┆  9 │     def signature(first: int32, second: bool) -> int32 \ Logging
@@ -74,7 +74,7 @@ expression: snapshot
 20 │         return true
 21 │     def generics(value: int32) -> ():
    │         ^^^^^^^^
-   ┆ [error]: instance member `generics`: polymorphic variable count mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `generics`: polymorphic variable count mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:21:9
    ┆    │
    ┆ 10 │     def generics(value: b) -> ()
@@ -86,7 +86,7 @@ expression: snapshot
 22 │         return ()
 23 │     def kinds() given (first: Relation[int32, bool], second: Relation[int32, int32]) -> ():
    │         ^^^^^
-   ┆ [error]: instance member `kinds`: polymorphic variable count mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `kinds`: polymorphic variable count mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:23:9
    ┆    │
    ┆ 11 │     def kinds(first: b, second: c) -> ()
@@ -99,7 +99,7 @@ expression: snapshot
 25 │     def constraints() given (first: Relation[bool, int32], second: Relation[bool, bool]) -> ():
    │                              ^^^^^
    │                                                            ^^^^^^
-   ┆ [error]: instance member `constraints`: instance parameter at polymorphic position 1 trait reference mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `constraints`: instance parameter at polymorphic position 1 trait reference mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:25:30
    ┆    │
    ┆ 12 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
@@ -108,7 +108,7 @@ expression: snapshot
    ┆ 25 │     def constraints() given (first: Relation[bool, int32], second: Relation[bool, bool]) -> ():
    ┆    ╰╴                             ━━━━━ expected `main.Relation[int32, bool]`, found `main.Relation[bool, int32]`
    ┆
-   ┆ [error]: instance member `constraints`: instance parameter at polymorphic position 2 trait reference mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `constraints`: instance parameter at polymorphic position 2 trait reference mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:25:60
    ┆    │
    ┆ 12 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
@@ -120,7 +120,7 @@ expression: snapshot
 26 │         return ()
 27 │     type Kinds given (first: Relation[int32, bool], second: Relation[int32, int32]) = int32
    │          ^^^^^
-   ┆ [error]: instance member `Kinds`: polymorphic variable count mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Kinds`: polymorphic variable count mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:27:10
    ┆    │
    ┆ 13 │     type Kinds[b, c]
@@ -132,7 +132,7 @@ expression: snapshot
 28 │     type Constraints given (first: Relation[bool, int32], second: Relation[bool, bool]) = int32
    │                             ^^^^^
    │                                                           ^^^^^^
-   ┆ [error]: instance member `Constraints`: instance parameter at polymorphic position 1 trait reference mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Constraints`: instance parameter at polymorphic position 1 trait reference mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:28:29
    ┆    │
    ┆ 14 │     type Constraints given (first: Relation[a, bool], second: Relation[a, int32])
@@ -141,7 +141,7 @@ expression: snapshot
    ┆ 28 │     type Constraints given (first: Relation[bool, int32], second: Relation[bool, bool]) = int32
    ┆    ╰╴                            ━━━━━ expected `main.Relation[int32, bool]`, found `main.Relation[bool, int32]`
    ┆
-   ┆ [error]: instance member `Constraints`: instance parameter at polymorphic position 2 trait reference mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Constraints`: instance parameter at polymorphic position 2 trait reference mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_member_diagnostics/main.ray:28:59
    ┆    │
    ┆ 14 │     type Constraints given (first: Relation[a, bool], second: Relation[a, int32])

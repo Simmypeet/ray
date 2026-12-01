@@ -9,7 +9,7 @@ expression: snapshot
 5 │     # mutable borrow of the writer conflicts with the borrow of the reader.
 6 │     let outer = () -> (() -> value, () -> value = 42)
   │                                    ^^^^^^^^^^^^^^^^^
-  ┆ [error]: cannot borrow a place as mutable because it is also borrowed as immutable
+  ┆ [error][borrowck::conflicting_borrow]: cannot borrow a place as mutable because it is also borrowed as immutable
   ┆   ╭▸ compiler/e2e/test/check/borrow/nested_closure_capture/main.ray:6:36
   ┆   │
   ┆ 6 │     let outer = () -> (() -> value, () -> value = 42)

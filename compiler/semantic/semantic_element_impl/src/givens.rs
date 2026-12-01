@@ -6,7 +6,7 @@ use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_solver::outlives::OutlivesEnvironment;
@@ -60,15 +60,15 @@ static AMBIENT_PREDICATES_EXECUTOR: Registration<Config> =
 
 /// A where-clause equality that implies two types are equal when they never
 /// can be.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, Codable)]
 pub struct ConflictingEquality {
     span: RelativeSpan,
     implied: AssociatedTypeEquality,
 }
 
-impl Report for ConflictingEquality {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ConflictingEquality {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("conflicting type equality in where clause")
             .primary_highlight(
                 Highlight::builder()
@@ -160,7 +160,7 @@ register_build!(SaturatedGivensKey);
 
 /// A predicate whose normalization, saturation or agreement relates lifetimes
 /// that no where clause relates.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, Codable)]
 pub struct UnstatedLifetimeRelation {
     span: RelativeSpan,
     required: Vec<OutlivesPredicate>,
@@ -185,8 +185,8 @@ impl RelationCause {
     }
 }
 
-impl Report for UnstatedLifetimeRelation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for UnstatedLifetimeRelation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let mut required = Vec::with_capacity(self.required.len());
         for predicate in &self.required {
             required.push(format!(
@@ -198,7 +198,7 @@ impl Report for UnstatedLifetimeRelation {
         required.sort();
         let required = required.join(" and ");
 
-        Rendered::builder()
+        Explanation::builder()
             .message("where-clause predicate relates lifetimes that the where clause doesn't")
             .primary_highlight(
                 Highlight::builder()

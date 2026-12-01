@@ -32,7 +32,7 @@ expression: snapshot
 28 │ def recursive(value: Node[Secret]) -> Node[Secret]:
 29 │     return requireSend(value)
    │            ^^^^^^^^^^^
-   ┆ [error]: `Node[Secret]` does not satisfy marker `main.Send`
+   ┆ [error][solver::unsatisfied_where_clause]: `Node[Secret]` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_shortest_chain/main.ray:29:12
    ┆    │
    ┆ 29 │     return requireSend(value)
@@ -53,7 +53,7 @@ expression: snapshot
 32 │ def shortest(value: Both) -> Both:
 33 │     return requireSend(value)
    │            ^^^^^^^^^^^
-   ┆ [error]: `Both` does not satisfy marker `main.Send`
+   ┆ [error][solver::unsatisfied_where_clause]: `Both` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_shortest_chain/main.ray:33:12
    ┆    │
    ┆ 33 │     return requireSend(value)

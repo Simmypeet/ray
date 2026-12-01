@@ -19,7 +19,7 @@ expression: snapshot
 15 │ def returned():
 16 │     let make = () -> coro numbers()
    │                      ^^^^^^^^^^^^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_escapes/main.ray:16:22
    ┆    │
    ┆ 16 │     let make = () -> coro numbers()
@@ -37,7 +37,7 @@ expression: snapshot
 23 │     if condition:
 24 │         k = coro numbers()
    │             ^^^^^^^^^^^^^^
-   ┆ [error]: borrowed value does not live long enough
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
    ┆    ╭▸ compiler/e2e/test/check/coroutine/continuation_escapes/main.ray:24:13
    ┆    │
    ┆ 24 │         k = coro numbers()

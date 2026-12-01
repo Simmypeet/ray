@@ -14,7 +14,7 @@ expression: snapshot
 10 │     let value = 1
 11 │     return Maybe.Some(value.&)
    │            ^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/borrow/variant_payload/main.ray:11:12
    ┆    │
    ┆ 11 │     return Maybe.Some(value.&)
@@ -31,7 +31,7 @@ expression: snapshot
 17 │     # ERROR: `maybe` still borrows `x`.
 18 │     x = x + 1
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/variant_payload/main.ray:18:5
    ┆    │
    ┆ 15 │     let maybe = Maybe.Some(x.&)

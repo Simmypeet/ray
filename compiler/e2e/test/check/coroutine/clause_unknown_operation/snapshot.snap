@@ -23,7 +23,7 @@ expression: snapshot
 19 │ def unknown() -> int32:
 20 │     handle coro numbers():
    │     ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `Yield[int32]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Yield[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:20:5
    ┆    │
    ┆ 20 │ ┏     handle coro numbers():
@@ -33,7 +33,7 @@ expression: snapshot
    ┆
 21 │         case Yield.next(value) resume k:
    │                    ^^^^
-   ┆ [error]: symbol `next` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `next` is not found
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:21:20
    ┆    │
    ┆ 21 │         case Yield.next(value) resume k:
@@ -48,7 +48,7 @@ expression: snapshot
 28 │ def notOperation() -> int32:
 29 │     handle coro numbers():
    │     ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `Yield[int32]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Yield[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:29:5
    ┆    │
    ┆ 29 │ ┏     handle coro numbers():
@@ -58,7 +58,7 @@ expression: snapshot
    ┆
 30 │         case numbers() resume k:
    │              ^^^^^^^
-   ┆ [error]: a clause of a `handle` expects an effect operation
+   ┆ [error][typed_ast_builder::handle_clause_not_operation]: a clause of a `handle` expects an effect operation
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:30:14
    ┆    │
    ┆ 30 │         case numbers() resume k:
@@ -76,7 +76,7 @@ expression: snapshot
 38 │     return handle coro both():
 39 │         case Pair.first(): 0
    │              ^^^^^^^^^^
-   ┆ [error]: missing clause for effect operation `main.Pair.second`
+   ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Pair.second`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:39:14
    ┆    │
    ┆ 39 │         case Pair.first(): 0
@@ -112,7 +112,7 @@ expression: snapshot
 20 │     handle coro numbers():
 21 │         case Yield.next(value) resume k:
    │                    ^^^^
-   ┆ [error]: symbol `next` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `next` is not found
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:21:20
    ┆    │
    ┆ 21 │         case Yield.next(value) resume k:
@@ -128,7 +128,7 @@ expression: snapshot
 29 │     handle coro numbers():
 30 │         case numbers() resume k:
    │              ^^^^^^^
-   ┆ [error]: a clause of a `handle` expects an effect operation
+   ┆ [error][typed_ast_builder::handle_clause_not_operation]: a clause of a `handle` expects an effect operation
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:30:14
    ┆    │
    ┆ 30 │         case numbers() resume k:
@@ -146,7 +146,7 @@ expression: snapshot
 38 │     return handle coro both():
 39 │         case Pair.first(): 0
    │              ^^^^^^^^^^
-   ┆ [error]: missing clause for effect operation `main.Pair.second`
+   ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Pair.second`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/clause_unknown_operation/main.ray:39:14
    ┆    │
    ┆ 39 │         case Pair.first(): 0

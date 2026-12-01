@@ -29,7 +29,7 @@ expression: snapshot
 25 │ # ERROR: the `handle` forwards `Log`, and `opened` is held across it.
 26 │ def forwarding(opened: Handle) -> () \ Log:
    │                ^^^^^^^^^^^^^^
-   ┆ [error]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/held_across_forwarding_handle/main.ray:26:16
    ┆    │
    ┆ 26 │   def forwarding(opened: Handle) -> () \ Log:
@@ -103,7 +103,7 @@ expression: snapshot
 28 │     handle k():
 29 │         case Yield.yield(value) resume next:
    │                          ^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/coroutine/held_across_forwarding_handle/main.ray:29:26
    ┆    │
    ┆ 29 │         case Yield.yield(value) resume next:
@@ -127,7 +127,7 @@ expression: snapshot
 43 │     handle k():
 44 │         case Yield.yield(value) resume next:
    │                          ^^^^^
-   ┆ [error]: type annotation required
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
    ┆    ╭▸ compiler/e2e/test/check/coroutine/held_across_forwarding_handle/main.ray:44:26
    ┆    │
    ┆ 44 │         case Yield.yield(value) resume next:

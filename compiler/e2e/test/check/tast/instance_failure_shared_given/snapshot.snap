@@ -42,7 +42,7 @@ expression: snapshot
 38 │ def test(item: Item) -> int32:
 39 │     return top(item)
    │            ^^^
-   ┆ [error]: no implicit instance found: `main.Top[Item]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Top[Item]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_shared_given/main.ray:39:12
    ┆    │
    ┆ 39 │     return top(item)

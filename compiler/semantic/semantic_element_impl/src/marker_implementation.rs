@@ -4,7 +4,7 @@ use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
@@ -68,14 +68,16 @@ enum InvalidHeadKind {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
+#[code(invalid_marker_implementation_head)]
 pub struct InvalidHead {
     span: RelativeSpan,
     kind: InvalidHeadKind,
 }
 
-impl Report for InvalidHead {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidHead {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let message = match self.kind {
             InvalidHeadKind::AssociatedType => {
                 "associated types are not allowed in marker implementation heads"
@@ -88,7 +90,7 @@ impl Report for InvalidHead {
             }
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message("invalid marker implementation head")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -99,7 +101,18 @@ impl Report for InvalidHead {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct InvalidTypeVariableOccurrence {
     name: Interned<str>,
@@ -107,9 +120,9 @@ pub struct InvalidTypeVariableOccurrence {
     occurrences: usize,
 }
 
-impl Report for InvalidTypeVariableOccurrence {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidTypeVariableOccurrence {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("invalid marker implementation head")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -136,6 +149,7 @@ impl Report for InvalidTypeVariableOccurrence {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct OverlappingImplementation {
     current_span: RelativeSpan,
@@ -155,14 +169,15 @@ pub struct OverlappingImplementation {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct NegativeImplementationWhereClause {
     span: RelativeSpan,
 }
 
-impl Report for NegativeImplementationWhereClause {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for NegativeImplementationWhereClause {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("negative marker implementations cannot have where clauses")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
@@ -172,9 +187,9 @@ impl Report for NegativeImplementationWhereClause {
     }
 }
 
-impl Report for OverlappingImplementation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for OverlappingImplementation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("overlapping marker implementations")
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.current_span).await,
@@ -201,23 +216,13 @@ impl Report for OverlappingImplementation {
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
     InvalidHead(InvalidHead),
     InvalidTypeVariableOccurrence(InvalidTypeVariableOccurrence),
     NegativeImplementationWhereClause(NegativeImplementationWhereClause),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidHead(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidTypeVariableOccurrence(diagnostic) => diagnostic.report(engine).await,
-            Self::NegativeImplementationWhereClause(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }
 
 fn head_arguments(ty: &Ty) -> Result<Vec<&Interned<Ty>>, InvalidHeadKind> {

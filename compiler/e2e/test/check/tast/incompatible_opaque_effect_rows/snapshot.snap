@@ -8,7 +8,7 @@ expression: snapshot
 4 │ ) -> () \ b:
 5 │     let result = (left(), right())
   │                   ^^^^^^
-  ┆ [error]: effect `a` cannot be introduced into `b`
+  ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `a` cannot be introduced into `b`
   ┆   ╭▸ compiler/e2e/test/check/tast/incompatible_opaque_effect_rows/main.ray:5:19
   ┆   │
   ┆ 5 │     let result = (left(), right())

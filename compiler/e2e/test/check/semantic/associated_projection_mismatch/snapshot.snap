@@ -11,7 +11,7 @@ expression: snapshot
  7 │     def convert(value: bool) -> bool:
    │                 ^^^^^^^^^^^
    │                              ^^^^^^^
-   ┆ [error]: instance member `convert`: parameter 1 type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `convert`: parameter 1 type mismatch
    ┆   ╭▸ compiler/e2e/test/check/semantic/associated_projection_mismatch/main.ray:7:17
    ┆   │
    ┆ 3 │     def convert(value: this.Item) -> this.Item
@@ -20,7 +20,7 @@ expression: snapshot
    ┆ 7 │     def convert(value: bool) -> bool:
    ┆   ╰╴                ━━━━━━━━━━━ expected `int32`, found `bool`
    ┆
-   ┆ [error]: instance member `convert`: return type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `convert`: return type mismatch
    ┆   ╭▸ compiler/e2e/test/check/semantic/associated_projection_mismatch/main.ray:7:30
    ┆   │
    ┆ 3 │     def convert(value: this.Item) -> this.Item
@@ -34,7 +34,7 @@ expression: snapshot
 10 │ def distinct(value: i.Item) given (i: Convert, j: Convert) -> j.Item:
 11 │     return value
    │            ^^^^^
-   ┆ [error]: mismatched types in return expression: expected `j.Item`, but found `i.Item`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `j.Item`, but found `i.Item`
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_mismatch/main.ray:11:12
    ┆    │
    ┆ 11 │     return value

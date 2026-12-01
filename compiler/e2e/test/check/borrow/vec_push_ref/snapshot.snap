@@ -29,7 +29,7 @@ expression: snapshot
 25 │     push(p, x.&)        # Loan 1
 26 │     x = x + 1           # <-- 💥 Expect an error here!
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/vec_push_ref/main.ray:26:5
    ┆    │
    ┆ 25 │     push(p, x.&)        # Loan 1

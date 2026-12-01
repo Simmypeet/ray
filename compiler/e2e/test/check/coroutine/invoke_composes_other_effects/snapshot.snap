@@ -47,7 +47,7 @@ expression: snapshot
 43 │     let total = k(value)
 44 │     let wide = Wide.wide()
    │                ^^^^^^^^^^^
-   ┆ [error]: effect `Wide` cannot be introduced into `Ask`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Wide` cannot be introduced into `Ask`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/invoke_composes_other_effects/main.ray:44:16
    ┆    │
    ┆ 44 │     let wide = Wide.wide()
@@ -60,7 +60,7 @@ expression: snapshot
 49 │ def askOutside(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 \ Wide where (co.Return = int32, co.Effect = Ask):
 50 │     let total = k(value)
    │                 ^^^^^^^^
-   ┆ [error]: effect `Ask` cannot be introduced into `Wide`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Ask` cannot be introduced into `Wide`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/invoke_composes_other_effects/main.ray:50:17
    ┆    │
    ┆ 50 │     let total = k(value)
@@ -74,7 +74,7 @@ expression: snapshot
 56 │ def opaque(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> int32 \ Wide where (d.Args = (), d.Return = int32):
 57 │     let total = d.call(callable, ())
    │                 ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: effect `d.Effect` cannot be introduced into `Wide`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `d.Effect` cannot be introduced into `Wide`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/invoke_composes_other_effects/main.ray:57:17
    ┆    │
    ┆ 57 │     let total = d.call(callable, ())

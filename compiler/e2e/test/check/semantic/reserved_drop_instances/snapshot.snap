@@ -4,7 +4,7 @@ expression: snapshot
 ---
  1 │ inst IntDrop for core.Drop[int32]:
    │                  ^^^^^^^^^^^^^^^^
-   ┆ [error]: reserved Drop implementation
+   ┆ [error][semantic_element_impl::reserved_drop_implementation]: reserved Drop implementation
    ┆   ╭▸ compiler/e2e/test/check/semantic/reserved_drop_instances/main.ray:1:18
    ┆   │
    ┆ 1 │ inst IntDrop for core.Drop[int32]:
@@ -15,7 +15,7 @@ expression: snapshot
  4 │
  5 │ inst PointerDrop[a] for core.Drop[*a]:
    │                         ^^^^^^^^^^^^^
-   ┆ [error]: reserved Drop implementation
+   ┆ [error][semantic_element_impl::reserved_drop_implementation]: reserved Drop implementation
    ┆   ╭▸ compiler/e2e/test/check/semantic/reserved_drop_instances/main.ray:5:25
    ┆   │
    ┆ 5 │ inst PointerDrop[a] for core.Drop[*a]:
@@ -26,7 +26,7 @@ expression: snapshot
  8 │
  9 │ inst TupleDrop[a, b] for core.Drop[(a, b)]:
    │                          ^^^^^^^^^^^^^^^^^
-   ┆ [error]: reserved Drop implementation
+   ┆ [error][semantic_element_impl::reserved_drop_implementation]: reserved Drop implementation
    ┆   ╭▸ compiler/e2e/test/check/semantic/reserved_drop_instances/main.ray:9:26
    ┆   │
    ┆ 9 │ inst TupleDrop[a, b] for core.Drop[(a, b)]:

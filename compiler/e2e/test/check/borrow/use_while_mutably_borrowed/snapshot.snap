@@ -11,7 +11,7 @@ expression: snapshot
  7 │     # ERROR: `x` is read while `unique` is used afterwards.
  8 │     let y = x
    │             ^
-   ┆ [error]: cannot use a place because it is mutably borrowed
+   ┆ [error][borrowck::use_of_mutably_borrowed]: cannot use a place because it is mutably borrowed
    ┆   ╭▸ compiler/e2e/test/check/borrow/use_while_mutably_borrowed/main.ray:8:13
    ┆   │
    ┆ 6 │     let unique = x.&mut
@@ -31,7 +31,7 @@ expression: snapshot
 15 │     # ERROR: `pair.0` lies within the mutably borrowed `pair`.
 16 │     let first = pair.0
    │                 ^^^^
-   ┆ [error]: cannot use a place because it is mutably borrowed
+   ┆ [error][borrowck::use_of_mutably_borrowed]: cannot use a place because it is mutably borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/use_while_mutably_borrowed/main.ray:16:17
    ┆    │
    ┆ 14 │     let unique = pair.&mut
@@ -51,7 +51,7 @@ expression: snapshot
 23 │     # ERROR: `pair` contains the mutably borrowed `pair.0`.
 24 │     let copy = pair
    │                ^^^^
-   ┆ [error]: cannot use a place because it is mutably borrowed
+   ┆ [error][borrowck::use_of_mutably_borrowed]: cannot use a place because it is mutably borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/use_while_mutably_borrowed/main.ray:24:16
    ┆    │
    ┆ 22 │     let unique = pair.0.&mut
@@ -70,7 +70,7 @@ expression: snapshot
 30 │     # ERROR: `p.*` is read while it is mutably reborrowed.
 31 │     let y = p.*
    │             ^^^
-   ┆ [error]: cannot use a place because it is mutably borrowed
+   ┆ [error][borrowck::use_of_mutably_borrowed]: cannot use a place because it is mutably borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/use_while_mutably_borrowed/main.ray:31:13
    ┆    │
    ┆ 29 │     let unique = p.*.&mut

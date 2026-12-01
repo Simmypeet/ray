@@ -5,7 +5,7 @@
 //! that the module imports: an import can't build on another import, so the
 //! imports of a module are resolved independently of each other.
 
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_handler::Handler;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -65,14 +65,15 @@ pub enum InvalidImportKind {
     qbice::Encode,
     qbice::Decode,
     qbice::Identifiable,
+    Codable,
 )]
 pub struct InvalidImport {
     kind: InvalidImportKind,
     span: RelativeSpan,
 }
 
-impl Report for InvalidImport {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InvalidImport {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let (message, help_message) = match self.kind {
             InvalidImportKind::Arguments => (
                 "an imported path cannot have arguments".to_owned(),
@@ -87,7 +88,7 @@ impl Report for InvalidImport {
             ),
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .maybe_help_message(help_message)

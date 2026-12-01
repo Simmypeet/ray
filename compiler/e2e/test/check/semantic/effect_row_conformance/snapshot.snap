@@ -18,7 +18,7 @@ expression: snapshot
 14 │ trait Runner[t]:
 15 │     def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
    │                             ^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:15:29
    ┆    │
    ┆ 15 │     def known(both: *Tagged[e + f], first: *Tagged[e]) -> ()
@@ -27,7 +27,7 @@ expression: snapshot
 16 │     def labelled(tagged: *Tagged[State[a] + e]) -> ()
 17 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
    │                                   ^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:17:35
    ┆    │
    ┆ 17 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
@@ -39,7 +39,7 @@ expression: snapshot
 21 │     # OK: `first` pairs `x` with `e`, which leaves `y` for `f`
 22 │     def known(both: *Tagged[x + y], first: *Tagged[x]) -> ():
    │                             ^
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:22:29
    ┆    │
    ┆ 22 │     def known(both: *Tagged[x + y], first: *Tagged[x]) -> ():
@@ -55,7 +55,7 @@ expression: snapshot
 30 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
    │         ^^^^^^^^^
    │                                   ^
-   ┆ [error]: instance member `ambiguous`: polymorphic variable `e` has no counterpart
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `ambiguous`: polymorphic variable `e` has no counterpart
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:30:9
    ┆    │
    ┆ 17 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
@@ -66,7 +66,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
    ┆
-   ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:30:35
    ┆    │
    ┆ 30 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
@@ -110,7 +110,7 @@ expression: snapshot
 29 │     # ERROR: either of `x` and `y` could be `e`, so neither is guessed
 30 │     def ambiguous(tagged: *Tagged[x + y]) -> ():
    │         ^^^^^^^^^
-   ┆ [error]: instance member `ambiguous`: polymorphic variable `e` has no counterpart
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `ambiguous`: polymorphic variable `e` has no counterpart
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:30:9
    ┆    │
    ┆ 17 │     def ambiguous(tagged: *Tagged[e + f]) -> ()
@@ -121,7 +121,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
    ┆
-   ┆ [error]: instance member `ambiguous`: polymorphic variable `f` has no counterpart
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `ambiguous`: polymorphic variable `f` has no counterpart
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_conformance/main.ray:30:9
    ┆    │
    ┆ 17 │     def ambiguous(tagged: *Tagged[e + f]) -> ()

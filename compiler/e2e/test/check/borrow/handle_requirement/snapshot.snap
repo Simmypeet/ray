@@ -20,7 +20,7 @@ expression: snapshot
  16 │     # `run`, and nothing states `'a: 'b`.
  17 │     return run:
     │            ^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:17:12
     ┆    │
     ┆ 17 │       return run:
@@ -62,7 +62,7 @@ expression: snapshot
  42 │         def get():
  43 │             return x
     │                    ^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:43:20
     ┆    │
     ┆ 43 │             return x
@@ -90,7 +90,7 @@ expression: snapshot
  61 │         def put(value):
  62 │             out.* = value
     │             ^^^^^^^^^^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:62:13
     ┆    │
     ┆ 62 │             out.* = value
@@ -127,7 +127,7 @@ expression: snapshot
  89 │     # and nothing states `'b: 'a`.
  90 │     return run:
     │            ^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆    ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:90:12
     ┆    │
     ┆ 90 │        return run:
@@ -161,7 +161,7 @@ expression: snapshot
 103 │     # function, and nothing states `'a: 'b`.
 104 │     run:
     │     ^^^^
-    ┆ [error]: lifetime may not live long enough
+    ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:104:5
     ┆     │
     ┆ 104 │ ┏     run:
@@ -187,7 +187,7 @@ expression: snapshot
 114 │     # nothing states `t: 'a`.
 115 │     return run:
     │            ^^^^
-    ┆ [error]: the type `t` may not live long enough
+    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `t` may not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:115:12
     ┆     │
     ┆ 115 │       return run:
@@ -226,7 +226,7 @@ expression: snapshot
 139 │             return value.&
 140 │     value = 42          # <-- Expect an error here: `p` borrows `value`.
     │     ^^^^^^^^^^
-    ┆ [error]: cannot assign to a place because it is borrowed
+    ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
     ┆     ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:140:5
     ┆     │
     ┆ 135 │       let p = run:
@@ -272,7 +272,7 @@ expression: snapshot
 169 │         let b = 2
 170 │         run:            # <-- Expect an error here: `kept` is used after `b`.
     │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: borrowed value does not live long enough
+    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
     ┆     ╭▸ compiler/e2e/test/check/borrow/handle_requirement/main.ray:170:9
     ┆     │
     ┆ 169 │           let b = 2

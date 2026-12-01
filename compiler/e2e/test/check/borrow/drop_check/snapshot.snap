@@ -61,7 +61,7 @@ expression: snapshot
 57 │     # implementation writes through the borrow.
 58 │     value = 2
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/drop_check/main.ray:58:5
    ┆    │
    ┆ 55 │     let guard = Guard { inner = value.&mut }
@@ -79,7 +79,7 @@ expression: snapshot
 63 │     # ERROR: dropping `wrapper` drops the guard in it.
 64 │     value = 2
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/drop_check/main.ray:64:5
    ┆    │
    ┆ 62 │     let wrapper = Wrapper { value = Guard { inner = value.&mut } }
@@ -96,7 +96,7 @@ expression: snapshot
 70 │     # ERROR: dropping `wrapper` drops the guard holding the borrow of `value`.
 71 │     value = 3
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/drop_check/main.ray:71:5
    ┆    │
    ┆ 69 │     let wrapper = Wrapper { value = (Guard { inner = value.&mut }, other.&) }
@@ -113,7 +113,7 @@ expression: snapshot
 77 │     # value reaches, even one that only drops its field.
 78 │     value = 2
    │     ^^^^^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/drop_check/main.ray:78:5
    ┆    │
    ┆ 75 │     let tagged = Tagged { value = value.& }

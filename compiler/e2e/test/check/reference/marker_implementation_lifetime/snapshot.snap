@@ -8,7 +8,7 @@ expression: snapshot
 4 │ # ERROR: a marker implementation cannot depend on a lifetime.
 5 │ impl core.Copy for Unique['static]
   │                    ^^^^^^^^^^^^^^^
-  ┆ [error]: invalid marker implementation head
+  ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
   ┆   ╭▸ compiler/e2e/test/check/reference/marker_implementation_lifetime/main.ray:5:20
   ┆   │
   ┆ 5 │ impl core.Copy for Unique['static]

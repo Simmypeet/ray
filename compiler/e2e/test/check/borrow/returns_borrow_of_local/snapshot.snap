@@ -7,7 +7,7 @@ expression: snapshot
  3 │     # ERROR: `x` is gone when the function returns.
  4 │     return x.&
    │            ^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆   ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:4:12
    ┆   │
    ┆ 4 │     return x.&
@@ -21,7 +21,7 @@ expression: snapshot
  7 │     # ERROR: so is a parameter taken by value.
  8 │     return x.&
    │            ^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆   ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:8:12
    ┆   │
    ┆ 8 │     return x.&
@@ -35,7 +35,7 @@ expression: snapshot
 11 │     # ERROR: `param` is gone with the root scope, whatever `a` points to.
 12 │     return param.&
    │            ^^^^^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:12:12
    ┆    │
    ┆ 12 │     return param.&
@@ -49,7 +49,7 @@ expression: snapshot
 15 │     # ERROR: and a place within one.
 16 │     return pair.1.&
    │            ^^^^^^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:16:12
    ┆    │
    ┆ 16 │     return pair.1.&
@@ -65,7 +65,7 @@ expression: snapshot
 21 │         # ERROR: only this path returns a borrow of a local.
 22 │         return y.&
    │                ^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:22:16
    ┆    │
    ┆ 22 │         return y.&
@@ -81,7 +81,7 @@ expression: snapshot
 27 │     # ERROR: the returned tuple holds a borrow of `y`.
 28 │     return (x, y.&)
    │           ^^^^^^^^^
-   ┆ [error]: cannot return a value referencing data owned by the current function
+   ┆ [error][borrowck::returns_borrow_of_local]: cannot return a value referencing data owned by the current function
    ┆    ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:28:11
    ┆    │
    ┆ 28 │     return (x, y.&)
@@ -95,7 +95,7 @@ expression: snapshot
 31 │     # ERROR: the borrow outlives `x` without being returned.
 32 │     out.* = x.&
    │             ^^^
-   ┆ [error]: borrowed value does not live long enough
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/returns_borrow_of_local/main.ray:32:13
    ┆    │
    ┆ 30 │ def storesParameter['a](out: &mut &'a int32, x: int32):

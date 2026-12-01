@@ -16,7 +16,7 @@ expression: snapshot
 12 │     let k = coro numbers()
 13 │     k(())
    │     ^^^^^
-   ┆ [error]: effect `Yield[int32]` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Yield[int32]` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/invoke_forwards_effect/main.ray:13:5
    ┆    │
    ┆ 13 │     k(())
@@ -29,7 +29,7 @@ expression: snapshot
 18 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
 19 │     return handle k()
    │            ^^^^^^^^^^
-   ┆ [error]: effect `co.Effect` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `co.Effect` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/invoke_forwards_effect/main.ray:19:12
    ┆    │
    ┆ 19 │     return handle k()

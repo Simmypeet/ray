@@ -1,6 +1,6 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_diagnostic::{ByteIndex, Rendered, Report};
+use rayc_diagnostic::Report;
 use rayc_handler::Storage;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::resolver::Resolver;
@@ -32,17 +32,10 @@ use crate::{
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
 }
 
 impl Build for EffectRowKey {

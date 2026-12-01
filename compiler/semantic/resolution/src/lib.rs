@@ -1,7 +1,7 @@
 //! Resolves source type syntax into semantic types.
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::{
@@ -31,7 +31,18 @@ pub mod ty;
 
 /// A diagnostic emitted while resolving type syntax.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Report,
 )]
 pub enum Diagnostic {
     /// A `this` path used outside a trait body.
@@ -90,46 +101,20 @@ pub enum Diagnostic {
     MissingLifetime(lifetime::MissingLifetime),
 }
 
-impl Report for Diagnostic {
-    // Keep the exhaustive dispatch here so adding a diagnostic forces its
-    // rendering path to be selected explicitly.
-    #[allow(clippy::cognitive_complexity)]
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::InvalidThisPath(diagnostic) => diagnostic.report(engine).await,
-            Self::SuperPathInRootModule(diagnostic) => diagnostic.report(engine).await,
-            Self::NamedTraitTypeProjection(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingTraitTypeDeclaration(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedValueType(diagnostic) => diagnostic.report(engine).await,
-            Self::UnsupportedCallableType(diagnostic) => diagnostic.report(engine).await,
-            Self::RequiresNewEffectSystem(diagnostic) => diagnostic.report(engine).await,
-            Self::OpaqueEffectRowNotLast(diagnostic) => diagnostic.report(engine).await,
-            Self::TooManyGivenArguments(diagnostic) => diagnostic.report(engine).await,
-            Self::TraitRefCheck(diagnostic) => diagnostic.report(engine).await,
-            Self::PathSegmentNotFound(diagnostic) => diagnostic.report(engine).await,
-            Self::InaccessibleSymbol(diagnostic) => diagnostic.report(engine).await,
-            Self::TypeInferenceNotAllowed(diagnostic) => diagnostic.report(engine).await,
-            Self::ExplicitTypeArgumentsNotAllowed(diagnostic) => diagnostic.report(engine).await,
-            Self::TypeArgumentArityMismatch(diagnostic) => diagnostic.report(engine).await,
-            Self::TypeKindMismatch(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedEffect(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedTrait(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedMarker(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedInstance(diagnostic) => diagnostic.report(engine).await,
-            Self::PositionalGivenArgumentAfterNamed(diagnostic) => diagnostic.report(engine).await,
-            Self::GivenArgumentNotFound(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingGivenArgument(diagnostic) => diagnostic.report(engine).await,
-            Self::DuplicateGivenArgument(diagnostic) => diagnostic.report(engine).await,
-            Self::InvalidImport(diagnostic) => diagnostic.report(engine).await,
-            Self::LifetimeNotFound(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingLifetime(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
-}
-
 /// A path segment that is not a member of the preceding symbol.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct PathSegmentNotFound {
     name: Interned<str>,
@@ -140,9 +125,9 @@ impl PathSegmentNotFound {
     const fn new(name: Interned<str>, span: RelativeSpan) -> Self { Self { name, span } }
 }
 
-impl Report for PathSegmentNotFound {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for PathSegmentNotFound {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("symbol `{}` is not found", &*self.name)),
@@ -166,6 +151,7 @@ impl Report for PathSegmentNotFound {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct InaccessibleSymbol {
     symbol_id: GlobalSymbolID,
@@ -180,8 +166,8 @@ impl InaccessibleSymbol {
     }
 }
 
-impl Report for InaccessibleSymbol {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InaccessibleSymbol {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let name = engine.get_name(self.symbol_id).await;
         let kind = engine.get_symbol_kind(self.symbol_id).await;
 
@@ -211,7 +197,7 @@ impl Report for InaccessibleSymbol {
             }
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("`{}` is not accessible here", &*name)),
@@ -225,7 +211,18 @@ impl Report for InaccessibleSymbol {
 
 /// A generic symbol whose omitted type arguments cannot be inferred here.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct TypeInferenceNotAllowed {
     name: Interned<str>,
@@ -239,9 +236,9 @@ impl TypeInferenceNotAllowed {
     }
 }
 
-impl Report for TypeInferenceNotAllowed {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for TypeInferenceNotAllowed {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected {} type arguments", self.expected)),
@@ -266,6 +263,7 @@ impl Report for TypeInferenceNotAllowed {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExplicitTypeArgumentsNotAllowed {
     span: RelativeSpan,
@@ -275,9 +273,9 @@ impl ExplicitTypeArgumentsNotAllowed {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for ExplicitTypeArgumentsNotAllowed {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExplicitTypeArgumentsNotAllowed {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some("these type parameters are implicit".into()),
@@ -301,6 +299,7 @@ impl Report for ExplicitTypeArgumentsNotAllowed {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct TypeArgumentArityMismatch {
     span: RelativeSpan,
@@ -314,9 +313,9 @@ impl TypeArgumentArityMismatch {
     }
 }
 
-impl Report for TypeArgumentArityMismatch {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for TypeArgumentArityMismatch {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected {}, found {}", self.expected, self.actual)),
@@ -340,6 +339,7 @@ impl Report for TypeArgumentArityMismatch {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct TypeKindMismatch {
     span: RelativeSpan,
@@ -353,9 +353,9 @@ impl TypeKindMismatch {
     }
 }
 
-impl Report for TypeKindMismatch {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for TypeKindMismatch {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!(
@@ -383,6 +383,7 @@ impl Report for TypeKindMismatch {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExpectedEffect {
     span: RelativeSpan,
@@ -393,9 +394,9 @@ impl ExpectedEffect {
     const fn new(span: RelativeSpan, actual: SymbolKind) -> Self { Self { span, actual } }
 }
 
-impl Report for ExpectedEffect {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectedEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected an effect, found {}", self.actual.str())),
@@ -419,6 +420,7 @@ impl Report for ExpectedEffect {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExpectedTrait {
     span: RelativeSpan,
@@ -429,9 +431,9 @@ impl ExpectedTrait {
     const fn new(span: RelativeSpan, actual: SymbolKind) -> Self { Self { span, actual } }
 }
 
-impl Report for ExpectedTrait {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectedTrait {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected a trait, found {}", self.actual.str())),
@@ -455,6 +457,7 @@ impl Report for ExpectedTrait {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExpectedMarker {
     span: RelativeSpan,
@@ -465,9 +468,9 @@ impl ExpectedMarker {
     const fn new(span: RelativeSpan, actual: SymbolKind) -> Self { Self { span, actual } }
 }
 
-impl Report for ExpectedMarker {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectedMarker {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected a marker, found {}", self.actual.str())),
@@ -491,6 +494,7 @@ impl Report for ExpectedMarker {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExpectedInstance {
     span: RelativeSpan,
@@ -501,9 +505,9 @@ impl ExpectedInstance {
     const fn new(span: RelativeSpan, actual: SymbolKind) -> Self { Self { span, actual } }
 }
 
-impl Report for ExpectedInstance {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectedInstance {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("expected an instance, found {}", self.actual.str())),
@@ -526,14 +530,15 @@ impl Report for ExpectedInstance {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct PositionalGivenArgumentAfterNamed {
     span: RelativeSpan,
 }
 
-impl Report for PositionalGivenArgumentAfterNamed {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for PositionalGivenArgumentAfterNamed {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some("this positional argument appears after a named argument".into()),
@@ -544,16 +549,27 @@ impl Report for PositionalGivenArgumentAfterNamed {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct GivenArgumentNotFound {
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for GivenArgumentNotFound {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for GivenArgumentNotFound {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("given parameter `{}` is not found", &*self.name)),
@@ -565,16 +581,27 @@ impl Report for GivenArgumentNotFound {
 
 /// A required given argument that was not supplied.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct MissingGivenArgument {
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for MissingGivenArgument {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for MissingGivenArgument {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&self.span).await,
                 Some(format!("supply the required given argument `{}`", &*self.name)),
@@ -585,7 +612,18 @@ impl Report for MissingGivenArgument {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct DuplicateGivenArgument {
     name: Interned<str>,
@@ -593,9 +631,9 @@ pub struct DuplicateGivenArgument {
     duplicate_span: RelativeSpan,
 }
 
-impl Report for DuplicateGivenArgument {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for DuplicateGivenArgument {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(
                 Highlight::builder()
                     .span(engine.to_absolute_span(&self.duplicate_span).await)
@@ -627,6 +665,7 @@ impl Report for DuplicateGivenArgument {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct InvalidThisPath {
     span: RelativeSpan,
@@ -636,9 +675,9 @@ impl InvalidThisPath {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for InvalidThisPath {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidThisPath {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`this` is only valid within a trait body")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -659,6 +698,7 @@ impl Report for InvalidThisPath {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct SuperPathInRootModule {
     span: RelativeSpan,
@@ -668,9 +708,9 @@ impl SuperPathInRootModule {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for SuperPathInRootModule {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for SuperPathInRootModule {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`super` cannot be used in the root module, which has no parent module")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -691,6 +731,7 @@ impl Report for SuperPathInRootModule {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct NamedTraitTypeProjection {
     span: RelativeSpan,
@@ -700,9 +741,9 @@ impl NamedTraitTypeProjection {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for NamedTraitTypeProjection {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for NamedTraitTypeProjection {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("an associated type requires an instance dictionary, not a named trait")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -723,6 +764,7 @@ impl Report for NamedTraitTypeProjection {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct MissingTraitTypeDeclaration {
     span: RelativeSpan,
@@ -732,9 +774,9 @@ impl MissingTraitTypeDeclaration {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for MissingTraitTypeDeclaration {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for MissingTraitTypeDeclaration {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("associated type has no matching trait type declaration")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -755,6 +797,7 @@ impl Report for MissingTraitTypeDeclaration {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ExpectedValueType {
     span: RelativeSpan,
@@ -764,9 +807,9 @@ impl ExpectedValueType {
     const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for ExpectedValueType {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectedValueType {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("expected a value type or an associated type projection")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -786,13 +829,14 @@ impl Report for ExpectedValueType {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct UnsupportedCallableType {
     span: RelativeSpan,
 }
-impl Report for UnsupportedCallableType {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UnsupportedCallableType {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(
                 "callable syntax is only supported as a complete parameter type on ordinary \
                  definitions",
@@ -815,14 +859,15 @@ impl Report for UnsupportedCallableType {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct RequiresNewEffectSystem {
     span: RelativeSpan,
 }
 
-impl Report for RequiresNewEffectSystem {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for RequiresNewEffectSystem {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`-` and `~` on effect rows requires the new effect system")
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()
@@ -842,14 +887,15 @@ impl Report for RequiresNewEffectSystem {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct OpaqueEffectRowNotLast {
     span: RelativeSpan,
 }
 
-impl Report for OpaqueEffectRowNotLast {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for OpaqueEffectRowNotLast {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(
                 "only the last term of an effect row can be an opaque row without the new effect \
                  system",
@@ -872,14 +918,15 @@ impl Report for OpaqueEffectRowNotLast {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct TooManyGivenArguments {
     span: RelativeSpan,
     expected: usize,
 }
-impl Report for TooManyGivenArguments {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for TooManyGivenArguments {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!("only {} explicit given arguments are accepted", self.expected))
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()

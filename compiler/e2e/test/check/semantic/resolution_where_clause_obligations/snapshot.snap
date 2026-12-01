@@ -26,7 +26,7 @@ expression: snapshot
 22 │
 23 │ def semanticBad(value: has.Value[given box]) given (
    │                            ^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.HasValue.Value` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.HasValue.Value` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/semantic/resolution_where_clause_obligations/main.ray:23:28
    ┆    │
    ┆ 23 │ def semanticBad(value: has.Value[given box]) given (
@@ -42,7 +42,7 @@ expression: snapshot
 31 │     let valid = accepts[given IntBox](42)
 32 │     let invalid = accepts[given BoolBox](42)
    │                   ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.accepts` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.accepts` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/semantic/resolution_where_clause_obligations/main.ray:32:19
    ┆    │
    ┆ 32 │     let invalid = accepts[given BoolBox](42)

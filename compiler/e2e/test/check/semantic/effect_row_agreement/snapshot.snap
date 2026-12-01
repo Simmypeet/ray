@@ -32,7 +32,7 @@ expression: snapshot
  28 │ struct Guarded[e: Effect, s]:
  29 │     tagged: Tagged[State[s] + (e - State[s])]
     │                                  ^^^^^^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:29:34
     ┆    │
     ┆ 29 │     tagged: Tagged[State[s] + (e - State[s])]
@@ -43,7 +43,7 @@ expression: snapshot
  32 │ # OK: the struct states the agreement its row needs, which it also infers
  33 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
     │                                            ^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:33:44
     ┆    │
     ┆ 33 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
@@ -51,7 +51,7 @@ expression: snapshot
     ┆
  34 │     tagged: Tagged[e + f]
     │                    ^
-    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+    ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:34:20
     ┆    │
     ┆ 34 │     tagged: Tagged[e + f]
@@ -62,7 +62,7 @@ expression: snapshot
  37 │ # A declared agreement that no row needs is not inferred
  38 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
     │                                              ^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:38:46
     ┆    │
     ┆ 38 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
@@ -95,7 +95,7 @@ expression: snapshot
  63 │ # OK: the where clause states it
  64 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
     │                                                    ^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:64:52
     ┆    │
     ┆ 64 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
@@ -117,7 +117,7 @@ expression: snapshot
  78 │ # ERROR: a stated agreement of two `Sink`s requires the same
  79 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
     │                                     ^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:79:37
     ┆    │
     ┆ 79 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
@@ -129,7 +129,7 @@ expression: snapshot
  83 │ # OK: the where clause states it
  84 │ def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
     │                                            ^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:84:44
     ┆    │
     ┆ 84 │ def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
@@ -149,7 +149,7 @@ expression: snapshot
     │                                ^^^^^^^^^^^^^^^^^
     │                                   ^
     │                                     ^^^^^
-    ┆ [error]: instance member `act`: effect row mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `act`: effect row mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:95:32
     ┆    │
     ┆ 89 │     def act[e: Effect]() -> () \ Ask + e
@@ -158,13 +158,13 @@ expression: snapshot
     ┆ 95 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
     ┆    ╰╴                               ━━━━━━━━━━━━━━━━━ expected `Ask + e`, found `Ask`
     ┆
-    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+    ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:95:35
     ┆    │
     ┆ 95 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
     ┆    ╰╴                                  ━
     ┆
-    ┆ [error]: `-` and `~` on effect rows requires the new effect system
+    ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:95:37
     ┆    │
     ┆ 95 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
@@ -176,7 +176,7 @@ expression: snapshot
  99 │     def bare[e: Effect]() -> () \ e + Ask:
     │                                 ^^^^^^^^^
     │                                   ^
-    ┆ [error]: instance member `bare`: effect row mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `bare`: effect row mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:99:33
     ┆    │
     ┆ 90 │     def bare[e: Effect]() -> () \ e
@@ -185,7 +185,7 @@ expression: snapshot
     ┆ 99 │     def bare[e: Effect]() -> () \ e + Ask:
     ┆    ╰╴                                ━━━━━━━━━ expected `e`, found `Ask`
     ┆
-    ┆ [error]: only the last term of an effect row can be an opaque row without the new effect system
+    ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:99:35
     ┆    │
     ┆ 99 │     def bare[e: Effect]() -> () \ e + Ask:
@@ -244,7 +244,7 @@ expression: snapshot
  44 │ struct Sinks['x, 'y]:
  45 │     tagged: Tagged[Sink['x] + Sink['y]]
     │                             ^
-    ┆ [error]: lifetime `'x` does not outlive `'y`
+    ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'x` does not outlive `'y`
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:45:29
     ┆    │
     ┆ 45 │     tagged: Tagged[Sink['x] + Sink['y]]
@@ -253,7 +253,7 @@ expression: snapshot
     ┆    ╰ help: consider adding `where ('x: 'y)`
     ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
     ┆
-    ┆ [error]: lifetime `'y` does not outlive `'x`
+    ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'y` does not outlive `'x`
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:45:29
     ┆    │
     ┆ 45 │     tagged: Tagged[Sink['x] + Sink['y]]
@@ -262,7 +262,7 @@ expression: snapshot
     ┆    ╰ help: consider adding `where ('y: 'x)`
     ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
     ┆
-    ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+    ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:45:29
     ┆    │
     ┆ 45 │     tagged: Tagged[Sink['x] + Sink['y]]
@@ -285,7 +285,7 @@ expression: snapshot
  58 │ # ERROR: naming `Declared` requires an agreement that nothing states
  59 │ def unstated(declared: *Declared[e, f]) -> ():
     │                         ^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.Declared` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Declared` is not satisfied
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:59:25
     ┆    │
     ┆ 59 │ def unstated(declared: *Declared[e, f]) -> ():
@@ -302,7 +302,7 @@ expression: snapshot
  68 │ # ERROR: joining two `Sink`s requires their lifetimes stated equal
  69 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
     │                                    ^
-    ┆ [error]: lifetime `'x` does not outlive `'y`
+    ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'x` does not outlive `'y`
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:69:36
     ┆    │
     ┆ 69 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
@@ -311,7 +311,7 @@ expression: snapshot
     ┆    ╰ help: consider adding `where ('x: 'y)`
     ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
     ┆
-    ┆ [error]: lifetime `'y` does not outlive `'x`
+    ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'y` does not outlive `'x`
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:69:36
     ┆    │
     ┆ 69 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
@@ -320,7 +320,7 @@ expression: snapshot
     ┆    ╰ help: consider adding `where ('y: 'x)`
     ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
     ┆
-    ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+    ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:69:36
     ┆    │
     ┆ 69 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
@@ -339,7 +339,7 @@ expression: snapshot
  78 │ # ERROR: a stated agreement of two `Sink`s requires the same
  79 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
     │                                     ^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+    ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:79:37
     ┆    │
     ┆ 79 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
@@ -368,7 +368,7 @@ expression: snapshot
  98 │     # ERROR: `e + Ask` has an `Ask` that `e` may not have
  99 │     def bare[e: Effect]() -> () \ e + Ask:
     │                                 ^^^^^^^^^
-    ┆ [error]: instance member `bare`: effect row mismatch
+    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `bare`: effect row mismatch
     ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement/main.ray:99:33
     ┆    │
     ┆ 90 │     def bare[e: Effect]() -> () \ e

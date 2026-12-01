@@ -1,5 +1,5 @@
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::{
     GlobalSymbolID,
@@ -97,17 +97,17 @@ pub async fn unsettled_implied_bounds(
 
 /// Inference of a struct's, enum's or effect's implied bounds gave up while
 /// they still grew.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, Codable)]
 pub struct UnsettledImpliedBounds {
     symbol_id: GlobalSymbolID,
 }
 
-impl Report for UnsettledImpliedBounds {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for UnsettledImpliedBounds {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let name = engine.get_qualified_name(self.symbol_id).await;
         let span = engine.get_span(self.symbol_id).await.expect("an inferred owner has a span");
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("the implied bounds of `{name}` do not settle"))
             .primary_highlight(Highlight::new(
                 engine.to_absolute_span(&span).await,

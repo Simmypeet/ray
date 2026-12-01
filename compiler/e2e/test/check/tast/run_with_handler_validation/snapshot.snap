@@ -13,7 +13,7 @@ expression: snapshot
  9 │         ()
 10 │     with Operations:
    │          ^^^^^^^^^^
-   ┆ [error]: missing handlers for effect operations `main.Operations.another_missing`, `main.Operations.missing`
+   ┆ [error][typed_ast_builder::missing_effect_operation_handler]: missing handlers for effect operations `main.Operations.another_missing`, `main.Operations.missing`
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_handler_validation/main.ray:10:10
    ┆    │
    ┆ 10 │     with Operations:
@@ -21,7 +21,7 @@ expression: snapshot
    ┆
 11 │         def wrong():
    │                  ^^
-   ┆ [error]: handler for `main.Operations.wrong` expects 1 parameters, but 0 were provided
+   ┆ [error][typed_ast_builder::mismatched_effect_operation_handler_parameter_count]: handler for `main.Operations.wrong` expects 1 parameters, but 0 were provided
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_handler_validation/main.ray:11:18
    ┆    │
    ┆ 11 │         def wrong():
@@ -32,7 +32,7 @@ expression: snapshot
 14 │             return ()
 15 │         def duplicate():
    │             ^^^^^^^^^
-   ┆ [error]: duplicate handler for effect operation `duplicate`
+   ┆ [error][typed_ast_builder::duplicate_effect_operation_handler]: duplicate handler for effect operation `duplicate`
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_handler_validation/main.ray:15:13
    ┆    │
    ┆ 13 │         def duplicate():
@@ -44,7 +44,7 @@ expression: snapshot
 16 │             return ()
 17 │         def extra():
    │             ^^^^^
-   ┆ [error]: effect `main.Operations` has no operation named `extra`
+   ┆ [error][typed_ast_builder::extraneous_effect_operation_handler]: effect `main.Operations` has no operation named `extra`
    ┆    ╭▸ compiler/e2e/test/check/tast/run_with_handler_validation/main.ray:17:13
    ┆    │
    ┆ 17 │         def extra():

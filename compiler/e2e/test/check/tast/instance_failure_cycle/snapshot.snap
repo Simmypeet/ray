@@ -28,7 +28,7 @@ expression: snapshot
 24 │ def test(ball: Ball) -> int32:
 25 │     return ping(ball)
    │            ^^^^
-   ┆ [error]: cyclic instance resolution: `main.Ping[Ball]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: cyclic instance resolution: `main.Ping[Ball]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_cycle/main.ray:25:12
    ┆    │
    ┆ 25 │     return ping(ball)
@@ -75,7 +75,7 @@ expression: snapshot
 53 │ def test_candidates(ball: Ball) -> int32:
 54 │     return tick(ball)
    │            ^^^^
-   ┆ [error]: no implicit instance found: `main.Tick[Ball]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Tick[Ball]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_cycle/main.ray:54:12
    ┆    │
    ┆ 54 │     return tick(ball)

@@ -16,7 +16,7 @@ expression: snapshot
 12 │     consume(move moved)
 13 │     return consume(moved)
    │                    ^^^^^
-   ┆ [error]: use of moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/e2e/test/check/memory/forced_move/main.ray:13:20
    ┆    │
    ┆ 12 │     consume(move moved)

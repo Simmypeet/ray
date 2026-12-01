@@ -23,7 +23,7 @@ use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
@@ -457,7 +457,18 @@ impl UsePosition {
 /// A parameter declared with a variance, as in `+t`, that a use site uses
 /// outside that variance.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct VarianceMismatch {
     name: Interned<str>,
@@ -470,8 +481,8 @@ pub struct VarianceMismatch {
     use_span: RelativeSpan,
 }
 
-impl Report for VarianceMismatch {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for VarianceMismatch {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let name = &*self.name;
         let (declared, used) = (self.declared.name(), self.used.name());
 
@@ -479,7 +490,7 @@ impl Report for VarianceMismatch {
         let suggested = self.declared.join(self.used);
         let marker = suggested.marker().expect("a join with a declared variance is not bivariant");
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("`{name}` is declared {declared} but used {used}ly"))
             .help_message(format!(
                 "consider declaring it {} as `{marker}{name}`, or removing the marker to infer \

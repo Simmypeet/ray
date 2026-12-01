@@ -26,7 +26,7 @@ expression: snapshot
 22 │ def rejected(value: Outer) -> Outer:
 23 │     return requireSend(value)
    │            ^^^^^^^^^^^
-   ┆ [error]: `Outer` does not satisfy marker `main.Send`
+   ┆ [error][solver::unsatisfied_where_clause]: `Outer` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_field_chain/main.ray:23:12
    ┆    │
    ┆ 23 │     return requireSend(value)

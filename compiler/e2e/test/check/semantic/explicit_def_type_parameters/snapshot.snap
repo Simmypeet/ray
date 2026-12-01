@@ -18,7 +18,7 @@ expression: snapshot
 14 │ # not declared.
 15 │ def undeclared[a](value: a, other: *b) -> a:
    │                                     ^
-   ┆ [error]: symbol `b` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `b` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:15:37
    ┆    │
    ┆ 15 │ def undeclared[a](value: a, other: *b) -> a:
@@ -30,7 +30,7 @@ expression: snapshot
 19 │ def undeclaredLifetime[a](value: &'l a) -> &'l a:
    │                                   ^^
    │                                             ^^
-   ┆ [error]: use of undeclared lifetime `'l`
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'l`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:19:35
    ┆    │
    ┆ 19 │ def undeclaredLifetime[a](value: &'l a) -> &'l a:
@@ -38,7 +38,7 @@ expression: snapshot
    ┆    │
    ┆    ╰ help: a `def` without a type-parameter list introduces the lifetimes its parameter types mention; every other declaration must declare its lifetimes
    ┆
-   ┆ [error]: use of undeclared lifetime `'l`
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'l`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:19:45
    ┆    │
    ┆ 19 │ def undeclaredLifetime[a](value: &'l a) -> &'l a:
@@ -55,7 +55,7 @@ expression: snapshot
 26 │     # ERROR: an explicit parameter cannot shadow the trait's `a`.
 27 │     def shadow[a](value: *a) -> int32
    │                ^
-   ┆ [error]: duplicate polymorphic variable `a`
+   ┆ [error][semantic_element_impl::duplicate_poly_var]: duplicate polymorphic variable `a`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:27:16
    ┆    │
    ┆ 25 │ trait Scope[a]:
@@ -72,7 +72,7 @@ expression: snapshot
 33 │     # ERROR: `implicit` declares no explicit type parameters.
 34 │     let noList = implicit[int32](1)
    │                          ^^^^^^^
-   ┆ [error]: explicit type arguments are not allowed for a definition
+   ┆ [error][resolution::explicit_type_arguments_not_allowed]: explicit type arguments are not allowed for a definition
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:34:26
    ┆    │
    ┆ 34 │     let noList = implicit[int32](1)
@@ -83,13 +83,13 @@ expression: snapshot
 37 │     let arity = swap[int32](pair)
    │                     ^^^^^^^
    │                             ^^^^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:37:21
    ┆    │
    ┆ 37 │     let arity = swap[int32](pair)
    ┆    ╰╴                    ━━━━━━━ expected 2, found 1
    ┆
-   ┆ [error]: mismatched argument types in function call: expected `Pair[<error>, int32]`, but found `Pair[int32, bool]`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `Pair[<error>, int32]`, but found `Pair[int32, bool]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/explicit_def_type_parameters/main.ray:37:29
    ┆    │
    ┆ 37 │     let arity = swap[int32](pair)

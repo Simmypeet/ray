@@ -9,7 +9,7 @@ expression: snapshot
  5 │ inst Unbounded['a, t] for Project[t]:
  6 │     type Out = &'a t
    │                ^^^^^
-   ┆ [error]: the type `t` may not live long enough
+   ┆ [error][resolution::referenced_type_may_not_live_long_enough]: the type `t` may not live long enough
    ┆   ╭▸ compiler/e2e/test/check/reference/reference_wf/main.ray:6:16
    ┆   │
    ┆ 6 │     type Out = &'a t

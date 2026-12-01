@@ -9,7 +9,7 @@ expression: snapshot
  5 │ def main() -> ():
  6 │     let pair = Pair {
    │                ^^^^^^
-   ┆ [error]: missing initialization for field `second` of struct `main.Pair`
+   ┆ [error][typed_ast_builder::missing_struct_field_initialization]: missing initialization for field `second` of struct `main.Pair`
    ┆    ╭▸ compiler/e2e/test/check/tast/struct_initialization_fields/main.ray:6:16
    ┆    │
    ┆  3 │       second: bool
@@ -26,7 +26,7 @@ expression: snapshot
  7 │         first = 1,
  8 │         first = 2,
    │         ^^^^^
-   ┆ [error]: duplicate initialization for struct field `first`
+   ┆ [error][typed_ast_builder::duplicate_struct_field_initialization]: duplicate initialization for struct field `first`
    ┆   ╭▸ compiler/e2e/test/check/tast/struct_initialization_fields/main.ray:8:9
    ┆   │
    ┆ 7 │         first = 1,
@@ -36,7 +36,7 @@ expression: snapshot
    ┆
  9 │         mystery = true
    │         ^^^^^^^
-   ┆ [error]: struct `main.Pair` has no field named `mystery`
+   ┆ [error][typed_ast_builder::unknown_struct_field]: struct `main.Pair` has no field named `mystery`
    ┆   ╭▸ compiler/e2e/test/check/tast/struct_initialization_fields/main.ray:9:9
    ┆   │
    ┆ 9 │         mystery = true

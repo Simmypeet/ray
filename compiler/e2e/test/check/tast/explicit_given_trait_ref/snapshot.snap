@@ -26,7 +26,7 @@ expression: snapshot
 22 │ def wrongTrait(value: int32) -> bool:
 23 │     return accepts[given OrdBool](value)
    │                          ^^^^^^^
-   ┆ [error]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:23:26
    ┆    │
    ┆ 23 │     return accepts[given OrdBool](value)
@@ -36,7 +36,7 @@ expression: snapshot
 25 │ def wrongType(value: int32) -> bool:
 26 │     return accepts[given equality = EqBool](value)
    │                                             ^^^^^
-   ┆ [error]: mismatched argument types in function call: expected `bool`, but found `int32`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `bool`, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:26:45
    ┆    │
    ┆ 26 │     return accepts[given equality = EqBool](value)
@@ -46,7 +46,7 @@ expression: snapshot
 28 │ def wrongPolyVar(value: a) given (ordering: Ord[a], drop: core.Drop[a]) -> bool:
 29 │     return accepts[given ordering](value)
    │                          ^^^^^^^^
-   ┆ [error]: given argument `ordering` does not implement `main.Eq[a]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `ordering` does not implement `main.Eq[a]`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:29:26
    ┆    │
    ┆ 29 │     return accepts[given ordering](value)
@@ -70,7 +70,7 @@ expression: snapshot
 45 │ def genericMismatch(value: int32) -> bool:
 46 │     return accepts[given GenericEq[bool]](value)
    │                                           ^^^^^
-   ┆ [error]: mismatched argument types in function call: expected `bool`, but found `int32`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `bool`, but found `int32`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:46:43
    ┆    │
    ┆ 46 │     return accepts[given GenericEq[bool]](value)
@@ -90,7 +90,7 @@ expression: snapshot
 58 │ def invalidInstanceMember() -> bool:
 59 │     return IntMember.check[given EqBool]()
    │                                  ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:59:34
    ┆    │
    ┆ 59 │     return IntMember.check[given EqBool]()
@@ -103,7 +103,7 @@ expression: snapshot
 64 │ def invalidPolyVarMember() given (member: Member[int32]) -> bool:
 65 │     return member.check[given EqBool]()
    │                               ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:65:31
    ┆    │
    ┆ 65 │     return member.check[given EqBool]()
@@ -115,7 +115,7 @@ expression: snapshot
 69 │
 70 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
    │                                                             ^^^^^^
-   ┆ [error]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:70:61
    ┆    │
    ┆ 70 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
@@ -126,7 +126,7 @@ expression: snapshot
 73 │ def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
 74 │     requireBool(callback)
    │     ^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.requireBool` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.requireBool` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:74:5
    ┆    │
    ┆ 74 │     requireBool(callback)

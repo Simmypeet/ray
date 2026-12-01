@@ -1,6 +1,6 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -42,7 +42,18 @@ use crate::{
 };
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
 )]
 pub struct DuplicatePolyVar {
     name: Interned<str>,
@@ -50,9 +61,9 @@ pub struct DuplicatePolyVar {
     duplicate_span: RelativeSpan,
 }
 
-impl Report for DuplicatePolyVar {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for DuplicatePolyVar {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!("duplicate polymorphic variable `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder()
@@ -83,6 +94,7 @@ impl Report for DuplicatePolyVar {
     Decode,
     Identifiable,
     From,
+    Report,
 )]
 pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
@@ -105,14 +117,15 @@ pub enum Diagnostic {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct ReservedLifetimeName {
     span: RelativeSpan,
 }
 
-impl Report for ReservedLifetimeName {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ReservedLifetimeName {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("invalid lifetime parameter name")
             .primary_highlight(
                 Highlight::builder()
@@ -139,14 +152,15 @@ impl Report for ReservedLifetimeName {
     Encode,
     Decode,
     Identifiable,
+    Codable,
 )]
 pub struct MisplacedVarianceMarker {
     span: RelativeSpan,
 }
 
-impl Report for MisplacedVarianceMarker {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for MisplacedVarianceMarker {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("variance cannot be declared here")
             .primary_highlight(
                 Highlight::builder()
@@ -157,17 +171,6 @@ impl Report for MisplacedVarianceMarker {
                     .build(),
             )
             .build()
-    }
-}
-
-impl Report for Diagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::DuplicatePolyVar(diagnostic) => diagnostic.report(engine).await,
-            Self::ReservedLifetimeName(diagnostic) => diagnostic.report(engine).await,
-            Self::MisplacedVarianceMarker(diagnostic) => diagnostic.report(engine).await,
-        }
     }
 }
 

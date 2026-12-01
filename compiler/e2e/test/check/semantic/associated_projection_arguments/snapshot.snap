@@ -10,7 +10,7 @@ expression: snapshot
  6 │
  7 │ def wrong(value: Concrete[int32].Item[int32, bool]) -> int32:
    │                                      ^^^^^^^^^^^^^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆   ╭▸ compiler/e2e/test/check/semantic/associated_projection_arguments/main.ray:7:38
    ┆   │
    ┆ 7 │ def wrong(value: Concrete[int32].Item[int32, bool]) -> int32:
@@ -20,7 +20,7 @@ expression: snapshot
  9 │
 10 │ def omitted(value: Concrete[int32].Item) -> int32:
    │                                    ^^^^
-   ┆ [error]: type inference is not allowed for `Item` here
+   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Item` here
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_arguments/main.ray:10:36
    ┆    │
    ┆ 10 │ def omitted(value: Concrete[int32].Item) -> int32:
@@ -32,7 +32,7 @@ expression: snapshot
 12 │
 13 │ def root(value: Concrete[int32, bool].Item[int32]) -> int32:
    │                         ^^^^^^^^^^^^^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_arguments/main.ray:13:25
    ┆    │
    ┆ 13 │ def root(value: Concrete[int32, bool].Item[int32]) -> int32:
@@ -42,7 +42,7 @@ expression: snapshot
 15 │
 16 │ def wrongKind(value: Concrete[int32].Item[Concrete[int32]]) -> int32:
    │                                           ^^^^^^^^^^^^^^^
-   ┆ [error]: expected a value type or an associated type projection
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
    ┆    ╭▸ compiler/e2e/test/check/semantic/associated_projection_arguments/main.ray:16:43
    ┆    │
    ┆ 16 │ def wrongKind(value: Concrete[int32].Item[Concrete[int32]]) -> int32:

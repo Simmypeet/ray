@@ -130,7 +130,7 @@ expression: snapshot
  22 │     handle coro numbers():
  23 │         case Yield.yield(value) resume k:
     │                          ^^^^^
-    ┆ [error]: type annotation required
+    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
     ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_forms/main.ray:23:26
     ┆    │
     ┆ 23 │         case Yield.yield(value) resume k:
@@ -147,7 +147,7 @@ expression: snapshot
  30 │     handle (coro numbers())():
  31 │         case Yield.yield(value) resume k:
     │                          ^^^^^
-    ┆ [error]: type annotation required
+    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
     ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_forms/main.ray:31:26
     ┆    │
     ┆ 31 │         case Yield.yield(value) resume k:
@@ -164,7 +164,7 @@ expression: snapshot
  38 │     handle con(()):
  39 │         case Yield.yield(value) resume k:
     │                          ^^^^^
-    ┆ [error]: type annotation required
+    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
     ┆    ╭▸ compiler/e2e/test/check/coroutine/handle_forms/main.ray:39:26
     ┆    │
     ┆ 39 │         case Yield.yield(value) resume k:

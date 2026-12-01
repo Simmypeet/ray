@@ -5,7 +5,7 @@ expression: snapshot
  1 │ # Each import reports why it binds nothing, or why its name is taken.
  2 │ import nothing
    │        ^^^^^^^
-   ┆ [error]: symbol `nothing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `nothing` is not found
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:2:8
    ┆   │
    ┆ 2 │ import nothing
@@ -13,7 +13,7 @@ expression: snapshot
    ┆
  3 │ import shapes.Hidden
    │               ^^^^^^
-   ┆ [error]: struct `Hidden` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: struct `Hidden` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:3:15
    ┆    │
    ┆  3 │ import shapes.Hidden
@@ -26,7 +26,7 @@ expression: snapshot
    ┆
  4 │ import shapes.Shape.Circle
    │        ^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: variant cannot be imported
+   ┆ [error][resolution::invalid_import]: variant cannot be imported
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:4:8
    ┆   │
    ┆ 4 │ import shapes.Shape.Circle
@@ -36,7 +36,7 @@ expression: snapshot
    ┆
  5 │ import shapes.Square[int32] as Generic
    │                     ^^^^^^^
-   ┆ [error]: an imported path cannot have arguments
+   ┆ [error][resolution::invalid_import]: an imported path cannot have arguments
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:5:21
    ┆   │
    ┆ 5 │ import shapes.Square[int32] as Generic
@@ -46,7 +46,7 @@ expression: snapshot
    ┆
  6 │ import super
    │        ^^^^^
-   ┆ [error]: the imported path has no name to bind
+   ┆ [error][semantic_element_impl::unnamed_import]: the imported path has no name to bind
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:6:8
    ┆   │
    ┆ 6 │ import super
@@ -56,7 +56,7 @@ expression: snapshot
    ┆
  7 │ import super as parent
    │        ^^^^^
-   ┆ [error]: `super` cannot be used in the root module, which has no parent module
+   ┆ [error][resolution::super_path_in_root_module]: `super` cannot be used in the root module, which has no parent module
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:7:8
    ┆   │
    ┆ 7 │ import super as parent
@@ -64,7 +64,7 @@ expression: snapshot
    ┆
  8 │ import this as me
    │        ^^^^
-   ┆ [error]: `this` is only valid within a trait body
+   ┆ [error][resolution::invalid_this_path]: `this` is only valid within a trait body
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:8:8
    ┆   │
    ┆ 8 │ import this as me
@@ -72,7 +72,7 @@ expression: snapshot
    ┆
  9 │ from nothing import (first, second)
    │      ^^^^^^^
-   ┆ [error]: symbol `nothing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `nothing` is not found
    ┆   ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:9:6
    ┆   │
    ┆ 9 │ from nothing import (first, second)
@@ -80,7 +80,7 @@ expression: snapshot
    ┆
 10 │ from shapes import super as up
    │                    ^^^^^
-   ┆ [error]: a path imported from a `from` clause must start with a name
+   ┆ [error][resolution::invalid_import]: a path imported from a `from` clause must start with a name
    ┆    ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:10:20
    ┆    │
    ┆ 10 │ from shapes import super as up
@@ -88,7 +88,7 @@ expression: snapshot
    ┆
 11 │ import shapes.area, shapes.detail.area
    │                                   ^^^^
-   ┆ [error]: the name `area` is already defined in the scope `main`
+   ┆ [error][semantic_element_impl::import_name_collision]: the name `area` is already defined in the scope `main`
    ┆    ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:11:35
    ┆    │
    ┆ 11 │ import shapes.area, shapes.detail.area
@@ -100,7 +100,7 @@ expression: snapshot
    ┆
 12 │ import shapes.Square
    │               ^^^^^^
-   ┆ [error]: the name `Square` is already defined in the scope `main`
+   ┆ [error][semantic_element_impl::import_name_collision]: the name `Square` is already defined in the scope `main`
    ┆    ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:12:15
    ┆    │
    ┆ 12 │ import shapes.Square
@@ -139,7 +139,7 @@ expression: snapshot
 38 │     # a name that failed to import is not found
 39 │     return area() + nothing.value()
    │                     ^^^^^^^
-   ┆ [error]: symbol `nothing` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `nothing` is not found
    ┆    ╭▸ compiler/e2e/test/check/module/import_errors/main.ray:39:21
    ┆    │
    ┆ 39 │     return area() + nothing.value()

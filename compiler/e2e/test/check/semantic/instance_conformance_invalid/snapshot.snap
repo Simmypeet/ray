@@ -13,7 +13,7 @@ expression: snapshot
  9 │
 10 │ inst BadCodec for Codec[int32]:
    │      ^^^^^^^^
-   ┆ [error]: instance is missing trait method `decode`
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `decode`
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_conformance_invalid/main.ray:10:6
    ┆    │
    ┆  5 │     def decode(value: int32) -> a
@@ -24,7 +24,7 @@ expression: snapshot
    ┆
 11 │     def encode(value: bool) -> int32:
    │                ^^^^^^^^^^^
-   ┆ [error]: instance member `encode`: parameter 1 type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `encode`: parameter 1 type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_conformance_invalid/main.ray:11:16
    ┆    │
    ┆  6 │     def encode(value: a) -> int32
@@ -36,7 +36,7 @@ expression: snapshot
 12 │         return 0
 13 │     def convert(value: c) given (drop: core.Drop[c]) -> bool:
    │                                                      ^^^^^^^
-   ┆ [error]: instance member `convert`: return type mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `convert`: return type mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_conformance_invalid/main.ray:13:54
    ┆    │
    ┆  7 │     def convert(value: b) given (drop: core.Drop[b]) -> b
@@ -48,7 +48,7 @@ expression: snapshot
 14 │         return true
 15 │     def useEffect() -> ():
    │         ^^^^^^^^^
-   ┆ [error]: instance member `useEffect`: effect row mismatch
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `useEffect`: effect row mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/instance_conformance_invalid/main.ray:15:9
    ┆    │
    ┆  8 │     def useEffect() -> () \ Logging

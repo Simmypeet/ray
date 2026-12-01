@@ -3,7 +3,7 @@ use std::fmt::Write;
 use bon::Builder;
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::explain::{ExplainedGoal, UnsatisfiedPredicate};
@@ -22,17 +22,19 @@ use rayc_type::{
 
 use crate::tast_builder::constraint_solver::{EffectUnificationSource, SubtypeSource};
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct UnboundName {
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for UnboundName {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for UnboundName {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("unbound name `{}`", &*self.name))
             .primary_highlight(Highlight::builder().span(abs_span).build())
             .build()
@@ -40,21 +42,21 @@ impl Report for UnboundName {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct SymbolNotCallable {
     name: GlobalSymbolID,
     span: RelativeSpan,
 }
 
-impl Report for SymbolNotCallable {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for SymbolNotCallable {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let qual_name = engine.get_qualified_name(self.name).await;
         let kind = engine.get_symbol_kind(self.name).await;
 
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("symbol `{} {}` is not callable", kind.str(), qual_name))
             .primary_highlight(Highlight::builder().span(abs_span).build())
             .build()
@@ -64,19 +66,19 @@ impl Report for SymbolNotCallable {
 /// A path in an expression names a symbol that is not a value, such as a
 /// function that is not called or an enum.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct SymbolNotValue {
     symbol_id: GlobalSymbolID,
     span: RelativeSpan,
 }
 
-impl Report for SymbolNotValue {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for SymbolNotValue {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let qual_name = engine.get_qualified_name(self.symbol_id).await;
         let kind = engine.get_symbol_kind(self.symbol_id).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("{} `{qual_name}` is not a value", kind.str()))
             .primary_highlight(
                 Highlight::builder()
@@ -92,7 +94,7 @@ impl Report for SymbolNotValue {
 /// one argument when it carries a payload, and no call at all when it does
 /// not.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct MismatchedVariantPayload {
     variant_id: GlobalSymbolID,
@@ -107,8 +109,8 @@ pub struct MismatchedVariantPayload {
     span: RelativeSpan,
 }
 
-impl Report for MismatchedVariantPayload {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedVariantPayload {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let qual_name = engine.get_qualified_name(self.variant_id).await;
         let name = engine.get_name(self.variant_id).await;
 
@@ -130,7 +132,7 @@ impl Report for MismatchedVariantPayload {
             ),
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
@@ -142,16 +144,16 @@ impl Report for MismatchedVariantPayload {
 
 /// A field is accessed with type arguments, which only a symbol takes.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct FieldTypeArguments {
     /// The arguments after the name of the field.
     span: RelativeSpan,
 }
 
-impl Report for FieldTypeArguments {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for FieldTypeArguments {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("a field takes no type arguments")
             .primary_highlight(
                 Highlight::builder()
@@ -164,7 +166,9 @@ impl Report for FieldTypeArguments {
 }
 
 /// The operand of a `coro` is not a call, so there is nothing to suspend.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct CoroOperandNotCall {
     /// The operand of the `coro`.
     span: RelativeSpan,
@@ -174,9 +178,9 @@ impl CoroOperandNotCall {
     pub(crate) const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for CoroOperandNotCall {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for CoroOperandNotCall {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`coro` expects a call")
             .primary_highlight(
                 Highlight::builder()
@@ -190,7 +194,9 @@ impl Report for CoroOperandNotCall {
 }
 
 /// The operand of a `coro` is a call whose callee cannot be suspended yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct UnsupportedCoroCallee {
     /// The call the `coro` is applied to.
     span: RelativeSpan,
@@ -200,9 +206,9 @@ impl UnsupportedCoroCallee {
     pub(crate) const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for UnsupportedCoroCallee {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UnsupportedCoroCallee {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`coro` is not supported on this call yet")
             .primary_highlight(
                 Highlight::builder()
@@ -216,7 +222,7 @@ impl Report for UnsupportedCoroCallee {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct MismatchedArgumentCount {
     calling_symbol: GlobalSymbolID,
@@ -225,13 +231,13 @@ pub struct MismatchedArgumentCount {
     span: RelativeSpan,
 }
 
-impl Report for MismatchedArgumentCount {
-    async fn report(&self, parameter: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedArgumentCount {
+    async fn explain(&self, parameter: &TrackedEngine) -> Explanation<ByteIndex> {
         let qual_name = parameter.get_qualified_name(self.calling_symbol).await;
 
         let abs_span = parameter.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "function `{}` expects {} arguments, but {} were provided",
                 qual_name, self.expected, self.found
@@ -242,7 +248,7 @@ impl Report for MismatchedArgumentCount {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct MismatchedIndirectArgumentCount {
     expected: usize,
@@ -250,11 +256,11 @@ pub struct MismatchedIndirectArgumentCount {
     span: RelativeSpan,
 }
 
-impl Report for MismatchedIndirectArgumentCount {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedIndirectArgumentCount {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "callable expects {} arguments, but {} were provided",
                 self.expected, self.found
@@ -266,7 +272,9 @@ impl Report for MismatchedIndirectArgumentCount {
 
 /// The operand of a `handle` is not the call of a continuation, so there is
 /// nothing to resume.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct HandleOperandNotCall {
     /// The operand of the `handle`.
     span: RelativeSpan,
@@ -276,9 +284,9 @@ impl HandleOperandNotCall {
     pub(crate) const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for HandleOperandNotCall {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for HandleOperandNotCall {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`handle` expects the call of a continuation")
             .primary_highlight(
                 Highlight::builder()
@@ -295,7 +303,7 @@ impl Report for HandleOperandNotCall {
 }
 
 /// The callee of the call that a `handle` resumes is not a continuation.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct HandleOperandNotContinuation {
     ty: Interned<Ty>,
 
@@ -307,10 +315,10 @@ impl HandleOperandNotContinuation {
     pub(crate) const fn new(ty: Interned<Ty>, span: RelativeSpan) -> Self { Self { ty, span } }
 }
 
-impl Report for HandleOperandNotContinuation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for HandleOperandNotContinuation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let ty = self.ty.display(engine).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("`handle` expects a continuation to resume, but found `{ty}`"))
             .primary_highlight(
                 Highlight::builder()
@@ -323,7 +331,9 @@ impl Report for HandleOperandNotContinuation {
 }
 
 /// A `handle` resumes its continuation with more than one value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct MismatchedResumeValueCount {
     found: usize,
 
@@ -335,9 +345,9 @@ impl MismatchedResumeValueCount {
     pub(crate) const fn new(found: usize, span: RelativeSpan) -> Self { Self { found, span } }
 }
 
-impl Report for MismatchedResumeValueCount {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for MismatchedResumeValueCount {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!(
                 "a continuation is resumed with one value, but {} were provided",
                 self.found
@@ -352,7 +362,7 @@ impl Report for MismatchedResumeValueCount {
 
 /// The operations of an effect that a `handle` handles, but has no clause
 /// for.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct MissingHandleClause {
     operations: Vec<GlobalSymbolID>,
 
@@ -366,8 +376,8 @@ impl MissingHandleClause {
     }
 }
 
-impl Report for MissingHandleClause {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MissingHandleClause {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let mut operations = Vec::with_capacity(self.operations.len());
         for operation in &self.operations {
             operations.push(format!("`{}`", engine.get_qualified_name(*operation).await));
@@ -385,7 +395,7 @@ impl Report for MissingHandleClause {
             )
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder()
@@ -410,7 +420,9 @@ pub enum DuplicatedHandleClause {
 
 /// A `handle` has more than one clause for the same operation, or more than
 /// one `case return`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct DuplicateHandleClause {
     clause: DuplicatedHandleClause,
     original_span: RelativeSpan,
@@ -427,8 +439,8 @@ impl DuplicateHandleClause {
     }
 }
 
-impl Report for DuplicateHandleClause {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for DuplicateHandleClause {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let message = match self.clause {
             DuplicatedHandleClause::Operation(operation) => format!(
                 "duplicate clause for effect operation `{}`",
@@ -437,7 +449,7 @@ impl Report for DuplicateHandleClause {
             DuplicatedHandleClause::Return => "duplicate `case return` clause".to_owned(),
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder()
@@ -456,7 +468,9 @@ impl Report for DuplicateHandleClause {
 }
 
 /// A `case` of a `handle` names something other than an effect operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct HandleClauseNotOperation {
     /// The path the clause names.
     span: RelativeSpan,
@@ -466,9 +480,9 @@ impl HandleClauseNotOperation {
     pub(crate) const fn new(span: RelativeSpan) -> Self { Self { span } }
 }
 
-impl Report for HandleClauseNotOperation {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for HandleClauseNotOperation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("a clause of a `handle` expects an effect operation")
             .primary_highlight(
                 Highlight::builder()
@@ -486,7 +500,9 @@ impl Report for HandleClauseNotOperation {
 
 /// An operation clause of a `handle` does not bind the parameters of its
 /// operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct MismatchedHandleClauseParameterCount {
     operation: GlobalSymbolID,
 
@@ -507,10 +523,10 @@ impl MismatchedHandleClauseParameterCount {
     }
 }
 
-impl Report for MismatchedHandleClauseParameterCount {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedHandleClauseParameterCount {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let operation = engine.get_qualified_name(self.operation).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "clause for `{operation}` expects {} parameters, but {} were provided",
                 self.operation_parameters, self.found
@@ -527,20 +543,22 @@ impl Report for MismatchedHandleClauseParameterCount {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct EmbeddedNulString {
     span: RelativeSpan,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct MissingEffectOperationHandler {
     operations: Vec<GlobalSymbolID>,
     span: RelativeSpan,
 }
 
-impl Report for MissingEffectOperationHandler {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MissingEffectOperationHandler {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let mut operations = Vec::with_capacity(self.operations.len());
         for operation in &self.operations {
             operations.push(format!("`{}`", engine.get_qualified_name(*operation).await));
@@ -558,7 +576,7 @@ impl Report for MissingEffectOperationHandler {
             )
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder()
@@ -570,17 +588,19 @@ impl Report for MissingEffectOperationHandler {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ExtraneousEffectOperationHandler {
     effect: GlobalSymbolID,
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for ExtraneousEffectOperationHandler {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExtraneousEffectOperationHandler {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let effect = engine.get_qualified_name(self.effect).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("effect `{effect}` has no operation named `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
@@ -589,16 +609,18 @@ impl Report for ExtraneousEffectOperationHandler {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct DuplicateEffectOperationHandler {
     name: Interned<str>,
     original_span: RelativeSpan,
     duplicate_span: RelativeSpan,
 }
 
-impl Report for DuplicateEffectOperationHandler {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for DuplicateEffectOperationHandler {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!("duplicate handler for effect operation `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder()
@@ -617,7 +639,7 @@ impl Report for DuplicateEffectOperationHandler {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct MismatchedEffectOperationHandlerParameterCount {
     operation: GlobalSymbolID,
@@ -626,10 +648,10 @@ pub struct MismatchedEffectOperationHandlerParameterCount {
     span: RelativeSpan,
 }
 
-impl Report for MismatchedEffectOperationHandlerParameterCount {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedEffectOperationHandlerParameterCount {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let operation = engine.get_qualified_name(self.operation).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "handler for `{operation}` expects {} parameters, but {} were provided",
                 self.expected, self.found
@@ -641,9 +663,9 @@ impl Report for MismatchedEffectOperationHandlerParameterCount {
     }
 }
 
-impl Report for EmbeddedNulString {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for EmbeddedNulString {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("a C string literal must not contain an embedded NUL byte")
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
@@ -653,15 +675,17 @@ impl Report for EmbeddedNulString {
 }
 
 /// A numeric literal whose value exceeds `u128`, so it fits in no type.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct NumericLiteralTooLarge {
     literal: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for NumericLiteralTooLarge {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for NumericLiteralTooLarge {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!(
                 "the numeric literal `{}` is too large to fit in any numeric type",
                 &*self.literal
@@ -674,7 +698,9 @@ impl Report for NumericLiteralTooLarge {
 }
 
 /// A numeric literal whose value does not fit in its type, e.g. `300u8`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct NumericLiteralOutOfRange {
     literal: Interned<str>,
     primitive: Primitive,
@@ -682,8 +708,8 @@ pub struct NumericLiteralOutOfRange {
     span: RelativeSpan,
 }
 
-impl Report for NumericLiteralOutOfRange {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for NumericLiteralOutOfRange {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let mut message = format!(
             "the numeric literal `{}` does not fit in type `{}`",
             &*self.literal,
@@ -693,7 +719,7 @@ impl Report for NumericLiteralOutOfRange {
             let _ = write!(message, ", whose maximum value is {max}");
         }
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
@@ -703,17 +729,17 @@ impl Report for NumericLiteralOutOfRange {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct TypeMustBeKnownAtThisPoint {
     span: RelativeSpan,
 }
 
-impl Report for TypeMustBeKnownAtThisPoint {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for TypeMustBeKnownAtThisPoint {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message("type must be known at this point")
             .primary_highlight(
                 Highlight::builder()
@@ -815,8 +841,10 @@ impl TypeAnnotationSubject {
 }
 
 /// A type that the constraints did not determine, so the program must
-/// annotate it explicitly (Rust E0282).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+/// annotate it explicitly.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct TypeAnnotationRequired {
     subject: TypeAnnotationSubject,
 
@@ -827,8 +855,8 @@ pub struct TypeAnnotationRequired {
     span: RelativeSpan,
 }
 
-impl Report for TypeAnnotationRequired {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for TypeAnnotationRequired {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let subject = self.subject.description(engine).await;
         let advice = self.subject.advice(engine).await;
 
@@ -840,7 +868,7 @@ impl Report for TypeAnnotationRequired {
             format!("{subject} is only known to be `{}`; {advice}", self.ty.display(engine).await)
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message("type annotation required")
             .primary_highlight(
                 Highlight::builder()
@@ -854,29 +882,35 @@ impl Report for TypeAnnotationRequired {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ExpectedTupleType {
     ty: Interned<Ty>,
     span: RelativeSpan,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ExpectedStructType {
     ty: Interned<Ty>,
     span: RelativeSpan,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ExpectedPointerType {
     ty: Interned<Ty>,
     span: RelativeSpan,
 }
 
-impl Report for ExpectedPointerType {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExpectedPointerType {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "expected a pointer or reference type, but found `{}`",
                 self.ty.display(engine).await
@@ -889,15 +923,15 @@ impl Report for ExpectedPointerType {
 /// A dereference of a raw pointer outside an `unsafe` expression (Rust
 /// E0133).
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct RawPointerDerefOutsideUnsafe {
     span: RelativeSpan,
 }
 
-impl Report for RawPointerDerefOutsideUnsafe {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for RawPointerDerefOutsideUnsafe {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("dereference of raw pointer is unsafe and requires `unsafe`")
             .primary_highlight(
                 Highlight::builder()
@@ -930,18 +964,18 @@ impl LvalueOperation {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct ExpectedLvalue {
     operation: LvalueOperation,
     span: RelativeSpan,
 }
 
-impl Report for ExpectedLvalue {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExpectedLvalue {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("{} requires an lvalue", self.operation.description()))
             .primary_highlight(
                 Highlight::builder()
@@ -954,18 +988,18 @@ impl Report for ExpectedLvalue {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct ImmutableLvalue {
     operation: LvalueOperation,
     span: RelativeSpan,
 }
 
-impl Report for ImmutableLvalue {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ImmutableLvalue {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("{} requires a mutable lvalue", self.operation.description()))
             .primary_highlight(
                 Highlight::builder()
@@ -977,11 +1011,11 @@ impl Report for ImmutableLvalue {
     }
 }
 
-impl Report for ExpectedTupleType {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExpectedTupleType {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "expected a tuple type, but found `{}`",
                 self.ty.display(engine).await
@@ -991,11 +1025,11 @@ impl Report for ExpectedTupleType {
     }
 }
 
-impl Report for ExpectedStructType {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ExpectedStructType {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "expected a struct type, but found `{}`",
                 self.ty.display(engine).await
@@ -1006,7 +1040,7 @@ impl Report for ExpectedStructType {
 }
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
 pub struct OutOfBoundsTupleIndex {
     span: RelativeSpan,
@@ -1014,11 +1048,11 @@ pub struct OutOfBoundsTupleIndex {
     tuple_len: usize,
 }
 
-impl Report for OutOfBoundsTupleIndex {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for OutOfBoundsTupleIndex {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let abs_span = engine.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "tuple index {} is out of bounds for tuple of length {}",
                 self.index, self.tuple_len
@@ -1028,19 +1062,21 @@ impl Report for OutOfBoundsTupleIndex {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct DuplicateNameBinding {
     existing_name_binding: RelativeSpan,
     new_name_binding: RelativeSpan,
     new_name: Interned<str>,
 }
 
-impl Report for DuplicateNameBinding {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for DuplicateNameBinding {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let existing_abs_span = engine.to_absolute_span(&self.existing_name_binding).await;
         let new_abs_span = engine.to_absolute_span(&self.new_name_binding).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("duplicate name binding for `{}`", &*self.new_name))
             .primary_highlight(
                 Highlight::builder()
@@ -1058,16 +1094,18 @@ impl Report for DuplicateNameBinding {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct DuplicateStructFieldInitialization {
     name: Interned<str>,
     original_span: RelativeSpan,
     duplicate_span: RelativeSpan,
 }
 
-impl Report for DuplicateStructFieldInitialization {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for DuplicateStructFieldInitialization {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message(format!("duplicate initialization for struct field `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder()
@@ -1085,17 +1123,19 @@ impl Report for DuplicateStructFieldInitialization {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct UnknownStructField {
     struct_id: GlobalSymbolID,
     name: Interned<str>,
     span: RelativeSpan,
 }
 
-impl Report for UnknownStructField {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for UnknownStructField {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let struct_name = engine.get_qualified_name(self.struct_id).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("struct `{struct_name}` has no field named `{}`", &*self.name))
             .primary_highlight(
                 Highlight::builder()
@@ -1109,7 +1149,9 @@ impl Report for UnknownStructField {
 
 /// A struct field accessed or initialized from a site it is not accessible
 /// from.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct InaccessibleStructField {
     struct_id: GlobalSymbolID,
     name: Interned<str>,
@@ -1118,8 +1160,8 @@ pub struct InaccessibleStructField {
     accessibility: Accessibility,
 }
 
-impl Report for InaccessibleStructField {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for InaccessibleStructField {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let struct_name = engine.get_qualified_name(self.struct_id).await;
         let help_message = match self.accessibility {
             Accessibility::Public => None,
@@ -1130,7 +1172,7 @@ impl Report for InaccessibleStructField {
             )),
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "field `{}` of struct `{struct_name}` is not accessible here",
                 &*self.name
@@ -1152,7 +1194,9 @@ impl Report for InaccessibleStructField {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct MissingStructFieldInitialization {
     struct_id: GlobalSymbolID,
     name: Interned<str>,
@@ -1160,10 +1204,10 @@ pub struct MissingStructFieldInitialization {
     field_span: RelativeSpan,
 }
 
-impl Report for MissingStructFieldInitialization {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MissingStructFieldInitialization {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let struct_name = engine.get_qualified_name(self.struct_id).await;
-        Rendered::builder()
+        Explanation::builder()
             .message(format!(
                 "missing initialization for field `{}` of struct `{struct_name}`",
                 &*self.name
@@ -1185,7 +1229,18 @@ impl Report for MissingStructFieldInitialization {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable, From,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    From,
+    Report,
 )]
 pub enum StructInitializationDiagnostic {
     DuplicateField(DuplicateStructFieldInitialization),
@@ -1193,24 +1248,18 @@ pub enum StructInitializationDiagnostic {
     MissingField(MissingStructFieldInitialization),
 }
 
-impl Report for StructInitializationDiagnostic {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::DuplicateField(diagnostic) => diagnostic.report(engine).await,
-            Self::UnknownField(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingField(diagnostic) => diagnostic.report(engine).await,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ResidualSubtype {
     span: RelativeSpan,
     source: SubtypeSource,
     subype: TyRelate,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct BreakOutsideLoop(RelativeSpan);
 
 impl BreakOutsideLoop {
@@ -1218,9 +1267,9 @@ impl BreakOutsideLoop {
     pub const fn new(span: RelativeSpan) -> Self { Self(span) }
 }
 
-impl Report for BreakOutsideLoop {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for BreakOutsideLoop {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`break` can only be used inside a loop")
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.0).await).build(),
@@ -1229,7 +1278,9 @@ impl Report for BreakOutsideLoop {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct ContinueOutsideLoop(RelativeSpan);
 
 impl ContinueOutsideLoop {
@@ -1237,9 +1288,9 @@ impl ContinueOutsideLoop {
     pub const fn new(span: RelativeSpan) -> Self { Self(span) }
 }
 
-impl Report for ContinueOutsideLoop {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ContinueOutsideLoop {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .message("`continue` can only be used inside a loop")
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.0).await).build(),
@@ -1250,15 +1301,17 @@ impl Report for ContinueOutsideLoop {
 
 /// A dictionary was selected for an implicit given, but it does not fit the
 /// type the use site inferred for the given.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct ConflictingInstance {
     span: RelativeSpan,
     trait_ref: rayc_type::trait_ref::TraitRef,
     error: rayc_solver::ty_relate::Error,
 }
 
-impl Report for ConflictingInstance {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ConflictingInstance {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         use rayc_solver::ty_relate::Error;
 
         let message = match &self.error {
@@ -1266,7 +1319,7 @@ impl Report for ConflictingInstance {
             Error::OccursCheckFailed => "implicit instance fails the occurs check",
         };
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("{message}: `{}`", self.trait_ref.display(engine).await))
             .primary_highlight(
                 Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
@@ -1275,8 +1328,8 @@ impl Report for ConflictingInstance {
     }
 }
 
-impl Report for ResidualSubtype {
-    async fn report(&self, parameter: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for ResidualSubtype {
+    async fn explain(&self, parameter: &TrackedEngine) -> Explanation<ByteIndex> {
         let header_msg = match &self.source {
             SubtypeSource::FunctionCall => "mismatched argument types in function call",
             SubtypeSource::ClosureCaptures => "incompatible closure capture types",
@@ -1305,7 +1358,7 @@ impl Report for ResidualSubtype {
         let mismatch_str = format!("expected `{expected_display}`, but found `{found_display}`");
         let abs_span = parameter.to_absolute_span(&self.span).await;
 
-        Rendered::builder()
+        Explanation::builder()
             .message(format!("{header_msg}: {mismatch_str}"))
             .primary_highlight(Highlight::builder().span(abs_span).build())
             .build()
@@ -1319,7 +1372,9 @@ pub struct EffectUnificationSite {
     source: EffectUnificationSource,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
 pub struct IncompatibleEffectRows {
     primary_span: RelativeSpan,
     lesser: Interned<Ty>,
@@ -1328,8 +1383,8 @@ pub struct IncompatibleEffectRows {
     related_sites: Vec<EffectUnificationSite>,
 }
 
-impl Report for IncompatibleEffectRows {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for IncompatibleEffectRows {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let lesser = self.lesser.display(engine).await;
         let greater = self.greater.display(engine).await;
         let message = match &self.source {
@@ -1384,7 +1439,7 @@ impl Report for IncompatibleEffectRows {
             );
         }
 
-        Rendered::builder()
+        Explanation::builder()
             .message(message)
             .primary_highlight(
                 Highlight::builder()
@@ -1398,7 +1453,18 @@ impl Report for IncompatibleEffectRows {
 }
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable, From,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    From,
+    Report,
 )]
 pub enum Diagnostic {
     UnsatisfiedGoal(ExplainedGoal),
@@ -1445,85 +1511,4 @@ pub enum Diagnostic {
     ExtraneousEffectOperationHandler(ExtraneousEffectOperationHandler),
     DuplicateEffectOperationHandler(DuplicateEffectOperationHandler),
     MismatchedEffectOperationHandlerParameterCount(MismatchedEffectOperationHandlerParameterCount),
-}
-
-impl Report for Diagnostic {
-    // Keep the exhaustive dispatch here so adding a diagnostic forces its
-    // rendering path to be selected explicitly.
-    #[allow(clippy::cognitive_complexity)]
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::UnsatisfiedGoal(diagnostic) => diagnostic.report(engine).await,
-            Self::UnsatisfiedPredicate(diagnostic) => diagnostic.report(engine).await,
-            Self::ConflictingInstance(diagnostic) => diagnostic.report(engine).await,
-            Self::Resolution(diagnostic) => diagnostic.report(engine).await,
-            Self::UnboundName(unbound_name) => unbound_name.report(engine).await,
-            Self::SymbolNotCallable(symbol_not_callable) => {
-                symbol_not_callable.report(engine).await
-            }
-            Self::SymbolNotValue(diagnostic) => diagnostic.report(engine).await,
-            Self::MismatchedVariantPayload(diagnostic) => diagnostic.report(engine).await,
-            Self::FieldTypeArguments(diagnostic) => diagnostic.report(engine).await,
-            Self::CoroOperandNotCall(diagnostic) => diagnostic.report(engine).await,
-            Self::HandleOperandNotCall(diagnostic) => diagnostic.report(engine).await,
-            Self::HandleClauseNotOperation(diagnostic) => diagnostic.report(engine).await,
-            Self::HandleOperandNotContinuation(diagnostic) => diagnostic.report(engine).await,
-            Self::MismatchedResumeValueCount(diagnostic) => diagnostic.report(engine).await,
-            Self::MissingHandleClause(diagnostic) => diagnostic.report(engine).await,
-            Self::DuplicateHandleClause(diagnostic) => diagnostic.report(engine).await,
-            Self::MismatchedHandleClauseParameterCount(diagnostic) => {
-                diagnostic.report(engine).await
-            }
-            Self::UnsupportedCoroCallee(diagnostic) => diagnostic.report(engine).await,
-            Self::MismatchedArgumentCount(mismatched_argument_count) => {
-                mismatched_argument_count.report(engine).await
-            }
-            Self::MismatchedIndirectArgumentCount(mismatched_argument_count) => {
-                mismatched_argument_count.report(engine).await
-            }
-
-            Self::TypeMustBeKnownAtThisPoint(type_must_be_known) => {
-                type_must_be_known.report(engine).await
-            }
-            Self::TypeAnnotationRequired(type_annotation_required) => {
-                type_annotation_required.report(engine).await
-            }
-            Self::ExpectedTupleType(expected_tuple_type) => {
-                expected_tuple_type.report(engine).await
-            }
-            Self::ExpectedStructType(expected_struct_type) => {
-                expected_struct_type.report(engine).await
-            }
-            Self::ExpectedPointerType(expected_pointer_type) => {
-                expected_pointer_type.report(engine).await
-            }
-            Self::RawPointerDerefOutsideUnsafe(diagnostic) => diagnostic.report(engine).await,
-            Self::ExpectedLvalue(expected_lvalue) => expected_lvalue.report(engine).await,
-            Self::ImmutableLvalue(immutable_lvalue) => immutable_lvalue.report(engine).await,
-            Self::OutOfBoundsTupleIndex(out_of_bounds_tuple_index) => {
-                out_of_bounds_tuple_index.report(engine).await
-            }
-            Self::DuplicateNameBinding(duplicate_name_binding) => {
-                duplicate_name_binding.report(engine).await
-            }
-            Self::StructInitialization(diagnostic) => diagnostic.report(engine).await,
-            Self::UnknownStructField(diagnostic) => diagnostic.report(engine).await,
-            Self::InaccessibleStructField(diagnostic) => diagnostic.report(engine).await,
-            Self::BreakOutsideLoop(diagnostic) => diagnostic.report(engine).await,
-            Self::ContinueOutsideLoop(diagnostic) => diagnostic.report(engine).await,
-            Self::ResidualSubtype(residual_subtype) => residual_subtype.report(engine).await,
-            Self::IncompatibleEffectRows(incompatible_effects) => {
-                incompatible_effects.report(engine).await
-            }
-            Self::EmbeddedNulString(string) => string.report(engine).await,
-            Self::NumericLiteralOutOfRange(literal) => literal.report(engine).await,
-            Self::NumericLiteralTooLarge(literal) => literal.report(engine).await,
-            Self::MissingEffectOperationHandler(handler) => handler.report(engine).await,
-            Self::ExtraneousEffectOperationHandler(handler) => handler.report(engine).await,
-            Self::DuplicateEffectOperationHandler(handler) => handler.report(engine).await,
-            Self::MismatchedEffectOperationHandlerParameterCount(handler) => {
-                handler.report(engine).await
-            }
-        }
-    }
 }

@@ -21,7 +21,7 @@ expression: snapshot
 17 │ # ERROR: nothing implies `t: 'a` here.
 18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
    │                                            ^^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.Witness` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Witness` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:18:44
    ┆    │
    ┆ 18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
@@ -41,7 +41,7 @@ expression: snapshot
 30 │ inst GetPair['a, t] for Project[(t, int32)]:
 31 │     type Out = &'a t
    │                ^^^^^
-   ┆ [error]: the type `t` may not live long enough
+   ┆ [error][resolution::referenced_type_may_not_live_long_enough]: the type `t` may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:31:16
    ┆    │
    ┆ 31 │     type Out = &'a t
@@ -69,7 +69,7 @@ expression: snapshot
 49 │
 50 │ def rowOnly['a, t]() -> () /Reader['a, t]:
    │                             ^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.Reader` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Reader` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:50:29
    ┆    │
    ┆ 50 │ def rowOnly['a, t]() -> () /Reader['a, t]:

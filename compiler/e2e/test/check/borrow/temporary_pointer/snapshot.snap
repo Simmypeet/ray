@@ -22,7 +22,7 @@ expression: snapshot
 18 │     # ERROR: `unique` still borrows `x`, through the temporary pointer.
 19 │     x = 3
    │     ^^^^^
-   ┆ [error]: cannot assign to a place because it is borrowed
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
    ┆    ╭▸ compiler/e2e/test/check/borrow/temporary_pointer/main.ray:19:5
    ┆    │
    ┆ 17 │     let unique = identity(x.&mut).*.&mut

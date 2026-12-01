@@ -50,7 +50,7 @@ expression: snapshot
 46 │     # this will error since `int32` is saved and `int32` does not implement `Fizz`
 47 │     requireFizz(coro instantiateClosure[int32]())
    │     ^^^^^^^^^^^
-   ┆ [error]: `Continuation[(), &mut <coroutine of instantiateClosure[int32]>]` does not satisfy marker `main.Fizz`
+   ┆ [error][solver::unsatisfied_where_clause]: `Continuation[(), &mut <coroutine of instantiateClosure[int32]>]` does not satisfy marker `main.Fizz`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/saved_local_closure_capture_marker/main.ray:47:5
    ┆    │
    ┆ 47 │     requireFizz(coro instantiateClosure[int32]())

@@ -8,7 +8,7 @@ expression: snapshot
  4 │
  5 │ def missingAtTopLevel() -> () \ Pair:
    │                                 ^^^^
-   ┆ [error]: type inference is not allowed for `Pair` here
+   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Pair` here
    ┆   ╭▸ compiler/e2e/test/check/semantic/path_type_argument_inference/main.ray:5:33
    ┆   │
    ┆ 5 │ def missingAtTopLevel() -> () \ Pair:
@@ -22,7 +22,7 @@ expression: snapshot
  9 │ def incompleteInBody() -> int32 \ Pair[int32, bool]:
 10 │     return Pair[int32].first()
    │                ^^^^^^^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/path_type_argument_inference/main.ray:10:16
    ┆    │
    ┆ 10 │     return Pair[int32].first()

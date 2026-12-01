@@ -1,6 +1,6 @@
 //! Resolves and validates executable entry points.
 
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::parameter::get_parameter_map;
 use rayc_symbol::{
@@ -14,33 +14,36 @@ use rayc_target::TargetID;
 use rayc_type::signature::get_return_type;
 
 /// An error encountered while validating an executable entry point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Codable)]
 pub(super) enum EntryPointError {
     /// The root module does not contain a member named `main`.
+    #[code(missing_entry_point)]
     Missing,
 
     /// The root member named `main` is not a function definition.
+    #[code(entry_point_not_definition)]
     NotDefinition { symbol_id: GlobalSymbolID },
 
     /// The root `main` definition does not have the required signature.
+    #[code(invalid_entry_point_signature)]
     InvalidSignature { symbol_id: GlobalSymbolID },
 }
 
-impl Report for EntryPointError {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for EntryPointError {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         match *self {
-            Self::Missing => Rendered::builder()
+            Self::Missing => Explanation::builder()
                 .message("main function not found; expected def main() -> int32")
                 .help_message("add `def main() -> int32` to the root module")
                 .build(),
-            Self::NotDefinition { symbol_id } => Rendered::builder()
+            Self::NotDefinition { symbol_id } => Explanation::builder()
                 .message("invalid main entry point; expected a function definition")
                 .maybe_primary_highlight(
                     entry_point_highlight(engine, symbol_id, "`main` is declared here").await,
                 )
                 .help_message("declare the entry point as `def main() -> int32`")
                 .build(),
-            Self::InvalidSignature { symbol_id } => Rendered::builder()
+            Self::InvalidSignature { symbol_id } => Explanation::builder()
                 .message("invalid main function signature; expected def main() -> int32")
                 .maybe_primary_highlight(
                     entry_point_highlight(engine, symbol_id, "invalid entry point signature").await,

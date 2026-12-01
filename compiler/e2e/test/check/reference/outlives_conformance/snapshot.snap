@@ -11,7 +11,7 @@ expression: snapshot
  7 │     # ERROR: the trait member does not promise `t: 'a`.
  8 │     def plain(value: *t) -> () where (t: 'a):
    │                                       ^^^^^
-   ┆ [error]: instance member `plain`: extraneous where-clause predicate
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `plain`: extraneous where-clause predicate
    ┆   ╭▸ compiler/e2e/test/check/reference/outlives_conformance/main.ray:8:39
    ┆   │
    ┆ 2 │     def plain(value: *t) -> ()

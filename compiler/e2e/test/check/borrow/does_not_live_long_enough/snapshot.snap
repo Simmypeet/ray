@@ -13,7 +13,7 @@ expression: snapshot
  9 │         # ERROR: `p` still holds this borrow when `inner` goes out of scope.
 10 │         p = inner.&
    │             ^^^^^^^
-   ┆ [error]: borrowed value does not live long enough
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/does_not_live_long_enough/main.ray:10:13
    ┆    │
    ┆  8 │         let inner = 2

@@ -58,7 +58,7 @@ expression: snapshot
 54 │ # ERROR: a bare name in a lifetime position does not introduce a variable.
 55 │ def bareLifetime(reference: Ref[a, int32]) -> int32:
    │                                 ^
-   ┆ [error]: symbol `a` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `a` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/poly_var_discovery/main.ray:55:33
    ┆    │
    ┆ 55 │ def bareLifetime(reference: Ref[a, int32]) -> int32:
@@ -77,7 +77,7 @@ expression: snapshot
 66 │ # ERROR: `myElem` is not a lowercase name, so it introduces no variable.
 67 │ def camelName(value: *myElem) -> int32:
    │                       ^^^^^^
-   ┆ [error]: symbol `myElem` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `myElem` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/poly_var_discovery/main.ray:67:23
    ┆    │
    ┆ 67 │ def camelName(value: *myElem) -> int32:
@@ -89,13 +89,13 @@ expression: snapshot
 71 │ def excessArgument(handler: Handler[{}, t]) -> int32:
    │                                    ^^^^^^^
    │                                         ^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/poly_var_discovery/main.ray:71:36
    ┆    │
    ┆ 71 │ def excessArgument(handler: Handler[{}, t]) -> int32:
    ┆    ╰╴                                   ━━━━━━━ expected 1, found 2
    ┆
-   ┆ [error]: symbol `t` is not found
+   ┆ [error][resolution::path_segment_not_found]: symbol `t` is not found
    ┆    ╭▸ compiler/e2e/test/check/semantic/poly_var_discovery/main.ray:71:41
    ┆    │
    ┆ 71 │ def excessArgument(handler: Handler[{}, t]) -> int32:

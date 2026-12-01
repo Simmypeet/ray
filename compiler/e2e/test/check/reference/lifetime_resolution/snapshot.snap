@@ -9,7 +9,7 @@ expression: snapshot
  5 │ struct Undeclared:
  6 │     value: &'a int32
    │             ^^
-   ┆ [error]: use of undeclared lifetime `'a`
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'a`
    ┆   ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:6:13
    ┆   │
    ┆ 6 │     value: &'a int32
@@ -22,13 +22,13 @@ expression: snapshot
  9 │ struct Reserved['static, '_]:
    │                 ^^^^^^^
    │                          ^^
-   ┆ [error]: invalid lifetime parameter name
+   ┆ [error][semantic_element_impl::reserved_lifetime_name]: invalid lifetime parameter name
    ┆   ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:9:17
    ┆   │
    ┆ 9 │ struct Reserved['static, '_]:
    ┆   ╰╴                ━━━━━━━ `'static` and `'_` cannot be declared as lifetime parameters
    ┆
-   ┆ [error]: invalid lifetime parameter name
+   ┆ [error][semantic_element_impl::reserved_lifetime_name]: invalid lifetime parameter name
    ┆   ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:9:26
    ┆   │
    ┆ 9 │ struct Reserved['static, '_]:
@@ -39,7 +39,7 @@ expression: snapshot
 12 │ # ERROR: a lifetime is expected, not a type.
 13 │ def kindMismatch(reference: Ref[int32, int32]) -> ():
    │                                 ^^^^^
-   ┆ [error]: type kind mismatch
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
    ┆    ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:13:33
    ┆    │
    ┆ 13 │ def kindMismatch(reference: Ref[int32, int32]) -> ():
@@ -50,7 +50,7 @@ expression: snapshot
 16 │ # ERROR: a `def` introduces only the lifetimes its parameter types mention.
 17 │ def returnOnly() -> &'b int32:
    │                      ^^
-   ┆ [error]: use of undeclared lifetime `'b`
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'b`
    ┆    ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:17:22
    ┆    │
    ┆ 17 │ def returnOnly() -> &'b int32:
@@ -71,7 +71,7 @@ expression: snapshot
 28 │ # ERROR: `'c` is not declared.
 29 │ def undeclaredOutlives(first: &'a int32) -> () where ('a: 'c):
    │                                                           ^^
-   ┆ [error]: use of undeclared lifetime `'c`
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'c`
    ┆    ╭▸ compiler/e2e/test/check/reference/lifetime_resolution/main.ray:29:59
    ┆    │
    ┆ 29 │ def undeclaredOutlives(first: &'a int32) -> () where ('a: 'c):

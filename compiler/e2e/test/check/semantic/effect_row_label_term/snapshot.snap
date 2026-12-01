@@ -22,7 +22,7 @@ expression: snapshot
 18 │
 19 │ def lift(f: def() -> () \ Ask + e - State[int32]) -> () \ Ask + e:
    │                                   ^^^^^^^^^^^^^^
-   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:19:35
    ┆    │
    ┆ 19 │ def lift(f: def() -> () \ Ask + e - State[int32]) -> () \ Ask + e:
@@ -48,7 +48,7 @@ expression: snapshot
 37 │ def swapped(tagged: Tagged[Ask + e]) -> Tagged[State[int32] + e]:
 38 │     return tagged
    │            ^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:38:12
    ┆    │
    ┆ 38 │     return tagged
@@ -59,7 +59,7 @@ expression: snapshot
 41 │ # ERROR: a struct is neither an effect nor a row
 42 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
    │                                  ^^^^^^^^^
-   ┆ [error]: type kind mismatch
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:42:34
    ┆    │
    ┆ 42 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
@@ -71,7 +71,7 @@ expression: snapshot
 46 │ # ERROR: braces only write the empty row
 47 │ def braced(f: def() -> () \ {Ask}) -> ():
    │                              ^^^
-   ┆ [error]: unexpected `Ask` identifier, expected `}` punctuation
+   ┆ [error][parser::unexpected_syntax]: unexpected `Ask` identifier, expected `}` punctuation
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:47:30
    ┆    │
    ┆ 47 │ def braced(f: def() -> () \ {Ask}) -> ():
@@ -123,7 +123,7 @@ expression: snapshot
 37 │ def swapped(tagged: Tagged[Ask + e]) -> Tagged[State[int32] + e]:
 38 │     return tagged
    │            ^^^^^^
-   ┆ [error]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:38:12
    ┆    │
    ┆ 38 │     return tagged
@@ -134,7 +134,7 @@ expression: snapshot
 41 │ # ERROR: a struct is neither an effect nor a row
 42 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
    │                                  ^^^^^^^^^
-   ┆ [error]: type kind mismatch
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:42:34
    ┆    │
    ┆ 42 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
@@ -146,7 +146,7 @@ expression: snapshot
 46 │ # ERROR: braces only write the empty row
 47 │ def braced(f: def() -> () \ {Ask}) -> ():
    │                              ^^^
-   ┆ [error]: unexpected `Ask` identifier, expected `}` punctuation
+   ┆ [error][parser::unexpected_syntax]: unexpected `Ask` identifier, expected `}` punctuation
    ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_label_term/main.ray:47:30
    ┆    │
    ┆ 47 │ def braced(f: def() -> () \ {Ask}) -> ():

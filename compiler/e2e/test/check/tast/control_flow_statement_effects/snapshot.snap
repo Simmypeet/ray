@@ -10,7 +10,7 @@ expression: snapshot
  6 │     if condition:
  7 │         State.perform()
    │         ^^^^^^^^^^^^^^^
-   ┆ [error]: effect `State` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State` cannot be introduced into `{}`
    ┆   ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:7:9
    ┆   │
    ┆ 7 │         State.perform()
@@ -23,7 +23,7 @@ expression: snapshot
 12 │     while false:
 13 │         State.perform()
    │         ^^^^^^^^^^^^^^^
-   ┆ [error]: effect `State` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/tast/control_flow_statement_effects/main.ray:13:9
    ┆    │
    ┆ 13 │         State.perform()

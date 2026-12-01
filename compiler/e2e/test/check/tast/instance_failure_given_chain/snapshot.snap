@@ -33,7 +33,7 @@ expression: snapshot
 29 │ def test(xs: List[Pair[Secret]]) -> int32:
 30 │     return print(xs)
    │            ^^^^^
-   ┆ [error]: no implicit instance found: `main.Show[List[Pair[Secret]]]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Show[List[Pair[Secret]]]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_given_chain/main.ray:30:12
    ┆    │
    ┆ 30 │     return print(xs)
@@ -55,7 +55,7 @@ expression: snapshot
 33 │ def generic(xs: List[a]) given (_: core.Drop[a]) -> int32:
 34 │     return print(xs)
    │            ^^^^^
-   ┆ [error]: no implicit instance found: `main.Show[List[a]]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Show[List[a]]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_given_chain/main.ray:34:12
    ┆    │
    ┆ 34 │     return print(xs)

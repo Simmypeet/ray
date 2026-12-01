@@ -36,7 +36,7 @@ expression: snapshot
  32 │ struct UsesDeclared['a, t]:
  33 │     inner: Declared['a, t]
     │            ^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.Declared` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Declared` is not satisfied
     ┆    ╭▸ compiler/e2e/test/check/reference/inferred_outlives/main.ray:33:12
     ┆    │
     ┆ 33 │     inner: Declared['a, t]
@@ -59,7 +59,7 @@ expression: snapshot
  48 │ enum PayloadUsesDeclared['a, t]:
  49 │     Inner(Declared['a, t])
     │           ^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.Declared` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Declared` is not satisfied
     ┆    ╭▸ compiler/e2e/test/check/reference/inferred_outlives/main.ray:49:11
     ┆    │
     ┆ 49 │     Inner(Declared['a, t])
@@ -95,7 +95,7 @@ expression: snapshot
  77 │ # ERROR: nothing implies `t: 'a` here.
  78 │ def unimplied['a, t](witness: *Declared['a, t]) -> ():
     │                                ^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.Declared` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Declared` is not satisfied
     ┆    ╭▸ compiler/e2e/test/check/reference/inferred_outlives/main.ray:78:32
     ┆    │
     ┆ 78 │ def unimplied['a, t](witness: *Declared['a, t]) -> ():
@@ -127,7 +127,7 @@ expression: snapshot
 102 │ # `UsesDeclaredBounded`, so it needs `t: 'a` written out.
 103 │ def usesDeclared['a, t](value: *UsesDeclaredBounded['a, t]) -> ():
     │                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.UsesDeclaredBounded` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.UsesDeclaredBounded` is not satisfied
     ┆     ╭▸ compiler/e2e/test/check/reference/inferred_outlives/main.ray:103:33
     ┆     │
     ┆ 103 │ def usesDeclared['a, t](value: *UsesDeclaredBounded['a, t]) -> ():
@@ -146,7 +146,7 @@ expression: snapshot
 114 │ # ERROR: a given's type does not imply the declared bound of `Declared`.
 115 │ def givenDeclared['a, t]() given (project: Project[Declared['a, t]]) -> ():
     │                                                    ^^^^^^^^^^^^^^^
-    ┆ [error]: where-clause obligation for `main.Declared` is not satisfied
+    ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Declared` is not satisfied
     ┆     ╭▸ compiler/e2e/test/check/reference/inferred_outlives/main.ray:115:52
     ┆     │
     ┆ 115 │ def givenDeclared['a, t]() given (project: Project[Declared['a, t]]) -> ():

@@ -43,7 +43,7 @@ expression: snapshot
 39 │ # ERROR: `Bounded['a, t]` requires `t: 'a`.
 40 │ def unbounded['a, t](value: *Bounded['a, t]) -> ():
    │                              ^^^^^^^^^^^^^^
-   ┆ [error]: where-clause obligation for `main.Bounded` is not satisfied
+   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Bounded` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/semantic/enum_type_resolution/main.ray:40:30
    ┆    │
    ┆ 40 │ def unbounded['a, t](value: *Bounded['a, t]) -> ():
@@ -54,7 +54,7 @@ expression: snapshot
 43 │ # ERROR: `Maybe` takes one type argument.
 44 │ def tooMany(value: *Maybe[int32, bool]) -> ():
    │                          ^^^^^^^^^^^^^
-   ┆ [error]: type argument arity mismatch
+   ┆ [error][resolution::type_argument_arity_mismatch]: type argument arity mismatch
    ┆    ╭▸ compiler/e2e/test/check/semantic/enum_type_resolution/main.ray:44:26
    ┆    │
    ┆ 44 │ def tooMany(value: *Maybe[int32, bool]) -> ():
@@ -65,7 +65,7 @@ expression: snapshot
 47 │ # ERROR: a variant is not a type.
 48 │ def variant(value: *Maybe[int32].Some) -> ():
    │                     ^^^^^^^^^^^^^^^^^
-   ┆ [error]: expected a value type or an associated type projection
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
    ┆    ╭▸ compiler/e2e/test/check/semantic/enum_type_resolution/main.ray:48:21
    ┆    │
    ┆ 48 │ def variant(value: *Maybe[int32].Some) -> ():
@@ -76,7 +76,7 @@ expression: snapshot
 51 │ # ERROR: `Hidden` is private to `shapes`.
 52 │ def hidden(value: *shapes.Hidden) -> ():
    │                           ^^^^^^
-   ┆ [error]: enum `Hidden` is not accessible here
+   ┆ [error][resolution::inaccessible_symbol]: enum `Hidden` is not accessible here
    ┆    ╭▸ compiler/e2e/test/check/semantic/enum_type_resolution/main.ray:52:27
    ┆    │
    ┆ 20 │     enum Hidden:

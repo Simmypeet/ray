@@ -21,7 +21,7 @@ expression: snapshot
 17 │     return value()
    │            ^^^^^^^
    │                 ^^
-   ┆ [error]: ambiguous global instances: `core.Def[int32]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous global instances: `core.Def[int32]`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
    ┆  1 │ inst First for core.Def[int32]:
@@ -33,19 +33,19 @@ expression: snapshot
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error]: effect `{any}.Effect` cannot be introduced into `{}`
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `{any}.Effect` cannot be introduced into `{}`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━ this expression introduces an incompatible effect
    ┆
-   ┆ [error]: mismatched argument types in function call: expected `{any}.Args`, but found `()`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `()`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:17
    ┆    │
    ┆ 17 │     return value()
@@ -72,7 +72,7 @@ expression: snapshot
 17 │     return value()
    │            ^^^^^^^
    │                 ^^
-   ┆ [error]: ambiguous global instances: `core.Def[int32]`
+   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous global instances: `core.Def[int32]`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
    ┆  1 │ inst First for core.Def[int32]:
@@ -84,13 +84,13 @@ expression: snapshot
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:12
    ┆    │
    ┆ 17 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error]: mismatched argument types in function call: expected `{any}.Args`, but found `()`
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `()`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_ambiguous/main.ray:17:17
    ┆    │
    ┆ 17 │     return value()

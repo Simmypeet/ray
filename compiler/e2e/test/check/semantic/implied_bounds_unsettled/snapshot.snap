@@ -51,7 +51,7 @@ expression: snapshot
 12 │ # the inferred agreements never settle
 13 │ struct Grow[e: Effect, t]:
    │        ^^^^
-   ┆ [error]: the implied bounds of `main.Grow` do not settle
+   ┆ [error][semantic_element_impl::unsettled_implied_bounds]: the implied bounds of `main.Grow` do not settle
    ┆    ╭▸ compiler/e2e/test/check/semantic/implied_bounds_unsettled/main.ray:13:8
    ┆    │
    ┆ 13 │ struct Grow[e: Effect, t]:
@@ -67,7 +67,7 @@ expression: snapshot
 19 │ # while each stays small
 20 │ struct Branch[e: Effect, t]:
    │        ^^^^^^
-   ┆ [error]: the implied bounds of `main.Branch` do not settle
+   ┆ [error][semantic_element_impl::unsettled_implied_bounds]: the implied bounds of `main.Branch` do not settle
    ┆    ╭▸ compiler/e2e/test/check/semantic/implied_bounds_unsettled/main.ray:20:8
    ┆    │
    ┆ 20 │ struct Branch[e: Effect, t]:

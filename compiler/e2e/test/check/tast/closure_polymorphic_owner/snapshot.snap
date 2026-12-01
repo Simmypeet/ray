@@ -15,7 +15,7 @@ expression: snapshot
 11 │     let closure = () -> value
 12 │     return value
    │            ^^^^^
-   ┆ [error]: use of moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/e2e/test/check/tast/closure_polymorphic_owner/main.ray:12:12
    ┆    │
    ┆ 10 │ def ordinary(value: a) given (drop: core.Drop[a]) -> a:

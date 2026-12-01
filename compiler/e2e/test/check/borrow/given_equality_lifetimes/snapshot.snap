@@ -8,7 +8,7 @@ expression: snapshot
  4 │
  5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
    │                                                                                                 ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆   ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:5:97
    ┆   │
    ┆ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
@@ -18,7 +18,7 @@ expression: snapshot
    ┆
  6 │     return value
    │            ^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆   ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:6:12
    ┆   │
    ┆ 6 │     return value
@@ -32,7 +32,7 @@ expression: snapshot
 10 │
 11 │ def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
    │                                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:11:110
    ┆    │
    ┆ 11 │ …'a int32, bool), c.Item = (&'b int32, bool)):
@@ -42,7 +42,7 @@ expression: snapshot
    ┆
 12 │     return value
    │            ^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:12:12
    ┆    │
    ┆ 12 │     return value
@@ -54,7 +54,7 @@ expression: snapshot
 14 │ def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
 15 │     return value
    │            ^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:15:12
    ┆    │
    ┆ 15 │     return value
@@ -65,7 +65,7 @@ expression: snapshot
 16 │
 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
    │                                                                                                         ^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:17:105
    ┆    │
    ┆ 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
@@ -75,7 +75,7 @@ expression: snapshot
    ┆
 18 │     return value
    │            ^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:18:12
    ┆    │
    ┆ 18 │     return value
@@ -96,7 +96,7 @@ expression: snapshot
 29 │
 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
    │                                                                                                                      ^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:30:118
    ┆    │
    ┆ 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
@@ -106,7 +106,7 @@ expression: snapshot
    ┆
 31 │     return value
    │            ^^^^^
-   ┆ [error]: lifetime may not live long enough
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:31:12
    ┆    │
    ┆ 31 │     return value
@@ -120,7 +120,7 @@ expression: snapshot
 35 │
 36 │ def assumed_rule['a, 'b](value: &'a int32) given (c: Container, d: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
    │                                                                                                                          ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:36:122
    ┆    │
    ┆ 36 │ …ere (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
@@ -138,7 +138,7 @@ expression: snapshot
 44 │
 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
    │                                                                                                               ^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:45:111
    ┆    │
    ┆ 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
@@ -161,7 +161,7 @@ expression: snapshot
  4 │
  5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
    │                                                                                                 ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆   ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:5:97
    ┆   │
    ┆ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
@@ -176,7 +176,7 @@ expression: snapshot
 10 │
 11 │ def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
    │                                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:11:110
    ┆    │
    ┆ 11 │ …'a int32, bool), c.Item = (&'b int32, bool)):
@@ -191,7 +191,7 @@ expression: snapshot
 16 │
 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
    │                                                                                                         ^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:17:105
    ┆    │
    ┆ 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
@@ -213,7 +213,7 @@ expression: snapshot
 29 │
 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
    │                                                                                                                      ^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:30:118
    ┆    │
    ┆ 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
@@ -228,7 +228,7 @@ expression: snapshot
 35 │
 36 │ def assumed_rule['a, 'b](value: &'a int32) given (c: Container, d: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
    │                                                                                                                          ^^^^^^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:36:122
    ┆    │
    ┆ 36 │ …ere (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
@@ -246,7 +246,7 @@ expression: snapshot
 44 │
 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
    │                                                                                                               ^^^^^^^^^^^^^
-   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
    ┆    ╭▸ compiler/e2e/test/check/borrow/given_equality_lifetimes/main.ray:45:111
    ┆    │
    ┆ 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
