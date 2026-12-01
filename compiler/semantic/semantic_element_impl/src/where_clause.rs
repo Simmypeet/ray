@@ -10,28 +10,29 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_resolution::{Obligation, lifetime::LifetimeElision, resolver::Resolver};
 use rayc_semantic_element::callable_parameter::get_callable_parameters;
-use rayc_solver::outlives::implied::implied_bounds;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
     GlobalSymbolID,
     core_item::{CoreItem, get_core_item},
     source_map::to_absolute_span,
-    span::get_span,
     symbol_kind::{SymbolKind, get_symbol_kind},
     syntax::get_where_clause_syntax,
 };
-use rayc_syntax::where_clause::{Constraint, OutlivesPredicate, TypeEquality};
+use rayc_syntax::where_clause::{
+    AgreementPredicate as AgreementPredicateSyntax, Constraint, OutlivesPredicate, TypeEquality,
+};
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarOrigin, get_enclosing_poly_var_maps, get_poly_var_map},
     ty::{Ty, TyKind},
     where_clause::{
-        AssociatedTypeEquality, DeclaredKey, Key, MarkerPredicate, Predicate, PredicateKind,
-        PredicateOrigin, WhereClause, get_declared_where_clause,
+        AgreementPredicate, AssociatedTypeEquality, DeclaredKey, Key, MarkerPredicate, Predicate,
+        PredicateKind, PredicateOrigin, WhereClause, get_declared_where_clause,
     },
 };
 
 use crate::{
     build::{Build, ObligationKey, Output},
+    implied_bounds::implied_bounds,
     register_build,
 };
 
@@ -172,7 +173,8 @@ impl Build for DeclaredKey {
         let is_marker_implementation =
             engine.get_symbol_kind(symbol_id).await == SymbolKind::MarkerImplementation;
 
-        // Resolve both operands in the declaration's polymorphic and given scope.
+        // Resolve both operands in the declaration's polymorphic and given
+        // scope.
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
         let diagnostics = Storage::new();
         let obligations = Storage::new();
@@ -199,9 +201,7 @@ impl Build for DeclaredKey {
                     )
                     .await,
                 ),
-                // Marker implementations assume the requirements of their
-                // head (see `head_requirements`), and marker entailment ignores
-                // lifetimes, so an outlives predicate there has no use.
+
                 Constraint::OutlivesPredicate(syntax) if is_marker_implementation => {
                     diagnostics.receive(Diagnostic::InvalidMarkerImplementationPredicate(
                         InvalidMarkerImplementationPredicate {
@@ -210,8 +210,7 @@ impl Build for DeclaredKey {
                         },
                     ));
                 }
-                // Only `def`s, structs, and marker implementations have implied
-                // bounds, so other declarations must write theirs.
+
                 Constraint::OutlivesPredicate(syntax) => {
                     if let Some(predicate) =
                         resolve_outlives_predicate(&mut resolver, &syntax).await
@@ -223,15 +222,13 @@ impl Build for DeclaredKey {
                         ));
                     }
                 }
-                // checked from phase 3 of the `EffectRow2` migration on
-                Constraint::AgreementPredicate(predicate) => {
+                Constraint::AgreementPredicate(syntax) => {
                     if TyKind::of_effect_rows(engine).await == TyKind::EffectRow {
-                        resolver.report_requires_new_effect_system(predicate.span());
+                        resolver.report_requires_new_effect_system(syntax.span());
                         continue;
                     }
-                    for row in predicate.left().into_iter().chain(predicate.right()) {
-                        let _ = resolver.resolve_effect_row(&row).await;
-                    }
+
+                    predicates.extend(resolve_agreement(&mut resolver, &syntax).await);
                 }
                 Constraint::MarkerPredicate(predicate) => {
                     // Incomplete predicates already have parser diagnostics.
@@ -244,9 +241,6 @@ impl Build for DeclaredKey {
                     let implementor = resolver.resolve_type(&implementor_syntax).await;
                     let marker_id = resolver.resolve_marker_path(&marker_syntax).await.ok();
 
-                    // Marker implementation contexts deliberately use only
-                    // variable-headed predicates, keeping their assumptions in the
-                    // same simple form as their implementation heads.
                     if is_marker_implementation
                         && !implementor.contains_error()
                         && implementor.as_poly_var().is_none()
@@ -278,8 +272,6 @@ impl Build for DeclaredKey {
             elaborate_callable(engine, &mut resolver, entry, &mut predicates).await;
         }
 
-        // Preserve the predicates as assumptions for later semantic consumers.
-        // Implied bounds are added by the complete where clause query.
         Output::new_with(
             engine.intern(WhereClause::new(engine.intern_unsized(predicates))),
             diagnostics.into_vec(),
@@ -304,15 +296,7 @@ async fn where_clause_executor(
         predicates.extend(declared.predicates().cloned());
     }
 
-    // Implied bounds point at the declaration that implies them.
-    let implied = implied_bounds(symbol_id, engine).await;
-    if !implied.is_empty() {
-        let span =
-            engine.get_span(symbol_id).await.expect("a declaration with implied bounds has a span");
-        predicates.extend(implied.into_iter().map(|predicate| {
-            Predicate::new(PredicateKind::Outlives(predicate), span, PredicateOrigin::Implied)
-        }));
-    }
+    predicates.extend(implied_bounds(symbol_id, engine).await);
 
     if engine.get_symbol_kind(symbol_id).await == SymbolKind::MarkerImplementation {
         predicates.extend(head_requirements(symbol_id, engine).await);
@@ -327,13 +311,6 @@ static WHERE_CLAUSE_EXECUTOR: Registration<Config> =
 
 /// Returns the requirements for naming the head of a marker implementation,
 /// which the implementation assumes instead of spelling out.
-///
-/// An implementation only applies to a goal type that matches its head, and
-/// that goal type is well-formed where it is named, so these requirements
-/// hold wherever the implementation is used. A valid head is one constructor
-/// applied to distinct variables, so they are the requirements of that
-/// constructor stated over those variables, such as `t: 'a` for `&'a t` or
-/// the where clause of the struct `S[t]`.
 async fn head_requirements(symbol_id: GlobalSymbolID, engine: &TrackedEngine) -> Vec<Predicate> {
     let key = rayc_semantic_element::marker_implementation::Key { symbol_id };
     let obligations = engine.query(&ObligationKey::new(key)).await;
@@ -352,6 +329,11 @@ async fn head_requirements(symbol_id: GlobalSymbolID, engine: &TrackedEngine) ->
             }
             Obligation::ReferenceWf(check) => predicates.push(Predicate::new(
                 PredicateKind::Outlives(check.predicate()),
+                check.span(),
+                PredicateOrigin::Implied,
+            )),
+            Obligation::Agreement(check) => predicates.push(Predicate::new(
+                PredicateKind::Agreement(check.predicate().clone()),
                 check.span(),
                 PredicateOrigin::Implied,
             )),
@@ -405,6 +387,28 @@ async fn resolve_type_equality(
     Some(Predicate::new(
         PredicateKind::AssociatedTypeEquality(AssociatedTypeEquality::new(left, right)),
         equality.span(),
+        PredicateOrigin::Declared,
+    ))
+}
+
+/// Resolves `e ~ f`, kept whole until the complete where clause settles it.
+async fn resolve_agreement(
+    resolver: &mut Resolver<'_>,
+    syntax: &AgreementPredicateSyntax,
+) -> Option<Predicate> {
+    let (Some(left), Some(right)) = (syntax.left(), syntax.right()) else {
+        return None;
+    };
+
+    let left = resolver.resolve_effect_row(&left).await;
+    let right = resolver.resolve_effect_row(&right).await;
+    if left.contains_error() || right.contains_error() {
+        return None;
+    }
+
+    Some(Predicate::new(
+        PredicateKind::Agreement(AgreementPredicate::new(left, right)),
+        syntax.span(),
         PredicateOrigin::Declared,
     ))
 }
