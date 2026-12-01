@@ -1,29 +1,13 @@
 //! Decomposes outlives requirements `ty: 'a` into components (Rust RFC 1214).
 
-use qbice::{Decode, Encode, Query, StableHash, storage::intern::Interned};
+use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
-use rayc_symbol::GlobalSymbolID;
 
-use crate::{
-    ty::{
-        Ty, TyKind,
-        application::{Application, View as ApplicationView},
-        lifetime::Lifetime,
-    },
-    where_clause::OutlivesPredicate,
+use crate::ty::{
+    Ty, TyKind,
+    application::{Application, View as ApplicationView},
+    lifetime::Lifetime,
 };
-
-/// Retrieves the outlives requirements implied by an ADT's references in its
-/// fields (Rust RFC 2093), so users need not restate them.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
-)]
-#[value(Interned<[OutlivesPredicate]>)]
-#[extend(by_val, name = get_inferred_outlives)]
-pub struct InferredOutlivesKey {
-    /// A `SymbolKind::Strut` or `SymbolKind::Enum` symbol.
-    pub adt_id: GlobalSymbolID,
-}
 
 /// A part of a type that an outlives requirement decomposes into.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

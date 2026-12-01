@@ -287,7 +287,7 @@ impl Predicate {
 }
 
 /// The predicates that hold for a symbol: its declared where clause followed
-/// by the outlives bounds implied by its declaration's well-formedness.
+/// by the bounds implied by its header's well-formedness.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct WhereClause {
     predicates: Interned<[Predicate]>,
