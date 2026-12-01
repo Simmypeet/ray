@@ -20,7 +20,7 @@ use rayc_type::{
     constraint::outlives::OutlivesConstraints,
     rewrite::SaturatedEqualities,
     where_clause::{
-        AmbientKey, AssociatedTypeEquality, GivensKey, OutlivesPredicate, PredicateKind,
+        AmbientKey, AssociatedTypeEquality, Givens, GivensKey, OutlivesPredicate, PredicateKind,
         get_where_clause,
     },
 };
@@ -158,12 +158,31 @@ impl Build for SaturatedGivensKey {
 
 register_build!(SaturatedGivensKey);
 
-/// A predicate whose normalization or saturation relates lifetimes that no
-/// where clause relates.
+/// A predicate whose normalization, saturation or agreement relates lifetimes
+/// that no where clause relates.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct UnstatedLifetimeRelation {
     span: RelativeSpan,
     required: Vec<OutlivesPredicate>,
+    cause: RelationCause,
+}
+
+/// What makes a predicate relate lifetimes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, StableHash, Encode, Decode)]
+enum RelationCause {
+    Equalities,
+    Agreement,
+}
+
+impl RelationCause {
+    fn explain(self, required: &str) -> String {
+        match self {
+            Self::Equalities => {
+                format!("together with the given equalities, this requires {required}")
+            }
+            Self::Agreement => format!("this agreement requires {required}"),
+        }
+    }
 }
 
 impl Report for UnstatedLifetimeRelation {
@@ -184,9 +203,7 @@ impl Report for UnstatedLifetimeRelation {
             .primary_highlight(
                 Highlight::builder()
                     .span(engine.to_absolute_span(&self.span).await)
-                    .message(format!(
-                        "together with the given equalities, this requires {required}"
-                    ))
+                    .message(self.cause.explain(&required))
                     .build(),
             )
             .help_message(format!("add {required} to the where clause"))
@@ -203,13 +220,15 @@ impl Build for GivensKey {
 
         // Normalize every visible predicate. A given is a fact only once the
         // relations behind its normalization follow from other facts.
-        let mut givens = Vec::new();
+        let mut givens = Givens::default();
         let mut facts = Vec::new();
         let mut conditional_facts = Vec::new();
         let mut requirements = saturated
             .required
             .iter()
-            .map(|relations| (relations.span, relations.required.clone()))
+            .map(|relations| {
+                (relations.span, relations.required.clone(), RelationCause::Equalities)
+            })
             .collect::<Vec<_>>();
 
         // Walks the scopes itself rather than reading `AmbientKey`, which
@@ -241,24 +260,27 @@ impl Build for GivensKey {
                 }
 
                 if !matched.is_empty() {
-                    requirements.push((predicate.span(), matched));
+                    requirements.push((predicate.span(), matched, RelationCause::Equalities));
                 }
 
-                givens.push(given);
+                // an implied agreement is checked at the `+` that implies it
+                // REVIEW: hmm?
+                let required = givens.push(given, engine).await;
+                if !required.is_empty() {
+                    requirements.push((predicate.span(), required, RelationCause::Agreement));
+                }
             }
         }
 
-        givens.extend(
-            equalities
-                .associated_type_equalities()
-                .cloned()
-                .map(PredicateKind::AssociatedTypeEquality),
-        );
+        for equality in equalities.associated_type_equalities() {
+            let equality = PredicateKind::AssociatedTypeEquality(equality.clone());
+            givens.push(equality, engine).await;
+        }
 
         let environment =
             OutlivesEnvironment::with_conditional_facts(facts, conditional_facts, engine).await;
 
-        let unstated = requirements.into_iter().filter_map(|(span, constraints)| {
+        let unstated = requirements.into_iter().filter_map(|(span, constraints, cause)| {
             let required = constraints
                 .iter()
                 .filter(|required| {
@@ -267,7 +289,7 @@ impl Build for GivensKey {
                 .cloned()
                 .collect::<Vec<_>>();
 
-            (!required.is_empty()).then_some(UnstatedLifetimeRelation { span, required })
+            (!required.is_empty()).then_some(UnstatedLifetimeRelation { span, required, cause })
         });
 
         // An enclosing scope reports what it sees itself.
@@ -285,7 +307,7 @@ impl Build for GivensKey {
 
         // The givens drop the premises: every unproven one is reported here or
         // by an ancestor, so they all hold in an error-free program.
-        Output::new_with(engine.intern_unsized(givens), introduced, Vec::new(), engine)
+        Output::new_with(engine.intern(givens), introduced, Vec::new(), engine)
     }
 }
 

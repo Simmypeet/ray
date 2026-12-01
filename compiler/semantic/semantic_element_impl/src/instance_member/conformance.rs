@@ -24,7 +24,7 @@ use rayc_type::{
     signature::{get_effect_row, get_return_type},
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
-    ty::{Ty, application::View as ApplicationView},
+    ty::{Ty, TyKind, application::View as ApplicationView, effect_row::EffectRow2},
     where_clause::get_where_clause,
 };
 
@@ -151,6 +151,28 @@ async fn types_are_incompatible(
         return false;
     }
     !solver.eq_without_unify(expected, actual).await
+}
+
+/// With `EffectRow2`, rows conform when each covers the other, which
+/// tells rows apart only by the instances they have.
+async fn effect_rows_are_incompatible(
+    solver: &mut Solver,
+    expected: &Interned<Ty>,
+    actual: &Interned<Ty>,
+) -> bool {
+    let engine = solver.engine().clone();
+    match TyKind::of_effect_rows(&engine).await {
+        TyKind::EffectRow2 => {
+            if contains_error(expected) || contains_error(actual) {
+                return false;
+            }
+            !EffectRow2::covers_each_other(expected, actual, &engine).await
+        }
+        TyKind::EffectRow => types_are_incompatible(solver, expected, actual).await,
+        TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
+            unreachable!("not an effect row kind")
+        }
+    }
 }
 
 async fn trait_refs_are_incompatible(
@@ -290,7 +312,7 @@ async fn check_method_effect_row(
     let trait_effect = solver.normalize(&trait_effect).await;
     let instance_effect = engine.get_effect_row(instance_member_id).await;
     let instance_effect = solver.normalize(&instance_effect).await;
-    if types_are_incompatible(solver, &trait_effect, &instance_effect).await {
+    if effect_rows_are_incompatible(solver, &trait_effect, &instance_effect).await {
         compatibility.report_at(
             Mismatch::EffectRow { expected: trait_effect, actual: instance_effect },
             engine

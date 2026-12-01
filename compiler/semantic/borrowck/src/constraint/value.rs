@@ -63,8 +63,6 @@ impl ConstraintCollector<'_> {
             self.relate(point, initializer_ty, &field_ty, Variance::Covariant).await;
         }
 
-        // A value of the struct type only exists when the where clause of
-        // the struct holds, its inferred outlives predicates included.
         let struct_ty = ty.as_struct_view().expect("a struct initialization has a struct type");
         let substitution = struct_ty.create_subst(self.solver.engine()).await;
         self.collect_where_clause(point, initialization.struct_id(), &substitution).await;
@@ -97,7 +95,7 @@ impl ConstraintCollector<'_> {
         }
 
         // A value of the enum type only exists when the where clause of the
-        // enum holds, its inferred outlives predicates included.
+        // enum holds, its inferred bounds included.
         self.collect_where_clause(point, enum_ty.symbol_id(), &substitution).await;
         self.collect_instance_arguments(point, enum_ty.symbol_id(), &substitution).await;
     }

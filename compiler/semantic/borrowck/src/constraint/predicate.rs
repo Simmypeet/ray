@@ -45,8 +45,9 @@ impl ConstraintCollector<'_> {
             PredicateKind::Outlives(outlives) => self.collect_outlives(point, outlives).await,
 
             // Lifetimes never decide whether a type satisfies a marker, so
-            // type checking proved it in full.
-            PredicateKind::Marker(_) => {}
+            // type checking proved it in full. Only `EffectRow2` has
+            // agreements, and borrow checking it is phase 5.
+            PredicateKind::Marker(_) | PredicateKind::Agreement(_) => {}
         }
     }
 

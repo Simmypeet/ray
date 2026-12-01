@@ -9,12 +9,14 @@
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{
-    Obligation, PredicateConstraint, PredicateObligation, ReferenceWf, RelationOrigin,
-    TraitRefCheck, UnsatisfiedRelationOutlives,
+    AgreementCheck, Obligation, PredicateConstraint, PredicateObligation, ReferenceWf,
+    RelationOrigin, TraitRefCheck, UnsatisfiedRelationOutlives,
 };
 use rayc_solver::{Solver, ty_relate::Step};
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{constraint::outlives::OutlivesConstraints, where_clause::OutlivesPredicate};
+
+use crate::implied_bounds::unsettled_implied_bounds;
 
 /// Checks obligations after construction, rendering a diagnostic for each
 /// one that fails.
@@ -46,6 +48,7 @@ enum ExpandedObligation {
     TraitRefCheck(TraitRefCheck),
     Predicate(PredicateObligation),
     ReferenceWf(ReferenceWf),
+    Agreement(AgreementCheck),
 }
 
 impl ExpandedObligation {
@@ -54,9 +57,15 @@ impl ExpandedObligation {
     async fn expand_into(obligation: Obligation, engine: &TrackedEngine, expanded: &mut Vec<Self>) {
         match obligation {
             Obligation::TraitRefCheck(check) => expanded.push(Self::TraitRefCheck(check)),
-            Obligation::WfCheck(check) => expanded
-                .extend(check.predicate_obligations(engine).await.into_iter().map(Self::Predicate)),
+            // a where clause cut short by unsettled inference is reported already
+            Obligation::WfCheck(check) => {
+                if unsettled_implied_bounds(check.symbol_id(), engine).await.is_none() {
+                    let predicates = check.predicate_obligations(engine).await;
+                    expanded.extend(predicates.into_iter().map(Self::Predicate));
+                }
+            }
             Obligation::ReferenceWf(check) => expanded.push(Self::ReferenceWf(check)),
+            Obligation::Agreement(check) => expanded.push(Self::Agreement(check)),
         }
     }
 
@@ -109,10 +118,14 @@ impl ExpandedObligation {
                 PredicateConstraint::Outlives(predicate) => {
                     solver.entails_outlives(&predicate).await.then(OutlivesConstraints::new)
                 }
+                PredicateConstraint::Agreement(predicate) => {
+                    solver.agreement_outlives(&predicate).await
+                }
             },
             Self::ReferenceWf(check) => {
                 solver.entails_outlives(&check.predicate()).await.then(OutlivesConstraints::new)
             }
+            Self::Agreement(check) => solver.agreement_outlives(check.predicate()).await,
         }
     }
 
@@ -123,6 +136,7 @@ impl ExpandedObligation {
             Self::TraitRefCheck(check) => Some(RelationOrigin::TraitRefCheck(check.clone())),
             Self::Predicate(predicate) => Some(RelationOrigin::Predicate(predicate.clone())),
             Self::ReferenceWf(_) => None,
+            Self::Agreement(check) => Some(RelationOrigin::Agreement(check.clone())),
         }
     }
 
@@ -143,6 +157,7 @@ impl ExpandedObligation {
                     .await
             }
             Self::ReferenceWf(check) => check.report(&engine).await,
+            Self::Agreement(check) => check.report(&engine).await,
         }
     }
 }

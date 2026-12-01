@@ -6,7 +6,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
     Solver,
-    explain::{ProofFailure, RequiredBy, UnsatisfiedPredicate},
+    explain::{RequiredBy, UnsatisfiedPredicate},
     solver::MarkerEntailment,
 };
 use rayc_symbol::{
@@ -93,7 +93,7 @@ pub async fn resolve_drop_instance(
         Err(error) => {
             // A failure that involves the error type has no explanation,
             // since the error was already reported.
-            if let Some(failure) = ProofFailure::from_instance_error(trait_ref, &error) {
+            if let Some(failure) = solver.explain_instance(trait_ref, &error).await {
                 // The `Drop` dictionary of a coroutine is assembled from one
                 // dictionary per argument, which the programmer acts on.
                 let required_by = if ty.as_coroutine_view().is_some() {
@@ -125,12 +125,12 @@ pub async fn resolve_drop_instance(
                         deferred.push((instance_id, marker.clone()));
                         true
                     }
-                    MarkerEntailment::Fails | MarkerEntailment::Overflow => false,
+                    MarkerEntailment::Fails(_) => false,
                 }
             }
-            PredicateKind::AssociatedTypeEquality(_) | PredicateKind::Outlives(_) => {
-                solver.entails_predicate(&predicate).await
-            }
+            PredicateKind::AssociatedTypeEquality(_)
+            | PredicateKind::Outlives(_)
+            | PredicateKind::Agreement(_) => solver.entails_predicate(&predicate).await,
         };
 
         if holds {

@@ -158,8 +158,10 @@ impl TAstBuilder {
                                 Constraint::MarkerPredicate(marker)
                             }
                             // Type inference ignores lifetimes; the borrow
-                            // checker re-checks outlives on the IR.
-                            PredicateConstraint::Outlives(_) => continue,
+                            // checker re-checks outlives on the IR. Bodies
+                            // check agreements from phase 4 on.
+                            PredicateConstraint::Outlives(_)
+                            | PredicateConstraint::Agreement(_) => continue,
                         };
                         let root_cause_id =
                             self.constraint_solver.provenance.insert_root_cause(predicate.clone());
@@ -174,8 +176,9 @@ impl TAstBuilder {
                     }
                 }
                 // Type inference ignores lifetimes; the borrow checker
-                // re-checks reference well-formedness on the IR.
-                Obligation::ReferenceWf(_) => {}
+                // re-checks reference well-formedness on the IR. Bodies
+                // check agreements from phase 4 on.
+                Obligation::ReferenceWf(_) | Obligation::Agreement(_) => {}
             }
         }
     }

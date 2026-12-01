@@ -1,8 +1,8 @@
 use rayc_hash::FxHashSet;
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
-    explain::{ExplainedGoal, ProofFailure, RequiredBy},
-    instance_resolution::InstanceResolutionError,
+    explain::{ExplainedGoal, RequiredBy},
+    solver::InstanceResolutionError,
 };
 use rayc_type::subst::Subst;
 
@@ -122,12 +122,9 @@ impl ConstraintSolver {
                 ResolvedRootCause::InstanceResolve { trait_ref, span } => {
                     // A goal left over when inference ends still has
                     // inference variables, so it is not ready.
-                    let error =
-                        self.error_for_root_cause(primary_root_id).cloned().unwrap_or_else(|| {
-                            ConstraintError::InstanceResolve(InstanceResolutionError::NotReady(
-                                trait_ref.clone(),
-                            ))
-                        });
+                    let error = self.error_for_root_cause(primary_root_id).cloned().unwrap_or(
+                        ConstraintError::InstanceResolve(InstanceResolutionError::NotReady),
+                    );
 
                     match error {
                         ConstraintError::InstanceResolve(error) => {
@@ -140,7 +137,7 @@ impl ConstraintSolver {
                             // Reporting the requirement would only repeat the
                             // first error.
                             let Some(failure) =
-                                ProofFailure::from_instance_error(trait_ref, &error)
+                                self.solver.explain_instance(trait_ref, &error).await
                             else {
                                 continue;
                             };

@@ -126,6 +126,11 @@ async fn display_predicate(predicate: &PredicateKind, engine: &TrackedEngine) ->
             predicate.lesser().display(engine).await,
             predicate.greater().display(engine).await
         ),
+        PredicateKind::Agreement(predicate) => format!(
+            "`{}` must agree with `{}`",
+            predicate.left().display(engine).await,
+            predicate.right().display(engine).await
+        ),
     }
 }
 

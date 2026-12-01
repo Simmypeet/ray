@@ -3,8 +3,7 @@ use qbice::storage::intern::Interned;
 use rayc_resolution::{PredicateConstraint, PredicateObligation};
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
-    instance_resolution::{InstanceResolutionError, InstanceResolutionObligation},
-    solver::MarkerEntailment,
+    solver::{InstanceResolutionError, InstanceResolutionObligation, MarkerEntailment},
     ty_relate::{self, DerivedConstraint, Step},
 };
 use rayc_type::{
@@ -159,7 +158,7 @@ impl TAstBuilder {
 
     async fn entail_marker_predicate(&mut self, predicate: MarkerPredicate, cause_id: CauseID) {
         match self.constraint_solver.solver.entails_marker_predicate(predicate.clone()).await {
-            MarkerEntailment::Overflow | MarkerEntailment::Fails => {
+            MarkerEntailment::Fails(_) => {
                 // A later type substitution may make an unresolved marker goal
                 // provable, so retain it in the common residual worklist.
                 self.constraint_solver.constraint_set.residual_constraints.push(
@@ -247,7 +246,7 @@ impl TAstBuilder {
                     cause_id: derived_cause_id,
                 });
             }
-            Err(InstanceResolutionError::NotReady(_)) => {
+            Err(InstanceResolutionError::NotReady) => {
                 self.constraint_solver.constraint_set.residual_constraints.push(
                     PendingConstraint {
                         constraint: Constraint::InstanceResolve { instance, trait_ref },
@@ -284,8 +283,9 @@ impl TAstBuilder {
                 PredicateConstraint::TyRelate(constraint) => Constraint::TyRelate(constraint),
                 PredicateConstraint::Marker(marker) => Constraint::MarkerPredicate(marker),
                 // Type inference ignores lifetimes; the borrow checker
-                // re-checks outlives on the IR.
-                PredicateConstraint::Outlives(_) => continue,
+                // re-checks outlives on the IR. Bodies check agreements from
+                // phase 4 on.
+                PredicateConstraint::Outlives(_) | PredicateConstraint::Agreement(_) => continue,
             };
             let predicate_cause_id =
                 self.constraint_solver.provenance.insert_root_cause(obligation.clone());
