@@ -45,7 +45,10 @@ use rayc_target::TargetID;
 use rayc_type::{
     poly_var::{PolyVarID, PolyVarMap, get_poly_var_map},
     signature::get_return_type,
-    ty::Ty,
+    ty::{
+        Ty,
+        effect_row::{Base, EffectLabel},
+    },
     variance::{Variance, VarianceKey, VarianceMap, get_variance},
 };
 
@@ -268,6 +271,31 @@ impl<'a> UseCollector<'a> {
         Self { owner_id, local, engine }
     }
 
+    /// Pushes the arguments of `label` at its effect's variances.
+    async fn push_label(
+        &self,
+        label: &EffectLabel,
+        variance: Variance,
+        pending: &mut Vec<(Interned<Ty>, Variance)>,
+    ) {
+        let effect_id = label.effect_symbol_id();
+
+        // NOTE: `foreign` keeps a queried `VarianceMap` alive
+        let foreign;
+        let declared = if let Some(variances) = self.local.and_then(|local| local.get(&effect_id)) {
+            variances
+        } else {
+            foreign = self.engine.get_variance(effect_id).await;
+            &*foreign
+        };
+
+        pending.extend(
+            label
+                .arguments_with_variance(declared)
+                .map(|(arg, position)| (arg.clone(), variance.xform(position))),
+        );
+    }
+
     /// Pushes each use of the owner's variables in `root`, which occurs at a
     /// position of variance `ambient`, onto `uses`.
     async fn collect(
@@ -321,32 +349,30 @@ impl<'a> UseCollector<'a> {
                 // the tail keeps the row's position.
                 Ty::EffectRow(row) => {
                     for label in row.labels() {
-                        let effect_id = label.effect_symbol_id();
-
-                        // NOTE: `foreign` is needed because `declared` is a
-                        // Option<&VarianceMap>
-                        // and we need to have a place to keep the foreign
-                        // VarianceMap alive
-                        let foreign;
-                        let declared = if let Some(variances) =
-                            self.local.and_then(|local| local.get(&effect_id))
-                        {
-                            variances
-                        } else {
-                            foreign = self.engine.get_variance(effect_id).await;
-                            &*foreign
-                        };
-
-                        pending.extend(
-                            label
-                                .arguments_with_variance(declared)
-                                .map(|(arg, position)| (arg.clone(), variance.xform(position))),
-                        );
+                        self.push_label(label, variance, &mut pending).await;
                     }
                     pending.extend(row.tail().map(|tail| (tail.clone(), variance)));
                 }
 
-                Ty::EffectRow2(_) => todo!("EffectRow2: variance not yet implemented"),
+                // A guard names one instance, so its arguments are invariant.
+                Ty::EffectRow2(row) => {
+                    for (_, family) in row.families() {
+                        match family.representative() {
+                            Base::Label(label) => {
+                                self.push_label(label, variance, &mut pending).await;
+                            }
+                            Base::Atom(atom) => pending.push((atom.as_ty().clone(), variance)),
+                        }
+
+                        let guarded = family.guards().flat_map(|guard| guard.labels().iter());
+                        pending.extend(guarded.flat_map(|label| {
+                            label
+                                .arguments()
+                                .interned_iter()
+                                .map(|argument| (argument.clone(), Variance::Invariant))
+                        }));
+                    }
+                }
 
                 Ty::Lifetime(_) | Ty::Inference(_) | Ty::SelfInstance(_) => {}
             }
