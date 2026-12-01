@@ -9,9 +9,11 @@ rust-version.workspace = true
 [dependencies]
 rayc_source_file = { path = "../source_file" }
 rayc_qbice.path = "../qbice"
+rayc_diagnostic_derive.path = "../diagnostic_derive"
 qbice.workspace = true
 derive-new = { workspace = true }
 bon = { workspace = true }
+linkme.workspace = true
 
 [lints]
 workspace = true

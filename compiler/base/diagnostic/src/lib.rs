@@ -1,21 +1,32 @@
 //! Contains the definition of the [`Diagnostic`] struct and related types.
 
-use std::future::Future;
+use std::{fmt, future::Future};
 
 use bon::{Builder, bon};
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_qbice::TrackedEngine;
 // re-export
+pub use rayc_diagnostic_derive::{Codable, Report};
+use rayc_qbice::TrackedEngine;
 pub use rayc_source_file::ByteIndex;
 use rayc_source_file::Span;
 
-/// Implement this trait for a type that can report a diagnostic.
-///
-/// This trait is typically implemented by structs or enums that encodes the
-/// error or warning conditions that can occur during the compilation process.
+#[doc(hidden)]
+pub mod __private {
+    pub use linkme;
+    use linkme::distributed_slice;
+    pub use rayc_qbice::TrackedEngine;
+
+    use crate::Registration;
+
+    #[distributed_slice]
+    pub static REGISTRATIONS: [Registration];
+}
+
+/// A diagnostic that can be rendered: a leaf that is both [`Codable`] and
+/// [`Explain`], or an enum grouping diagnostics that derives it.
 ///
 /// The reason for having an intermediate structs/enums instead of emitting
-/// [`Diagnostic`] directly is to make the errors and warnings generation more
+/// [`Rendered`] directly is to make the errors and warnings generation more
 /// decoupled from the outside context. This will be seen greatly useful when
 /// working with the incremental compilation, where the context outside may
 /// change between compilation runs, but the structs/enums that implement this
@@ -26,6 +37,75 @@ pub trait Report {
         &'s self,
         parameter: &'e TrackedEngine,
     ) -> impl Future<Output = Rendered<ByteIndex>> + Send + use<'s, 'e, Self>;
+}
+
+/// Gives a diagnostic its [`Code`]; derive it rather than implementing it.
+pub trait Codable {
+    /// Returns the code of the diagnostic.
+    fn code(&self) -> Code;
+}
+
+/// Explains a diagnostic: everything [`Rendered`] shows except its code.
+pub trait Explain {
+    /// Creates the explanation.
+    fn explain<'s, 'e>(
+        &'s self,
+        engine: &'e TrackedEngine,
+    ) -> impl Future<Output = Explanation<ByteIndex>> + Send + use<'s, 'e, Self>;
+}
+
+impl<T: Codable + Explain + Sync> Report for T {
+    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+        Rendered::new(self.code(), self.explain(engine).await)
+    }
+}
+
+/// A stable name for a kind of diagnostic, shown as `owner::name`, where the
+/// owner is the crate reporting it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Code {
+    package: &'static str,
+    name: &'static str,
+}
+
+impl Code {
+    /// Only `#[derive(Codable)]` creates codes, so that each is registered.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn new(package: &'static str, name: &'static str) -> Self { Self { package, name } }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let owner = self.package.strip_prefix("rayc_").unwrap_or(self.package);
+        write!(f, "{owner}::{}", self.name)
+    }
+}
+
+/// A code and the type reporting it, registered by `#[derive(Codable)]`.
+#[derive(Debug, Clone, Copy)]
+pub struct Registration {
+    code: Code,
+    type_name: &'static str,
+}
+
+impl Registration {
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn new(code: Code, type_name: &'static str) -> Self { Self { code, type_name } }
+
+    /// Retrieves the registered code.
+    #[must_use]
+    pub const fn code(&self) -> Code { self.code }
+
+    /// Retrieves the path of the type, or enum variant, reporting the code.
+    #[must_use]
+    pub const fn type_name(&self) -> &'static str { self.type_name }
+}
+
+/// Every code of the diagnostic types linked into the program.
+pub fn registrations() -> impl Iterator<Item = &'static Registration> {
+    __private::REGISTRATIONS.iter()
 }
 
 /// Enumeration of the severity levels of a diagnostic.
@@ -96,11 +176,23 @@ pub struct Rendered<L> {
     /// Each of these notes will be rendered as a separate diagnostic, but
     /// they are still related to the main diagnostic.
     notes: Vec<Note<L>>,
+
+    /// The rendered [`Code`]; owned, since a [`Rendered`] is decoded from the
+    /// cache. Last, so it doesn't change the order diagnostics are sorted in.
+    code: String,
+}
+
+/// What a diagnostic shows, without its [`Code`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explanation<L> {
+    severity: Severity,
+    group: Group<L>,
+    notes: Vec<Note<L>>,
 }
 
 #[bon]
-impl<L> Rendered<L> {
-    /// Creates a builder for constructing a [`Rendered`] diagnostic.
+impl<L> Explanation<L> {
+    /// Creates a builder for constructing an [`Explanation`].
     #[builder(finish_fn = build)]
     pub const fn builder(
         #[builder(default = Severity::Error)] severity: Severity,
@@ -115,6 +207,17 @@ impl<L> Rendered<L> {
 }
 
 impl<L> Rendered<L> {
+    /// Private, so that every code comes from [`Codable`].
+    fn new(code: Code, explanation: Explanation<L>) -> Self {
+        let Explanation { severity, group, notes } = explanation;
+        Self { severity, group, notes, code: code.to_string() }
+    }
+
+    /// Retrieves the code of the diagnostic, such as
+    /// `borrowck::conflicting_borrow`.
+    #[must_use]
+    pub fn code(&self) -> &str { &self.code }
+
     /// Retrieves the severity of the diagnostic.
     #[must_use]
     pub const fn severity(&self) -> Severity { self.severity }

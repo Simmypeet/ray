@@ -6,6 +6,7 @@ members = [
     "compiler/base/source_file",
     "compiler/base/hash",
     "compiler/base/diagnostic",
+    "compiler/base/diagnostic_derive",
     "compiler/base/handler",
     "compiler/base/test_input",
     "compiler/base/extend",

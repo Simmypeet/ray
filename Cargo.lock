@@ -1937,9 +1937,20 @@ version = "0.1.0-beta.2"
 dependencies = [
  "bon",
  "derive-new",
+ "linkme",
  "qbice",
+ "rayc_diagnostic_derive",
  "rayc_qbice",
  "rayc_source_file",
+]
+
+[[package]]
+name = "rayc_diagnostic_derive"
+version = "0.1.0-beta.2"
+dependencies = [
+ "proc-macro2 1.0.106",
+ "quote 1.0.44",
+ "syn 2.0.114",
 ]
 
 [[package]]
