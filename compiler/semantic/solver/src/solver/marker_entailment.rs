@@ -2,7 +2,6 @@
 //! like Rust auto traits for types without an explicit rule.
 
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashMap;
 use rayc_ir::get_ir;
 use rayc_semantic_element::{
     all_marker_implementations::get_all_marker_implementations,
@@ -27,58 +26,71 @@ use rayc_type::{
 
 use crate::{
     Solver,
-    explain::{BuiltInMarkerRule, CoroutineSavedLocal, StructuralComponent},
+    explain::{BuiltInMarkerRule, CoroutineSavedLocal, Leaf, Step, StructuralComponent},
+    solver::goal_stack::{ActiveGoal, DEFAULT_MAX_DEPTH, Entered, GoalStack},
 };
 
 mod explain;
 
-/// The answer to a marker goal, ordered weakest to strongest so a goal takes
-/// the weakest answer among its premises.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum MarkerEntailment {
-    /// The goal does not follow.
-    Fails,
+pub use explain::MarkerFailure;
+use explain::RuleAnswer;
 
-    /// The goal could not be decided within the solver's depth limit.
-    Overflow,
+/// The answer to a marker goal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MarkerEntailment {
+    /// The goal follows.
+    Holds,
 
     /// The goal depends on what a coroutine holds, which is not visible to
     /// this solver. It is proved later, by a solver that can see it.
     Deferred,
 
-    /// The goal follows.
-    Holds,
+    /// The goal does not follow, or could not be decided.
+    Fails(MarkerFailure),
 }
 
 impl MarkerEntailment {
     /// Returns whether the goal follows.
     #[must_use]
-    pub const fn holds(self) -> bool { matches!(self, Self::Holds) }
+    pub const fn holds(&self) -> bool { matches!(self, Self::Holds) }
 
-    /// Returns the answer for a goal that follows exactly when `holds` is
-    /// true.
-    #[must_use]
-    pub const fn from_bool(holds: bool) -> Self { if holds { Self::Holds } else { Self::Fails } }
+    const fn strength(&self) -> Strength {
+        match self {
+            Self::Holds => Strength::Holds,
+            Self::Deferred => Strength::Deferred,
+            Self::Fails(failure) => failure.strength(),
+        }
+    }
 }
 
-#[derive(Debug)]
-struct MarkerEntailmentFrame {
-    goal: MarkerPredicate,
-    memo: bool,
-    provisional_result: Option<MarkerEntailment>,
+/// How strong a marker answer is, ordered weakest to strongest so a goal
+/// takes the weakest answer among its premises.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Strength {
+    Fails,
+
+    /// The goal could not be decided within the solver's depth limit.
+    Overflow,
+    Deferred,
+    Holds,
 }
 
-#[derive(Debug)]
-struct ActiveMarkerGoal {
-    depth: usize,
-    goal: MarkerPredicate,
+impl Strength {
+    /// The answer of this strength, with no reason it doesn't hold.
+    const fn into_unexplained(self) -> MarkerEntailment {
+        match self {
+            Self::Fails => MarkerEntailment::Fails(MarkerFailure::unexplained()),
+            Self::Overflow => MarkerEntailment::Fails(MarkerFailure::overflow()),
+            Self::Deferred => MarkerEntailment::Deferred,
+            Self::Holds => MarkerEntailment::Holds,
+        }
+    }
 }
 
 #[derive(Debug)]
 enum EnteredMarkerGoal {
-    Memoized(MarkerEntailment),
-    Provisional(MarkerEntailment),
-    Active(ActiveMarkerGoal),
+    Answered(MarkerEntailment),
+    Active(ActiveGoal<MarkerPredicate>),
 }
 
 /// The rule that decides a marker goal, with its premises not yet
@@ -124,81 +136,53 @@ pub enum CoroutineSavedLocalsVisibility {
 }
 
 /// State shared by marker goals solved with the same givens.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct MarkerEntailmentState {
-    active_goals: Vec<MarkerEntailmentFrame>,
-    memo: FxHashMap<MarkerPredicate, MarkerEntailment>,
+    goals: GoalStack<MarkerPredicate, MarkerEntailment, Strength>,
     visibility: CoroutineSavedLocalsVisibility,
+
+    /// Whether answers carry why they don't hold.
+    explaining: bool,
 }
 
 impl MarkerEntailmentState {
     #[must_use]
     pub fn new(visibility: CoroutineSavedLocalsVisibility) -> Self {
-        Self { active_goals: Vec::new(), memo: FxHashMap::default(), visibility }
+        Self { goals: GoalStack::new(DEFAULT_MAX_DEPTH), visibility, explaining: false }
     }
 
-    /// Returns whether a marker goal is being proved.
-    const fn has_active_goal(&self) -> bool { !self.active_goals.is_empty() }
-
-    fn enter_goal(&mut self, goal: MarkerPredicate) -> EnteredMarkerGoal {
-        // Reuse only results that completed outside an unstable cyclic path.
-        if let Some(result) = self.memo.get(&goal).copied() {
-            return EnteredMarkerGoal::Memoized(result);
-        }
-
-        // A repeated active goal reads the cyclic root's provisional value,
-        // initially `Holds` for a coinductive proof. Each revision can only
-        // lower it, so the fixpoint loop ends. Descendants depend on that
-        // provisional value and therefore cannot be memoized independently.
-        if let Some(cycle_start) = self.active_goals.iter().position(|frame| frame.goal == goal) {
-            let result = *self.active_goals[cycle_start]
-                .provisional_result
-                .get_or_insert(MarkerEntailment::Holds);
-            for frame in &mut self.active_goals[cycle_start + 1..] {
-                frame.memo = false;
-            }
-            return EnteredMarkerGoal::Provisional(result);
-        }
-
-        let active = ActiveMarkerGoal { depth: self.active_goals.len(), goal: goal.clone() };
-        self.active_goals.push(MarkerEntailmentFrame {
-            goal,
-            memo: true,
-            provisional_result: None,
-        });
-        EnteredMarkerGoal::Active(active)
-    }
-
-    /// Updates a changed provisional value while keeping its frame active for
-    /// another evaluation of the same goal.
-    fn update_provisional_result(
+    fn enter_goal(
         &mut self,
-        active: &ActiveMarkerGoal,
-        result: MarkerEntailment,
-    ) -> bool {
-        let ActiveMarkerGoal { depth, goal } = active;
-        assert_eq!(depth + 1, self.active_goals.len(), "marker goals must leave in stack order");
-        let frame = &mut self.active_goals[*depth];
-        assert_eq!(&frame.goal, goal, "the active marker goal token must match the stack");
+        goal: MarkerPredicate,
+        introduced_by: Option<Step>,
+    ) -> EnteredMarkerGoal {
+        match self.goals.enter(goal, introduced_by) {
+            Entered::Memoized(answer) => EnteredMarkerGoal::Answered(answer),
 
-        if let Some(provisional) = frame.provisional_result
-            && provisional != result
-        {
-            frame.provisional_result = Some(result);
-            true
-        } else {
-            false
+            // a repeated goal reads the provisional answer of the goal it
+            // repeats: `Holds` for a coinductive proof, only lowered after
+            Entered::Repeated(start) => {
+                let provisional = self.goals.provisional(start, Strength::Holds);
+                EnteredMarkerGoal::Answered(provisional.into_unexplained())
+            }
+
+            Entered::TooDeep => EnteredMarkerGoal::Answered(Strength::Overflow.into_unexplained()),
+            Entered::Active(active) => EnteredMarkerGoal::Active(active),
         }
     }
 
-    fn complete_goal(&mut self, active: ActiveMarkerGoal, result: MarkerEntailment) {
-        let ActiveMarkerGoal { depth, goal } = active;
-        assert_eq!(depth + 1, self.active_goals.len(), "marker goals must leave in stack order");
-        let frame = self.active_goals.pop().expect("an active marker goal must be present");
-        assert_eq!(frame.goal, goal, "the active marker goal token must match the stack");
-        if frame.memo {
-            self.memo.insert(goal, result);
-        }
+    /// Explains the answers from now on, solving the memoized ones that don't
+    /// hold again.
+    fn start_explaining(&mut self) {
+        assert!(self.goals.is_empty(), "a marker goal is explained between root goals");
+        self.goals.forget(MarkerEntailment::holds);
+        self.explaining = true;
+    }
+
+    /// Stops explaining, forgetting the explained answers.
+    fn stop_explaining(&mut self) {
+        self.goals.forget(MarkerEntailment::holds);
+        self.explaining = false;
     }
 }
 
@@ -210,7 +194,7 @@ impl Solver {
         predicate: MarkerPredicate,
     ) -> MarkerEntailment {
         let goal = self.normalize_marker_goal(predicate).await;
-        self.evaluate_marker_goal(goal).await
+        self.evaluate_marker_goal(goal, None).await
     }
 
     /// Returns `goal` with its implementor normalized, which is the form the
@@ -220,12 +204,14 @@ impl Solver {
         MarkerPredicate::new(goal.marker_id(), implementor)
     }
 
-    async fn evaluate_marker_goal(&mut self, goal: MarkerPredicate) -> MarkerEntailment {
-        let goal = self.normalize_marker_goal(goal).await;
-        let active = match self.marker_entailment.enter_goal(goal.clone()) {
-            EnteredMarkerGoal::Memoized(result) | EnteredMarkerGoal::Provisional(result) => {
-                return result;
-            }
+    /// Evaluates a normalized goal, entered through `introduced_by`.
+    async fn evaluate_marker_goal(
+        &mut self,
+        goal: MarkerPredicate,
+        introduced_by: Option<Step>,
+    ) -> MarkerEntailment {
+        let active = match self.marker_entailment.enter_goal(goal.clone(), introduced_by) {
+            EnteredMarkerGoal::Answered(answer) => return answer,
             EnteredMarkerGoal::Active(active) => active,
         };
 
@@ -233,28 +219,34 @@ impl Solver {
         // result. It is complete only when one evaluation reproduces that
         // value.
         loop {
-            let result = Box::pin(self.prove_active_marker_goal(&goal)).await;
-            if self.marker_entailment.update_provisional_result(&active, result) {
-                // try again until fixpoint is reached
+            let answer = Box::pin(self.prove_active_marker_goal(&goal)).await;
+            if self.marker_entailment.goals.revise(&active, &answer.strength()) {
                 continue;
             }
 
-            self.marker_entailment.complete_goal(active, result);
-            return result;
+            self.marker_entailment.goals.complete(active, answer.clone());
+            return answer;
         }
     }
 
-    /// Returns the rule that decides `goal`, shared by evaluation and the
-    /// witness search so they cannot disagree.
+    /// Normalizes and evaluates a premise, entered through `step`.
+    async fn evaluate_marker_premise(
+        &mut self,
+        step: Step,
+        premise: MarkerPredicate,
+        answer: &mut RuleAnswer,
+    ) {
+        let premise = self.normalize_marker_goal(premise).await;
+        let premise = self.evaluate_marker_goal(premise, Some(step)).await;
+        answer.require(step, premise);
+    }
+
+    /// Returns the rule that decides `goal`.
     async fn marker_rule(&mut self, goal: &MarkerPredicate) -> MarkerRule {
-        // The compiler decides these goals itself, before any given is
-        // consulted, so a given cannot override them.
         if let Some(rule) = self.built_in_copy_rule(goal).await {
             return rule;
         }
 
-        // A matching visible predicate is a leaf proof. Equality is checked
-        // without allowing entailment to bind either side.
         let matching_givens = self
             .givens()
             .filter_map(PredicateKind::as_marker)
@@ -270,8 +262,6 @@ impl Solver {
             }
         }
 
-        // An explicit implementation replaces the synthesized structural rule
-        // for its constructor and contributes its substituted marker premises.
         if let Some(rule) = self.explicit_marker_rule(goal).await {
             return rule;
         }
@@ -312,52 +302,53 @@ impl Solver {
     }
 
     async fn prove_active_marker_goal(&mut self, goal: &MarkerPredicate) -> MarkerEntailment {
+        let mut answer = self.rule_answer();
+
         // The goal takes the weakest answer among the premises of its rule.
-        // Every premise is evaluated, even after one fails, as before the
-        // rule was selected separately.
+        // Every premise is evaluated, even after one fails.
         match self.marker_rule(goal).await {
-            MarkerRule::Holds => MarkerEntailment::Holds,
-            MarkerRule::CoroutineDeferred => MarkerEntailment::Deferred,
-            MarkerRule::BuiltIn(_) | MarkerRule::Negative(_) | MarkerRule::Opaque => {
-                MarkerEntailment::Fails
+            MarkerRule::Holds => {}
+            MarkerRule::CoroutineDeferred => answer.defer(),
+            MarkerRule::BuiltIn(rule) => answer.fail(Leaf::BuiltIn(rule)),
+            MarkerRule::Negative(implementation_id) => {
+                answer.fail(Leaf::NegativeImplementation(implementation_id));
             }
-            MarkerRule::Explicit { premises, .. } => {
-                let mut entailed = MarkerEntailment::Holds;
+            MarkerRule::Opaque => answer.fail(Leaf::Opaque),
+            MarkerRule::Explicit { implementation_id, premises } => {
+                let step = Step::MarkerImplementationPremise { implementation_id };
+
                 for premise in premises {
-                    entailed = entailed.min(self.evaluate_marker_premise(premise).await);
+                    self.evaluate_explicit_premise(step, premise, &mut answer).await;
                 }
-                entailed
             }
             MarkerRule::Structural(premises) => {
-                let mut entailed = MarkerEntailment::Holds;
-                for (_, premise) in premises {
-                    entailed = entailed.min(self.evaluate_marker_goal(premise).await);
+                for (component, premise) in premises {
+                    let step = Step::Structural(component);
+                    self.evaluate_marker_premise(step, premise, &mut answer).await;
                 }
-                entailed
             }
         }
+
+        answer.into_entailment(goal)
     }
 
-    /// Evaluates one premise of an explicit marker implementation.
-    async fn evaluate_marker_premise(&mut self, premise: PredicateKind) -> MarkerEntailment {
+    async fn evaluate_explicit_premise(
+        &mut self,
+        step: Step,
+        premise: PredicateKind,
+        answer: &mut RuleAnswer,
+    ) {
         match premise {
-            PredicateKind::Marker(predicate) => self.evaluate_marker_goal(predicate).await,
+            PredicateKind::Marker(predicate) => {
+                self.evaluate_marker_premise(step, predicate, answer).await;
+            }
 
             // TODO: we'll have to properly investigate this.
             // Sometimes, these predicates are specified because
             // it has to conform to a where-clause requirement
             // when naming the marker head.
-
-            // Lifetimes never decide marker entailment, so
-            // an outlives premise, such as a bound implied by
-            // the implementor, is not checked here.
-            // An agreement is implied by naming the head, which is checked
-            // where it's named.
-            PredicateKind::Outlives(_) | PredicateKind::Agreement(_) => MarkerEntailment::Holds,
-
-            // shouldn't happen because marker implementation predicates can only
-            // be marker predicates
-            PredicateKind::AssociatedTypeEquality(_) => MarkerEntailment::Fails,
+            PredicateKind::Outlives(_) | PredicateKind::Agreement(_) => {}
+            PredicateKind::AssociatedTypeEquality(_) => answer.fail(Leaf::Unexplained),
         }
     }
 

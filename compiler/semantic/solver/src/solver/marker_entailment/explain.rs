@@ -1,157 +1,188 @@
-//! The shortest failing chain of premises for a marker goal, searched only
-//! after failure so goals that hold cost nothing extra.
+//! Why a marker goal doesn't hold, carried in its answer while it's
+//! explained: the shortest chain of failing premises.
 
-use rayc_hash::FxHashSet;
-use rayc_type::where_clause::{MarkerPredicate, PredicateKind};
+use std::cmp::Ordering;
 
-use super::MarkerRule;
+use rayc_type::where_clause::MarkerPredicate;
+
+use super::{MarkerEntailment, Strength};
 use crate::{
     Solver,
     explain::{Goal, Leaf, ProofFailure, Reason, Step, StructuralComponent},
 };
 
-/// The most goals the search visits before it gives up. A type with
-/// polymorphic recursion has a new premise at every level.
-const MAX_VISITED_GOALS: usize = 256;
+/// Why a marker goal doesn't follow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkerFailure(MarkerFailureImpl);
 
-/// A goal the search reached, with the goal it was reached from, by index,
-/// and the step between them.
-struct Visited {
-    goal: MarkerPredicate,
-    parent: Option<(usize, Step)>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MarkerFailureImpl {
+    /// Why is kept only while it's explained.
+    Unsatisfied(Option<Box<Explained>>),
+
+    /// The goal could not be decided within the solver's depth limit.
+    Overflow,
+}
+
+/// The shortest chain of failing goals, ending at one that fails on its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Explained {
+    /// The goals in the chain, counted before closure captures collapse.
+    length: usize,
+    failure: ProofFailure,
+}
+
+impl MarkerFailure {
+    /// A failure whose reason isn't kept, or a repeated goal's.
+    pub(super) const fn unexplained() -> Self { Self(MarkerFailureImpl::Unsatisfied(None)) }
+
+    pub(super) const fn overflow() -> Self { Self(MarkerFailureImpl::Overflow) }
+
+    pub(super) const fn strength(&self) -> Strength {
+        match self.0 {
+            MarkerFailureImpl::Unsatisfied(_) => Strength::Fails,
+            MarkerFailureImpl::Overflow => Strength::Overflow,
+        }
+    }
+}
+
+impl MarkerEntailment {
+    /// Returns why the goal doesn't follow, if it's explained.
+    fn into_explained(self) -> Option<Box<Explained>> {
+        match self {
+            Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(explained))) => explained,
+            Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow))
+            | Self::Deferred
+            | Self::Holds => None,
+        }
+    }
+
+    /// Explains why the root goal `root` has this answer, or `None` when it
+    /// holds.
+    fn into_root_failure(self, root: MarkerPredicate, max_depth: usize) -> Option<ProofFailure> {
+        let leaf = match self {
+            Self::Holds => return None,
+            Self::Deferred => Leaf::Unexplained,
+            Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow)) => {
+                Leaf::Overflow { limit: max_depth }
+            }
+            Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(Some(explained)))) => {
+                return Some(explained.failure);
+            }
+
+            // a repeated goal reads `Holds` first, so a failure starts at a goal
+            // that fails on its own
+            Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(None))) => {
+                unreachable!("a failing marker goal must be explained");
+            }
+        };
+        Some(ProofFailure::new(Goal::Marker(root), Reason::Leaf(leaf)))
+    }
+}
+
+impl Explained {
+    /// Explains the goal that requires this one through `step`.
+    fn into_premise_reason(self, step: Step) -> (usize, Reason) {
+        let Self { length, failure } = self;
+        let (goal, reason) = failure.into_parts();
+
+        // the tuple of a closure's captures isn't written in source, so the
+        // closure requires the capture directly
+        if step == Step::Structural(StructuralComponent::ClosureCaptures)
+            && let Reason::Requires {
+                step: Step::Structural(StructuralComponent::TupleElement(capture)),
+                failure,
+            } = reason
+        {
+            let step = Step::Structural(StructuralComponent::ClosureCapture(capture));
+            return (length + 1, Reason::Requires { step, failure });
+        }
+
+        let failure = Box::new(ProofFailure::new(goal, reason));
+        (length + 1, Reason::Requires { step, failure })
+    }
+}
+
+/// The weakest answer among the premises of a goal's rule, with the shortest
+/// reason for it while explaining.
+#[derive(Debug)]
+pub(super) struct RuleAnswer {
+    strength: Strength,
+    reason: Option<(usize, Reason)>,
+    explaining: bool,
+}
+
+impl RuleAnswer {
+    /// Fails the goal for a reason of its own.
+    pub(super) fn fail(&mut self, leaf: Leaf) {
+        let reason = self.explaining.then_some((1, Reason::Leaf(leaf)));
+        self.meet(Strength::Fails, reason);
+    }
+
+    pub(super) fn defer(&mut self) { self.meet(Strength::Deferred, None); }
+
+    /// Requires `premise`, entered through `step`.
+    pub(super) fn require(&mut self, step: Step, premise: MarkerEntailment) {
+        let strength = premise.strength();
+        let reason = premise.into_explained().map(|explained| explained.into_premise_reason(step));
+        self.meet(strength, reason);
+    }
+
+    pub(super) fn into_entailment(self, goal: &MarkerPredicate) -> MarkerEntailment {
+        match self.strength {
+            Strength::Fails => {
+                let explained = self.reason.map(|(length, reason)| {
+                    let failure = ProofFailure::new(Goal::Marker(goal.clone()), reason);
+                    Box::new(Explained { length, failure })
+                });
+                MarkerEntailment::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(explained)))
+            }
+
+            // only a goal that fails on its own has a reason
+            Strength::Overflow | Strength::Deferred | Strength::Holds => {
+                self.strength.into_unexplained()
+            }
+        }
+    }
+
+    /// Takes the weaker answer, and the shorter reason of equal ones.
+    fn meet(&mut self, strength: Strength, reason: Option<(usize, Reason)>) {
+        match strength.cmp(&self.strength) {
+            Ordering::Less => {
+                self.strength = strength;
+                self.reason = reason;
+            }
+            Ordering::Equal => {
+                if let Some((length, _)) = &reason
+                    && self.reason.as_ref().is_none_or(|(shortest, _)| length < shortest)
+                {
+                    self.reason = reason;
+                }
+            }
+            Ordering::Greater => {}
+        }
+    }
 }
 
 impl Solver {
     /// Explains why `predicate` does not hold by the shortest failing chain of
     /// premises, or `None` when it holds.
     pub async fn explain_marker(&mut self, predicate: MarkerPredicate) -> Option<ProofFailure> {
-        assert!(
-            !self.marker_entailment.has_active_goal(),
-            "a marker goal is explained between root goals"
-        );
-
         let root = self.normalize_marker_goal(predicate).await;
-        let answer = self.evaluate_marker_goal(root.clone()).await;
-        if answer.holds() {
-            return None;
+
+        self.marker_entailment.start_explaining();
+        let answer = self.evaluate_marker_goal(root.clone(), None).await;
+        self.marker_entailment.stop_explaining();
+
+        answer.into_root_failure(root, self.marker_entailment.goals.max_depth())
+    }
+
+    /// Starts deciding a goal, which holds until a premise says otherwise.
+    pub(super) const fn rule_answer(&self) -> RuleAnswer {
+        RuleAnswer {
+            strength: Strength::Holds,
+            reason: None,
+            explaining: self.marker_entailment.explaining,
         }
-
-        // Search breadth first, so the first goal that fails on its own ends
-        // the shortest chain. A goal reached again was already reached on a
-        // chain no longer than this one, so one set of seen goals is enough,
-        // and the search never follows a cycle.
-        let mut visited = vec![Visited { goal: root.clone(), parent: None }];
-        let mut seen = FxHashSet::from_iter([root]);
-        let mut next = 0;
-        while next < visited.len() && next < MAX_VISITED_GOALS {
-            let goal = visited[next].goal.clone();
-            let premises = match self.marker_rule(&goal).await {
-                MarkerRule::BuiltIn(rule) => {
-                    return Some(witness(&visited, next, Leaf::BuiltIn(rule)));
-                }
-                MarkerRule::Negative(implementation_id) => {
-                    return Some(witness(
-                        &visited,
-                        next,
-                        Leaf::NegativeImplementation(implementation_id),
-                    ));
-                }
-                MarkerRule::Opaque => return Some(witness(&visited, next, Leaf::Opaque)),
-                MarkerRule::Explicit { implementation_id, premises } => {
-                    // An equality premise is rejected where the
-                    // implementation is declared, and always fails here.
-                    if premises.iter().any(|premise| premise.as_equality().is_some()) {
-                        return Some(witness(&visited, next, Leaf::Unexplained));
-                    }
-
-                    premises
-                        .into_iter()
-                        .filter_map(|premise| match premise {
-                            PredicateKind::Marker(premise) => Some((
-                                Step::MarkerImplementationPremise { implementation_id },
-                                premise,
-                            )),
-
-                            // An outlives or agreement premise always holds.
-                            PredicateKind::Outlives(_)
-                            | PredicateKind::Agreement(_)
-                            | PredicateKind::AssociatedTypeEquality(_) => None,
-                        })
-                        .collect()
-                }
-                MarkerRule::Structural(premises) => premises
-                    .into_iter()
-                    .map(|(component, premise)| (Step::Structural(component), premise))
-                    .collect::<Vec<_>>(),
-
-                // Technically, MarkerRule::CoroutineDeferred should not appear here
-                MarkerRule::Holds | MarkerRule::CoroutineDeferred => Vec::new(),
-            };
-
-            // Follow only the premises with the same answer as the root:
-            // one of them is why this goal has it.
-            for (step, premise) in premises {
-                let premise = self.normalize_marker_goal(premise).await;
-                if !seen.insert(premise.clone()) {
-                    continue;
-                }
-                if self.evaluate_marker_goal(premise.clone()).await == answer {
-                    visited.push(Visited { goal: premise, parent: Some((next, step)) });
-                }
-            }
-
-            next += 1;
-        }
-
-        // Every goal that fails has a premise that fails, or fails on its
-        // own, so only the budget ends the search without a leaf.
-        debug_assert!(next == MAX_VISITED_GOALS, "a failing marker goal must have a witness");
-        Some(witness(&visited, 0, Leaf::Unexplained))
     }
-}
-
-/// Builds the chain from the root goal to the visited goal at `end`, which
-/// fails for `leaf`.
-fn witness(visited: &[Visited], end: usize, leaf: Leaf) -> ProofFailure {
-    // Collect the chain from its end up to the root, each goal with the step
-    // into it.
-    let mut chain = Vec::new();
-    let mut index = Some(end);
-    while let Some(current) = index {
-        let Visited { goal, parent } = &visited[current];
-        chain.push((goal.clone(), parent.map(|(_, step)| step)));
-        index = parent.map(|(parent, _)| parent);
-    }
-    chain.reverse();
-
-    // A closure stores the tuple of its captures, which is not written in
-    // source. When the tuple is structural too, the chain goes from the
-    // closure to the capture directly.
-    let mut index = 1;
-    while index + 1 < chain.len() {
-        if let (
-            Some(Step::Structural(StructuralComponent::ClosureCaptures)),
-            Some(Step::Structural(StructuralComponent::TupleElement(capture))),
-        ) = (chain[index].1, chain[index + 1].1)
-        {
-            chain.remove(index);
-            chain[index].1 = Some(Step::Structural(StructuralComponent::ClosureCapture(capture)));
-        }
-        index += 1;
-    }
-
-    // Nest the failures from the leaf up, each goal requiring the next.
-    let mut chain = chain.into_iter().rev();
-    let (goal, mut step) = chain.next().expect("the chain has at least the root goal");
-    let mut failure = ProofFailure::new(Goal::Marker(goal), Reason::Leaf(leaf));
-    for (goal, parent_step) in chain {
-        let step_into = step.expect("only the root goal has no step into it");
-        failure = ProofFailure::new(Goal::Marker(goal), Reason::Requires {
-            step: step_into,
-            failure: Box::new(failure),
-        });
-        step = parent_step;
-    }
-
-    failure
 }

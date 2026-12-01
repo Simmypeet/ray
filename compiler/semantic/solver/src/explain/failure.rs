@@ -38,6 +38,9 @@ impl ProofFailure {
     #[must_use]
     pub const fn reason(&self) -> &Reason { &self.reason }
 
+    #[must_use]
+    pub(crate) fn into_parts(self) -> (Goal, Reason) { (self.goal, self.reason) }
+
     /// Returns the failure of the innermost part of a compiler-built
     /// dictionary, which is what actually failed, or `self` otherwise.
     #[must_use]

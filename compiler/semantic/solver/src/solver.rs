@@ -16,16 +16,22 @@ use crate::{
     inference_generator::{CountingInferenceGenerator, InferenceGenerator},
     outlives::{OutlivesEnvironment, get_outlives_environment},
     solver::{
-        instance_resolution_state::{InstanceResolutionLimits, InstanceResolutionState},
+        instance_resolution::{InstanceResolutionLimits, InstanceResolutionState},
         marker_entailment::MarkerEntailmentState,
     },
     ty_relate::Step,
 };
 
-mod instance_resolution_state;
+mod goal_stack;
+mod instance_resolution;
 mod marker_entailment;
 
-pub use marker_entailment::{CoroutineSavedLocalsVisibility, MarkerEntailment};
+pub use instance_resolution::{
+    Explained, InstanceResolutionCycle, InstanceResolutionError, InstanceResolutionFrame,
+    InstanceResolutionLimit, InstanceResolutionObligation, InstanceResolutionResult,
+    ResolvedInstance,
+};
+pub use marker_entailment::{CoroutineSavedLocalsVisibility, MarkerEntailment, MarkerFailure};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TyRelatingEnvironment {
