@@ -10,7 +10,7 @@ expression: snapshot
  6 │ struct shapes:
    │        ^^^^^^
    ┆ [error][symbol_impl::item_redefinition]: symbol `shapes` is already defined in the scope `main`
-   ┆   ╭▸ compiler/e2e/test/check/module/module_redefinition/main.ray:6:8
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/table/fixtures/check/module_redefinition/main.ray:6:8
    ┆   │
    ┆ 1 │ module shapes:
    ┆   │        ────── symbol `shapes` is already defined here

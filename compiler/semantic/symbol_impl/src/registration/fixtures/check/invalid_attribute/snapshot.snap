@@ -1,0 +1,28 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Error: the attribute is repeated.
+ 2 │ @linear
+ 3 │ @linear
+   │ ^^^^^^^
+   ┆ [error][symbol_impl::invalid_attribute]: attribute `@linear` is specified more than once
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/invalid_attribute/main.ray:3:1
+   ┆   │
+   ┆ 3 │ @linear
+   ┆   ╰╴━━━━━━━
+   ┆
+ 4 │ struct Twice:
+ 5 │     fd: int32
+ 6 │
+ 7 │ # Error: the attribute is not known.
+ 8 │ @inline
+   │ ^^^^^^^
+   ┆ [error][symbol_impl::invalid_attribute]: unknown attribute `@inline`
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/invalid_attribute/main.ray:8:1
+   ┆   │
+   ┆ 8 │ @inline
+   ┆   ╰╴━━━━━━━
+   ┆
+ 9 │ struct Unknown:
+10 │     fd: int32

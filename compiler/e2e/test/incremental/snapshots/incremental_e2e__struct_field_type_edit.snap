@@ -1,6 +1,5 @@
 ---
 source: compiler/e2e/test/incremental/mod.rs
-assertion_line: 91
 expression: checked.snapshot
 input_file: compiler/e2e/test/incremental/scenarios/struct_field_type_edit.ray.j2
 ---
@@ -33,10 +32,10 @@ along users [2, 4, 6, 8]:
       rayc_ir:
         Key linear in recomputed changed, dirtied edges
       rayc_ir_builder:
-        query::BuildIR               linear in recomputed changed, dirtied edges
-        query::EntailDeferredMarkers linear in recomputed unchanged, dirtied edges
-        query::SingleRenderedKey     linear in recomputed unchanged, dirtied edges
-        query::RenderedKey           linear in dirtied edges
+        query::BuildIR                         linear in recomputed changed, dirtied edges
+        deferred_marker::EntailDeferredMarkers linear in recomputed unchanged, dirtied edges
+        query::SingleRenderedKey               linear in recomputed unchanged, dirtied edges
+        query::RenderedKey                     linear in dirtied edges
       rayc_typed_ast:
         Key linear in recomputed changed, dirtied edges
       rayc_typed_ast_builder:

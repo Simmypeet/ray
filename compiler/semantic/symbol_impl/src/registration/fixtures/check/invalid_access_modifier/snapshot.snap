@@ -11,7 +11,7 @@ expression: snapshot
  7 │     pub type Output = int32
    │     ^^^
    ┆ [error][symbol_impl::invalid_access_modifier]: an instance member cannot have an access modifier
-   ┆   ╭▸ compiler/e2e/test/check/access/invalid_access_modifier/main.ray:7:5
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/invalid_access_modifier/main.ray:7:5
    ┆   │
    ┆ 7 │     pub type Output = int32
    ┆   │     ━━━
@@ -21,7 +21,7 @@ expression: snapshot
  8 │     pub def show(value: int32) -> int32:
    │     ^^^
    ┆ [error][symbol_impl::invalid_access_modifier]: an instance member cannot have an access modifier
-   ┆   ╭▸ compiler/e2e/test/check/access/invalid_access_modifier/main.ray:8:5
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/invalid_access_modifier/main.ray:8:5
    ┆   │
    ┆ 8 │     pub def show(value: int32) -> int32:
    ┆   │     ━━━
@@ -37,7 +37,7 @@ expression: snapshot
 15 │ pub impl Plain for int32
    │ ^^^
    ┆ [error][symbol_impl::invalid_access_modifier]: a marker implementation cannot have an access modifier
-   ┆    ╭▸ compiler/e2e/test/check/access/invalid_access_modifier/main.ray:15:1
+   ┆    ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/invalid_access_modifier/main.ray:15:1
    ┆    │
    ┆ 15 │ pub impl Plain for int32
    ┆    │ ━━━

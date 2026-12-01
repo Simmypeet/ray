@@ -21,30 +21,5 @@ expression: snapshot
  7 │     def drop(self: Handle):
  8 │         core.NoDrop { value = move self }
  9 │
-10 │ # Error: the attribute is repeated.
-11 │ @linear
-12 │ @linear
-   │ ^^^^^^^
-   ┆ [error][symbol_impl::invalid_attribute]: attribute `@linear` is specified more than once
-   ┆    ╭▸ compiler/e2e/test/check/semantic/linear_struct_declaration/main.ray:12:1
-   ┆    │
-   ┆ 12 │ @linear
-   ┆    ╰╴━━━━━━━
-   ┆
-13 │ struct Twice:
-14 │     fd: int32
-15 │
-16 │ # Error: the attribute is not known.
-17 │ @inline
-   │ ^^^^^^^
-   ┆ [error][symbol_impl::invalid_attribute]: unknown attribute `@inline`
-   ┆    ╭▸ compiler/e2e/test/check/semantic/linear_struct_declaration/main.ray:17:1
-   ┆    │
-   ┆ 17 │ @inline
-   ┆    ╰╴━━━━━━━
-   ┆
-18 │ struct Unknown:
-19 │     fd: int32
-20 │
-21 │ def main() -> int32:
-22 │     return 0
+10 │ def main() -> int32:
+11 │     return 0

@@ -6,7 +6,7 @@ expression: snapshot
 2 │ marker Send
   │        ^^^^
   ┆ [error][symbol_impl::item_redefinition]: symbol `Send` is already defined in the scope `main`
-  ┆   ╭▸ compiler/e2e/test/check/semantic/marker_registration/main.ray:2:8
+  ┆   ╭▸ compiler/semantic/symbol_impl/src/table/fixtures/check/marker_redefinition/main.ray:2:8
   ┆   │
   ┆ 1 │ marker Send
   ┆   │        ──── symbol `Send` is already defined here
