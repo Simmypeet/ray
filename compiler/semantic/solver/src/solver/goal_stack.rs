@@ -11,13 +11,13 @@ use crate::explain::Step;
 pub const DEFAULT_MAX_DEPTH: usize = 64;
 
 #[derive(Debug)]
-struct Frame<G, A> {
+struct Frame<G, P> {
     goal: G,
     introduced_by: Option<Step>,
 
     /// Cleared when the answer depends on the path to the goal.
     memo: bool,
-    provisional: Option<A>,
+    provisional: Option<P>,
 }
 
 /// The result of entering a goal.
@@ -46,15 +46,16 @@ impl<G> ActiveGoal<G> {
     pub const fn is_root(&self) -> bool { self.depth == 0 }
 }
 
-/// The stack of goals being proved and the memo of completed ones.
+/// The stack of goals being proved and the memo of completed ones, with `P`
+/// the provisional answer a repeated goal reads.
 #[derive(Debug)]
-pub struct GoalStack<G, A> {
-    frames: Vec<Frame<G, A>>,
+pub struct GoalStack<G, A, P = ()> {
+    frames: Vec<Frame<G, P>>,
     memo: FxHashMap<G, A>,
     max_depth: usize,
 }
 
-impl<G: Clone + Eq + Hash, A: Clone + PartialEq> GoalStack<G, A> {
+impl<G: Clone + Eq + Hash, A: Clone, P: Clone + PartialEq> GoalStack<G, A, P> {
     #[must_use]
     pub fn new(max_depth: usize) -> Self {
         Self { frames: Vec::new(), memo: FxHashMap::default(), max_depth }
@@ -110,17 +111,17 @@ impl<G: Clone + Eq + Hash, A: Clone + PartialEq> GoalStack<G, A> {
 
     /// Returns the provisional answer of the goal at `start`, assuming
     /// `initial` first.
-    pub fn provisional(&mut self, start: CycleStart, initial: A) -> A {
+    pub fn provisional(&mut self, start: CycleStart, initial: P) -> P {
         self.frames[start.0].provisional.get_or_insert(initial).clone()
     }
 
-    /// Replaces a provisional answer that `answer` revises, returning whether
+    /// Replaces a provisional answer that `revised` revises, returning whether
     /// it did and the goal must be proved again.
-    pub fn revise(&mut self, active: &ActiveGoal<G>, answer: &A) -> bool {
+    pub fn revise(&mut self, active: &ActiveGoal<G>, revised: &P) -> bool {
         let frame = self.top(active);
         match &mut frame.provisional {
-            Some(provisional) if provisional != answer => {
-                *provisional = answer.clone();
+            Some(provisional) if provisional != revised => {
+                *provisional = revised.clone();
                 true
             }
             Some(_) | None => false,
@@ -141,7 +142,7 @@ impl<G: Clone + Eq + Hash, A: Clone + PartialEq> GoalStack<G, A> {
         self.memo.retain(|_, answer| keep(answer));
     }
 
-    fn top(&mut self, active: &ActiveGoal<G>) -> &mut Frame<G, A> {
+    fn top(&mut self, active: &ActiveGoal<G>) -> &mut Frame<G, P> {
         assert_eq!(active.depth + 1, self.frames.len(), "goals must leave in stack order");
         let frame = self.frames.last_mut().expect("an active goal must be present");
         assert!(frame.goal == active.goal, "the active goal token must match the stack");
