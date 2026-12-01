@@ -205,7 +205,7 @@ pub trait AbstractTree:
     fn parse(
         tree: &rayc_lexical::tree::Tree,
         interner: &impl Interner,
-    ) -> (Option<Self>, Vec<error::Error>) {
+    ) -> (Option<Self>, Vec<error::UnexpectedSyntax>) {
         let mut cache = cache::Cache::default();
         let mut state = state::State::new(tree, &mut cache, interner);
 

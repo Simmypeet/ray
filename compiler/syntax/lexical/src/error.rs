@@ -4,14 +4,16 @@
 use derive_more::From;
 use enum_as_inner::EnumAsInner;
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::AbsoluteSpan;
 
 use crate::tree::DelimiterKind;
 
 /// The delimiter is not closed by its corresponding closing pair.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct UndelimitedDelimiter {
     /// The span of the opening delimiter.
     pub opening_span: AbsoluteSpan,
@@ -20,9 +22,9 @@ pub struct UndelimitedDelimiter {
     pub delimiter: DelimiterKind,
 }
 
-impl Report for UndelimitedDelimiter {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UndelimitedDelimiter {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.opening_span,
                 Some(format!("need to be cloesd with `{}` pair", match self.delimiter {
@@ -38,15 +40,17 @@ impl Report for UndelimitedDelimiter {
 }
 
 /// The source code contains an unterminated string literal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct UnterminatedStringLiteral {
     /// The span of the unclosed double quote that starts the string literal.
     pub span: AbsoluteSpan,
 }
 
-impl Report for UnterminatedStringLiteral {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UnterminatedStringLiteral {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.span,
                 Some("need to be closed with a double quote".to_string()),
@@ -57,15 +61,17 @@ impl Report for UnterminatedStringLiteral {
 }
 
 /// The source code contains an invalid escape sequence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct InvalidEscapeSequence {
     /// The span of the invalid escape sequence (including the backslash).
     pub span: AbsoluteSpan,
 }
 
-impl Report for InvalidEscapeSequence {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidEscapeSequence {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(self.span, None))
             .message("found an invalid escape sequence")
             .build()
@@ -83,7 +89,9 @@ pub struct AvailableIndentation {
 }
 
 /// Found a token in an invalid indentation level.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct InvalidIndentation {
     /// The span of the invalid indentation.
     pub span: AbsoluteSpan,
@@ -95,9 +103,9 @@ pub struct InvalidIndentation {
     pub available_indentations: Vec<AvailableIndentation>,
 }
 
-impl Report for InvalidIndentation {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidIndentation {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.span,
                 Some(format!("found {} space(s)", self.found_indentation)),
@@ -122,7 +130,9 @@ impl Report for InvalidIndentation {
 }
 
 /// A new indentation level was expected, but the source code does not
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct ExpectIndentation {
     /// The span of the expected indentation.
     pub span: AbsoluteSpan,
@@ -131,9 +141,9 @@ pub struct ExpectIndentation {
     pub indentation_start: AbsoluteSpan,
 }
 
-impl Report for ExpectIndentation {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for ExpectIndentation {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(self.span, Some("this is not indented".to_string())))
             .message("expect an indentation")
             .help_message("add spaces before this to indent")
@@ -146,7 +156,9 @@ impl Report for ExpectIndentation {
 }
 
 /// The source code contains an invalid new indentation level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct InvalidNewIndentationLevel {
     /// The span of the invalid new indentation level.
     pub span: AbsoluteSpan,
@@ -161,9 +173,9 @@ pub struct InvalidNewIndentationLevel {
     pub found_indentation: usize,
 }
 
-impl Report for InvalidNewIndentationLevel {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for InvalidNewIndentationLevel {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.span,
                 Some(format!(
@@ -183,7 +195,9 @@ impl Report for InvalidNewIndentationLevel {
 
 /// The closing delimiter (e.g. `)`, `}`, or `]`) was found without any prior
 /// opening delimiter (e.g. `(`, `{`, or `[`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct UnexpectedClosingDelimiter {
     /// The span of the closing delimiter.
     pub span: AbsoluteSpan,
@@ -192,9 +206,9 @@ pub struct UnexpectedClosingDelimiter {
     pub closing_delimiter: DelimiterKind,
 }
 
-impl Report for UnexpectedClosingDelimiter {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
-        Rendered::builder()
+impl Explain for UnexpectedClosingDelimiter {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.span,
                 Some(format!(
@@ -208,7 +222,9 @@ impl Report for UnexpectedClosingDelimiter {
 }
 
 /// The closing delimiter does not match the opening delimiter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Codable,
+)]
 pub struct MismatchedClosingDelimiter {
     /// The span of the closing delimiter.
     pub span: AbsoluteSpan,
@@ -223,11 +239,11 @@ pub struct MismatchedClosingDelimiter {
     pub opening_delimiter: DelimiterKind,
 }
 
-impl Report for MismatchedClosingDelimiter {
-    async fn report(&self, _: &TrackedEngine) -> Rendered<ByteIndex> {
+impl Explain for MismatchedClosingDelimiter {
+    async fn explain(&self, _: &TrackedEngine) -> Explanation<ByteIndex> {
         let opening_delimiter_p = self.opening_delimiter.opening_character();
         let closing_delimiter_p = self.closing_delimiter.closing_character();
-        Rendered::builder()
+        Explanation::builder()
             .primary_highlight(Highlight::new(
                 self.span,
                 Some(format!(
@@ -264,6 +280,7 @@ impl Report for MismatchedClosingDelimiter {
     Decode,
     StableHash,
     Identifiable,
+    Report,
 )]
 #[allow(missing_docs)]
 pub enum Error {
@@ -290,21 +307,6 @@ impl Error {
             Self::UnexpectedClosingDelimiter(err) => &err.span,
             Self::MismatchedClosingDelimiter(err) => &err.span,
             Self::ExpectIndentation(err) => &err.span,
-        }
-    }
-}
-
-impl Report for Error {
-    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
-        match self {
-            Self::UndelimitedDelimiter(err) => err.report(engine).await,
-            Self::UnterminatedStringLiteral(err) => err.report(engine).await,
-            Self::InvalidEscapeSequence(err) => err.report(engine).await,
-            Self::InvalidIndentation(err) => err.report(engine).await,
-            Self::InvalidNewIndentationLevel(err) => err.report(engine).await,
-            Self::UnexpectedClosingDelimiter(err) => err.report(engine).await,
-            Self::MismatchedClosingDelimiter(err) => err.report(engine).await,
-            Self::ExpectIndentation(err) => err.report(engine).await,
         }
     }
 }

@@ -91,7 +91,7 @@ impl<T: AbstractTree> Passable<T> {
 /// Query for parsing a token tree from the given source file path.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query)]
 #[value(Result<
-    (Option<ModuleContent>, Interned<[rayc_parser::error::Error]>),
+    (Option<ModuleContent>, Interned<[rayc_parser::error::UnexpectedSyntax]>),
     rayc_source_file::Error
 >)]
 pub struct Key {
@@ -105,5 +105,5 @@ pub struct Key {
 /// A key for retrieving the diagnostics that occurred while parsing the token
 /// tree from the source file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query)]
-#[value(Result<Interned<[rayc_parser::error::Error]>, rayc_source_file::Error>)]
+#[value(Result<Interned<[rayc_parser::error::UnexpectedSyntax]>, rayc_source_file::Error>)]
 pub struct DiagnosticKey(pub Key);

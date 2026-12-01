@@ -2,7 +2,7 @@
 
 use qbice::{Decode, Encode, Identifiable, StableHash};
 use rayc_arena::ID;
-use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_hash::FxHashSet;
 use rayc_lexical::{
     kind,
@@ -21,8 +21,10 @@ use crate::{
 
 /// Represents an error of encountering an unexpected token at a certain
 /// possition at its possible expected tokens.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Encode, Decode, StableHash, Identifiable)]
-pub struct Error {
+#[derive(
+    Debug, Clone, PartialEq, Eq, Default, Encode, Decode, StableHash, Identifiable, Codable,
+)]
+pub struct UnexpectedSyntax {
     /// The tokens that are expected at the cursor position.
     pub expecteds: FxHashSet<Expected>,
 
@@ -310,7 +312,7 @@ async fn found_string(
     }
 }
 
-impl Error {
+impl UnexpectedSyntax {
     /// Lists the expectations in a stable order, e.g. "`a`, `b`, or `c`".
     fn expected_list_string(&self) -> String {
         // the set has no stable order, sort for a deterministic diagnostic
@@ -333,15 +335,15 @@ impl Error {
     }
 }
 
-impl Report for Error {
-    async fn report(&self, engine: &TrackedEngine) -> rayc_diagnostic::Rendered<ByteIndex> {
+impl Explain for UnexpectedSyntax {
+    async fn explain(&self, engine: &TrackedEngine) -> rayc_diagnostic::Explanation<ByteIndex> {
         let expected_string = self.expected_list_string();
 
         let (found_string, found_span) = found_string(engine, self.source_id, &self.at).await;
 
         let message = format!("unexpected {found_string}, expected {expected_string}");
 
-        Rendered::builder()
+        Explanation::builder()
             .primary_highlight(Highlight::new(found_span, None))
             .message(message)
             .build()

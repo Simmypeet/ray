@@ -14,7 +14,7 @@ use crate::{
     abstract_tree::AbstractTree,
     cache::Cache,
     concrete_tree::{self, AstInfo, Tree},
-    error::Error,
+    error::UnexpectedSyntax,
     expect::{self, Expected},
 };
 
@@ -48,10 +48,10 @@ pub struct State<'a, 'cache, I> {
     ///
     /// If the [`Error::expecteds`] is empty, it means that the parser doesn't
     /// encounter any error yet.
-    current_error: Error,
+    current_error: UnexpectedSyntax,
 
     /// The errors that has already been emitted by the recovery mechanism.
-    emitted_erorrs: Vec<Error>,
+    emitted_erorrs: Vec<UnexpectedSyntax>,
 
     /// The memoize table
     cache: &'cache mut Cache,
@@ -146,7 +146,7 @@ impl<'a, 'cache, I: Interner> State<'a, 'cache, I> {
             cursor: Cursor { branch_id: rayc_lexical::tree::ROOT_BRANCH_ID, node_index: 0 },
             new_line_significant: false,
             emitted_erorrs: Vec::default(),
-            current_error: Error {
+            current_error: UnexpectedSyntax {
                 expecteds: HashSet::default(),
                 at: Cursor { branch_id: rayc_lexical::tree::ROOT_BRANCH_ID, node_index: 0 },
                 source_id: tree.source_id(),
@@ -719,20 +719,23 @@ impl<'a, 'cache, I: Interner> State<'a, 'cache, I> {
         self.emitted_erorrs.push(error);
     }
 
-    pub(crate) fn try_take_error(&mut self) -> Option<Error> {
+    pub(crate) fn try_take_error(&mut self) -> Option<UnexpectedSyntax> {
         // no error to take
         if self.current_error.expecteds.is_empty() {
             return None;
         }
 
-        Some(Error {
+        Some(UnexpectedSyntax {
             expecteds: std::mem::take(&mut self.current_error.expecteds),
             at: self.current_error.at,
             source_id: self.tree.source_id(),
         })
     }
 
-    pub(crate) fn finalize<A: AbstractTree>(mut self, has_error: bool) -> (Option<A>, Vec<Error>) {
+    pub(crate) fn finalize<A: AbstractTree>(
+        mut self,
+        has_error: bool,
+    ) -> (Option<A>, Vec<UnexpectedSyntax>) {
         assert!(!self.events.is_empty(), "No events to finalize");
         assert_eq!(self.branch_id(), ROOT_BRANCH_ID, "can only finalize the root branch");
 

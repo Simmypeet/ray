@@ -11,8 +11,10 @@ use rayc_syntax::{DiagnosticKey, Key, module::ModuleContent};
 async fn parse_executor(
     key: &Key,
     engine: &TrackedEngine,
-) -> Result<(Option<ModuleContent>, Interned<[rayc_parser::error::Error]>), rayc_source_file::Error>
-{
+) -> Result<
+    (Option<ModuleContent>, Interned<[rayc_parser::error::UnexpectedSyntax]>),
+    rayc_source_file::Error,
+> {
     // load the token tree
     let token_tree = engine
         .query(&rayc_lexical::Key { path: key.path.clone(), target_id: key.target_id })
@@ -31,7 +33,7 @@ static PARSE_EXECUTOR: Registration<Config> = Registration::new::<Key, ParseExec
 async fn diagnostic_executor(
     DiagnosticKey(key): &DiagnosticKey,
     engine: &TrackedEngine,
-) -> Result<Interned<[rayc_parser::error::Error]>, rayc_source_file::Error> {
+) -> Result<Interned<[rayc_parser::error::UnexpectedSyntax]>, rayc_source_file::Error> {
     let token_tree = engine.query(key).await?;
 
     Ok(token_tree.1)
