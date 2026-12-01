@@ -49,7 +49,7 @@ expression: snapshot
 45 │     # this will error since `int32` is saved and `int32` does not implement `Fizz`
 46 │     requireFizz(coro savedYield[int32]())
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `Continuation[(), &mut <coroutine of savedYield[int32]>]` does not satisfy marker `main.Fizz`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Continuation[(), &mut <coroutine of savedYield[int32]>]` does not satisfy marker `main.Fizz`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/recursive_saved_locals_capture_marker/main.ray:46:5
    ┆    │
    ┆ 46 │     requireFizz(coro savedYield[int32]())

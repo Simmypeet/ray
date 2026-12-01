@@ -1,7 +1,7 @@
 //! The one renderer of goals that could not be proved.
 
 use qbice::{Decode, Encode, StableHash};
-use rayc_diagnostic::{ByteIndex, Codable, Code, Explain, Explanation, Highlight, Note, Report};
+use rayc_diagnostic::{ByteIndex, Explain, Explanation, Highlight, Note};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::{
@@ -78,7 +78,7 @@ impl UnexplainedPredicate {
 
 /// A where-clause predicate that does not hold, explained by its proof
 /// failure when the solver has one.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Report)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub enum UnsatisfiedPredicate {
     Explained(Box<ExplainedGoal>),
     Unexplained(UnexplainedPredicate),
@@ -95,29 +95,22 @@ impl UnsatisfiedPredicate {
     }
 }
 
-/// Why the site required the goal. It decides the label at the primary span
-/// and the code of the failure.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
-)]
+/// Why the site required the goal. It decides the label at the primary span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub enum RequiredBy {
     /// An implicit given of a call or a path.
-    #[code(unsatisfied_implicit_instance)]
     ImplicitInstance,
 
     /// The where clause of a resolved symbol, or of an instance selected for
     /// an implicit given.
-    #[code(unsatisfied_where_clause)]
     WhereClause { symbol_id: GlobalSymbolID },
 
     /// A value dropped when its scope ends, or, with a suspension span, because
     /// its function may be dropped while suspended there.
-    #[code(unsatisfied_scope_drop)]
     ScopeDrop { suspension: Option<RelativeSpan> },
 
     /// The arguments a `coro` stores, which are dropped if the coroutine is
     /// never resumed or is dropped while suspended.
-    #[code(unsatisfied_coroutine_argument_drop)]
     CoroutineArguments { suspension: Option<RelativeSpan> },
 }
 
@@ -1030,11 +1023,11 @@ impl Explain for UnexplainedPredicate {
     }
 }
 
-impl Codable for ExplainedGoal {
-    fn code(&self) -> Code { self.required_by.code() }
-}
-
-impl Codable for UnexplainedPredicate {
-    // only a where-clause predicate goes unexplained
-    fn code(&self) -> Code { RequiredBy::WhereClause { symbol_id: self.symbol_id }.code() }
+impl Explain for UnsatisfiedPredicate {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        match self {
+            Self::Explained(goal) => goal.explain(engine).await,
+            Self::Unexplained(predicate) => predicate.explain(engine).await,
+        }
+    }
 }

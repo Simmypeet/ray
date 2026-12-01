@@ -21,7 +21,7 @@ expression: snapshot
 17 │ def nested(value: Nest[int32]) -> Nest[int32]:
 18 │     return requireSend(value)
    │            ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `Nest[int32]` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Nest[int32]` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_depth_limit/main.ray:18:12
    ┆    │
    ┆ 18 │     return requireSend(value)

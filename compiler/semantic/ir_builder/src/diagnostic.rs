@@ -40,6 +40,21 @@ impl Explain for NotAllPathsReturnValue {
     }
 }
 
+/// A deferred marker predicate does not hold once the saved locals of the
+/// coroutines are known.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct UnsatisfiedDeferredMarker(UnsatisfiedPredicate);
+
+impl UnsatisfiedDeferredMarker {
+    pub(crate) const fn new(unsatisfied: UnsatisfiedPredicate) -> Self { Self(unsatisfied) }
+}
+
+impl Explain for UnsatisfiedDeferredMarker {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
+}
+
 /// A diagnostic found while building the IR of a definition.
 #[derive(
     Debug,
@@ -60,7 +75,5 @@ pub enum Diagnostic {
     NotAllPathsReturnValue(NotAllPathsReturnValue),
     Memory(rayc_memory::Diagnostic),
 
-    /// A deferred marker predicate does not hold once the saved locals of the
-    /// coroutines are known.
-    UnsatisfiedDeferredMarker(UnsatisfiedPredicate),
+    UnsatisfiedDeferredMarker(UnsatisfiedDeferredMarker),
 }

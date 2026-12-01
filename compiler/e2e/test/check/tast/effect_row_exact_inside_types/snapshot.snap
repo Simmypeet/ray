@@ -83,7 +83,7 @@ expression: snapshot
 58 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
 59 │     return takesCallback(callable)
    │            ^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.takesCallback` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.takesCallback` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:59:12
    ┆    │
    ┆ 59 │     return takesCallback(callable)
@@ -167,7 +167,7 @@ expression: snapshot
 58 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
 59 │     return takesCallback(callable)
    │            ^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.takesCallback` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.takesCallback` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/effect_row_exact_inside_types/main.ray:59:12
    ┆    │
    ┆ 59 │     return takesCallback(callable)

@@ -28,7 +28,7 @@ expression: snapshot
 10 │ def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
 11 │     return recursive((x) -> x + 1, depth - 1)
    │            ^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.recursive` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.recursive` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:11:12
    ┆    │
    ┆ 11 │     return recursive((x) -> x + 1, depth - 1)
@@ -38,7 +38,7 @@ expression: snapshot
 13 │ def main() -> int32:
 14 │     let ignored = unused((x) -> x + 1)
    │                   ^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.unused` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.unused` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:14:19
    ┆    │
    ┆ 14 │     let ignored = unused((x) -> x + 1)
@@ -54,7 +54,7 @@ expression: snapshot
    ┆ 16 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:16:12
    ┆    │
    ┆ 16 │     return value()
@@ -100,7 +100,7 @@ expression: snapshot
 10 │ def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
 11 │     return recursive((x) -> x + 1, depth - 1)
    │            ^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.recursive` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.recursive` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:11:12
    ┆    │
    ┆ 11 │     return recursive((x) -> x + 1, depth - 1)
@@ -110,7 +110,7 @@ expression: snapshot
 13 │ def main() -> int32:
 14 │     let ignored = unused((x) -> x + 1)
    │                   ^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.unused` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.unused` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:14:19
    ┆    │
    ┆ 14 │     let ignored = unused((x) -> x + 1)
@@ -126,7 +126,7 @@ expression: snapshot
    ┆ 16 │     return value()
    ┆    ╰╴           ━━━━━━━
    ┆
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
    ┆    ╭▸ compiler/e2e/test/check/typed/callable_invalid/main.ray:16:12
    ┆    │
    ┆ 16 │     return value()

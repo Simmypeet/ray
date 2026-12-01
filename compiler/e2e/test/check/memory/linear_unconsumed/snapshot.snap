@@ -34,7 +34,7 @@ expression: snapshot
 30 │ def leak():
 31 │     let opened = make()
    │         ^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:31:9
    ┆    │
    ┆ 31 │     let opened = make()
@@ -47,7 +47,7 @@ expression: snapshot
 34 │ def leakOnBranch(condition: bool):
 35 │     let opened = make()
    │         ^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:35:9
    ┆    │
    ┆ 35 │     let opened = make()
@@ -62,7 +62,7 @@ expression: snapshot
 40 │ def leakDiscard():
 41 │     make()
    │     ^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:41:5
    ┆    │
    ┆ 41 │     make()
@@ -75,7 +75,7 @@ expression: snapshot
 44 │ def leakPair():
 45 │     let pair = Pair { first = make(), second = make() }
    │         ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Pair]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Pair]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:45:9
    ┆    │
    ┆ 45 │     let pair = Pair { first = make(), second = make() }
@@ -88,7 +88,7 @@ expression: snapshot
 48 │ def leakPartial():
 49 │     let pair = Pair { first = make(), second = make() }
    │         ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:49:9
    ┆    │
    ┆ 49 │     let pair = Pair { first = make(), second = make() }
@@ -102,7 +102,7 @@ expression: snapshot
 53 │ def leakWrapper():
 54 │     let wrapper = Wrapper { value = make() }
    │         ^^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Wrapper[Handle]]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Wrapper[Handle]]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:54:9
    ┆    │
    ┆ 54 │     let wrapper = Wrapper { value = make() }
@@ -130,7 +130,7 @@ expression: snapshot
 62 │ def main() -> int32:
 63 │     dispose(make())
    │     ^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/memory/linear_unconsumed/main.ray:63:5
    ┆    │
    ┆ 63 │     dispose(make())

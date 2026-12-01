@@ -49,7 +49,7 @@ expression: snapshot
 24 │ def missing(value: Concrete.Item) -> bool:
 25 │     return requires(value)
    │            ^^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Missing[int32]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[int32]`
    ┆    ╭▸ compiler/e2e/test/check/tast/normalized_type_diagnostics/main.ray:25:12
    ┆    │
    ┆ 25 │     return requires(value)

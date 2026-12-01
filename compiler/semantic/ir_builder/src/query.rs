@@ -15,7 +15,10 @@ use rayc_target::{TargetID, get_ir_verification};
 use rayc_type::{signature::get_return_type, where_clause::PredicateKind};
 use rayc_typed_ast::get_typed_ast;
 
-use crate::{diagnostic::Diagnostic, lower_function};
+use crate::{
+    diagnostic::{Diagnostic, UnsatisfiedDeferredMarker},
+    lower_function,
+};
 
 /// Lowers a definition to IR and runs memory analysis on it.
 ///
@@ -145,7 +148,9 @@ async fn entail_deferred_markers_executor(
                 marker.span(),
             )
             .await;
-        diagnostics.push(Diagnostic::UnsatisfiedDeferredMarker(unsatisfied));
+        diagnostics.push(Diagnostic::UnsatisfiedDeferredMarker(UnsatisfiedDeferredMarker::new(
+            unsatisfied,
+        )));
     }
 
     engine.intern_unsized(diagnostics)

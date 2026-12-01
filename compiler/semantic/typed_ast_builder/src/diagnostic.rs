@@ -1452,6 +1452,34 @@ impl Explain for IncompatibleEffectRows {
     }
 }
 
+/// An implicit given of a call or a path that no instance satisfies.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct UnsatisfiedGoal(ExplainedGoal);
+
+impl UnsatisfiedGoal {
+    pub(crate) const fn new(unsatisfied: ExplainedGoal) -> Self { Self(unsatisfied) }
+}
+
+impl Explain for UnsatisfiedGoal {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
+}
+
+/// A where-clause predicate of a resolved symbol that does not hold.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct UnsatisfiedWhereClauseObligation(UnsatisfiedPredicate);
+
+impl UnsatisfiedWhereClauseObligation {
+    pub(crate) const fn new(unsatisfied: UnsatisfiedPredicate) -> Self { Self(unsatisfied) }
+}
+
+impl Explain for UnsatisfiedWhereClauseObligation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
+}
+
 #[derive(
     Debug,
     Clone,
@@ -1467,8 +1495,8 @@ impl Explain for IncompatibleEffectRows {
     Report,
 )]
 pub enum Diagnostic {
-    UnsatisfiedGoal(ExplainedGoal),
-    UnsatisfiedPredicate(UnsatisfiedPredicate),
+    UnsatisfiedGoal(UnsatisfiedGoal),
+    UnsatisfiedWhereClauseObligation(UnsatisfiedWhereClauseObligation),
     ConflictingInstance(ConflictingInstance),
     Resolution(rayc_resolution::Diagnostic),
     UnboundName(UnboundName),

@@ -34,7 +34,7 @@ expression: snapshot
 23 │ def mismatchedClosure() -> ():
 24 │     requirePure(() -> withIntState())
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.requirePure` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requirePure` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/function_body_effect/main.ray:24:5
    ┆    │
    ┆ 24 │     requirePure(() -> withIntState())

@@ -12,7 +12,8 @@ use super::{
     solve::{ConstraintError, PendingConstraint},
 };
 use crate::diagnostic::{
-    ConflictingInstance, Diagnostic, EffectUnificationSite, IncompatibleEffectRows, ResidualSubtype,
+    ConflictingInstance, Diagnostic, EffectUnificationSite, IncompatibleEffectRows,
+    ResidualSubtype, UnsatisfiedGoal, UnsatisfiedWhereClauseObligation,
 };
 
 impl ConstraintSolver {
@@ -117,7 +118,9 @@ impl ConstraintSolver {
                     let (predicate, symbol_id, span) = predicate.into_parts();
                     let unsatisfied =
                         self.solver.explain_unsatisfied_predicate(predicate, symbol_id, span).await;
-                    diags.push(Diagnostic::UnsatisfiedPredicate(unsatisfied));
+                    diags.push(Diagnostic::UnsatisfiedWhereClauseObligation(
+                        UnsatisfiedWhereClauseObligation::new(unsatisfied),
+                    ));
                 }
                 ResolvedRootCause::InstanceResolve { trait_ref, span } => {
                     // A goal left over when inference ends still has
@@ -142,10 +145,8 @@ impl ConstraintSolver {
                                 continue;
                             };
 
-                            diags.push(Diagnostic::UnsatisfiedGoal(ExplainedGoal::new(
-                                span,
-                                RequiredBy::ImplicitInstance,
-                                failure,
+                            diags.push(Diagnostic::UnsatisfiedGoal(UnsatisfiedGoal::new(
+                                ExplainedGoal::new(span, RequiredBy::ImplicitInstance, failure),
                             )));
                         }
                         ConstraintError::TyRelate(error) => {

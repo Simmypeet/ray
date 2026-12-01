@@ -21,7 +21,7 @@ expression: snapshot
 17 │ # ERROR: nothing implies `t: 'a` here.
 18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
    │                                            ^^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Witness` is not satisfied
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Witness` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:18:44
    ┆    │
    ┆ 18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
@@ -69,7 +69,7 @@ expression: snapshot
 49 │
 50 │ def rowOnly['a, t]() -> () /Reader['a, t]:
    │                             ^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.Reader` is not satisfied
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Reader` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:50:29
    ┆    │
    ┆ 50 │ def rowOnly['a, t]() -> () /Reader['a, t]:

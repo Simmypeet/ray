@@ -29,7 +29,7 @@ expression: snapshot
 25 │ # ERROR: the `handle` forwards `Log`, and `opened` is held across it.
 26 │ def forwarding(opened: Handle) -> () \ Log:
    │                ^^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Handle]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/held_across_forwarding_handle/main.ray:26:16
    ┆    │
    ┆ 26 │   def forwarding(opened: Handle) -> () \ Log:

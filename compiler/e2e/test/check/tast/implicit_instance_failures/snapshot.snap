@@ -26,7 +26,7 @@ expression: snapshot
 22 │ def testMissing() -> bool:
 23 │     return missing(true)
    │            ^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Missing[bool]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[bool]`
    ┆    ╭▸ compiler/e2e/test/check/tast/implicit_instance_failures/main.ray:23:12
    ┆    │
    ┆ 23 │     return missing(true)
@@ -36,7 +36,7 @@ expression: snapshot
 25 │ def testAmbiguous() -> bool:
 26 │     return ambiguous(true)
    │            ^^^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous global instances: `main.Choice[bool]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: ambiguous global instances: `main.Choice[bool]`
    ┆    ╭▸ compiler/e2e/test/check/tast/implicit_instance_failures/main.ray:26:12
    ┆    │
    ┆  7 │ inst First for Choice[bool]:
@@ -52,7 +52,7 @@ expression: snapshot
 28 │ def testUnknown() -> bool:
 29 │     let callback = (value) -> missing(value)
    │                               ^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: cannot infer instance requirement: `main.Missing[{any}]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: cannot infer instance requirement: `main.Missing[{any}]`
    ┆    ╭▸ compiler/e2e/test/check/tast/implicit_instance_failures/main.ray:29:31
    ┆    │
    ┆ 29 │     let callback = (value) -> missing(value)
@@ -67,7 +67,7 @@ expression: snapshot
 36 │ def testNested() -> bool:
 37 │     return ambiguous[given Nested](1)
    │                            ^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Missing[bool]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[bool]`
    ┆    ╭▸ compiler/e2e/test/check/tast/implicit_instance_failures/main.ray:37:28
    ┆    │
    ┆ 37 │     return ambiguous[given Nested](1)

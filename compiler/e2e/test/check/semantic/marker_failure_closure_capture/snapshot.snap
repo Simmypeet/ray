@@ -20,7 +20,7 @@ expression: snapshot
 16 │ def captureByValue(secret: Secret):
 17 │     requireSend(() -> move secret)
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `<closure>() -> Secret \ {}` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `<closure>() -> Secret \ {}` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_closure_capture/main.ray:17:5
    ┆    │
    ┆ 17 │     requireSend(() -> move secret)
@@ -38,7 +38,7 @@ expression: snapshot
 21 │ def captureByReference(secret: Secret, count: int32):
 22 │     requireSend(() -> secret.value + count)
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `<closure>() -> int32 \ {}` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `<closure>() -> int32 \ {}` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_closure_capture/main.ray:22:5
    ┆    │
    ┆ 22 │     requireSend(() -> secret.value + count)
@@ -52,7 +52,7 @@ expression: snapshot
 26 │ def captureThree(first: int32, second: int32, third: int32):
 27 │     requireSend(() -> first + second + third)
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `<closure>() -> int32 \ {}` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `<closure>() -> int32 \ {}` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_failure_closure_capture/main.ray:27:5
    ┆    │
    ┆ 27 │     requireSend(() -> first + second + third)

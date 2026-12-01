@@ -20,7 +20,7 @@ expression: snapshot
 16 │ def rejected(value: a) -> (int32, a) where (a: Send):
 17 │     return requireSend((0, value))
    │            ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `(int32, a)` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `(int32, a)` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_entailment/main.ray:17:12
    ┆    │
    ┆ 17 │     return requireSend((0, value))
@@ -40,7 +40,7 @@ expression: snapshot
 19 │ def rejectedNegative() -> (int32, bool, int32):
 20 │     return requireSend((0, true, 0))
    │            ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: `(int32, bool, int32)` does not satisfy marker `main.Send`
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `(int32, bool, int32)` does not satisfy marker `main.Send`
    ┆    ╭▸ compiler/e2e/test/check/semantic/marker_entailment/main.ray:20:12
    ┆    │
    ┆ 20 │     return requireSend((0, true, 0))

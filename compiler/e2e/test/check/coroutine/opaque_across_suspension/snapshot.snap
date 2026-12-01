@@ -17,7 +17,7 @@ expression: snapshot
 13 │ # ERROR: `x` is live across the `perform`, and nothing says how to drop a `t`.
 14 │ def keep[t](x: t) -> t \ Yield[int32]:
    │             ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[t]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[t]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/opaque_across_suspension/main.ray:14:13
    ┆    │
    ┆ 14 │ def keep[t](x: t) -> t \ Yield[int32]:
@@ -40,7 +40,7 @@ expression: snapshot
 25 │ # ERROR: the drop of a `Wrapper[t]` needs the drop of a `t`.
 26 │ def keepWrapped[t](x: Wrapper[t]) -> Wrapper[t] \ Yield[int32]:
    │                    ^^^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[Wrapper[t]]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Wrapper[t]]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/opaque_across_suspension/main.ray:26:20
    ┆    │
    ┆ 26 │ def keepWrapped[t](x: Wrapper[t]) -> Wrapper[t] \ Yield[int32]:
@@ -60,7 +60,7 @@ expression: snapshot
 32 │ # held across its call needs a `Drop` too.
 33 │ def aroundCallback(x: t, callback: def() -> () \ effects) -> t \ effects:
    │                    ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[t]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[t]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/opaque_across_suspension/main.ray:33:20
    ┆    │
    ┆ 33 │ def aroundCallback(x: t, callback: def() -> () \ effects) -> t \ effects:
@@ -84,7 +84,7 @@ expression: snapshot
 45 │ # function that never suspends.
 46 │ def dropped[t](x: t) -> () \ Yield[int32]:
    │                ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[t]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[t]`
    ┆    ╭▸ compiler/e2e/test/check/coroutine/opaque_across_suspension/main.ray:46:16
    ┆    │
    ┆ 46 │ def dropped[t](x: t) -> () \ Yield[int32]:

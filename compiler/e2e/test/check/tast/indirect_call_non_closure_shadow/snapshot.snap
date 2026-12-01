@@ -15,7 +15,7 @@ expression: snapshot
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
+  ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)
@@ -48,7 +48,7 @@ expression: snapshot
   ┆ 5 │     return callback(1)
   ┆   ╰╴           ━━━━━━━━━━━
   ┆
-  ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `core.Def[int32]`
+  ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
   ┆   ╭▸ compiler/e2e/test/check/tast/indirect_call_non_closure_shadow/main.ray:5:12
   ┆   │
   ┆ 5 │     return callback(1)

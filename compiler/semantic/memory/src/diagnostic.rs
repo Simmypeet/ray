@@ -72,9 +72,22 @@ pub enum Diagnostic {
     MoveOutOfHandlerCapture(MoveOutOfHandlerCapture),
     MoveOutOfBorrow(MoveOutOfBorrow),
 
-    /// A selected `Drop` instance requires a where-clause predicate that does
-    /// not hold at the dropping site.
-    UnsatisfiedDropPredicate(UnsatisfiedPredicate),
+    UnsatisfiedDropPredicate(UnsatisfiedDropPredicate),
+}
+
+/// A value dropped at a site where its `Drop` instance, or a predicate of it,
+/// does not hold.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct UnsatisfiedDropPredicate(UnsatisfiedPredicate);
+
+impl UnsatisfiedDropPredicate {
+    pub(crate) const fn new(unsatisfied: UnsatisfiedPredicate) -> Self { Self(unsatisfied) }
+}
+
+impl Explain for UnsatisfiedDropPredicate {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
 }
 
 async fn moved_value_explanation(

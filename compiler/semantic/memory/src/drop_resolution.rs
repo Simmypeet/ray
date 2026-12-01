@@ -19,7 +19,7 @@ use rayc_type::{
     where_clause::{MarkerPredicate, PredicateKind},
 };
 
-use crate::Diagnostic;
+use crate::{Diagnostic, diagnostic::UnsatisfiedDropPredicate};
 
 /// A selected `Drop` dictionary, together with the marker predicates of the
 /// selected instances which depend on what a coroutine holds.
@@ -103,7 +103,11 @@ pub async fn resolve_drop_instance(
                 };
 
                 diagnostics.receive(Diagnostic::UnsatisfiedDropPredicate(
-                    UnsatisfiedPredicate::new_explained(dropped.span, required_by, failure),
+                    UnsatisfiedDropPredicate::new(UnsatisfiedPredicate::new_explained(
+                        dropped.span,
+                        required_by,
+                        failure,
+                    )),
                 ));
             }
 
@@ -140,7 +144,9 @@ pub async fn resolve_drop_instance(
         holds_all = false;
         let unsatisfied =
             solver.explain_unsatisfied_predicate(predicate, instance_id, dropped.span).await;
-        diagnostics.receive(Diagnostic::UnsatisfiedDropPredicate(unsatisfied));
+        diagnostics.receive(Diagnostic::UnsatisfiedDropPredicate(UnsatisfiedDropPredicate::new(
+            unsatisfied,
+        )));
     }
 
     holds_all.then_some(DropInstance { instance, deferred })

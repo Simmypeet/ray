@@ -126,7 +126,7 @@ expression: snapshot
 73 │ def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
 74 │     requireBool(callback)
    │     ^^^^^^^^^^^
-   ┆ [error][solver::unsatisfied_where_clause]: where-clause obligation for `main.requireBool` is not satisfied
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireBool` is not satisfied
    ┆    ╭▸ compiler/e2e/test/check/tast/explicit_given_trait_ref/main.ray:74:5
    ┆    │
    ┆ 74 │     requireBool(callback)

@@ -34,7 +34,7 @@ expression: snapshot
 30 │ def test(item: Item) -> int32:
 31 │     return render(item)
    │            ^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Render[Item]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Render[Item]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_candidates/main.ray:31:12
    ┆    │
    ┆ 31 │     return render(item)
@@ -81,7 +81,7 @@ expression: snapshot
 60 │ def testMany(item: Item) -> int32:
 61 │     return many(item)
    │            ^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: no implicit instance found: `main.Many[Item]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Many[Item]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_candidates/main.ray:61:12
    ┆    │
    ┆ 61 │     return many(item)

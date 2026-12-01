@@ -6,7 +6,7 @@ expression: snapshot
  2 │ # no Drop dictionary is available for `a`.
  3 │ def ignore(value: a) -> int32:
    │            ^^^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[a]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[a]`
    ┆   ╭▸ compiler/e2e/test/check/memory/scope_drop_missing_instance/main.ray:3:12
    ┆   │
    ┆ 3 │ def ignore(value: a) -> int32:

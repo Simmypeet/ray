@@ -16,7 +16,7 @@ expression: snapshot
 12 │ def leak():
 13 │     let pair = (1, make())
    │         ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[(int32, Handle)]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[(int32, Handle)]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_tuple_drop/main.ray:13:9
    ┆    │
    ┆ 13 │     let pair = (1, make())
@@ -30,7 +30,7 @@ expression: snapshot
 16 │ def nested(value: a):
 17 │     let pair = (1, (true, value))
    │         ^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[(int32, (bool, a))]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[(int32, (bool, a))]`
    ┆    ╭▸ compiler/e2e/test/check/tast/instance_failure_tuple_drop/main.ray:17:9
    ┆    │
    ┆ 17 │     let pair = (1, (true, value))

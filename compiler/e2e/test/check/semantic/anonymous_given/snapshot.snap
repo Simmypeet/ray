@@ -12,7 +12,7 @@ expression: snapshot
  8 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
  9 │     return named.equals(value, value) and Eq.equals(value, value)
    │                                           ^^^^^^^^^
-   ┆ [error][solver::unsatisfied_implicit_instance]: ambiguous lexical instances: `main.Eq[a]`
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: ambiguous lexical instances: `main.Eq[a]`
    ┆   ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:9:43
    ┆   │
    ┆ 8 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
@@ -54,7 +54,7 @@ expression: snapshot
 25 │
 26 │ def needsDrop(value: a) -> ():
    │               ^^^^^^^^
-   ┆ [error][solver::unsatisfied_scope_drop]: no implicit instance found: `core.Drop[a]`
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[a]`
    ┆    ╭▸ compiler/e2e/test/check/semantic/anonymous_given/main.ray:26:15
    ┆    │
    ┆ 26 │ def needsDrop(value: a) -> ():

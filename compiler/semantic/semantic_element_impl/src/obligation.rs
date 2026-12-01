@@ -6,13 +6,13 @@
 //! outlives constraints are checked next, and each one that does not hold is
 //! reported against the obligation that required it.
 
-use rayc_diagnostic::{ByteIndex, Rendered, Report};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Rendered, Report};
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{
     AgreementCheck, Obligation, PredicateConstraint, PredicateObligation, ReferenceWf,
     RelationOrigin, TraitRefCheck, UnsatisfiedRelationOutlives,
 };
-use rayc_solver::{Solver, ty_relate::Step};
+use rayc_solver::{Solver, explain::UnsatisfiedPredicate, ty_relate::Step};
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{constraint::outlives::OutlivesConstraints, where_clause::OutlivesPredicate};
 
@@ -146,15 +146,15 @@ impl ExpandedObligation {
         match self {
             Self::TraitRefCheck(check) => check.report(&engine).await,
             Self::Predicate(predicate) => {
-                solver
+                let unsatisfied = solver
                     .explain_unsatisfied_predicate(
                         predicate.predicate().clone(),
                         predicate.symbol_id(),
                         predicate.span(),
                     )
-                    .await
-                    .report(&engine)
-                    .await
+                    .await;
+
+                UnsatisfiedWhereClauseObligation(unsatisfied).report(&engine).await
             }
             Self::ReferenceWf(check) => check.report(&engine).await,
             Self::Agreement(check) => check.report(&engine).await,
@@ -177,4 +177,14 @@ async fn unsatisfied_outlives(
 
     // The set has no order, so the diagnostics are sorted to be stable.
     unsatisfied
+}
+
+/// A where-clause predicate of a signature that does not hold.
+#[derive(Debug, Codable)]
+struct UnsatisfiedWhereClauseObligation(UnsatisfiedPredicate);
+
+impl Explain for UnsatisfiedWhereClauseObligation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
 }
