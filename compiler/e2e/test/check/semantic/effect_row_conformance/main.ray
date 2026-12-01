@@ -1,3 +1,5 @@
+# EFFECT_ROW2: intended, an opaque row before the last row term is allowed only in the new effect system
+
 eff Ask:
     def ask() -> int32
 

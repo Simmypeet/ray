@@ -1,3 +1,5 @@
+# EFFECT_ROW2: intended, row operators and opaque rows in any position exist only in the new effect system
+
 eff Ask:
     def ask() -> int32
 

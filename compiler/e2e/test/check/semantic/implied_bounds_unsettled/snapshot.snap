@@ -1,0 +1,90 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, only the new effect system infers row agreements
+ 2 │
+ 3 │ eff State[s]:
+ 4 │     def get() -> s
+ 5 │
+ 6 │
+ 7 │ struct Tagged[r: Effect]:
+ 8 │     value: int32
+ 9 │
+10 │
+11 │ # ERROR: each recursive use instantiates `State[t] ~ e` with a larger `t`, so
+12 │ # the inferred agreements never settle
+13 │ struct Grow[e: Effect, t]:
+14 │     tagged: Tagged[State[t] + e]
+15 │     next: *Grow[e, *t]
+16 │
+17 │
+18 │ # ERROR: two recursive uses combine their wrappers, so the agreements multiply
+19 │ # while each stays small
+20 │ struct Branch[e: Effect, t]:
+21 │     tagged: Tagged[State[t] + e]
+22 │     left: *Branch[e, *t]
+23 │     right: *Branch[e, (t, int32)]
+24 │
+25 │
+26 │ # OK: the recursive use keeps its arguments, so the agreements settle
+27 │ struct Settle[e: Effect, t]:
+28 │     tagged: Tagged[State[t] + e]
+29 │     next: *Settle[e, t]
+30 │
+31 │
+32 │ def main() -> int32:
+33 │     return 0
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, only the new effect system infers row agreements
+ 2 │
+ 3 │ eff State[s]:
+ 4 │     def get() -> s
+ 5 │
+ 6 │
+ 7 │ struct Tagged[r: Effect]:
+ 8 │     value: int32
+ 9 │
+10 │
+11 │ # ERROR: each recursive use instantiates `State[t] ~ e` with a larger `t`, so
+12 │ # the inferred agreements never settle
+13 │ struct Grow[e: Effect, t]:
+   │        ^^^^
+   ┆ [error]: the implied bounds of `main.Grow` do not settle
+   ┆    ╭▸ compiler/e2e/test/check/semantic/implied_bounds_unsettled/main.ray:13:8
+   ┆    │
+   ┆ 13 │ struct Grow[e: Effect, t]:
+   ┆    │        ━━━━ its implied bounds keep growing
+   ┆    │
+   ┆    ╰ help: a recursive use with ever-larger arguments keeps growing them
+   ┆
+14 │     tagged: Tagged[State[t] + e]
+15 │     next: *Grow[e, *t]
+16 │
+17 │
+18 │ # ERROR: two recursive uses combine their wrappers, so the agreements multiply
+19 │ # while each stays small
+20 │ struct Branch[e: Effect, t]:
+   │        ^^^^^^
+   ┆ [error]: the implied bounds of `main.Branch` do not settle
+   ┆    ╭▸ compiler/e2e/test/check/semantic/implied_bounds_unsettled/main.ray:20:8
+   ┆    │
+   ┆ 20 │ struct Branch[e: Effect, t]:
+   ┆    │        ━━━━━━ its implied bounds keep growing
+   ┆    │
+   ┆    ╰ help: a recursive use with ever-larger arguments keeps growing them
+   ┆
+21 │     tagged: Tagged[State[t] + e]
+22 │     left: *Branch[e, *t]
+23 │     right: *Branch[e, (t, int32)]
+24 │
+25 │
+26 │ # OK: the recursive use keeps its arguments, so the agreements settle
+27 │ struct Settle[e: Effect, t]:
+28 │     tagged: Tagged[State[t] + e]
+29 │     next: *Settle[e, t]
+30 │
+31 │
+32 │ def main() -> int32:
+33 │     return 0

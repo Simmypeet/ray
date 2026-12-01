@@ -1,0 +1,21 @@
+# A marker goal whose premises nest without end stops at the depth limit.
+
+marker Send
+
+struct Wrap[a]:
+    value: a
+
+# Each `Node` holds a `Nest` of a larger type, so no goal repeats.
+enum Nest[a]:
+    Leaf(a)
+    Node(Nest[Wrap[a]])
+
+def requireSend(value: a) -> a where (a: Send):
+    return value
+
+# ERROR: deciding `Nest[int32]: Send` nests deeper than the limit.
+def nested(value: Nest[int32]) -> Nest[int32]:
+    return requireSend(value)
+
+def main() -> int32:
+    return 0

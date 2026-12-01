@@ -1,0 +1,253 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
+ 2 │
+ 3 │ eff Sink['a]:
+ 4 │     def put(value: &'a int32) -> ()
+ 5 │
+ 6 │
+ 7 │ trait Effects[]:
+ 8 │     type Row: Effect
+ 9 │
+10 │
+11 │ struct Ordered['x, 'y] where ('x: 'y):
+12 │     value: int32
+13 │
+14 │
+15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+   │                                           ^^^^^^^^^^^^^^^^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:15:43
+   ┆    │
+   ┆ 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+   ┆    ╰╴                                          ━━━━━━━━━━━━━━━━
+   ┆
+16 │     # ERROR: at this site the trait's agreement joins two `Sink`s, which
+17 │     # requires `'x` and `'y` stated equal
+18 │     def unstated['x]() -> () where (c.Row = Sink['x])
+19 │
+20 │     # OK: the method states it
+21 │     def check['x](ordered: *Ordered['y, 'x]) -> () where (c.Row = Sink['x], 'x: 'y, 'y: 'x)
+22 │
+23 │
+24 │ eff State[s]:
+25 │     def get() -> s
+26 │
+27 │
+28 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
+   │                                            ^^^^^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:28:44
+   ┆    │
+   ┆ 28 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
+   ┆    ╰╴                                           ━━━━━
+   ┆
+29 │     value: int32
+30 │
+31 │
+32 │ # ERROR: a second fact of one shape requires its lifetimes stated equal to the
+33 │ # first's
+34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+   │                                                  ^^^^^^^^^^^^^^^^^^^^
+   │                                                                        ^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:50
+   ┆    │
+   ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+   ┆    ╰╴                                                 ━━━━━━━━━━━━━━━━━━━━
+   ┆
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:72
+   ┆    │
+   ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+   ┆    ╰╴                                                                       ━━━━━━━━━━━━━━━━━━━━
+   ┆
+35 │     return ()
+36 │
+37 │
+38 │ # OK: once they're stated, the first fact proves what the second would
+39 │ def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
+   │                                                                                             ^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:39:93
+   ┆    │
+   ┆ 39 │   def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 40 │ ┃     State[&'a int32] ~ e,
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆
+40 │     State[&'a int32] ~ e,
+   │                          ^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:40:26
+   ┆    │
+   ┆ 40 │       State[&'a int32] ~ e,
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 41 │ ┃     State[&'b int32] ~ e,
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆
+41 │     State[&'b int32] ~ e,
+42 │     'a: 'b,
+43 │     'b: 'a,
+44 │ ):
+45 │     return ()
+46 │
+47 │
+48 │ # OK: the unguarded fact covers the guarded one before it, which is dropped
+49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
+   │                                                                          ^^^^^^^^^^^^^^^^^^
+   │                                                                                              ^^^^^
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:49:74
+   ┆    │
+   ┆ 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
+   ┆    ╰╴                                                                         ━━━━━━━━━━━━━━━━━━
+   ┆
+   ┆ [error]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:49:94
+   ┆    │
+   ┆ 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
+   ┆    ╰╴                                                                                             ━━━━━
+   ┆
+50 │     return ()
+51 │
+52 │
+53 │ # ERROR: the second `+` implies a fact of the first's shape, so its lifetimes
+54 │ # must be stated equal to the first's
+55 │ def implied['a, 'b, e: Effect](
+56 │     first: def() -> () \ State[&'a int32] + e,
+57 │     second: def() -> () \ State[&'b int32] + e,
+58 │ ) -> ():
+59 │     return ()
+60 │
+61 │
+62 │ # OK: the where clause states them
+63 │ def implied_stated['a, 'b, e: Effect](
+64 │     first: def() -> () \ State[&'a int32] + e,
+65 │     second: def() -> () \ State[&'b int32] + e,
+66 │ ) -> () where ('a: 'b, 'b: 'a):
+67 │     return ()
+68 │
+69 │
+70 │ def main() -> int32:
+71 │     return 0
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
+ 2 │
+ 3 │ eff Sink['a]:
+ 4 │     def put(value: &'a int32) -> ()
+ 5 │
+ 6 │
+ 7 │ trait Effects[]:
+ 8 │     type Row: Effect
+ 9 │
+10 │
+11 │ struct Ordered['x, 'y] where ('x: 'y):
+12 │     value: int32
+13 │
+14 │
+15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+   │                                           ^^^^^^^^^^^^^^^^
+   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:15:43
+   ┆    │
+   ┆ 15 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+   ┆    │                                           ━━━━━━━━━━━━━━━━ this agreement requires `'x: 'y` and `'y: 'x`
+   ┆    │
+   ┆    ╰ help: add `'x: 'y` and `'y: 'x` to the where clause
+   ┆
+16 │     # ERROR: at this site the trait's agreement joins two `Sink`s, which
+17 │     # requires `'x` and `'y` stated equal
+18 │     def unstated['x]() -> () where (c.Row = Sink['x])
+19 │
+20 │     # OK: the method states it
+21 │     def check['x](ordered: *Ordered['y, 'x]) -> () where (c.Row = Sink['x], 'x: 'y, 'y: 'x)
+22 │
+23 │
+24 │ eff State[s]:
+25 │     def get() -> s
+26 │
+27 │
+28 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
+29 │     value: int32
+30 │
+31 │
+32 │ # ERROR: a second fact of one shape requires its lifetimes stated equal to the
+33 │ # first's
+34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+   │                                                                        ^^^^^^^^^^^^^^^^^^^^
+   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:34:72
+   ┆    │
+   ┆ 34 │ def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+   ┆    │                                                                        ━━━━━━━━━━━━━━━━━━━━ this agreement requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+35 │     return ()
+36 │
+37 │
+38 │ # OK: once they're stated, the first fact proves what the second would
+39 │ def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
+40 │     State[&'a int32] ~ e,
+41 │     State[&'b int32] ~ e,
+42 │     'a: 'b,
+43 │     'b: 'a,
+44 │ ):
+45 │     return ()
+46 │
+47 │
+48 │ # OK: the unguarded fact covers the guarded one before it, which is dropped
+49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
+50 │     return ()
+51 │
+52 │
+53 │ # ERROR: the second `+` implies a fact of the first's shape, so its lifetimes
+54 │ # must be stated equal to the first's
+55 │ def implied['a, 'b, e: Effect](
+56 │     first: def() -> () \ State[&'a int32] + e,
+57 │     second: def() -> () \ State[&'b int32] + e,
+   │                                            ^
+   ┆ [error]: lifetime `'a` does not outlive `'b`
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
+   ┆    │
+   ┆ 57 │     second: def() -> () \ State[&'b int32] + e,
+   ┆    │                                            ━ requires `'a: 'b`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('a: 'b)`
+   ┆ [note]: this is required for `State[&'b int32]` and `e` to agree
+   ┆
+   ┆ [error]: lifetime `'b` does not outlive `'a`
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
+   ┆    │
+   ┆ 57 │     second: def() -> () \ State[&'b int32] + e,
+   ┆    │                                            ━ requires `'b: 'a`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('b: 'a)`
+   ┆ [note]: this is required for `State[&'b int32]` and `e` to agree
+   ┆
+   ┆ [error]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/e2e/test/check/semantic/effect_row_agreement_site/main.ray:57:44
+   ┆    │
+   ┆ 57 │     second: def() -> () \ State[&'b int32] + e,
+   ┆    │                                            ━ this agreement requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+58 │ ) -> ():
+59 │     return ()
+60 │
+61 │
+62 │ # OK: the where clause states them
+63 │ def implied_stated['a, 'b, e: Effect](
+64 │     first: def() -> () \ State[&'a int32] + e,
+65 │     second: def() -> () \ State[&'b int32] + e,
+66 │ ) -> () where ('a: 'b, 'b: 'a):
+67 │     return ()
+68 │
+69 │
+70 │ def main() -> int32:
+71 │     return 0

@@ -1,3 +1,5 @@
+# EFFECT_ROW2: intended, the `-` row operator exists only in the new effect system
+
 eff Ask:
     def ask() -> int32
 

@@ -5,82 +5,77 @@ expression: snapshot
  1 │ trait Project[t]:
  2 │     type Out
  3 │
- 4 │ # OK: the parameter type `&'a &'b int32` implies `'b: 'a`.
- 5 │ def parameter(value: &'a &'b int32) given (project: Project[int32]) -> () where (
- 6 │     project.Out = &'a &'b int32,
- 7 │ ):
- 8 │     return ()
- 9 │
-10 │ # OK: the return type `&'a t` implies `t: 'a`.
-11 │ def returnType(anchor: &'a int32, value: t) given (project: Project[&'a t]) -> &'a t:
-12 │     return returnType(anchor, value)
-13 │
-14 │ # ERROR: only plain `def`s and structs have implied bounds, so a trait def's
-15 │ # parameter type `&'a t` needs `t: 'a` written out.
-16 │ trait Get['a, t]:
-17 │     def get(value: &'a t) -> ()
-   │                    ^^^^^
-   ┆ [error]: the type `t` may not live long enough
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:17:20
+ 4 │ # Naming `Witness['a, t]` requires `t: 'a` without implying it.
+ 5 │ struct Witness['a, t] where (t: 'a):
+ 6 │     value: *t
+ 7 │     lifetime: &'a int32
+ 8 │
+ 9 │ # OK: the parameter type `&'a &'b int32` implies `'b: 'a`.
+10 │ def parameter(value: &'a &'b int32, witness: *Witness['a, &'b int32]) -> ():
+11 │     return ()
+12 │
+13 │ # OK: the return type `&'a t` implies `t: 'a`.
+14 │ def returnType(anchor: &'a int32, value: t, witness: *Witness['a, t]) -> &'a t:
+15 │     return returnType(anchor, value, witness)
+16 │
+17 │ # ERROR: nothing implies `t: 'a` here.
+18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
+   │                                            ^^^^^^^^^^^^^^
+   ┆ [error]: where-clause obligation for `main.Witness` is not satisfied
+   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:18:44
    ┆    │
-   ┆ 17 │     def get(value: &'a t) -> ()
-   ┆    │                    ━━━━━ the reference requires `t: 'a`
-   ┆    │
-   ┆    ╰ help: consider adding `where (t: 'a)`
+   ┆ 18 │ def unimplied(anchor: &'a int32, witness: *Witness['a, t]) -> ():
+   ┆    ╰╴                                           ━━━━━━━━━━━━━━ `t` must outlive `'a`
    ┆
-18 │
-19 │ # OK: the bound is written out.
-20 │ trait GetBounded['a, t]:
-21 │     def get(value: &'a t) -> () where (t: 'a)
-22 │
-23 │ # ERROR: an instance head implies nothing either.
-24 │ inst GetReference['a, t] for Project[&'a t]:
-   │                                      ^^^^^
-   ┆ [error]: the type `t` may not live long enough
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:24:38
-   ┆    │
-   ┆ 24 │ inst GetReference['a, t] for Project[&'a t]:
-   ┆    │                                      ━━━━━ the reference requires `t: 'a`
-   ┆    │
-   ┆    ╰ help: consider adding `where (t: 'a)`
-   ┆
-25 │     type Out = &'a t
+19 │     return ()
+20 │
+21 │ # OK: a trait def's parameter type `&'a t` implies `t: 'a`.
+22 │ trait Get['a, t]:
+23 │     def get(value: &'a t) -> ()
+24 │
+25 │ # OK: an instance head implies `t: 'a`, which its associated type sees.
+26 │ inst GetReference['a, t] for Project[&'a t]:
+27 │     type Out = &'a t
+28 │
+29 │ # ERROR: an associated type implies nothing, so `t: 'a` is unknown here.
+30 │ inst GetPair['a, t] for Project[(t, int32)]:
+31 │     type Out = &'a t
    │                ^^^^^
    ┆ [error]: the type `t` may not live long enough
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:25:16
+   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:31:16
    ┆    │
-   ┆ 25 │     type Out = &'a t
+   ┆ 31 │     type Out = &'a t
    ┆    │                ━━━━━ the reference requires `t: 'a`
    ┆    │
    ┆    ╰ help: consider adding `where (t: 'a)`
    ┆
-26 │
-27 │ # OK: the bound is written out.
-28 │ inst GetReferenceBounded['a, t] for Project[(&'a t, int32)] where (t: 'a):
-29 │     type Out = &'a t
-30 │
-31 │ # ERROR: an effect row implies nothing, so `t: 'a` is unknown here.
-32 │ eff Reader['a, t] where (t: 'a):
-33 │     def ask() -> &'a t
-34 │
-35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
-   │                                              ^^^^^
-   │                                                             ^^^^^^^^^^^^^
-   ┆ [error]: the type `t` may not live long enough
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:35:46
-   ┆    │
-   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
-   ┆    │                                              ━━━━━ the reference requires `t: 'a`
-   ┆    │
-   ┆    ╰ help: consider adding `where (t: 'a)`
-   ┆
+32 │
+33 │ # OK: the bound is written out.
+34 │ inst GetPairBounded['a, t] for Project[(t, bool)] where (t: 'a):
+35 │     type Out = &'a t
+36 │
+37 │ # OK: an operation's `&'a t` implies `t: 'a` for its effect, so naming
+38 │ # `Lender['a, t]` implies it too.
+39 │ eff Lender['a, t]:
+40 │     def lend() -> &'a t
+41 │
+42 │ def lendOnly['a, t](witness: *Witness['a, t]) -> () /Lender['a, t]:
+43 │     return ()
+44 │
+45 │ # ERROR: an effect's declared predicate is not implied, so `t: 'a` is unknown
+46 │ # where `Reader['a, t]` is named.
+47 │ eff Reader['a, t] where (t: 'a):
+48 │     def ask() -> int32
+49 │
+50 │ def rowOnly['a, t]() -> () /Reader['a, t]:
+   │                             ^^^^^^^^^^^^^
    ┆ [error]: where-clause obligation for `main.Reader` is not satisfied
-   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:35:61
+   ┆    ╭▸ compiler/e2e/test/check/reference/implied_bounds/main.ray:50:29
    ┆    │
-   ┆ 35 │ def rowOnly['a, t]() given (project: Project[&'a t]) -> () /Reader['a, t]:
-   ┆    ╰╴                                                            ━━━━━━━━━━━━━ `t` must outlive `'a`
+   ┆ 50 │ def rowOnly['a, t]() -> () /Reader['a, t]:
+   ┆    ╰╴                            ━━━━━━━━━━━━━ `t` must outlive `'a`
    ┆
-36 │     return ()
-37 │
-38 │ def main() -> ():
-39 │     return ()
+51 │     return ()
+52 │
+53 │ def main() -> ():
+54 │     return ()

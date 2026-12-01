@@ -1,0 +1,71 @@
+# EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
+
+eff Sink['a]:
+    def put(value: &'a int32) -> ()
+
+
+trait Effects[]:
+    type Row: Effect
+
+
+struct Ordered['x, 'y] where ('x: 'y):
+    value: int32
+
+
+trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+    # ERROR: at this site the trait's agreement joins two `Sink`s, which
+    # requires `'x` and `'y` stated equal
+    def unstated['x]() -> () where (c.Row = Sink['x])
+
+    # OK: the method states it
+    def check['x](ordered: *Ordered['y, 'x]) -> () where (c.Row = Sink['x], 'x: 'y, 'y: 'x)
+
+
+eff State[s]:
+    def get() -> s
+
+
+struct Joined[e: Effect, f: Effect] where (e ~ f):
+    value: int32
+
+
+# ERROR: a second fact of one shape requires its lifetimes stated equal to the
+# first's
+def same_shape['a, 'b, e: Effect]() -> () where (State[&'a int32] ~ e, State[&'b int32] ~ e):
+    return ()
+
+
+# OK: once they're stated, the first fact proves what the second would
+def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -> () where (
+    State[&'a int32] ~ e,
+    State[&'b int32] ~ e,
+    'a: 'b,
+    'b: 'a,
+):
+    return ()
+
+
+# OK: the unguarded fact covers the guarded one before it, which is dropped
+def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
+    return ()
+
+
+# ERROR: the second `+` implies a fact of the first's shape, so its lifetimes
+# must be stated equal to the first's
+def implied['a, 'b, e: Effect](
+    first: def() -> () \ State[&'a int32] + e,
+    second: def() -> () \ State[&'b int32] + e,
+) -> ():
+    return ()
+
+
+# OK: the where clause states them
+def implied_stated['a, 'b, e: Effect](
+    first: def() -> () \ State[&'a int32] + e,
+    second: def() -> () \ State[&'b int32] + e,
+) -> () where ('a: 'b, 'b: 'a):
+    return ()
+
+
+def main() -> int32:
+    return 0

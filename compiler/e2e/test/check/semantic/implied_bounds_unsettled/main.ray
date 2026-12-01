@@ -1,0 +1,33 @@
+# EFFECT_ROW2: intended, only the new effect system infers row agreements
+
+eff State[s]:
+    def get() -> s
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+# ERROR: each recursive use instantiates `State[t] ~ e` with a larger `t`, so
+# the inferred agreements never settle
+struct Grow[e: Effect, t]:
+    tagged: Tagged[State[t] + e]
+    next: *Grow[e, *t]
+
+
+# ERROR: two recursive uses combine their wrappers, so the agreements multiply
+# while each stays small
+struct Branch[e: Effect, t]:
+    tagged: Tagged[State[t] + e]
+    left: *Branch[e, *t]
+    right: *Branch[e, (t, int32)]
+
+
+# OK: the recursive use keeps its arguments, so the agreements settle
+struct Settle[e: Effect, t]:
+    tagged: Tagged[State[t] + e]
+    next: *Settle[e, t]
+
+
+def main() -> int32:
+    return 0

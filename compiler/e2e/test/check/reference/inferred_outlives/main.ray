@@ -22,7 +22,7 @@ struct Odd['a, t]:
     next: *Even['a, t]
 
 # A declared bound is not inferred by the structs that use it: only references
-# are.
+# are. Naming it below requires `t: 'a` without implying it.
 struct Declared['a, t] where (t: 'a):
     value: *t
     # Uses `'a` without inferring `t: 'a`.
@@ -58,60 +58,66 @@ struct Node['a, t]:
     value: &'a t
     next: Chain['a, t]
 
+# An effect and a struct that name each other infer `t: 'a` for both, though
+# only `Tree` holds the reference.
+eff Visit['a, t]:
+    def visit(tree: *Tree['a, t]) -> ()
+
+struct Tagged[r: Effect]:
+    value: int32
+
+struct Tree['a, t]:
+    value: &'a t
+    visitor: Tagged[Visit['a, t]]
+
+# OK: `Visit['a, t]` implies `t: 'a` through `Tree`.
+def visiting['a, t](witness: *Declared['a, t]) -> () \ Visit['a, t]:
+    return ()
+
+# ERROR: nothing implies `t: 'a` here.
+def unimplied['a, t](witness: *Declared['a, t]) -> ():
+    return ()
+
 # OK: the parameter `Holder['a, t]` implies `t: 'a` through inference.
-def holder['a, t](value: *Holder['a, t]) given (project: Project[t]) -> () where (
-    project.Out = &'a t,
-):
+def holder['a, t](value: *Holder['a, t], witness: *Declared['a, t]) -> ():
     return ()
 
 # OK: `Odd` only reaches `&'a t` through `Even`, and still implies `t: 'a`.
-def odd['a, t](value: *Odd['a, t]) given (project: Project[t]) -> () where (
-    project.Out = &'a t,
-):
+def odd['a, t](value: *Odd['a, t], witness: *Declared['a, t]) -> ():
     return ()
 
 # OK: `Nested['a, 'b, t]` implies `t: 'a` transitively.
-def nested['a, 'b, t](value: *Nested['a, 'b, t]) given (project: Project[t]) -> () where (
-    project.Out = &'a t,
-):
+def nested['a, 'b, t](value: *Nested['a, 'b, t], witness: *Declared['a, t]) -> ():
     return ()
 
 # OK: `Borrowed['a, t]` implies `t: 'a` through inference.
-def borrowed['a, t](value: *Borrowed['a, t]) given (project: Project[t]) -> () where (
-    project.Out = &'a t,
-):
+def borrowed['a, t](value: *Borrowed['a, t], witness: *Declared['a, t]) -> ():
     return ()
 
 # OK: `Chain` only reaches `&'a t` through `Node`, and still implies `t: 'a`.
-def chain['a, t](value: *Chain['a, t]) given (project: Project[t]) -> () where (
-    project.Out = &'a t,
-):
+def chain['a, t](value: *Chain['a, t], witness: *Declared['a, t]) -> ():
     return ()
 
 # ERROR: the parameter does not imply the declared bound of
-# `UsesDeclaredBounded`, so both the parameter type and `&'a t` need `t: 'a`
-# written out.
-def usesDeclared['a, t](value: *UsesDeclaredBounded['a, t]) given (
-    project: Project[t],
-) -> () where (project.Out = &'a t):
+# `UsesDeclaredBounded`, so it needs `t: 'a` written out.
+def usesDeclared['a, t](value: *UsesDeclaredBounded['a, t]) -> ():
     return ()
 
-# ERROR: using `Holder['a, t]` requires `t: 'a`.
-def unbounded['a, t]() given (project: Project[Holder['a, t]]) -> ():
+# OK: a given's type `Holder['a, t]` implies `t: 'a`.
+def givenHolder['a, t](witness: *Declared['a, t]) given (project: Project[Holder['a, t]]) -> ():
     return ()
 
-# ERROR: using `Borrowed['a, t]` requires `t: 'a`.
-def unboundedEnum['a, t]() given (project: Project[Borrowed['a, t]]) -> ():
+# OK: a given's type `Borrowed['a, t]` implies `t: 'a`.
+def givenEnum['a, t](witness: *Declared['a, t]) given (project: Project[Borrowed['a, t]]) -> ():
     return ()
 
-# OK: the bound is declared.
-def bounded['a, t]() given (project: Project[Holder['a, t]]) -> () where (t: 'a):
+# ERROR: a given's type does not imply the declared bound of `Declared`.
+def givenDeclared['a, t]() given (project: Project[Declared['a, t]]) -> ():
     return ()
 
-# ERROR: an instance head implies nothing, so using `Holder['a, t]` there
-# requires `t: 'a` written out.
+# OK: an instance head `Holder['a, t]` implies `t: 'a`.
 inst HolderOut['a, t] for Project[Holder['a, t]]:
-    type Out = int32
+    type Out = &'a t
 
 # OK: the bound is written out.
 inst OddOut['a, t] for Project[Odd['a, t]] where (t: 'a):

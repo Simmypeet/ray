@@ -8,8 +8,8 @@ inst Uses['a, t] for Use['a, t]:
     def plain(value: *t) -> () where (t: 'a):
         return ()
 
-    # ERROR: the trait member promises `t: 'a`, but this member does not write
-    # it, and a trait or instance def has no implied bounds.
+    # OK: the parameter type `&'a t` implies the `t: 'a` that the trait member
+    # promises.
     def reference(value: &'a t) -> ():
         return ()
 
