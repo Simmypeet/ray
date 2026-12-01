@@ -15,6 +15,7 @@ use rayc_type::poly_var;
 
 use crate::{
     build::{DiagnosticKey, ObligationKey},
+    implied_bounds::unsettled_implied_bounds,
     marker_implementation::get_overlapping_implementation,
     obligation::solve_obligations,
     variance::VarianceMismatchKey,
@@ -184,6 +185,10 @@ async fn single_rendered_executor(
         for diagnostic in engine.query(&VarianceMismatchKey { symbol_id }).await.iter() {
             rendered.push(diagnostic.report(engine).await);
         }
+    }
+
+    if let Some(unsettled) = unsettled_implied_bounds(symbol_id, engine).await {
+        rendered.push(unsettled.report(engine).await);
     }
 
     // If the symbol owns polymorphic variables, query for their diagnostics and

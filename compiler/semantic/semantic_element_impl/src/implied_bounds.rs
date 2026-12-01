@@ -1,7 +1,6 @@
 use qbice::{Decode, Encode, Identifiable, StableHash};
 use rayc_diagnostic::{ByteIndex, Highlight, Rendered, Report};
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::Obligation;
 use rayc_symbol::{
     GlobalSymbolID,
     name::get_qualified_name,
@@ -94,19 +93,6 @@ pub async fn unsettled_implied_bounds(
 
     let bounds = engine.get_inferred_bounds(symbol_id).await?;
     (!bounds.is_settled()).then_some(UnsettledImpliedBounds { symbol_id })
-}
-
-/// Returns whether an obligation checks the where clause of a symbol whose
-/// implied bounds never settled.
-pub async fn names_unsettled(obligation: &Obligation, engine: &TrackedEngine) -> bool {
-    match obligation {
-        Obligation::WfCheck(check) => {
-            unsettled_implied_bounds(check.symbol_id(), engine).await.is_some()
-        }
-        Obligation::TraitRefCheck(_) | Obligation::ReferenceWf(_) | Obligation::Agreement(_) => {
-            false
-        }
-    }
 }
 
 /// Inference of a struct's, enum's or effect's implied bounds gave up while
