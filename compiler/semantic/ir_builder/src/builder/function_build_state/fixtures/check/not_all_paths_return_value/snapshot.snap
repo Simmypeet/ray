@@ -5,7 +5,7 @@ expression: snapshot
 1 │ def missingReturn() -> int32:
   │     ^^^^^^^^^^^^^
   ┆ [error][ir_builder::not_all_paths_return_value]: not all paths return a value
-  ┆   ╭▸ compiler/semantic/ir_builder/src/fixtures/check/not_all_paths_return_value/main.ray:1:5
+  ┆   ╭▸ compiler/semantic/ir_builder/src/builder/function_build_state/fixtures/check/not_all_paths_return_value/main.ray:1:5
   ┆   │
   ┆ 1 │ def missingReturn() -> int32:
   ┆   ╰╴    ━━━━━━━━━━━━━ this function can reach its end without returning a value
