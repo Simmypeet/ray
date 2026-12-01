@@ -1,11 +1,6 @@
 #![allow(missing_docs)]
 
-use std::{
-    any::Any,
-    fmt::Write as _,
-    ops::Range,
-    path::{Path, PathBuf},
-};
+use std::{any::Any, fmt::Write as _, ops::Range, path::Path};
 
 use insta::assert_snapshot;
 use rayc_driver::{
@@ -95,7 +90,18 @@ impl EffectRow2 {
 }
 
 #[test_generator::test_resources("compiler/e2e/test/check/**/main.ray")]
-fn main(resource: &str) {
+fn main(resource: &str) { run(resource, test); }
+
+#[test_generator::test_resources("compiler/**/fixtures/check/**/main.ray")]
+fn colocated(resource: &str) {
+    run(resource, |file_path| {
+        Colocated::new(file_path).validate();
+        test(file_path);
+    });
+}
+
+/// Runs `test` on the fixture at `resource` from the workspace root.
+fn run(resource: &str, test: impl FnOnce(&Path)) {
     stacker::maybe_grow(3 * 1024 * 1024, 8 * 1024 * 1024, || {
         let _ = tracing_subscriber::registry()
             .with(
@@ -109,11 +115,80 @@ fn main(resource: &str) {
             )
             .try_init();
 
-        let file_path = PathBuf::from(resource);
         std::env::set_current_dir(env!("RAYC_CARGO_WORKSPACE_DIR")).unwrap();
 
-        test(&file_path);
+        test(Path::new(resource));
     });
+}
+
+/// The prefix of a co-located fixture's directives.
+const FIXTURE: &str = "# FIXTURE:";
+
+/// The directive letting a co-located fixture exceed [`MAX_LINES`].
+const LONG: &str = "# FIXTURE: long,";
+
+/// The most lines a co-located fixture has without [`LONG`].
+const MAX_LINES: usize = 80;
+
+/// A fixture beside the code it tests, held to conventions the old location is
+/// exempt from until its fixtures move.
+struct Colocated<'a> {
+    file_path: &'a Path,
+    source: String,
+}
+
+impl<'a> Colocated<'a> {
+    fn new(file_path: &'a Path) -> Self {
+        Self { file_path, source: std::fs::read_to_string(file_path).unwrap() }
+    }
+
+    fn validate(&self) {
+        self.validate_placement();
+        self.validate_size();
+    }
+
+    /// Keeps fixtures inside a crate's source tree, next to their module.
+    fn validate_placement(&self) {
+        let components = self
+            .file_path
+            .components()
+            .filter_map(|component| component.as_os_str().to_str())
+            .collect::<Vec<_>>();
+        let fixtures = components
+            .windows(2)
+            .position(|window| window == ["fixtures", "check"])
+            .expect("the glob only matches `fixtures/check/`");
+
+        assert!(
+            components[..fixtures].contains(&"src"),
+            "`{}` must be under a crate's `src/`",
+            self.file_path.display(),
+        );
+    }
+
+    fn validate_size(&self) {
+        let mut long = false;
+        for directive in
+            self.source.lines().map(str::trim_start).filter(|line| line.starts_with(FIXTURE))
+        {
+            let reason = directive.strip_prefix(LONG).map(str::trim);
+            assert!(
+                reason.is_some_and(|reason| !reason.is_empty()),
+                "unknown directive `{directive}`; expected `{LONG} <reason>`"
+            );
+            long = true;
+        }
+
+        let lines = self.source.lines().count();
+        match (lines <= MAX_LINES, long) {
+            (true, true) => panic!("the fixture has {lines} lines; remove `{LONG}`"),
+            (false, false) => panic!(
+                "the fixture has {lines} lines, over {MAX_LINES}; split it, or add `{LONG} \
+                 <reason>`"
+            ),
+            (true, false) | (false, true) => {}
+        }
+    }
 }
 
 /// Checks the fixture on a runtime of its own, so a panic leaves none behind.

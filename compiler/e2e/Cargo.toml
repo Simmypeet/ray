@@ -27,6 +27,7 @@ tracing-subscriber = { workspace = true }
 stacker = { workspace = true }
 dunce = { workspace = true }
 qbice = { workspace = true }
+walkdir = { workspace = true }
 
 [[test]]
 name = "check_e2e"
@@ -47,6 +48,10 @@ path = "test/new/mod.rs"
 [[test]]
 name = "incremental_e2e"
 path = "test/incremental/mod.rs"
+
+[[test]]
+name = "codes_e2e"
+path = "test/codes/mod.rs"
 
 [lints]
 workspace = true
