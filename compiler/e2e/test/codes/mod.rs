@@ -88,10 +88,11 @@ fn is_check_fixture(path: &Path) -> bool {
         || components.windows(2).any(|window| window == ["fixtures", "check"])
 }
 
-/// The code of a diagnostic's title line, written `[severity][owner::name]`.
+/// The code of a diagnostic's title line, written `[severity][owner::name]`
+/// below its line, or unindented when it points elsewhere.
 fn asserted_code(line: &str) -> Option<&str> {
-    let (_, rest) = line.split_once("┆ [")?;
-    let (_, rest) = rest.split_once("][")?;
+    let line = line.split_once("┆ ").map_or(line, |(_, title)| title);
+    let (_, rest) = line.strip_prefix('[')?.split_once("][")?;
     let (code, _) = rest.split_once(']')?;
     let (owner, name) = code.split_once("::")?;
 
