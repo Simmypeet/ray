@@ -1,5 +1,7 @@
 //! Type, effect-row, and signature resolution workflows.
 
+use std::ops::Range;
+
 use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -22,6 +24,7 @@ use rayc_type::{
         effect_row::{EffectLabel, EffectRow2, ErasedLabel, LabelOrType},
         lifetime::Lifetime,
     },
+    where_clause::AgreementPredicate,
 };
 
 use crate::{
@@ -45,12 +48,14 @@ pub struct SignatureResolution {
 }
 
 /// What a path in a row's term position names.
+#[derive(Clone)]
 enum RowPath {
     Label(Interned<EffectLabel>),
     Row(Interned<Ty>),
 }
 
 /// A term of a row as written, with the labels it excludes.
+#[derive(Clone)]
 struct RowTerm {
     span: RelativeSpan,
     path: RowPath,
@@ -70,6 +75,13 @@ impl RowTerm {
         };
         (entry, self.excluded)
     }
+}
+
+/// The runs of terms that a written `+` joins.
+struct Join {
+    span: RelativeSpan,
+    left: Range<usize>,
+    right: Range<usize>,
 }
 
 impl RowPath {
@@ -403,10 +415,12 @@ impl Resolver<'_> {
         }
 
         let mut terms = Vec::new();
-        self.collect_row_terms(syntax, kind, &mut terms).await;
+        let mut joins = Vec::new();
+        self.collect_row_terms(syntax, kind, &mut terms, &mut joins).await;
 
         match kind {
             TyKind::EffectRow2 => {
+                self.require_agreements(&terms, joins).await;
                 let entries = terms.into_iter().map(RowTerm::into_entry);
                 EffectRow2::new_effect_row(entries, self.engine()).await
             }
@@ -424,14 +438,21 @@ impl Resolver<'_> {
         syntax: &EffectRowSyntax,
         kind: TyKind,
         terms: &mut Vec<RowTerm>,
+        joins: &mut Vec<Join>,
     ) {
         let start = terms.len();
-        self.collect_row_term(syntax.term(), syntax.span(), kind, terms).await;
+        self.collect_row_term(syntax.term(), syntax.span(), kind, terms, joins).await;
 
         for operation in syntax.operations() {
             match operation {
                 EffectRowOperation::Union(union) => {
-                    self.collect_row_term(union.term(), union.span(), kind, terms).await;
+                    let middle = terms.len();
+                    self.collect_row_term(union.term(), union.span(), kind, terms, joins).await;
+                    joins.push(Join {
+                        span: union.plus().map_or_else(|| union.span(), |plus| plus.span()),
+                        left: start..middle,
+                        right: middle..terms.len(),
+                    });
                 }
                 EffectRowOperation::Exclusion(exclusion) if kind == TyKind::EffectRow => {
                     self.report_requires_new_effect_system(exclusion.span());
@@ -454,6 +475,7 @@ impl Resolver<'_> {
         span: RelativeSpan,
         kind: TyKind,
         terms: &mut Vec<RowTerm>,
+        joins: &mut Vec<Join>,
     ) {
         match term {
             Some(EffectRowTerm::Path(path)) => {
@@ -462,7 +484,7 @@ impl Resolver<'_> {
             }
             Some(EffectRowTerm::Parenthesized(parenthesized)) => {
                 if let Some(row) = parenthesized.effect_row() {
-                    Box::pin(self.collect_row_terms(&row, kind, terms)).await;
+                    Box::pin(self.collect_row_terms(&row, kind, terms, joins)).await;
                 } else {
                     let error = RowPath::Row(self.new_error_type(kind));
                     terms.push(RowTerm::new(parenthesized.span(), error));
@@ -472,6 +494,48 @@ impl Resolver<'_> {
             // an incomplete term already has a parser diagnostic
             None => terms.push(RowTerm::new(span, RowPath::Row(self.new_error_type(kind)))),
         }
+    }
+
+    /// Requires the agreement of each pair of entries a `+` joins that may
+    /// disagree, once every term has its final guard.
+    async fn require_agreements(&self, terms: &[RowTerm], joins: Vec<Join>) {
+        let mut rows = vec![None; terms.len()];
+
+        for join in joins {
+            for left in join.left.clone() {
+                for right in join.right.clone() {
+                    let left = self.term_row(terms, &mut rows, left).await;
+                    let right = self.term_row(terms, &mut rows, right).await;
+
+                    // a bad name inside a row is already reported
+                    if left.contains_error() || right.contains_error() {
+                        continue;
+                    }
+
+                    let joined = AgreementPredicate::new(left, right);
+                    for pair in joined.entry_pairs(self.engine()).await {
+                        self.require_agreement(pair, join.span);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The row of `terms[index]` alone, built once.
+    async fn term_row(
+        &self,
+        terms: &[RowTerm],
+        rows: &mut [Option<Interned<Ty>>],
+        index: usize,
+    ) -> Interned<Ty> {
+        if let Some(row) = &rows[index] {
+            return row.clone();
+        }
+
+        let entry = terms[index].clone().into_entry();
+        let row = EffectRow2::new_effect_row([entry], self.engine()).await;
+        rows[index] = Some(row.clone());
+        row
     }
 
     /// Builds a row of the old effect system, where only the last term may be

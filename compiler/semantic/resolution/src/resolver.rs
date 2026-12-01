@@ -25,6 +25,7 @@ use rayc_type::{
         InferenceConstraint, Mutability, Primitive, Ty, TyKind, args::Args,
         effect_row::EffectLabel, lifetime::Lifetime,
     },
+    where_clause::AgreementPredicate,
 };
 
 use crate::{
@@ -177,6 +178,12 @@ impl Resolver<'_> {
         self.obligation_handler.receive(crate::Obligation::ReferenceWf(crate::ReferenceWf::new(
             pointee, lifetime, span,
         )));
+    }
+
+    /// Requires that the entries a written `+` joins agree.
+    pub(crate) fn require_agreement(&self, predicate: AgreementPredicate, span: RelativeSpan) {
+        self.obligation_handler
+            .receive(crate::Obligation::Agreement(crate::AgreementCheck::new(predicate, span)));
     }
 
     pub(crate) fn new_primitive_type(&self, primitive: Primitive) -> Interned<Ty> {

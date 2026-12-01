@@ -10,7 +10,9 @@ use rayc_type::{
     fold::{TyFoldable, TyFolder},
     subst::{Subst, Substitutable},
     ty::Ty,
-    where_clause::{MarkerPredicate, OutlivesPredicate, PredicateKind, get_where_clause},
+    where_clause::{
+        AgreementPredicate, MarkerPredicate, OutlivesPredicate, PredicateKind, get_where_clause,
+    },
 };
 
 #[derive(
@@ -24,6 +26,18 @@ pub enum Obligation {
     WfCheck(WfCheck),
     /// A reference type `&'a t` is well-formed only if `t: 'a`.
     ReferenceWf(ReferenceWf),
+    /// A written `e + f` is well-formed only if `e ~ f`.
+    Agreement(AgreementCheck),
+}
+
+impl Obligation {
+    #[must_use]
+    pub const fn as_agreement(&self) -> Option<&AgreementCheck> {
+        match self {
+            Self::Agreement(check) => Some(check),
+            Self::TraitRefCheck(_) | Self::WfCheck(_) | Self::ReferenceWf(_) => None,
+        }
+    }
 }
 
 /// A deferred check of a resolved symbol's instantiated where clause.
@@ -118,6 +132,54 @@ impl Report for ReferenceWf {
     }
 }
 
+/// A deferred check that the entries a written `+` joins agree.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct AgreementCheck {
+    predicate: AgreementPredicate,
+    span: RelativeSpan,
+}
+
+impl AgreementCheck {
+    #[must_use]
+    pub const fn new(predicate: AgreementPredicate, span: RelativeSpan) -> Self {
+        Self { predicate, span }
+    }
+
+    #[must_use]
+    pub const fn predicate(&self) -> &AgreementPredicate { &self.predicate }
+
+    /// Returns the span of the `+` that requires the agreement.
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
+}
+
+impl TyFoldable for AgreementCheck {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        self.predicate
+            .fold_with(folder, engine)
+            .await
+            .map(|predicate| Self::new(predicate, self.span))
+    }
+}
+
+impl Report for AgreementCheck {
+    async fn report(&self, engine: &TrackedEngine) -> Rendered<ByteIndex> {
+        let left = self.predicate.left().display(engine).await;
+        let right = self.predicate.right().display(engine).await;
+
+        Rendered::builder()
+            .message(format!("the effect rows `{left}` and `{right}` may not agree"))
+            .primary_highlight(Highlight::new(
+                engine.to_absolute_span(&self.span).await,
+                Some(format!("joining them requires `{left} ~ {right}`")),
+            ))
+            .help_message(format!("consider adding `where ({left} ~ {right})`"))
+            .build()
+    }
+}
+
 /// A substituted where-clause predicate required by a resolved symbol.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
@@ -134,6 +196,7 @@ pub enum PredicateConstraint {
     TyRelate(TyRelate),
     Marker(MarkerPredicate),
     Outlives(OutlivesPredicate),
+    Agreement(AgreementPredicate),
 }
 
 impl PredicateObligation {
@@ -172,6 +235,9 @@ impl PredicateObligation {
             ),
             PredicateKind::Marker(predicate) => PredicateConstraint::Marker(predicate.clone()),
             PredicateKind::Outlives(predicate) => PredicateConstraint::Outlives(predicate.clone()),
+            PredicateKind::Agreement(predicate) => {
+                PredicateConstraint::Agreement(predicate.clone())
+            }
         }
     }
 }
@@ -250,6 +316,9 @@ pub enum RelationOrigin {
 
     /// Relating the two sides of an instantiated where-clause equality.
     Predicate(PredicateObligation),
+
+    /// Equating the lifetimes of entries a written `+` joins.
+    Agreement(AgreementCheck),
 }
 
 impl RelationOrigin {
@@ -259,6 +328,7 @@ impl RelationOrigin {
         match self {
             Self::TraitRefCheck(check) => check.span,
             Self::Predicate(predicate) => predicate.span,
+            Self::Agreement(check) => check.span,
         }
     }
 
@@ -273,6 +343,11 @@ impl RelationOrigin {
                 let name = engine.get_qualified_name(predicate.symbol_id).await;
                 let requirement = predicate.predicate.describe_requirement(engine).await;
                 format!("this is required by the where clause of `{name}`: {requirement}")
+            }
+            Self::Agreement(check) => {
+                let left = check.predicate.left().display(engine).await;
+                let right = check.predicate.right().display(engine).await;
+                format!("this is required for `{left}` and `{right}` to agree")
             }
         }
     }

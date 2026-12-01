@@ -17,8 +17,8 @@ use rayc_type::{accessibility::get_accessibility, ty::TyKind};
 pub mod discovery;
 pub mod obligation;
 pub use obligation::{
-    Obligation, PredicateConstraint, PredicateObligation, ReferenceWf, RelationOrigin,
-    TraitRefCheck, UnsatisfiedRelationOutlives, WfCheck,
+    AgreementCheck, Obligation, PredicateConstraint, PredicateObligation, ReferenceWf,
+    RelationOrigin, TraitRefCheck, UnsatisfiedRelationOutlives, WfCheck,
 };
 pub mod import;
 pub mod inference;
