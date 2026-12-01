@@ -17,8 +17,6 @@ use rayc_type::{
     where_clause::{OutlivesPredicate, PredicateKind, get_givens},
 };
 
-pub mod implied;
-
 /// Retrieves the outlives facts known at a site: the outlives predicates
 /// among its givens, implied bounds included.
 #[derive(
