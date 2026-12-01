@@ -107,19 +107,6 @@ pub struct InstanceTraitRefKey {
     pub symbol_id: GlobalSymbolID,
 }
 
-/// Retrieves the trait reference of an instance symbol, normalized by the
-/// instance's own given equalities. The instance's givens depend on
-/// [`InstanceTraitRefKey`], so the normalized head is a query of its own.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
-)]
-#[value(Option<TraitRef>)]
-#[extend(by_val, name = get_normalized_instance_trait_ref)]
-pub struct NormalizedInstanceTraitRefKey {
-    /// A `SymbolKind::Instance` symbol.
-    pub symbol_id: GlobalSymbolID,
-}
-
 /// Why a type has no known trait reference as an instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum InstanceTraitRefError {
