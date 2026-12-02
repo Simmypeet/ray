@@ -1,0 +1,25 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Resource:
+ 2 │     value: int32
+ 3 │
+ 4 │ impl !core.Copy for Resource
+ 5 │
+ 6 │ def consume(value: Resource) -> ():
+ 7 │     return ()
+ 8 │
+ 9 │ def main() -> ():
+10 │     let mut value: Resource
+11 │
+12 │     # ERROR: `value` has not been initialized on any path.
+13 │     consume(value)
+   │             ^^^^^
+   ┆ [error][memory::use_before_initialization]: use of value before initialization
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/initialization/use_before_initialization/main.ray:13:13
+   ┆    │
+   ┆ 13 │     consume(value)
+   ┆    ╰╴            ━━━━━ value may be uninitialized here
+   ┆
+14 │     return ()

@@ -1,0 +1,30 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Resource:
+ 2 │     value: int32
+ 3 │
+ 4 │ impl !core.Copy for Resource
+ 5 │
+ 6 │ def consume(value: Resource) -> ():
+ 7 │     return ()
+ 8 │
+ 9 │ def main(condition: bool) -> ():
+10 │     let value = Resource { value = 1 }
+11 │     if condition:
+12 │         consume(value)
+13 │
+14 │     # ERROR: the true branch moved `value`, so it might be moved at this join.
+15 │     consume(value)
+   │             ^^^^^
+   ┆ [error][memory::use_after_move]: use of moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/control_flow/control_flow_merge/main.ray:15:13
+   ┆    │
+   ┆ 12 │         consume(value)
+   ┆    │                 ───── value moved here
+   ┆    ‡
+   ┆ 15 │     consume(value)
+   ┆    ╰╴            ━━━━━ value used here after it was moved
+   ┆
+16 │     return ()

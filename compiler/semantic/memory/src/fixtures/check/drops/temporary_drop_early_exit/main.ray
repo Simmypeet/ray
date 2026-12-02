@@ -1,0 +1,50 @@
+@linear
+struct Handle:
+    fd: int32
+
+def make() -> Handle:
+    return Handle { fd = 0 }
+
+def close(opened: Handle):
+    core.NoDrop { value = move opened }
+
+def consume(first: Handle, second: ()):
+    close(first)
+
+# OK: the temporary is consumed on every path.
+def consumedOnEveryPath():
+    consume(make(), ())
+
+# Error: `return` leaves the call after `make()` is evaluated, so the
+# temporary is dropped, but a linear type has no Drop dictionary.
+def returnLeavesTemporary(condition: bool) -> int32:
+    consume(make(), if condition:
+        return 0
+    else:
+        ())
+    return 1
+
+# Error: `break` leaves the loop body, dropping the temporary.
+def breakLeavesTemporary(condition: bool):
+    while true:
+        consume(make(), if condition:
+            break
+        else:
+            ())
+
+# Error: every arm returns, so nothing ever consumes the temporary.
+def everyArmReturns(condition: bool) -> int32:
+    consume(make(), if condition:
+        return 0
+    else:
+        return 1)
+
+# Error, reported once: the temporary is dropped on two paths.
+def droppedOnTwoPaths(first: bool, second: bool) -> int32:
+    consume(make(), if first:
+        return 0
+    elif second:
+        return 1
+    else:
+        ())
+    return 2

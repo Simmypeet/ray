@@ -1,0 +1,53 @@
+@linear
+struct Handle:
+    fd: int32
+
+struct Wrapper[t]:
+    value: t
+
+def make() -> Handle:
+    return Handle { fd = 0 }
+
+def consumeWrapper(first: Wrapper[Handle], second: ()):
+    core.NoDrop { value = move first }
+
+def forget(first: a, second: ()):
+    core.NoDrop { value = move first }
+
+def look(first: &a, second: ()):
+    ()
+
+# Error: a struct holding a linear value has no generated Drop dictionary.
+def wrappedTemporary(condition: bool) -> int32:
+    consumeWrapper(Wrapper { value = make() }, if condition:
+        return 0
+    else:
+        ())
+    return 1
+
+# Error: `value` is moved into a temporary, which `return` leaves behind
+# without a Drop dictionary for `a`. The parameter itself was moved, so it
+# needs none.
+def genericTemporary(value: a, condition: bool) -> int32:
+    forget(value, if condition:
+        return 0
+    else:
+        ())
+    return 1
+
+# OK: a supplied dictionary lets the temporary be dropped.
+def genericTemporaryWithDrop(value: a, condition: bool) given (drop: core.Drop[a]) -> int32:
+    forget(value, if condition:
+        return 0
+    else:
+        ())
+    return 1
+
+# OK: a reference is dropped without a dictionary, even to a value of a type
+# without one.
+def borrowedTemporary(value: &a, condition: bool) -> int32:
+    look(value, if condition:
+        return 0
+    else:
+        ())
+    return 1

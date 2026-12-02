@@ -1,0 +1,90 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ @linear
+ 2 │ struct Handle:
+ 3 │     fd: int32
+ 4 │
+ 5 │ def make() -> Handle:
+ 6 │     return Handle { fd = 0 }
+ 7 │
+ 8 │ def close(opened: Handle):
+ 9 │     core.NoDrop { value = move opened }
+10 │
+11 │ def consume(first: Handle, second: ()):
+12 │     close(first)
+13 │
+14 │ # OK: the temporary is consumed on every path.
+15 │ def consumedOnEveryPath():
+16 │     consume(make(), ())
+17 │
+18 │ # Error: `return` leaves the call after `make()` is evaluated, so the
+19 │ # temporary is dropped, but a linear type has no Drop dictionary.
+20 │ def returnLeavesTemporary(condition: bool) -> int32:
+21 │     consume(make(), if condition:
+   │             ^^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_early_exit/main.ray:21:13
+   ┆    │
+   ┆ 21 │     consume(make(), if condition:
+   ┆    │             ━━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: `Handle` is a linear type: it has no Drop instance and must be consumed explicitly
+   ┆
+22 │         return 0
+23 │     else:
+24 │         ())
+25 │     return 1
+26 │
+27 │ # Error: `break` leaves the loop body, dropping the temporary.
+28 │ def breakLeavesTemporary(condition: bool):
+29 │     while true:
+30 │         consume(make(), if condition:
+   │                 ^^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_early_exit/main.ray:30:17
+   ┆    │
+   ┆ 30 │         consume(make(), if condition:
+   ┆    │                 ━━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: `Handle` is a linear type: it has no Drop instance and must be consumed explicitly
+   ┆
+31 │             break
+32 │         else:
+33 │             ())
+34 │
+35 │ # Error: every arm returns, so nothing ever consumes the temporary.
+36 │ def everyArmReturns(condition: bool) -> int32:
+37 │     consume(make(), if condition:
+   │             ^^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_early_exit/main.ray:37:13
+   ┆    │
+   ┆ 37 │     consume(make(), if condition:
+   ┆    │             ━━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: `Handle` is a linear type: it has no Drop instance and must be consumed explicitly
+   ┆
+38 │         return 0
+39 │     else:
+40 │         return 1)
+41 │
+42 │ # Error, reported once: the temporary is dropped on two paths.
+43 │ def droppedOnTwoPaths(first: bool, second: bool) -> int32:
+44 │     consume(make(), if first:
+   │             ^^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_early_exit/main.ray:44:13
+   ┆    │
+   ┆ 44 │     consume(make(), if first:
+   ┆    │             ━━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: `Handle` is a linear type: it has no Drop instance and must be consumed explicitly
+   ┆
+45 │         return 0
+46 │     elif second:
+47 │         return 1
+48 │     else:
+49 │         ())
+50 │     return 2

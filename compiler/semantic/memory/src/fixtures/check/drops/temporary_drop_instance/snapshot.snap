@@ -1,0 +1,76 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ @linear
+ 2 │ struct Handle:
+ 3 │     fd: int32
+ 4 │
+ 5 │ struct Wrapper[t]:
+ 6 │     value: t
+ 7 │
+ 8 │ def make() -> Handle:
+ 9 │     return Handle { fd = 0 }
+10 │
+11 │ def consumeWrapper(first: Wrapper[Handle], second: ()):
+12 │     core.NoDrop { value = move first }
+13 │
+14 │ def forget(first: a, second: ()):
+15 │     core.NoDrop { value = move first }
+16 │
+17 │ def look(first: &a, second: ()):
+18 │     ()
+19 │
+20 │ # Error: a struct holding a linear value has no generated Drop dictionary.
+21 │ def wrappedTemporary(condition: bool) -> int32:
+22 │     consumeWrapper(Wrapper { value = make() }, if condition:
+   │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Wrapper[Handle]]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_instance/main.ray:22:20
+   ┆    │
+   ┆ 22 │     consumeWrapper(Wrapper { value = make() }, if condition:
+   ┆    │                    ━━━━━━━━━━━━━━━━━━━━━━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: `Handle` is a linear type: it has no Drop instance and must be consumed explicitly
+   ┆ [note]: the generated `Drop` of `Wrapper[Handle]` drops a value of type `Handle`
+   ┆
+23 │         return 0
+24 │     else:
+25 │         ())
+26 │     return 1
+27 │
+28 │ # Error: `value` is moved into a temporary, which `return` leaves behind
+29 │ # without a Drop dictionary for `a`. The parameter itself was moved, so it
+30 │ # needs none.
+31 │ def genericTemporary(value: a, condition: bool) -> int32:
+32 │     forget(value, if condition:
+   │            ^^^^^
+   ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[a]`
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/check/drops/temporary_drop_instance/main.ray:32:12
+   ┆    │
+   ┆ 32 │     forget(value, if condition:
+   ┆    │            ━━━━━ this value is dropped when it goes out of scope
+   ┆    │
+   ┆    ╰ help: add `given (core.Drop[a])`
+   ┆
+33 │         return 0
+34 │     else:
+35 │         ())
+36 │     return 1
+37 │
+38 │ # OK: a supplied dictionary lets the temporary be dropped.
+39 │ def genericTemporaryWithDrop(value: a, condition: bool) given (drop: core.Drop[a]) -> int32:
+40 │     forget(value, if condition:
+41 │         return 0
+42 │     else:
+43 │         ())
+44 │     return 1
+45 │
+46 │ # OK: a reference is dropped without a dictionary, even to a value of a type
+47 │ # without one.
+48 │ def borrowedTemporary(value: &a, condition: bool) -> int32:
+49 │     look(value, if condition:
+50 │         return 0
+51 │     else:
+52 │         ())
+53 │     return 1
