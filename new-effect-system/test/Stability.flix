@@ -51,7 +51,10 @@ mod Stability {
             sum(closed(log("x") :: Nil) :: minus(a, log("x")) :: Nil),
             minus(sum(a :: b :: Nil), fs()),
             sum(minus(a, fs()) :: minus(a, yields(t)) :: Nil),
-            sum(minus(a, fs()) :: minus(a, network()) :: Nil)
+            sum(minus(a, fs()) :: minus(a, network()) :: Nil),
+            // Two atoms that leave out instances that may be one: once `a` and `b` are the same
+            // atom, the row has it in two ways.
+            sum(List#{closed(yields(t) :: yields(int32()) :: Nil), minus(a, yields(t)), minus(b, yields(int32()))})
         }
 
     pub def handlers(): List[List[Label]] = List#{
@@ -63,7 +66,8 @@ mod Stability {
     }
 
     ///
-    /// The substitutions: one choice for `t`, one for `a` and one for `b`.
+    /// The substitutions: one choice for `t`, one for `a` and one for `b`. Some of them send `a`
+    /// and `b` to the same atom.
     ///
     pub def substs(): List[Subst] =
         let c = ev("c");
@@ -80,7 +84,9 @@ mod Stability {
             ("a", Kind.Effect, closed(log("y") :: Nil)) :: Nil,
             ("a", Kind.Effect, closed(cell("y") :: yields(refTo("q", int32())) :: Nil)) :: Nil,
             ("a", Kind.Effect, sum(closed(fs() :: Nil) :: c :: Nil)) :: Nil,
-            ("a", Kind.Effect, minus(c, yields(int32()))) :: Nil
+            ("a", Kind.Effect, minus(c, yields(int32()))) :: Nil,
+            // With `b := c`, two atoms become one.
+            ("a", Kind.Effect, c) :: Nil
         };
         let bs = List#{
             Nil,
@@ -108,7 +114,8 @@ mod Stability {
     pub def outer(): List[Pred] = List#{
         agreed(ev("c"), closed(log("x") :: Nil)),
         agreed(ev("c"), closed(log("y") :: Nil)),
-        agreed(ev("c"), closed(yields(refTo("p", int32())) :: Nil))
+        agreed(ev("c"), closed(yields(refTo("p", int32())) :: Nil)),
+        agreed(ev("c"), closed(yields(tv("t")) :: Nil))
     }
 
     // -- the property ----------------------------------------------------------------------

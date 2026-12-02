@@ -71,7 +71,7 @@ To run the prototype:
 \begin{Ray}
 cd new-effect-system
 flix run      # checks the 26 example programs; prints verdicts and inferred rows
-flix test     # 71 tests, about 40 seconds
+flix test     # 78 tests, about 40 seconds
 \end{Ray}
 
 It needs Flix 0.75.1 and a JDK 21. There is no parser. A program is a Flix
@@ -624,7 +624,7 @@ form}).
 
 \src{Type}{Row.mk}
 
-It is five steps, one per line. Here is each, with the reason it is there.
+It is six steps, one per line. Here is each, with the reason it is there.
 
 \begin{enumerate}
 \item \textbf{Flatten.} Suppose a caller picks \mono{e := \{Fs, Net\}}.
@@ -676,6 +676,40 @@ It is five steps, one per line. Here is each, with the reason it is there.
   same generator and a smaller guard.
 
   \src{Type}{Guarded.subsumes}
+
+\item \textbf{Join the entries of one generator}, when that is exact.
+  \mono{(a - Fs) + (a - Net)} is also just \mono{a}: each entry has what
+  the other lacks, so together they lack only what \emph{both} guards
+  remove, which is nothing. In general, entries \mono{x - K1}, \dots,
+  \mono{x - Kn} together lack exactly the instances that every guard
+  removes. When can that be written as one entry \mono{x - (K1 $\cap$
+  \dots{} $\cap$ Kn)}? When no instance outside that intersection can be
+  removed by every guard at once, under some other name in each. That is
+  the condition \mono{exact}: pick one label outside the intersection from
+  each guard, in every possible way; each pick must contain two labels that
+  are \emph{apart}, since only then can the picked labels not all be one
+  instance.
+
+  \src{Type}{Row.join+Row.exact+Row.coincide}
+
+  Why bother? Without this step, \mono{(a - Fs) + (a - Net)} is two
+  entries with the same generator, neither of which has all of \mono{a};
+  Section~\ref{sec:cover} would not find \mono{a} in it.
+
+  Three details matter. First, \mono{(a - Yield[t]) + (a - Yield[int32])}
+  is \emph{not} joined. At \mono{t := int32} both remove the same
+  instance, and at any other \mono{t} neither removes anything the other
+  keeps; no single entry says that. Second, the condition looks at all the
+  guards at once, not two at a time. \mono{(a - Fs) + (a - Yield[t]) + (a
+  - Yield[int32])} \emph{is} \mono{a}, although its last two entries alone
+  are not joined: every pick has \mono{Fs} and a \mono{Yield}, which are
+  apart. Looking at pairs would get this wrong, and then the tidy form
+  would depend on substitution: with \mono{a} and \mono{b} both replaced by
+  \mono{c}, \mono{(a - Fs) + (a - Yield[t]) + (b - Yield[int32])} would
+  tidy to \mono{c} as a whole but to three entries if its two halves were
+  tidied first. Third, the join is all or nothing for a generator: joining
+  one part of a group that cannot be joined as a whole would make the
+  result depend on which part went first.
 \end{enumerate}
 
 The last lines of \mono{mk} handle one special case. A row that is exactly
@@ -689,7 +723,7 @@ And here, at last, are \mono{+} and \mono{-}. Each is one line. Union: put
 the two lists together and tidy. Difference: add an instance to every guard
 and tidy. All the cleverness is in \mono{mk}.
 
-Here is what comes out, as the test \mono{TestRow} checks it.
+Here is what comes out, as the tests \mono{TestRow} and \mono{TestCover} check it.
 
 \begin{center}
 \small
@@ -706,7 +740,9 @@ Expression & Tidy form, as printed & Why \\
 \quad then \mono{t := int32} & \mono{\{\}} & now the same: removed \\
 \quad or \mono{t := bool} & \mono{\{Yield[int32]\}} & now apart: guard dropped \\
 \mono{(a - Fs) + a} & \mono{a} & covered \\
-\mono{(a - Fs) + (a - Net)} & \mono{(a - FileSystem) + (a - Network)} & neither covers the other \\
+\mono{(a - Fs) + (a - Net)} & \mono{a} & joined \\
+\mono{(a - Yield[t]) + (a - Yield[int32])} & both entries & not exact \\
+\quad \mono{+ (a - Fs)} & \mono{a} & exact \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -954,8 +990,9 @@ entry.
 
 This section goes slowly, because the algorithm is short but easy to get
 lost in. The plan: first what the question means, then a way to read
-entries that makes the algorithm almost obvious, then the algorithm in
-words, then the code, and finally seven examples traced by hand.
+entries that makes the algorithm almost obvious, then why it is organised
+the way it is, then the algorithm in words, then the code, and finally
+seven examples traced by hand.
 
 \subsection{What the question really asks}
 
@@ -1021,8 +1058,8 @@ be exact, the hole \mono{Fs} in the third line means ``the instance
 \mono{Fs}, \emph{if} \mono{a} has it''. We do not know whether \mono{a} has
 it, so we must be ready for the case that it does.
 
-The whole algorithm is: find an entry with the same generator, list the
-holes, and fill every hole.
+An entry with no holes provides what we want \emph{outright}. The rest of
+the section is about what to do when there are holes.
 
 \subsection{The easy cases first}
 
@@ -1043,7 +1080,7 @@ With guards: \mono{a} covers \mono{a - Fs} (line 2 of the table, no holes).
 The other way round, \mono{a - Fs} alone does not cover \mono{a} (line 3):
 there is one hole, \mono{Fs}, and nothing in the row to fill it.
 
-\subsection{Two ways to fill a hole}
+\subsection{Labels give back what was taken}
 
 \paragraph{By a label.} Does \mono{\{Fs\} + (a - Fs)} cover \mono{a}? The
 entry \mono{a - Fs} leaves the hole \mono{Fs}. But the row also has the
@@ -1059,50 +1096,155 @@ callback that performs \mono{a} is allowed there precisely because
 \mono{\{Fs\} + (a - Fs)} covers \mono{a}. What the handler took out of the
 row, its own label gives back.
 
-\paragraph{By a sibling.} Does \mono{(a - Fs) + (a - Net)} cover \mono{a}?
-Start from the entry \mono{a - Fs}; the hole is \mono{Fs}. There is no label
-\mono{Fs} this time. But there is a second entry of the same generator,
-\mono{a - Net}, and it promises ``everything \mono{a} has except
-\mono{Net}''. That includes \mono{a}'s \mono{Fs}. So the sibling fills the
-hole.
+\paragraph{Not by another entry of \mono{a}.} What about
+\mono{(a - Fs) + (a - Net)}? Its entry \mono{a - Fs} has the hole
+\mono{Fs}, there is no label \mono{Fs}, and yet the row surely has all of
+\mono{a}: the other entry, \mono{a - Net}, keeps the \mono{Fs} of
+\mono{a}. One could add a second way to fill a hole, ``by a sibling'', and
+an earlier version of the prototype did. It does not need one, because the
+tidying function has already joined the two entries into plain \mono{a}
+(Section~\ref{sec:mk}). And where it cannot join them, a sibling would be a
+second way to fill the hole, and then what is asked would depend on which
+way was taken. The next subsection is about exactly that.
 
-The sibling must \emph{certainly} still have the piece. \mono{a - Net} keeps
-\mono{Fs} because \mono{Net} and \mono{Fs} are different effects; in the
-words of Section~\ref{sec:compare}, they are \emph{apart}. Now take
-\mono{(a - Yield[t]) + (a - Yield[int32])}, where \mono{t} is a type
-variable. The hole is \mono{Yield[t]}. Does the sibling \mono{a -
-Yield[int32]} still have it? Only if \mono{t} is not \mono{int32}. Someone
-may substitute \mono{t = int32}, and then both entries leave out the same
-instance. So the answer is no. A sibling fills a hole only when every label
-of its guard is apart from the hole. ``Not obviously the same'' is not
-enough.
+\subsection{Why the labels go first}
+
+There are two ways to organise the search. The obvious one starts from the
+entries: pick an entry of the same generator, list its holes, fill each hole
+with a label. An earlier version of the prototype did that. Its trouble is
+that the holes, and so the labels that receive a part of the entry, belong
+to \emph{the entry that was picked}. Change which entries of the generator
+the row has, and what is asked changes with it.
+
+And that set does change, in two ways that the checker cannot avoid.
+
+\paragraph{Two atoms become one.} Generic code is checked once, with its
+type parameters as they are. Take the allowed row
+
+\begin{Ray}
+{Yield[t], Yield[int32]} + (a - Yield[t]) + (b - Yield[int32])
+\end{Ray}
+
+\noindent and the wanted entry \mono{a}. The only entry of \mono{a} is
+\mono{a - Yield[t]}, its hole \mono{Yield[t]} is filled by the label, and
+the label \mono{Yield[t]} receives a part of \mono{a}. Now a caller
+instantiates \mono{a} and \mono{b} to the same row \mono{c}. The row
+becomes
+
+\begin{Ray}
+{Yield[t], Yield[int32]} + (c - Yield[t]) + (c - Yield[int32])
+\end{Ray}
+
+\noindent with \emph{two} entries of \mono{c}, one through each label. If
+the checker had to answer this question, it would have to pick one, and the
+two ask different things: the second asks about the plain label
+\mono{Yield[int32]}, which always holds, and the first about \mono{Yield[t]},
+which needs a fact. The generic answer was right for the generic row, and
+yet the instantiated row has a better claim to a different answer.
+
+\paragraph{A bucket grows.} During inference the allowed row may end in a
+row variable, \mono{\{Yield[t], Yield[int32]\} + $\rho$}, and what is in
+$\rho$'s bucket is whatever has flowed in \emph{so far}. Send the three
+entries \mono{a - Yield[t]}, \mono{a - Yield[int32]} and \mono{a} into it.
+Whichever arrives first goes into the bucket; then the others are covered
+through it, and through the label that fills its hole. The old search
+gave:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+first to arrive & $\rho$ is & without a fact \mono{a \textasciitilde{} \{Yield[t]\}} \\
+\midrule
+\mono{a - Yield[t]}     & \mono{a - Yield[t]}     & rejected \\
+\mono{a - Yield[int32]} & \mono{a - Yield[int32]} & accepted \\
+\mono{a}                & \mono{a}                & accepted \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Same constraints, three inferred rows, two verdicts. Picking the
+candidate with the fewest holes does not help: it is a choice made against
+the bucket as it is \emph{now}, and the bucket keeps growing.
+
+\paragraph{The fix: start from the labels.} What the labels of the row take
+from the wanted entry should depend on the entry and on the labels, and on
+nothing else. So the algorithm turns around. First, every label of the row
+whose instance the wanted entry may have takes that part of the entry.
+Then whatever is left must be provided \emph{outright} by an entry of the
+same generator: one that leaves out nothing of what is left. In the example,
+\mono{a} gives \mono{Yield[t]} to its label and \mono{Yield[int32]} to its
+label, whatever else the row holds, and what is left is \mono{a - Yield[t]
+- Yield[int32]}. Every entry of \mono{a} provides that outright, whether
+there is one entry of \mono{a} or two, and whenever it arrived. In the
+bucket, $\rho$ becomes \mono{a - Yield[t] - Yield[int32]} in every order:
+the least of the three answers above, and the right one.
+
+Two entries that both provide what is left are no longer a choice. They are
+entries of one row with one generator, and the row's own agreement
+(Section~\ref{sec:agree}) says that they are the same handlers at the same
+lifetimes. Relating the wanted entry to both says nothing that relating it
+to one does not.
+
+\paragraph{One exception: an entry that has it all.} If an entry of the row
+provides the wanted entry outright, as \mono{a} does in \mono{\{Fs\} + a},
+the labels take nothing. Everything goes to that entry, and if a label
+shares an instance with it, the row's agreement makes the two the same
+handler. This exception is safe for the same reason as the rule: an entry
+that provides the whole wanted entry keeps doing so after any substitution,
+and a bucket that receives more entries does not take it away. The
+exception looks at the fixed part of the row only (its labels and rigid
+atoms), never at a bucket, so it too is the same in every order.
+
+\paragraph{The price.} The labels now take their part even when a cleverer
+search would have found an entry that needs no label. That asks the capture
+question of more labels. But a label that shares an instance with an entry
+of a written row is exactly what the row's where clause already speaks
+about, since writing the row \mono{+} put the agreement there
+(Section~\ref{sec:agree}). When the change was made, the two versions were
+run over the 2205 judgments of the stability pool
+(Section~\ref{sec:tests}), each with the where clause that its rows imply:
+not one that the earlier search accepted was rejected, and two more were
+accepted (by the small change to agreement in Section~\ref{sec:agree}).
 
 \subsection{The algorithm in words}
 
-To decide whether the row \mono{ys} covers the entry \mono{x - K}:
+To decide whether the row \mono{ys} covers the entry \mono{x - K}, where
+\mono{F} is the fixed part of \mono{ys} (all of it, for a written row):
 
 \begin{enumerate}
-\item \textbf{Find candidates.} Collect the entries of \mono{ys} whose
-  generator is \mono{x}. If there are none, the answer is no.
-\item \textbf{List the holes.} Take a candidate \mono{x - K'}. Its holes
-  are the labels of \mono{K'} that are not in \mono{K}.
-\item \textbf{Fill every hole.} For each hole \mono{k}, try in this order:
-  \begin{enumerate}
-  \item a label: does \mono{ys} cover the label \mono{k}? This is the same
-    question again, asked about a label, so it is a recursive call.
-  \item a sibling: does \mono{ys} have another entry of \mono{x} whose guard
-    is apart from \mono{k}?
-  \end{enumerate}
-  If neither works, this hole cannot be filled.
-\item \textbf{Answer.} If every hole of the candidate is filled, the answer
-  is yes. Otherwise go back to step 2 with the next candidate. When the
-  candidates run out, the answer is no.
+\item \textbf{Outright.} Collect the entries of \mono{F} with the generator
+  \mono{x} that leave out nothing \mono{x - K} may have. If there are any,
+  the entry is covered by them, and that is all.
+\item \textbf{Labels first.} Otherwise, for each label \mono{k} of
+  \mono{F} whose instance \mono{x - K} may have (other than \mono{x}'s own
+  instance, if \mono{x} is a label), ask whether \mono{F} covers the label
+  \mono{k - K}. This is the same question again, so it is a recursive
+  call. Each \mono{k} that is covered is a part of the entry that its label
+  takes.
+\item \textbf{The rest.} Take those labels out of the entry, and collect
+  the entries of \mono{ys} that provide the rest outright. If there are
+  none, the answer is no. Otherwise the entry is covered by them, and the
+  labels take their parts.
 \end{enumerate}
 
-That is all of it. Three functions carry it out: \mono{entryWith} does
-steps 1, 2 and 4; \mono{points} is the ``for each hole'' of step 3; and
-\mono{point} fills one hole. The code says \emph{point} where this text says
-hole: a point is one instance of one generator.
+That is all of it, and the code has a small function per step:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+step & function \\
+\midrule
+1. outright           & \mono{outright}, which asks \mono{mayHave} \\
+2. labels first       & \mono{labelsFirst} \\
+3. the rest           & \mono{outright} again \\
+the three together    & \mono{withSeen} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The code says \emph{point} for a label in step 2: a point is one instance
+that the entry may have.
 
 \subsection{The code}
 
@@ -1113,102 +1255,105 @@ they have to know which entry was paired with which.
 \src{Cover}{Step}
 
 \mono{Match(y)}: the wanted entry was found in the entry \mono{y} of the
-row, which has the same generator. \mono{Capture(l)}: a hole was filled by
-the label \mono{l} of the row.
+row, which has the same generator. \mono{Capture(l)}: the label \mono{l} of
+the row takes a part of the wanted entry.
 
-\src{Cover}{Cover.entry+Cover.row+Cover.equal}
+\src{Cover}{Found}
 
-Three entry points: one entry, a whole row (every entry must be covered),
-and equality (each row covers the other). \mono{Row.view} turns a row into
-its list of entries. The work is in \mono{entryWith}; ignore its first
-argument, \mono{seen}, for a moment.
+\src{Cover}{Cover.find+Cover.findIn+Cover.entry+Cover.has+Cover.row+Cover.equal}
 
-\src{Cover}{Cover.entryWith}
+Six entry points. \mono{find} gives the whole answer for a row that is
+known for good. \mono{findIn} is for a row that ends in a bucket: it is told
+which part of the row is fixed, and only that part's labels take a part of
+the entry (Section~\ref{sec:flow} uses it). \mono{entry} keeps only the
+steps, \mono{has} only the yes or no, and \mono{row} and \mono{equal} ask
+it of every entry of a row. \mono{Row.view} turns a row into its list of
+entries. The work is in \mono{withSeen}; ignore its first argument,
+\mono{seen}, for a moment.
 
-Line by line, with the wanted entry \mono{g} taken apart into its generator
-\mono{x} and its guard \mono{ks}:
+\src{Cover}{Cover.withSeen}
 
-\begin{itemize}
-\item \mono{cands} is step 1: the entries of \mono{ys} with the generator
-  \mono{x}. \mono{Entry.same} compares with lifetimes erased, because this
-  layer does not look at lifetimes.
-\item The inner \mono{List.filter} is step 2. It keeps the labels of the
-  candidate's guard that are not in \mono{ks}. Those are the holes.
-\item \mono{points} is step 3: fill them all.
-\item \mono{List.findMap} is step 4. It tries the candidates in order and
-  returns the first success, with \mono{Match(y)} put in front of whatever
-  steps the holes produced. If there are no candidates, or none works, the
-  result is \mono{None}.
-\end{itemize}
+\mono{withSeen} is the three steps, in order. Step 1 looks only at
+\mono{fixed}; step 3 looks at all of \mono{ys}, so for a row with a bucket,
+what has flowed in can provide the rest, but never decides what the labels
+take. Nothing here depends on the order of \mono{ys}: every list that
+comes out is sorted, and nothing is picked by position.
 
-\src{Cover}{Cover.points+Cover.point}
+\src{Cover}{Cover.outright+Cover.mayHave}
 
-\mono{points} walks the list of holes. Every one must succeed, and the
-steps are appended. With no holes it succeeds at once with no steps, which
-is why the easy cases are easy.
+\mono{outright} is the guard arithmetic of the table at the start of this
+section, with no holes allowed: every label that the row's entry leaves out
+must be one that the wanted entry cannot have. \mono{mayHave} says when the
+wanted entry may have an instance: its guard keeps it, and, for a label,
+the instance is not apart from it (\mono{\{Yield[int32]\}} cannot have
+\mono{Yield[bool]}). \mono{Entry.same} compares with lifetimes erased,
+because this layer does not look at lifetimes.
 
-\mono{point} fills the single hole \mono{k} of the generator \mono{x}. It
-has three parts.
+\src{Cover}{Cover.split+Cover.labelsFirst+Cover.asCapture}
 
-\paragraph{The label route.} The call
-\mono{entryWith(k :: seen, Guarded(Lbl(k), ks), ys)} asks: does the row
-cover the label \mono{k}? Three details are worth a comment.
+\mono{labelsFirst} is step 2. It lists the \mono{points}: the labels of
+\mono{fixed}, erased, that the wanted entry may have. It asks of each
+whether \mono{fixed} covers it outside the wanted guard \mono{ks}, and
+keeps the ones that are covered, with their steps. It returns the steps of
+all of them, and the entry with all of them taken out. \mono{split} is the
+same thing for a caller that only wants the rest; the solver uses it to
+decide what goes into a bucket. A few details:
 
 \begin{itemize}
 \item \emph{Why a recursive call and not a simple lookup?} Because the
   label's entry in the row may have a guard of its own, such as
-  \mono{\{Yield[t]\} - Yield[u]}. Then it has holes too, and they need
-  filling by the same method. Example 6 below shows this.
-\item \emph{Why is the wanted label given our guard \mono{ks}?} Because we
-  only want \mono{x} outside \mono{ks}, so we only need the label outside
-  \mono{ks} as well. If the label's entry leaves out something that is in
-  \mono{ks}, that is not a hole.
-\item \emph{Why does \mono{Match} turn into \mono{Capture}?} The recursive
-  call does not know it is filling a hole. It reports that it found the
-  label \mono{l}, as \mono{Match}. But here \mono{l} is not paired with
-  itself. It is standing in for a piece of \mono{x}, which is a different
-  thing. \mono{point} relabels the step so that the later layers can tell
-  the two situations apart. Any further steps (\mono{rest}) are kept.
+  \mono{\{Yield[int32]\} - Yield[t]}. Then it is covered by the same three
+  steps. Example 6 below shows this.
+\item \emph{Why is the point wanted outside \mono{ks}?} Because we only
+  want \mono{x} outside \mono{ks}, so we only need the label outside
+  \mono{ks} as well.
+\item \emph{Why is \mono{own} not a point?} A label of the wanted label's
+  own instance is not a part of it; it is all of it, and step 1 or step 3
+  matches it. Matching relates lifetimes by variance, which is what a
+  label performed under its own handler needs; a capture would ask for
+  equal lifetimes.
+\item \emph{Why does every \mono{Match} turn into a \mono{Capture}?} The
+  recursive call does not know it is covering a part. It reports the
+  entries it found as \mono{Match} steps, as it would for any wanted entry.
+  But here each entry it found is a label standing in for a piece of
+  \mono{x}, which is a different thing. Relating \mono{x} to it would be
+  wrong; the later layers must instead ask whether that handler may
+  receive the piece. \mono{asCapture} rewrites the steps to say so.
+\item \emph{Why take the label from the step, and not use the point?} The
+  points are erased, so a point is something like \mono{Log[\_]}. The
+  capture question needs the label the handler really has, such as
+  \mono{Log['q]}, and that is the row's entry that the recursive call
+  found.
 \end{itemize}
 
-\paragraph{The sibling route.} If the label route fails, \mono{keeps}
-describes a suitable sibling: the same generator \mono{x}, and every label
-\mono{k1} of its guard compares as \mono{Apart} from \mono{k}. The first
-such entry gives a \mono{Match} step. This is where \mono{Compare.labels}
-from Section~\ref{sec:compare} is used, and only the outcome \mono{Apart}
-counts.
-
-\paragraph{The \mono{seen} list.} Filling a hole asks whether a label is
-covered, which may open a new hole, which asks about another label, and so
-on. Two guarded labels can each wait for the other, and the recursion would
-never end. \mono{seen} holds the holes that are being filled right now. If
-\mono{k} is already in it, \mono{point} gives up: an argument that goes in a
-circle proves nothing. Example 7 shows a row where this matters.
+\paragraph{The \mono{seen} list.} Covering a point asks whether a label is
+covered, which may need another point, which asks about another label, and
+so on. Two guarded labels can each wait for the other, and the recursion
+would never end. \mono{seen} holds the points that are being covered right
+now, and the wanted label itself. A point that is already in it is not
+tried: an argument that goes in a circle proves nothing. Example 7 shows a
+row where this matters.
 
 \subsection{Seven examples by hand}
 
-Each trace follows the four steps. Read them in order; each adds one thing.
+Each trace follows the three steps. Read them in order; each adds one thing.
 
 \paragraph{1. A plain label.} Does \mono{\{Fs, Net\}} cover \mono{Fs}?
 
 \begin{Ray}
 want        Fs                      in   {Fs, Net}
-candidates  Fs
-holes       none
-result      Match(Fs)
+outright    Fs
+result      covered: Match(Fs)
 \end{Ray}
 
-\paragraph{2. A hole that nothing fills.} Does \mono{a - Fs} cover \mono{a}?
+\paragraph{2. Nothing gives back.} Does \mono{a - Fs} cover \mono{a}?
 
 \begin{Ray}
 want        a                       in   a - Fs
-candidates  a - Fs
-holes       Fs
-  hole Fs
-    label?    want Fs: no entry has the generator Fs       -> no
-    sibling?  the only entry of a is a - Fs, and its
-              guard Fs is not apart from Fs                -> no
-result      None
+outright    none: a - Fs leaves out Fs, which a may have
+labels      none in the row
+rest        a: no entry provides it outright
+result      not covered
 \end{Ray}
 
 \paragraph{3. The handler case.} Does \mono{\{Fs\} + (a - Fs)} cover
@@ -1216,47 +1361,54 @@ result      None
 
 \begin{Ray}
 want        a                       in   {Fs} + (a - Fs)
-candidates  a - Fs
-holes       Fs
-  hole Fs
-    label?    want Fs: candidate Fs, no holes              -> Match(Fs)
+outright    none: a - Fs leaves out Fs
+labels      Fs
+  point Fs    want Fs: outright Fs                         -> Match(Fs)
               relabelled                                   -> Capture(Fs)
-result      Match(a - Fs), Capture(Fs)
+rest        a - Fs: outright a - Fs                        -> Match(a - Fs)
+result      covered: Match(a - Fs), Capture(Fs)
 \end{Ray}
 
-In words: \mono{a} is provided by the entry \mono{a - Fs}, except for the
-instance \mono{Fs}, which the label \mono{Fs} provides.
+In words: the label \mono{Fs} takes the instance \mono{Fs} of \mono{a},
+and the entry \mono{a - Fs} provides the rest.
 
-\paragraph{4. Our own guard removes a hole.} Does \mono{\{Fs\} + (a - Fs -
-Net)} cover \mono{a - Net}? This is the handler case again, in a function
-that had already given up \mono{Net}.
+\paragraph{4. Our own guard.} Does \mono{\{Fs\} + (a - Fs - Net)} cover
+\mono{a - Net}? This is the handler case again, in a function that had
+already given up \mono{Net}.
 
 \begin{Ray}
 want        a - Net                 in   {Fs} + (a - Fs - Net)
-candidates  a - Fs - Net
-holes       Fs        (Net is in our own guard: we do not want it)
-  hole Fs
-    label?    want Fs - Net: candidate Fs, no holes        -> Capture(Fs)
-result      Match(a - Fs - Net), Capture(Fs)
+outright    none: a - Fs - Net leaves out Fs
+            (it leaves out Net too, but we do not want Net)
+labels      Fs
+  point Fs    want Fs - Net: outright Fs                   -> Capture(Fs)
+rest        a - Net - Fs: outright a - Fs - Net            -> Match(a - Fs - Net)
+result      covered: Match(a - Fs - Net), Capture(Fs)
 \end{Ray}
 
-\paragraph{5. A sibling.} Does \mono{(a - Fs) + (a - Net)} cover \mono{a}?
+\paragraph{5. Two entries of one generator.} Does
+\mono{\{Yield[t], Yield[int32]\} + (a - Yield[t]) + (a - Yield[int32])}
+cover \mono{a}? This is the row of the previous subsection, after
+\mono{b := a}.
 
 \begin{Ray}
-want        a                       in   (a - Fs) + (a - Net)
-candidates  a - Fs,  a - Net
-try a - Fs
-  holes     Fs
-  hole Fs
-    label?    want Fs: no entry has the generator Fs       -> no
-    sibling?  a - Net: Net is apart from Fs                -> Match(a - Net)
-result      Match(a - Fs), Match(a - Net)
+want        a                       in   {Yield[t], Yield[int32]}
+                                           + (a - Yield[t]) + (a - Yield[int32])
+outright    none: each entry leaves out a Yield that a may have
+labels      Yield[t], Yield[int32]
+  point Yield[t]       outright Yield[t]                   -> Capture(Yield[t])
+  point Yield[int32]   outright Yield[int32]               -> Capture(Yield[int32])
+rest        a - Yield[t] - Yield[int32]
+            outright a - Yield[t] and a - Yield[int32]     -> two Matches
+result      covered: Match(a - Yield[t]), Match(a - Yield[int32]),
+                     Capture(Yield[t]), Capture(Yield[int32])
 \end{Ray}
 
-Change the row to \mono{(a - Yield[t]) + (a - Yield[int32])} and the
-sibling route fails: \mono{Yield[int32]} compared with \mono{Yield[t]} is
-not \mono{Apart}. The second candidate fails in the same way, and the
-result is \mono{None}.
+Drop the entry \mono{a - Yield[int32]}: the captures are the same, and
+there is one \mono{Match}. That is the generic row of the previous
+subsection, and the generic answer is the instantiated one with one entry
+fewer. The two \mono{Match} steps relate \mono{a} to two entries of the
+same atom, which the row's agreement has made equal.
 
 \paragraph{6. A label with a guard.} Suppose a function is generic in
 \mono{t} and handles \mono{Yield[t]} in a place where \mono{Yield[int32]}
@@ -1266,12 +1418,13 @@ was allowed. Inside the handler the allowed row is \mono{\{Yield[t]\} +
 
 \begin{Ray}
 want        Yield[int32]            in   {Yield[t]} + ({Yield[int32]} - Yield[t])
-candidates  {Yield[int32]} - Yield[t]
-            ({Yield[t]} is not a candidate: a different instance)
-holes       Yield[t]
-  hole Yield[t]
-    label?    want Yield[t]: candidate Yield[t], no holes  -> Capture(Yield[t])
-result      Match({Yield[int32]} - Yield[t]), Capture(Yield[t])
+outright    none: {Yield[int32]} - Yield[t] leaves out Yield[t],
+            which Yield[int32] may be
+labels      Yield[t]          (not apart from Yield[int32], not its own instance)
+  point Yield[t]       outright Yield[t]                   -> Capture(Yield[t])
+rest        {Yield[int32]} - Yield[t]
+            outright {Yield[int32]} - Yield[t]             -> Match
+result      covered: Match({Yield[int32]} - Yield[t]), Capture(Yield[t])
 \end{Ray}
 
 Check it against the game. If \mono{t} turns out to be \mono{int32}, the
@@ -1285,27 +1438,21 @@ generator is a label, not an atom: the method is the same.
 
 \begin{Ray}
 want        Yield[t]                                         seen: -
-candidates  {Yield[t]} - Yield[u]
-holes       Yield[u]
-  hole Yield[u]                                              seen: Yield[u]
-    label?    want Yield[u]
-              candidates  {Yield[u]} - Yield[t]
-              holes       Yield[t]
-                hole Yield[t]                                seen: Yield[t], Yield[u]
-                  label?    want Yield[t]
-                            candidates  {Yield[t]} - Yield[u]
-                            holes       Yield[u]
-                              hole Yield[u]: already in seen -> no
-                  sibling?  none                             -> no
-    sibling?  none                                           -> no
-result      None
+outright    none: {Yield[t]} - Yield[u] leaves out Yield[u]
+labels      Yield[u]
+  point Yield[u]                                             seen: Yield[u], Yield[t]
+    outright  none: {Yield[u]} - Yield[t] leaves out Yield[t]
+    labels    Yield[t] is in seen: none
+    rest      Yield[u]: not provided outright                -> no
+rest        Yield[t]: not provided outright
+result      not covered
 \end{Ray}
 
-The first entry has \mono{Yield[t]} unless \mono{t = u}; to fill that hole
-we need \mono{Yield[u]}, which the second entry has unless \mono{u = t}. Each
-waits for the other. And \mono{None} is the right answer: pick \mono{t} and
-\mono{u} to be the same type, and both entries vanish, while the wanted side
-still has \mono{Yield[t]}.
+The first entry has \mono{Yield[t]} unless \mono{t = u}; for that case we
+need \mono{Yield[u]}, which the second entry has unless \mono{u = t}. Each
+waits for the other. And ``not covered'' is the right answer: pick \mono{t}
+and \mono{u} to be the same type, and both entries vanish, while the wanted
+side still has \mono{Yield[t]}.
 
 \subsection{What happens to the steps}
 
@@ -1326,15 +1473,18 @@ So a ``yes'' from this module is a yes for the shape, with a to-do list
 attached.
 
 Try the other direction of example 3 yourself: does \mono{a} cover
-\mono{\{Fs\} + (a - Fs)}? The entry \mono{a - Fs} is fine (no holes). The
-label \mono{Fs} is not: no entry of the row \mono{a} has the generator
-\mono{Fs}, so there is no candidate. A label is never inside an atom.
+\mono{\{Fs\} + (a - Fs)}? The entry \mono{a - Fs} is fine: \mono{a}
+provides it outright. The label \mono{Fs} is not: no entry of the row
+\mono{a} has the generator \mono{Fs}, and \mono{a} has no labels to take
+it. A label is never inside an atom.
 
 \begin{idea}
-To cover \mono{x - K}, find an entry \mono{x - K'} in the row. Whatever
-\mono{K'} takes away beyond \mono{K} is a hole, and every hole must be put
-back: by a label of that instance, or by another entry of \mono{x} that
-certainly still has it.
+To cover \mono{x - K}: if an entry of the row provides it outright, that is
+the cover. Otherwise every label of the row that \mono{x - K} may share an
+instance with takes that part first, and an entry of \mono{x} must provide
+the rest outright. What is asked then depends on the entry and the row's
+labels only, so it stays the same when a bucket grows or two atoms become
+one.
 \end{idea}
 
 % =====================================================================
@@ -1452,17 +1602,63 @@ its instance can differ from it. Effects like \mono{IO}, \mono{Fs},
 constraints that make their lifetimes equal. \mono{Needs}: look for a fact
 among the givens.
 
-\src{Agree}{Agree.given}
+\src{Agree}{Agree.given+Agree.speaksFor+Agree.cannotHave}
 
 A fact in the where clause is about two entries, each possibly with a
-guard. It proves the goal when the generators match and the fact's guards
-are no larger than the goal's. That last condition is just ``a fact about a
-whole thing also holds for a part of it'': if \mono{a} agrees with \mono{b},
-then \mono{a - Fs} agrees with \mono{b}. \mono{Guarded.subsumes}, from the
-tidying function, is exactly that test. After a fact is found, the fact's
-generators and the goal's are tied together lifetime by lifetime, because a
-fact about \mono{Log['g]} says nothing about \mono{Log['h]} unless
-\mono{'g} and \mono{'h} are equal.
+guard. It proves the goal when each side of the fact \emph{speaks for} the
+matching side of the goal: the same generator, and every instance the fact
+side leaves out is one that does not matter. An instance does not matter for
+three reasons.
+
+\begin{itemize}
+\item \emph{The goal leaves it out too.} ``A fact about a whole thing also
+  holds for a part of it'': if \mono{a} agrees with \mono{b}, then
+  \mono{a - Fs} agrees with \mono{b}.
+\item \emph{The other side of the goal cannot have it.} Agreement is only
+  about instances that \emph{both} sides may have. If the fact is
+  \mono{(a - Net) \textasciitilde{} \{Log['q]\}} and the goal is
+  \mono{a \textasciitilde{} \{Log['q]\}}, the only instance in question is
+  \mono{Log}, and removing \mono{Net} never removes a \mono{Log}. So the
+  fact speaks for all of \mono{a}. A fact about \mono{a - Log} would not:
+  the \mono{Log} of \mono{a} is exactly what it lacks.
+\end{itemize}
+
+\begin{itemize}
+\item \emph{It has no lifetime.} Two labels of an instance without a place
+  for a lifetime, such as \mono{Net} or \mono{Yield[int32]}, are the same
+  label and cannot disagree. So \mono{(a - Yield[int32]) \textasciitilde{}
+  \{Yield[t]\}} speaks for \mono{a \textasciitilde{} \{Yield[t]\}}: at
+  \mono{t = int32} the instance that was left out has nothing to disagree
+  about. Section~\ref{sec:cover} relies on this. When the labels of a row
+  take their part of an atom first, the capture question is asked of
+  \mono{a} as a whole, and the fact that the row's own \mono{+} wrote down
+  is about \mono{a - Yield[int32]}.
+\end{itemize}
+
+The second reason only works against a label, which is either apart from a
+removed instance or not. An opaque row might have anything, so nothing
+removed can be shown irrelevant to it, unless the third reason applies.
+
+After a fact is found, the fact's generators and the goal's are tied
+together lifetime by lifetime, because a fact about \mono{Log['g]} says
+nothing about \mono{Log['h]} unless \mono{'g} and \mono{'h} are equal.
+
+That raises the same question as Section~\ref{sec:cover}: what if
+\emph{several} facts apply? With \mono{a \textasciitilde{} \{Log['g]\}} and
+\mono{a \textasciitilde{} \{Log['h]\}} in the where clause, the goal
+\mono{a \textasciitilde{} \{Log['h]\}} follows from the second fact for
+free, or from the first at the price of \mono{'g = 'h}. An earlier version
+took the first fact in the order they were written, so swapping two facts
+in a where clause changed what was asked of the program.
+
+\src{Agree}{Agree.byFacts}
+
+\mono{byFacts} looks at every fact and never picks by position. If one of
+them proves the goal without equating anything new, that is the answer.
+Otherwise the facts that apply must all ask for the same equations, and
+then it does not matter which is used. If they ask for different ones, the
+agreement is reported as ambiguous, and the programmer is asked to state
+it directly.
 
 \mono{rows} does all of this for every pair of entries from two rows.
 
@@ -2067,10 +2263,13 @@ applied.
 
 \src{Flow}{Flow.addLow+Flow.relateSteps}
 
-\mono{addLow} pours an entry into a bucket. If the bucket already covers
-the entry, nothing is added and the entry is related to what is there.
-Otherwise the entry goes in as a \emph{copy with fresh regions}, and the
-original is related to the copy.
+\mono{addLow} pours an entry into a bucket. If the bucket already has an
+entry that provides it outright (Section~\ref{sec:cover}), nothing is added
+and the entry is related to what is there. Otherwise the entry goes in as a
+\emph{copy with fresh regions}, and the original is related to the copy.
+The labels in the bucket never take a part of an arriving atom: what is in
+the bucket depends on the order in which entries arrive, and what an entry
+asks must not.
 
 This is the \mono{bindVar} trick again, and it has a nice consequence. If
 \mono{Log['x]} and \mono{Log['y]} both flow into the same bucket, the
@@ -2129,7 +2328,10 @@ tidies the new guard on the way.
 \src{Flow}{Flow.include}
 
 The second table. First it asks whether what the row has now covers the
-entry. If so, the steps are related and the entry is settled.
+entry, with \mono{Cover.findIn}: the labels that take a part of the entry
+are those of the fixed part of the row, and what has flowed into the bucket
+so far may only provide the rest. If the entry is covered, the steps are
+related and the entry is settled.
 
 If not, and the entry is a label, the function looks for labels in the row
 that the entry is \emph{unifiable} with. Those are candidates: labels the
@@ -2146,7 +2348,7 @@ entry might turn out to be.
   might belong in the bucket. A pending choice, with a default.
 \end{itemize}
 
-\src{Flow}{Flow.place+Flow.mayHave}
+\src{Flow}{Flow.place}
 
 \mono{place} puts an entry that nothing covers into the row's variable.
 
@@ -2155,17 +2357,23 @@ entry might turn out to be.
   covers the entry. Unsettled.
 \item No variable at all: the error \mono{NotAllowed}. This is the message
   a programmer sees when a function performs something it did not declare.
-\item Exactly one variable: pour the entry into its bucket.
+\item Exactly one variable: the labels of the fixed part of the row take
+  their part of the entry first (\mono{Cover.split}, the same step 2 as in
+  Section~\ref{sec:cover}), and what is left is poured into the bucket.
+  So \mono{a} arriving at \mono{\{Yield[t], Yield[int32]\} + ?1} puts
+  \mono{a - Yield[t] - Yield[int32]} into the bucket of \mono{?1}, and the
+  two labels each receive a part of \mono{a}, in whatever order the entries
+  of \mono{a} arrive.
 \item Two or more variables: unsettled. The entry could go into either, and
   no choice is better than the other.
 \end{itemize}
 
 The middle of the one-variable case deals with a variable that has a
 \emph{guard} in the row, like \mono{?2} in \mono{\{Fs\} + (?2 - Fs)}. Such a
-variable can never supply \mono{Fs}. So if the arriving entry may contain
-\mono{Fs}, that part must be covered by the fixed part of the row (the
-\mono{Cover.points} call), and what goes into the bucket is the entry with
-those instances removed.
+variable can never supply \mono{Fs}. If what is left after the labels may
+still contain an instance of the guard, no label of the fixed part took
+it, and the entry is not allowed. Otherwise what goes into the bucket is
+the rest, with the guard applied.
 
 \src{Flow}{Flow.summarize}
 
@@ -2676,14 +2884,34 @@ plays out the story of a generic function and one caller.
   new.
 \end{enumerate}
 
-\mono{Stability.trials} runs this for every combination of 22 rows on each
-side, 5 handler stacks and 140 substitutions. The pools were chosen to
+\mono{Stability.trials} runs this for every combination of 23 rows on each
+side, 5 handler stacks and 160 substitutions. The pools were chosen to
 contain every kind of collision a substitution can cause: a label that
 becomes equal to another label when a type variable is replaced, an atom
 that turns out to contain a label already in the row, two atoms that turn
-out to share an instance, a guard that becomes decidable, and an atom
-replaced by another atom. Of 338{,}800 trials, 54{,}771 get past steps 2
-and 3, and all of those pass.
+out to share an instance, a guard that becomes decidable, an atom replaced
+by another atom, and two atoms replaced by the \emph{same} atom. Of
+423{,}200 trials, 74{,}868 get past steps 2 and 3, and all of those pass.
+
+The last kind of collision was added late, and it found two bugs at once.
+Two atoms that become one gave a row two entries of one generator where the
+generic row had one, and the cover then had two ways to go
+(Section~\ref{sec:cover}). And the tidy form of such a row depended on
+whether it was tidied before or after the substitution
+(Section~\ref{sec:mk}). A second test, \mono{normalFormsCommuteWithSubstitution},
+checks the tidy form directly: \mono{s(e1 + e2)} and \mono{s(e1) + s(e2)}
+must be the same row.
+
+Stability is about substitution. Inference has its own version of the
+problem: a bucket receives entries one at a time, and what it holds at any
+moment depends on the order. \mono{TestSolver.theOrderOfFlowsDoesNotMatter}
+sends a few sets of entries into a few rows with buckets, in every order,
+and checks that the inferred row, the errors and the outlives constraints
+come out the same each time. And \mono{TestCover} checks the cover itself
+against every way of covering, over a pool of a few thousand rows: it never
+misses one, asks at least what every way asks, and gives the same answer
+in every order of the row and with or without a second entry of the
+generator.
 
 % =====================================================================
 \section{Where to Go from Here}
@@ -2719,9 +2947,9 @@ paper's symbols correspond to the code.
 \toprule
 Design paper & Section here & Functions \\
 \midrule
-Normal form, \rn{N-Splice} \dots\ \rn{N-Subsume} & \ref{sec:mk} & \mono{Row.mk}, \mono{Row.decide}, \mono{Guarded.subsumes} \\
+Normal form, \rn{N-Splice} \dots\ \rn{N-Subsume} & \ref{sec:mk} & \mono{Row.mk}, \mono{Row.decide}, \mono{Guarded.subsumes}, \mono{Row.join} \\
 Label identity & \ref{sec:compare} & \mono{Compare.labels} \\
-\rn{C-Entry}, \rn{P-Label}, \rn{P-Other} & \ref{sec:cover} & \mono{Cover.entryWith}, \mono{Cover.point} \\
+\rn{C-Entry}, \rn{P-Label}$^{*}$ & \ref{sec:cover} & \mono{Cover.withSeen}, \mono{Cover.labelsFirst} \\
 \rn{R-Label}, \rn{R-Atom} & \ref{sec:relate} & \mono{Relate.labels}, \mono{Relate.atoms} \\
 \rn{A-Same} \dots\ \rn{A-Given} & \ref{sec:agree} & \mono{Agree.decide}, \mono{Agree.given} \\
 Implied bounds & \ref{sec:check} & \mono{Agree.facts}, \mono{Check.implied} \\
@@ -2735,6 +2963,11 @@ Stability theorems & \ref{sec:tests} & \mono{Stability.trial} \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+$^{*}$The design paper still states coverage the earlier way: \rn{C-Entry}
+picks an entry and \rn{P-Label} and \rn{P-Other} fill its holes. The code
+puts the labels first and has no \rn{P-Other}
+(Section~\ref{sec:cover}); the paper has not been updated to match.
 
 \begin{center}
 \small

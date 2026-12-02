@@ -35,14 +35,21 @@ mod Flow {
     ///
     /// `g` flows into `ρ`.
     ///
-    /// When `low(ρ)` covers `g` already, `g` is related to what covers it. Otherwise `g` enters
-    /// `low(ρ)` with regions of its own, and is related to that copy: an inferred row has one
-    /// label for each instance, at a lifetime that every label that flowed in satisfies.
+    /// When `low(ρ)` has an entry that provides `g` outright, `g` is related to it. Otherwise
+    /// `g` enters `low(ρ)` with regions of its own, and is related to that copy: an inferred
+    /// row has one label for each instance, at a lifetime that every label that flowed in
+    /// satisfies.
     ///
-    pub def addLow(env: ConstrEnv, v: Variance, g: Guarded, rho: IVar): Unit \ {Fresh, Store, Emit, Report} =
-        match Cover.entry(g, lowOf(env, rho)) {
-            case Some(steps) => relateSteps(env, v, g, steps)
-            case None => match g {
+    /// Only an entry of the same generator counts, not one that the labels of `low(ρ)` complete:
+    /// what `low(ρ)` holds depends on the order in which entries flow in, and what is asked of
+    /// `g` must not.
+    ///
+    pub def addLow(env: ConstrEnv, v: Variance, g: Guarded, rho: IVar): Unit \ { Fresh, Store, Emit, Report } =
+        match Cover.outright(g, lowOf(env, rho)) {
+            case ys if List.nonEmpty(ys) =>
+                foreach (y <- ys)
+                    Relate.entries(env, v, Guarded.generator(g), Guarded.generator(y))
+            case _ => match g {
                 case Guarded.Guarded(x, ks) =>
                     let copy = Entry.mapLeaves(l -> if (Type.isLifetime(l)) Fresh.fresh(Kind.Lifetime) else l, x);
                     Store.grow(rho, Guarded.Guarded(copy, ks));
@@ -55,7 +62,7 @@ mod Flow {
     /// matches, and, for an instance that a label of the allowed row provides, agreement with
     /// that label.
     ///
-    pub def relateSteps(env: ConstrEnv, v: Variance, g: Guarded, steps: List[Step]): Unit \ {Emit, Report} =
+    pub def relateSteps(env: ConstrEnv, v: Variance, g: Guarded, steps: List[Step]): Unit \ { Emit, Report } =
         foreach (s <- steps) {
             match s {
                 case Step.Match(y)   => Relate.entries(env, v, Guarded.generator(g), Guarded.generator(y))
@@ -71,10 +78,11 @@ mod Flow {
     /// The two rows have the same instances and atoms. The equation is solved with two flows,
     /// one in each direction: every entry of one side is in the other.
     ///
-    pub def equation(env: ConstrEnv, v: Variance, e1: Type, e2: Type): Status \ {Store, Emit} =
+    pub def equation(env: ConstrEnv, v: Variance, e1: Type, e2: Type): Status \ { Store, Emit } =
         let r1 = Unify.norm(env, e1);
         let r2 = Unify.norm(env, e2);
-        if (r1 == r2 and not List.exists(Type.isLifetime, Type.leaves(r1))) Status.Done
+        if (r1 == r2 and not List.exists(Type.isLifetime, Type.leaves(r1)))
+            Status.Done
         else {
             Emit.emit(Constraint.Sub(v, r1, Nil, r2));
             Emit.emit(Constraint.Sub(Variance.flip(v), r2, Nil, r1));
@@ -92,11 +100,12 @@ mod Flow {
     /// What is left has to be in `ε₂`: it is covered by what `ε₂` has, or it flows into the row
     /// variable of `ε₂`.
     ///
-    pub def sub(env: ConstrEnv, v: Variance, e1: Type, hs: List[Label], e2: Type): Status \ {Fresh, Store, Emit, Report} =
+    pub def sub(env: ConstrEnv, v: Variance, e1: Type, hs: List[Label], e2: Type): Status \ { Fresh, Store, Emit, Report } =
         let r1 = Unify.norm(env, e1);
         let hs1 = List.map(Unify.normLabel(env), hs);
         let r2 = Unify.norm(env, e2);
-        if (List.isEmpty(hs1) and r1 == r2 and not List.exists(Type.isLifetime, Type.leaves(r1))) Status.Done
+        if (List.isEmpty(hs1) and r1 == r2 and not List.exists(Type.isLifetime, Type.leaves(r1)))
+            Status.Done
         else {
             let ds = List.map(through(env, v, hs1, r2), present(env, r1));
             // While this waits, the row variables of `r2` may still receive entries because of it.
@@ -107,30 +116,32 @@ mod Flow {
     ///
     /// Takes the entry `g` through the handlers `hs`, and puts what is left into `r2`.
     ///
-    pub def through(env: ConstrEnv, v: Variance, hs: List[Label], r2: Type, g: Guarded): Decision \ {Fresh, Store, Emit, Report} = match hs {
-        case Nil       => include(env, v, r2, g)
+    pub def through(env: ConstrEnv, v: Variance, hs: List[Label], r2: Type, g: Guarded): Decision \ { Fresh, Store, Emit, Report } = match hs {
+        case Nil => include(env, v, r2, g)
         case h :: rest =>
-            if (Guarded.excludes(g, h)) through(env, v, rest, r2, g)
-            else match g {
-                case Guarded.Guarded(Entry.Lbl(l), _) => match Compare.labels(l, h) {
-                    // The handler handles the label: its arguments are related to the handler's.
-                    case Outcome.Same => {
-                        Relate.labels(env, Variance.Covariant, l, h);
-                        Decision.Settled
+            if (Guarded.excludes(g, h))
+                through(env, v, rest, r2, g)
+            else
+                match g {
+                    case Guarded.Guarded(Entry.Lbl(l), _) => match Compare.labels(l, h) {
+                        // The handler handles the label: its arguments are related to the handler's.
+                        case Outcome.Same => {
+                            Relate.labels(env, Variance.Covariant, l, h);
+                            Decision.Settled
+                        }
+                        case Outcome.Apart => through(env, v, rest, r2, g)
+                        case Outcome.Blocked => past(env, v, h, rest, r2, g)
+                        case Outcome.Unifiable => Decision.Pending(Choice.Choice(Variance.Covariant, l, h :: Nil, true))
                     }
-                    case Outcome.Apart     => through(env, v, rest, r2, g)
-                    case Outcome.Blocked   => past(env, v, h, rest, r2, g)
-                    case Outcome.Unifiable => Decision.Pending(Choice.Choice(Variance.Covariant, l, h :: Nil, true))
+                    case Guarded.Guarded(Entry.Atom(_), _) => past(env, v, h, rest, r2, g)
                 }
-                case Guarded.Guarded(Entry.Atom(_), _) => past(env, v, h, rest, r2, g)
-            }
     }
 
     ///
     /// The entry `g` may or may not have the instance of the handler `h`. If it has, the handler
     /// takes it, which the entry must allow (`g ◁ h`). The rest, `g − h`, goes on.
     ///
-    pub def past(env: ConstrEnv, v: Variance, h: Label, rest: List[Label], r2: Type, g: Guarded): Decision \ {Fresh, Store, Emit, Report} = {
+    pub def past(env: ConstrEnv, v: Variance, h: Label, rest: List[Label], r2: Type, g: Guarded): Decision \ { Fresh, Store, Emit, Report } = {
         Emit.emit(Constraint.Capture(Row.ofGuarded(g), h));
         match Row.decide(Guarded.minus(h :: Nil, g)) {
             case Some(g1) => through(env, v, rest, r2, g1)
@@ -143,27 +154,30 @@ mod Flow {
     /// does, it goes to the row variable of `r2`, and if `r2` has no row variable either, `g` is
     /// not allowed.
     ///
-    pub def include(env: ConstrEnv, v: Variance, r2: Type, g: Guarded): Decision \ {Fresh, Store, Emit, Report} =
-        match Cover.entry(g, present(env, r2)) {
-            case Some(steps) => {
+    /// The labels that take a part of `g` are those of the fixed part of `r2` (see
+    /// `Cover.findIn`). What has flowed into the row variable so far only provides the rest.
+    ///
+    pub def include(env: ConstrEnv, v: Variance, r2: Type, g: Guarded): Decision \ { Fresh, Store, Emit, Report } =
+        match Cover.findIn(Row.fixed(r2), g, present(env, r2)) {
+            case Found.Covered(steps) => {
                 relateSteps(env, v, g, steps);
                 Decision.Settled
             }
-            case None => match g {
+            case Found.NotCovered => match g {
                 case Guarded.Guarded(Entry.Lbl(l), _) =>
                     let cands = List.filter(c -> Compare.labels(l, c) == Outcome.Unifiable, List.map(fst, Row.labels(r2)));
                     match (cands, Row.flexible(r2), Row.stuck(r2)) {
-                        case (Nil, _, _)          => place(env, v, r2, g)
+                        case (Nil, _, _) => place(env, v, r2, g)
                         // By force: one candidate, and nowhere else to go.
                         case (c :: Nil, Nil, Nil) => {
                             Relate.labels(env, v, l, c);
                             Decision.Settled
                         }
                         // Several candidates and nothing to choose by: the arguments have to be written.
-                        case (_, Nil, Nil)        => Decision.Pending(Choice.Choice(v, l, cands, false))
+                        case (_, Nil, Nil) => Decision.Pending(Choice.Choice(v, l, cands, false))
                         // The label is matched, or it goes to the rest.
-                        case (_, _ :: Nil, Nil)   => Decision.Pending(Choice.Choice(v, l, cands, true))
-                        case _                    => Decision.Unsettled
+                        case (_, _ :: Nil, Nil) => Decision.Pending(Choice.Choice(v, l, cands, true))
+                        case _ => Decision.Unsettled
                     }
                 case _ => place(env, v, r2, g)
             }
@@ -172,65 +186,71 @@ mod Flow {
     ///
     /// Puts `g` into the row variable of `r2`.
     ///
-    /// When the variable is guarded, as in `{Fs} + (ρ − Fs)`, it cannot hold the instances of
-    /// its guard: the fixed part of `r2` has to provide those.
+    /// The labels of the fixed part of `r2` take their part of `g` first, and only the rest
+    /// goes to the variable. So `a` in `{Fs} + ρ` puts `a − Fs` into `ρ`, whatever else `ρ`
+    /// receives and in whichever order.
     ///
-    pub def place(env: ConstrEnv, v: Variance, r2: Type, g: Guarded): Decision \ {Fresh, Store, Emit, Report} =
+    /// When the variable is guarded, as in `{Fs} + (ρ − Fs)`, it cannot hold the instances of
+    /// its guard: the rest must not have them.
+    ///
+    pub def place(env: ConstrEnv, v: Variance, r2: Type, g: Guarded): Decision \ { Fresh, Store, Emit, Report } =
         match (Row.flexible(r2), Row.stuck(r2)) {
             // An atom of `r2` may still reduce to a row that has `g`.
             case (_, _ :: _) => Decision.Unsettled
-            case (Nil, Nil)  => {
+            case (Nil, Nil) => {
                 Report.report(TypeError.NotAllowed(g, r2));
                 Decision.Settled
             }
             case ((rho, krho) :: Nil, Nil) =>
-                let extras = List.filter(k -> not Guarded.excludes(g, k) and mayHave(g, k), krho);
-                match Cover.points(Nil, Guarded.generator(g), extras, Guarded.guard(g), Row.fixed(r2)) {
-                    case None => {
-                        Report.report(TypeError.NotAllowed(g, r2));
-                        Decision.Settled
-                    }
-                    case Some(steps) => {
-                        relateSteps(env, v, g, steps);
-                        match Row.decide(Guarded.minus(krho, g)) {
-                            case Some(g1) => addLow(env, v, g1, rho)
-                            case None     => ()
-                        };
-                        Decision.Settled
-                    }
+                let (captures, rest) = Cover.split(Row.fixed(r2), g);
+                if (List.exists(k -> Cover.mayHave(rest, k), krho)) {
+                    Report.report(TypeError.NotAllowed(g, r2));
+                    Decision.Settled
+                } else {
+                    relateSteps(env, v, g, captures);
+                    match Row.decide(Guarded.minus(krho, rest)) {
+                        case Some(g1) => addLow(env, v, g1, rho)
+                        case None     => ()
+                    };
+                    Decision.Settled
                 }
             // Two row variables: `g` could go to either, so there is no least solution.
             // Wait until all but one are closed.
             case _ => Decision.Unsettled
         }
 
-    pub def mayHave(g: Guarded, k: Label): Bool = match g {
-        case Guarded.Guarded(Entry.Lbl(l), _) => Compare.labels(l, k) != Outcome.Apart
-        case _                                => true
-    }
-
     pub def summarize(ds: List[Decision], stuck: Bool, flowing: Bool, sinks: List[IVar]): Status =
-        let choices = List.filterMap(d -> match d {
-            case Decision.Pending(ch) => Some(ch)
-            case _                    => None
-        }, ds);
-        let unsettled = List.exists(d -> match d {
-            case Decision.Unsettled => true
-            case _                  => false
-        }, ds);
-        if (stuck or unsettled or List.nonEmpty(choices)) Status.Wait(sinks, choices)
-        else if (flowing) Status.Hold
-        else Status.Done
+        let choices = List.filterMap(
+            d -> match d {
+                case Decision.Pending(ch) => Some(ch)
+                case _                    => None
+            },
+            ds
+        );
+        let unsettled = List.exists(
+            d -> match d {
+                case Decision.Unsettled => true
+                case _                  => false
+            },
+            ds
+        );
+        if (stuck or unsettled or List.nonEmpty(choices))
+            Status.Wait(sinks, choices)
+        else if (flowing)
+            Status.Hold
+        else
+            Status.Done
 
     // -- agreement -------------------------------------------------------------------------
 
     ///
     /// `ε₁ ~ ε₂`. It is decided once both rows are known.
     ///
-    pub def agree(env: ConstrEnv, e1: Type, e2: Type): Status \ {Store, Emit, Report} =
+    pub def agree(env: ConstrEnv, e1: Type, e2: Type): Status \ { Store, Emit, Report } =
         let r1 = Unify.norm(env, e1);
         let r2 = Unify.norm(env, e2);
-        if (not Type.isKnown(r1) or not Type.isKnown(r2)) Status.Wait(Nil, Nil)
+        if (not Type.isKnown(r1) or not Type.isKnown(r2))
+            Status.Wait(Nil, Nil)
         else {
             Agree.rows(env, r1, r2);
             Status.Done
@@ -240,10 +260,11 @@ mod Flow {
     /// `x ◁ ℓ`: the handler of `ℓ` may receive the operations that `x` has at the instance of
     /// `ℓ`. That is agreement, reported as what it means for a handler.
     ///
-    pub def capture(env: ConstrEnv, x: Type, h: Label): Status \ {Store, Emit, Report} =
+    pub def capture(env: ConstrEnv, x: Type, h: Label): Status \ { Store, Emit, Report } =
         let r = Unify.norm(env, x);
         let h1 = Unify.normLabel(env, h);
-        if (not Type.isKnown(r) or not Label.isKnown(h1)) Status.Wait(Nil, Nil)
+        if (not Type.isKnown(r) or not Label.isKnown(h1))
+            Status.Wait(Nil, Nil)
         else {
             foreach (g <- Row.view(r)) {
                 if (Agree.entries(env, g, Guarded.ofLabel(h1))) () else Report.report(TypeError.UnsafeCapture(Row.ofGuarded(g), h1))

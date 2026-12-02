@@ -198,6 +198,28 @@ mod TestPrograms {
         assertEq(expected = "{IO, Net}", rowOf("runIO.call", c));
         assertEq(expected = "{IO} + x", rowOf("runOpaque.call", c))
 
+    // -- 11. the choice of cover -----------------------------------------------------------
+
+    ///     def f['q, a](g: def() -> () \ a) \ (a - Log) + {Log['q]} + (a - X):
+    ///         g()
+    ///
+    /// `a` is covered by `a − Log` with the label `Log['q]`, or by `a − X` with `a − Log`.
+    /// Which one the checker finds first depends on how `X` sorts against `Log`.
+    def twoCovers(x: String): List[Decl] =
+        let logQ = Dsl.ap("Log", Dsl.lt("q") :: Nil);
+        let row = plus(plus(Dsl.minus(n("a"), logQ), labels(logQ :: Nil)), Dsl.minus(n("a"), n(x)));
+        Examples.io() ::: Examples.logging() :: Dsl.defn(
+            Dsl.sig("f") |> Dsl.generic(Dsl.ltParam("q") :: Dsl.effParam("a") :: Nil)
+                         |> Dsl.taking(("g", Examples.thunkTy(n("a"))) :: Nil)
+                         |> Dsl.performing(row),
+            Expr.Apply(Dsl.v("g"), Nil)) :: Nil
+
+    @Test
+    pub def theVerdictDoesNotDependOnTheCoverFound(): Unit \ Assert =
+        // The signature implies (a − X) ~ {Log['q]}, and X is apart from Log, so a ~ {Log['q]}.
+        accepted(check(twoCovers("FileSystem")));
+        accepted(check(twoCovers("Network")))
+
     @Test
     pub def everyExampleIsListed(): Unit \ Assert =
         assertEq(expected = 26, List.length(Examples.all()))

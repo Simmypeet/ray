@@ -7,6 +7,8 @@ pub enum TypeError with Eq, Order {
     case NotAgreed(Type, Type)
     // a handler would receive operations of a row it cannot see into, at lifetimes it knows nothing about
     case UnsafeCapture(Type, Label)
+    // several facts of the where clause make the two entries agree, each at other lifetimes
+    case AmbiguousAgreement(Type, Type, List[Pred])
     case NoInstance(String, List[Type])
     case AmbiguousInstance(String, List[Type], List[String])
     // the label may be any of the candidates, and nothing decides
@@ -30,6 +32,7 @@ mod TypeError {
         case TypeError.NotAllowed(_, _)           => "NotAllowed"
         case TypeError.NotAgreed(_, _)            => "NotAgreed"
         case TypeError.UnsafeCapture(_, _)        => "UnsafeCapture"
+        case TypeError.AmbiguousAgreement(_, _, _) => "AmbiguousAgreement"
         case TypeError.NoInstance(_, _)           => "NoInstance"
         case TypeError.AmbiguousInstance(_, _, _) => "AmbiguousInstance"
         case TypeError.AmbiguousLabel(_, _)       => "AmbiguousLabel"
@@ -50,6 +53,8 @@ mod TypeError {
             "`${Type.fmt(e1)}` and `${Type.fmt(e2)}` are not known to agree: add `where (${Type.fmt(e1)} ~ ${Type.fmt(e2)})`"
         case TypeError.UnsafeCapture(x, l) =>
             "the handler of `${Label.fmt(l)}` would also receive the operations of `${Type.fmt(x)}`, at lifetimes that are not known here: add `where (${Type.fmt(x)} ~ {${Label.fmt(l)}})`"
+        case TypeError.AmbiguousAgreement(e1, e2, facts) =>
+            "`${Type.fmt(e1)} ~ ${Type.fmt(e2)}` follows from ${List.joinWith(f -> "`${Pred.fmt(f)}`", " and from ", facts)}, at different lifetimes: state it directly"
         case TypeError.NoInstance(tr, args) =>
             "no instance of `${tr}[${Type.fmtAll(args)}]`"
         case TypeError.AmbiguousInstance(tr, args, names) =>

@@ -122,16 +122,26 @@ mod Type {
     }
 
     pub def ivars(t: Type): List[IVar] =
-        List.distinct(List.filterMap(l -> match l {
-            case Type.Infer(v) => Some(v)
-            case _             => None
-        }, leaves(t)))
+        List.distinct(
+            List.filterMap(
+                l -> match l {
+                    case Type.Infer(v) => Some(v)
+                    case _             => None
+                },
+                leaves(t)
+            )
+        )
 
     pub def tvars(t: Type): List[TVar] =
-        List.distinct(List.filterMap(l -> match l {
-            case Type.Var(v) => Some(v)
-            case _           => None
-        }, leaves(t)))
+        List.distinct(
+            List.filterMap(
+                l -> match l {
+                    case Type.Var(v) => Some(v)
+                    case _           => None
+                },
+                leaves(t)
+            )
+        )
 
     ///
     /// Returns the inference variables of `t` that stand for a type or a row.
@@ -148,30 +158,37 @@ mod Type {
     /// the ones that are not an argument of a projection.
     ///
     pub def sinks(t: Type): List[IVar] = match t {
-        case Type.Infer(v)      => if (isEffect(t)) v :: Nil else Nil
-        case Type.Con(_, args)  => List.flatMap(sinks, args)
-        case Type.Fn(ps, r, e)  => List.flatMap(sinks, ps) ::: sinks(r) ::: sinks(e)
-        case Type.Row(gs)       => List.flatMap(match Guarded.Guarded(x, _) -> match x {
-            case Entry.Lbl(Label.Label(_, args)) => List.flatMap(sinks, args)
-            case Entry.Atom(a)                   => sinks(a)
-        }, gs)
-        case _                  => Nil
+        case Type.Infer(v) => if (isEffect(t)) v :: Nil else Nil
+        case Type.Con(_, args) => List.flatMap(sinks, args)
+        case Type.Fn(ps, r, e) => List.flatMap(sinks, ps) ::: sinks(r) ::: sinks(e)
+        case Type.Row(gs) => List.flatMap(
+            match Guarded.Guarded(x, _) -> match x {
+                case Entry.Lbl(Label.Label(_, args)) => List.flatMap(sinks, args)
+                case Entry.Atom(a)                   => sinks(a)
+            },
+            gs
+        )
+        case _ => Nil
     }
 
     ///
     /// Returns the rows that occur in `t`, outermost first.
     ///
     pub def rowsIn(t: Type): List[Type] = match t {
-        case Type.Con(_, args)               => List.flatMap(rowsIn, args)
-        case Type.Fn(ps, r, e)               => List.flatMap(rowsIn, ps) ::: rowsIn(r) ::: rowsIn(e)
+        case Type.Con(_, args) => List.flatMap(rowsIn, args)
+        case Type.Fn(ps, r, e) => List.flatMap(rowsIn, ps) ::: rowsIn(r) ::: rowsIn(e)
         case Type.Proj(k, _, targs, _, args) => (if (k == Kind.Effect) t :: Nil else Nil) ::: List.flatMap(rowsIn, targs ::: args)
-        case Type.Row(gs)                    =>
-            t :: List.flatMap(match Guarded.Guarded(x, _) -> match x {
-                case Entry.Lbl(Label.Label(_, args)) => List.flatMap(rowsIn, args)
-                case Entry.Atom(_)                   => Nil
-            }, gs)
+        case Type.Row(gs) =>
+            t
+                :: List.flatMap(
+                    match Guarded.Guarded(x, _) -> match x {
+                        case Entry.Lbl(Label.Label(_, args)) => List.flatMap(rowsIn, args)
+                        case Entry.Atom(_)                   => Nil
+                    },
+                    gs
+                )
         case Type.Var(TVar.TVar(_, Kind.Effect)) => t :: Nil
-        case _                               => Nil
+        case _ => Nil
     }
 
     ///
@@ -190,30 +207,33 @@ mod Type {
 
     pub def hasProjection(t: Type): Bool = match t {
         case Type.Proj(_, _, _, _, _) => true
-        case Type.Con(_, args)        => List.exists(hasProjection, args)
-        case Type.Fn(ps, r, e)        => List.exists(hasProjection, e :: r :: ps)
-        case Type.Row(gs)             => List.exists(match Guarded.Guarded(x, _) -> match x {
-            case Entry.Lbl(Label.Label(_, args)) => List.exists(hasProjection, args)
-            case Entry.Atom(a)                   => hasProjection(a)
-        }, gs)
-        case _                        => false
+        case Type.Con(_, args) => List.exists(hasProjection, args)
+        case Type.Fn(ps, r, e) => List.exists(hasProjection, e :: r :: ps)
+        case Type.Row(gs) => List.exists(
+            match Guarded.Guarded(x, _) -> match x {
+                case Entry.Lbl(Label.Label(_, args)) => List.exists(hasProjection, args)
+                case Entry.Atom(a)                   => hasProjection(a)
+            },
+            gs
+        )
+        case _ => false
     }
 
     pub def fmt(t: Type): String = match t {
-        case Type.Var(TVar.TVar(n, Kind.Lifetime)) => "'${n}"
-        case Type.Var(TVar.TVar(n, _))             => n
+        case Type.Var(TVar.TVar(n, Kind.Lifetime))   => "'${n}"
+        case Type.Var(TVar.TVar(n, _))               => n
         case Type.Infer(IVar.IVar(_, Kind.Lifetime)) => "'_"
-        case Type.Infer(IVar.IVar(n, _))           => "?${n}"
-        case Type.Con("Ref", l :: inner :: Nil)    => "&${fmt(l)} ${fmt(inner)}"
-        case Type.Con("RefMut", l :: inner :: Nil) => "&${fmt(l)} mut ${fmt(inner)}"
-        case Type.Con(c, Nil)                      => c
-        case Type.Con(c, args)                     => "${c}[${fmtAll(args)}]"
-        case Type.Fn(ps, r, e)                     => "def(${fmtAll(ps)}) -> ${fmt(r)} \\ ${fmt(e)}"
-        case Type.Proj(_, tr, targs, a, Nil)       => "${tr}[${fmtAll(targs)}].${a}"
-        case Type.Proj(_, tr, targs, a, args)      => "${tr}[${fmtAll(targs)}].${a}[${fmtAll(args)}]"
-        case Type.Row(gs)                          => Row.fmt(gs)
-        case Type.Forever                          => "'static"
-        case Type.Erased                           => "'_"
+        case Type.Infer(IVar.IVar(n, _))             => "?${n}"
+        case Type.Con("Ref", l :: inner :: Nil)      => "&${fmt(l)} ${fmt(inner)}"
+        case Type.Con("RefMut", l :: inner :: Nil)   => "&${fmt(l)} mut ${fmt(inner)}"
+        case Type.Con(c, Nil)                        => c
+        case Type.Con(c, args)                       => "${c}[${fmtAll(args)}]"
+        case Type.Fn(ps, r, e)                       => "def(${fmtAll(ps)}) -> ${fmt(r)} \\ ${fmt(e)}"
+        case Type.Proj(_, tr, targs, a, Nil)         => "${tr}[${fmtAll(targs)}].${a}"
+        case Type.Proj(_, tr, targs, a, args)        => "${tr}[${fmtAll(targs)}].${a}[${fmtAll(args)}]"
+        case Type.Row(gs)                            => Row.fmt(gs)
+        case Type.Forever                            => "'static"
+        case Type.Erased                             => "'_"
     }
 
     pub def fmtAll(ts: List[Type]): String = List.joinWith(fmt, ", ", ts)
@@ -354,10 +374,10 @@ mod Guarded {
     }
 
     pub def fmt(g: Guarded): String = match g {
-        case Guarded.Guarded(Entry.Lbl(l), Nil) => "{${Label.fmt(l)}}"
+        case Guarded.Guarded(Entry.Lbl(l), Nil)  => "{${Label.fmt(l)}}"
         case Guarded.Guarded(Entry.Atom(a), Nil) => Type.fmt(a)
-        case Guarded.Guarded(Entry.Lbl(l), ks) => "{${Label.fmt(l)}} - ${List.joinWith(Label.fmt, " - ", ks)}"
-        case Guarded.Guarded(Entry.Atom(a), ks) => "${Type.fmt(a)} - ${List.joinWith(Label.fmt, " - ", ks)}"
+        case Guarded.Guarded(Entry.Lbl(l), ks)   => "{${Label.fmt(l)}} - ${List.joinWith(Label.fmt, " - ", ks)}"
+        case Guarded.Guarded(Entry.Atom(a), ks)  => "${Type.fmt(a)} - ${List.joinWith(Label.fmt, " - ", ks)}"
     }
 
 }
@@ -380,6 +400,8 @@ mod Row {
     ///    entry: a row holds at most one label for an instance, and whoever forms the row has to
     ///    show that the two agree.
     /// 4. An entry that another entry subsumes is dropped: `(a − K) + a = a`.
+    /// 5. The entries of one generator are joined into one when that is exact (see `join`):
+    ///    `(a − Fs) + (a − Net) = a`.
     ///
     /// A row with one unguarded atom is represented by the atom itself.
     ///
@@ -390,10 +412,78 @@ mod Row {
         let merged = List.foldLeft((acc, g) -> if (List.exists(h -> key(h) == key(g), acc)) acc else acc ::: (g :: Nil), Nil, decided);
         let sorted = List.sortWith((g1, g2) -> key(g1) <=> key(g2), merged);
         let pruned = List.filter(g -> not List.exists(h -> key(h) != key(g) and Guarded.subsumes(h, g), sorted), sorted);
-        match pruned {
+        let joined = join(pruned);
+        match joined {
             case Guarded.Guarded(Entry.Atom(a), Nil) :: Nil => a
-            case _                                          => Type.Row(pruned)
+            case _                                          => Type.Row(joined)
         }
+
+    ///
+    /// Joins the entries of each generator into one, when that is exact.
+    ///
+    /// `(x − K₁) + … + (x − Kₙ)` lacks exactly the instances that every `Kᵢ` removes. With `C`
+    /// the labels that are in every `Kᵢ`, the sum is `x − C` under every substitution when no
+    /// instance outside `C` can be in all the guards at once (see `exact`).
+    ///
+    /// The whole group is joined or none of it: which pair was joined first would otherwise
+    /// decide the result, and it would not be one normal form.
+    ///
+    pub def join(gs: List[Guarded]): List[Guarded] =
+        let gens = List.distinct(List.map(g -> Entry.erase(Guarded.generator(g)), gs));
+        List.flatMap(
+            x -> {
+                let group = List.filter(g -> Entry.erase(Guarded.generator(g)) == x, gs);
+                match group {
+                    case h :: _ :: _ =>
+                        if (exact(group))
+                            Guarded.Guarded(Guarded.generator(h), common(group)) :: Nil
+                        else
+                            group
+                    case _ => group
+                }
+            },
+            gens
+        )
+
+    ///
+    /// Returns `true` if the entries `gs`, of one generator, together lack only the instances
+    /// that all their guards name: there is no way to pick one label outside `C` from each
+    /// guard such that the picked labels may all be one instance.
+    ///
+    ///     (a − Fs) + (a − Net)                              exact: Fs # Net
+    ///     (a − Yield[t]) + (a − Yield[int32])               not exact: at t = int32
+    ///     (a − Fs) + (a − Yield[t]) + (a − Yield[int32])    exact: Fs is apart from both
+    ///
+    /// Two labels that are not apart are taken to be possibly one instance, so this may say
+    /// "not exact" for a group that is, but never the other way.
+    ///
+    pub def exact(gs: List[Guarded]): Bool =
+        let c = common(gs);
+        let outside = List.map(g -> List.filter(k -> not List.memberOf(k, c), Guarded.guard(g)), gs);
+        not coincide(outside, Nil)
+
+    ///
+    /// Returns `true` if one label of each list can be picked such that no two picked labels
+    /// are apart.
+    ///
+    def coincide(rest: List[List[Label]], picked: List[Label]): Bool = match rest {
+        case Nil => true
+        case ks :: more =>
+            List.exists(
+                k ->
+                    List.forAll(p -> Compare.labels(k, p) != Outcome.Apart, picked)
+                        and coincide(more, k :: picked),
+                ks
+            )
+    }
+
+    ///
+    /// The labels that every entry of `gs` removes.
+    ///
+    pub def common(gs: List[Guarded]): List[Label] = match gs {
+        case Nil       => Nil
+        case g :: rest => List.filter(k -> List.forAll(h -> List.memberOf(k, Guarded.guard(h)), rest), Guarded.guard(g))
+    }
 
     ///
     /// What identifies an entry of a row: its generator without lifetimes, and its guard.
@@ -414,8 +504,10 @@ mod Row {
         case Guarded.Guarded(Entry.Lbl(l), ks) =>
             let ks1 = List.sort(List.distinct(List.map(Label.erase, ks)));
             let outcomes = List.map(k -> (k, Compare.labels(l, k)), ks1);
-            if (List.exists(match (_, o) -> o == Outcome.Same, outcomes)) None
-            else Some(Guarded.Guarded(Entry.Lbl(l), List.filterMap(match (k, o) -> if (o == Outcome.Apart) None else Some(k), outcomes)))
+            if (List.exists(match (_, o) -> o == Outcome.Same, outcomes))
+                None
+            else
+                Some(Guarded.Guarded(Entry.Lbl(l), List.filterMap(match (k, o) -> if (o == Outcome.Apart) None else Some(k), outcomes)))
         case Guarded.Guarded(x, ks) =>
             Some(Guarded.Guarded(x, List.sort(List.distinct(List.map(Label.erase, ks)))))
     }
@@ -453,10 +545,13 @@ mod Row {
     /// its guard.
     ///
     pub def flexible(t: Type): List[(IVar, List[Label])] =
-        List.filterMap(g -> match g {
-            case Guarded.Guarded(Entry.Atom(Type.Infer(v)), ks) => Some((v, ks))
-            case _                                              => None
-        }, view(t))
+        List.filterMap(
+            g -> match g {
+                case Guarded.Guarded(Entry.Atom(Type.Infer(v)), ks) => Some((v, ks))
+                case _                                              => None
+            },
+            view(t)
+        )
 
     pub def flexVars(t: Type): List[IVar] = List.distinct(List.map(fst, flexible(t)))
 
@@ -464,41 +559,56 @@ mod Row {
     /// Returns the atoms of the row `t` that may still reduce.
     ///
     pub def stuck(t: Type): List[Type] =
-        List.filterMap(g -> match g {
-            case Guarded.Guarded(Entry.Atom(a), _) => if (Atom.state(a) == AtomState.Stuck) Some(a) else None
-            case _                                 => None
-        }, view(t))
+        List.filterMap(
+            g -> match g {
+                case Guarded.Guarded(Entry.Atom(a), _) => if (Atom.state(a) == AtomState.Stuck) Some(a) else None
+                case _                                 => None
+            },
+            view(t)
+        )
 
     ///
     /// Returns the entries of the row `t` that are fixed: its labels and its rigid atoms.
     ///
     pub def fixed(t: Type): List[Guarded] =
-        List.filter(g -> match g {
-            case Guarded.Guarded(Entry.Lbl(_), _)  => true
-            case Guarded.Guarded(Entry.Atom(a), _) => Atom.state(a) == AtomState.Rigid
-        }, view(t))
+        List.filter(
+            g -> match g {
+                case Guarded.Guarded(Entry.Lbl(_), _)  => true
+                case Guarded.Guarded(Entry.Atom(a), _) => Atom.state(a) == AtomState.Rigid
+            },
+            view(t)
+        )
 
     ///
     /// Returns the labels of the row `t`, with their guards.
     ///
     pub def labels(t: Type): List[(Label, List[Label])] =
-        List.filterMap(g -> match g {
-            case Guarded.Guarded(Entry.Lbl(l), ks) => Some((l, ks))
-            case _                                 => None
-        }, view(t))
+        List.filterMap(
+            g -> match g {
+                case Guarded.Guarded(Entry.Lbl(l), ks) => Some((l, ks))
+                case _                                 => None
+            },
+            view(t)
+        )
 
     ///
     /// Unguarded labels are written together in braces. Everything else is a term of a sum.
     ///
     pub def fmt(gs: List[Guarded]): String =
-        let plain = List.filterMap(g -> match g {
-            case Guarded.Guarded(Entry.Lbl(l), Nil) => Some(l)
-            case _                                  => None
-        }, gs);
-        let others = List.filter(g -> match g {
-            case Guarded.Guarded(Entry.Lbl(_), Nil) => false
-            case _                                  => true
-        }, gs);
+        let plain = List.filterMap(
+            g -> match g {
+                case Guarded.Guarded(Entry.Lbl(l), Nil) => Some(l)
+                case _                                  => None
+            },
+            gs
+        );
+        let others = List.filter(
+            g -> match g {
+                case Guarded.Guarded(Entry.Lbl(_), Nil) => false
+                case _                                  => true
+            },
+            gs
+        );
         let braces = "{${List.joinWith(Label.fmt, ", ", plain)}}";
         let wrap = g -> match g {
             case Guarded.Guarded(_, Nil) => Guarded.fmt(g)

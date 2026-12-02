@@ -70,9 +70,11 @@ mod TestRow {
         assertEq(expected = a, sum(minus(a, fs()) :: a :: Nil));
         // (a − Fs − Net) + (a − Fs)  =  a − Fs
         assertEq(expected = minus(a, fs()), sum(minus(minus(a, fs()), network()) :: minus(a, fs()) :: Nil));
-        // (a − Fs) + (a − Net) keeps both: together they are `a` without what is in both guards, which is nothing
-        // that can be written as one entry.
-        assertEq(expected = "(a - FileSystem) + (a - Network)", show(sum(minus(a, fs()) :: minus(a, network()) :: Nil)))
+        // (a − Fs) + (a − Net)  =  a: together they lack only what both guards remove, which is nothing.
+        assertEq(expected = a, sum(minus(a, fs()) :: minus(a, network()) :: Nil));
+        // (a − Yield[t]) + (a − Yield[int32]) lacks Yield[int32] when t = int32, and nothing otherwise:
+        // that is not one entry, so both stay.
+        assertEq(expected = 2, List.length(Row.view(sum(minus(a, yields(tv("t"))) :: minus(a, yields(int32())) :: Nil))))
 
     // -- substitution ----------------------------------------------------------------------
 

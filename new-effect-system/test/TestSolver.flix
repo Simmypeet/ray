@@ -12,6 +12,64 @@ mod TestSolver {
 
     // -- flows -----------------------------------------------------------------------------
 
+    ///
+    /// Every order of `xs`.
+    ///
+    def orders(xs: List[a]): List[List[a]] = match xs {
+        case Nil => Nil :: Nil
+        case _   => List.flatMap(i -> {
+            let x = List.take(1, List.drop(i, xs));
+            let rest = List.take(i, xs) ::: List.drop(i + 1, xs);
+            List.map(o -> x ::: o, orders(rest))
+        }, List.range(0, List.length(xs)))
+    }
+
+    ///
+    /// What solving the flows `es ≤ r` in this order gives: the row of `r`'s variable without
+    /// its lifetimes, the errors, and the outlives constraints between named lifetimes.
+    ///
+    def outcome(e: ConstrEnv, r: Type, es: List[Type]): String =
+        let cs = List.flatMap(x -> sub(x, r), es) ::: (probe("r", rho(1)) :: Nil);
+        let sol = Lab.solved(e, cs);
+        let row = match Map.get("r", sol#probes) {
+            case Some((_, t)) => Type.fmt(Type.erase(t))
+            case None         => "?"
+        };
+        "row ${row}, errors ${List.sort(List.map(TypeError.tag, sol#errors))}, outlives ${Lab.fmtOutlives(Regions.consequences(sol#outlives))}"
+
+    @Test
+    pub def theOrderOfFlowsDoesNotMatter(): Unit \ Assert =
+        let a = ev("a");
+        let t = yields(tv("t"));
+        let i = yields(int32());
+        let targets = List#{
+            rho(1),
+            sum(closed(t :: i :: Nil) :: rho(1) :: Nil),
+            sum(closed(log("x") :: Nil) :: rho(1) :: Nil),
+            sum(closed(t :: Nil) :: rho(1) :: Nil),
+            sum(closed(fs() :: Nil) :: minus(rho(1), fs()) :: Nil)
+        };
+        let flows = List#{
+            List#{minus(a, t), minus(a, i), a},
+            List#{minus(a, log("y")), a, closed(log("z") :: Nil)},
+            List#{a, closed(t :: Nil), minus(a, fs())},
+            List#{minus(a, fs()), minus(a, network()), closed(i :: Nil)}
+        };
+        let envs = List#{
+            env(),
+            given(agreed(a, closed(t :: Nil)) :: agreed(a, closed(log("x") :: Nil)) :: Nil, env())
+        };
+        let bad = List.flatMap(e -> List.flatMap(r -> List.flatMap(es -> {
+            let outcomes = List.map(o -> (o, outcome(e, r, o)), orders(es));
+            match outcomes {
+                case (_, first) :: _ =>
+                    List.filterMap(match (o, out) -> if (out == first) None else Some(
+                        "${List.joinWith(Type.fmt, ", ", es)} <= ${Type.fmt(r)}: ${first}, but in the order ${List.joinWith(Type.fmt, ", ", o)}: ${out}"), outcomes)
+                case Nil => Nil
+            }
+        }, flows), targets), envs);
+        assertEq(expected = ok(), bad)
+
     @Test
     pub def aVariableIsTheUnionOfWhatFlowsIn(): Unit \ Assert =
         let cs = sub(closed(fs() :: Nil), rho(1)) ::: sub(closed(network() :: Nil), rho(1)) ::: (probe("r", rho(1)) :: Nil);
