@@ -1,0 +1,10 @@
+# ERROR: only struct, enum and `eff` parameters have a variance.
+def identity[+t](value: t) -> t:
+    return value
+
+# ERROR: nor do trait parameters.
+trait Show[=t]:
+    def show(value: t) -> ()
+
+def main() -> ():
+    return ()

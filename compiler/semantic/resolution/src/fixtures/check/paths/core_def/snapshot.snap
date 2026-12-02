@@ -1,0 +1,32 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+1 │ inst Bare for Def[int32]:
+  │               ^^^
+  ┆ [error][resolution::path_segment_not_found]: symbol `Def` is not found
+  ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/core_def/main.ray:1:15
+  ┆   │
+  ┆ 1 │ inst Bare for Def[int32]:
+  ┆   ╰╴              ━━━ symbol `Def` is not found
+  ┆
+2 │     type Return = int32
+3 │
+4 │ def projection(value: core.Def.Return):
+  │                       ^^^^^^^^^^^^^^^
+  │                            ^^^
+  ┆ [error][resolution::named_trait_type_projection]: an associated type requires an instance dictionary, not a named trait
+  ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/core_def/main.ray:4:23
+  ┆   │
+  ┆ 4 │ def projection(value: core.Def.Return):
+  ┆   ╰╴                      ━━━━━━━━━━━━━━━
+  ┆
+  ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Def` here
+  ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/core_def/main.ray:4:28
+  ┆   │
+  ┆ 4 │ def projection(value: core.Def.Return):
+  ┆   │                            ━━━ expected 1 type arguments
+  ┆   │
+  ┆   ╰ help: provide all type arguments explicitly
+  ┆
+5 │     return

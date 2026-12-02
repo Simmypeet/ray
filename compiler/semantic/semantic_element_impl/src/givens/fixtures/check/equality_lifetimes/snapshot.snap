@@ -1,0 +1,263 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │     type Out['x]
+ 4 │
+ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+   │                                                                                                 ^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:5:97
+   ┆   │
+   ┆ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+   ┆   │                                                                                                 ━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆   │
+   ┆   ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+ 6 │     return value
+   │            ^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:6:12
+   ┆   │
+   ┆ 6 │     return value
+   ┆   │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆   │
+   ┆   ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+ 7 │
+ 8 │ def same_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32, 'a: 'b, 'b: 'a):
+ 9 │     return value
+10 │
+11 │ def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
+   │                                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:11:110
+   ┆    │
+   ┆ 11 │ …'a int32, bool), c.Item = (&'b int32, bool)):
+   ┆    │                   ━━━━━━━━━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+12 │     return value
+   │            ^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:12:12
+   ┆    │
+   ┆ 12 │     return value
+   ┆    │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+13 │
+14 │ def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
+15 │     return value
+   │            ^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:15:12
+   ┆    │
+   ┆ 15 │     return value
+   ┆    │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+16 │
+17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+   │                                                                                                         ^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:17:105
+   ┆    │
+   ┆ 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+   ┆    │                                                                                                         ━━━━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+18 │     return value
+   │            ^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:18:12
+   ┆    │
+   ┆ 18 │     return value
+   ┆    │            ━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+19 │
+20 │ def projected_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32, 'a: 'b, 'b: 'a):
+21 │     return value
+22 │
+23 │ def through_equality['a, 'b](value: &'b int32) given (c: Container) -> &'a int32 where (c.Item = &'b int32, c.Item: 'a):
+24 │     return value
+25 │
+26 │ def same_fact['a, 'b](value: c.Item) given (c: Container) -> () where (c.Item = &'b int32, c.Item: 'a):
+27 │     requires_outlives['a, c.Item](value)
+28 │     return ()
+29 │
+30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
+   │                                                                                                                      ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:30:118
+   ┆    │
+   ┆ 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
+   ┆    │                                                                                                                      ━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+31 │     return value
+   │            ^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:31:12
+   ┆    │
+   ┆ 31 │     return value
+   ┆    │            ━━━━━ this requires `'b` to outlive `'x`
+   ┆    │
+   ┆    ╰ help: consider adding `'b: 'x` to the where clause
+   ┆
+32 │
+33 │ def projected_outlives_stated['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a):
+34 │     return value
+35 │
+36 │ def assumed_rule['a, 'b](value: &'a int32) given (c: Container, d: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
+   │                                                                                                                          ^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:36:122
+   ┆    │
+   ┆ 36 │ …ere (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
+   ┆    │                              ━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` to the where clause
+   ┆
+37 │     return value
+38 │
+39 │ def promoted_given['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a, d.Item = &'a int32, d.Item = &'x int32, 'x: 'a):
+40 │     return value
+41 │
+42 │ def promoted_rule['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container, e: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, 'a: 'b, 'b: 'a, d.Item: 'x, e.Item = &'a int32, e.Item = &'x int32, 'x: 'a):
+43 │     return value
+44 │
+45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
+   │                                                                                                               ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:45:111
+   ┆    │
+   ┆ 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
+   ┆    │                                                                                                               ━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` to the where clause
+   ┆
+46 │     return value
+47 │
+48 │ def requires_outlives['a, t](value: t) given (d: core.Drop[t]) -> () where (t: 'a):
+49 │     return ()
+50 │
+51 │ def main() -> int32:
+52 │     return 0
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │     type Out['x]
+ 4 │
+ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+   │                                                                                                 ^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:5:97
+   ┆   │
+   ┆ 5 │ def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+   ┆   │                                                                                                 ━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆   │
+   ┆   ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+ 6 │     return value
+ 7 │
+ 8 │ def same_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32, 'a: 'b, 'b: 'a):
+ 9 │     return value
+10 │
+11 │ def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
+   │                                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:11:110
+   ┆    │
+   ┆ 11 │ …'a int32, bool), c.Item = (&'b int32, bool)):
+   ┆    │                   ━━━━━━━━━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+12 │     return value
+13 │
+14 │ def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
+15 │     return value
+16 │
+17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+   │                                                                                                         ^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:17:105
+   ┆    │
+   ┆ 17 │ def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+   ┆    │                                                                                                         ━━━━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+18 │     return value
+19 │
+20 │ def projected_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32, 'a: 'b, 'b: 'a):
+21 │     return value
+22 │
+23 │ def through_equality['a, 'b](value: &'b int32) given (c: Container) -> &'a int32 where (c.Item = &'b int32, c.Item: 'a):
+24 │     return value
+25 │
+26 │ def same_fact['a, 'b](value: c.Item) given (c: Container) -> () where (c.Item = &'b int32, c.Item: 'a):
+27 │     requires_outlives['a, c.Item](value)
+28 │     return ()
+29 │
+30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
+   │                                                                                                                      ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:30:118
+   ┆    │
+   ┆ 30 │ def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
+   ┆    │                                                                                                                      ━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b` and `'b: 'a`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` and `'b: 'a` to the where clause
+   ┆
+31 │     return value
+32 │
+33 │ def projected_outlives_stated['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a):
+34 │     return value
+35 │
+36 │ def assumed_rule['a, 'b](value: &'a int32) given (c: Container, d: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
+   │                                                                                                                          ^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:36:122
+   ┆    │
+   ┆ 36 │ …ere (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
+   ┆    │                              ━━━━━━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` to the where clause
+   ┆
+37 │     return value
+38 │
+39 │ def promoted_given['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a, d.Item = &'a int32, d.Item = &'x int32, 'x: 'a):
+40 │     return value
+41 │
+42 │ def promoted_rule['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container, e: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, 'a: 'b, 'b: 'a, d.Item: 'x, e.Item = &'a int32, e.Item = &'x int32, 'x: 'a):
+43 │     return value
+44 │
+45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
+   │                                                                                                               ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/equality_lifetimes/main.ray:45:111
+   ┆    │
+   ┆ 45 │ def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
+   ┆    │                                                                                                               ━━━━━━━━━━━━━ together with the given equalities, this requires `'a: 'b`
+   ┆    │
+   ┆    ╰ help: add `'a: 'b` to the where clause
+   ┆
+46 │     return value
+47 │
+48 │ def requires_outlives['a, t](value: t) given (d: core.Drop[t]) -> () where (t: 'a):
+49 │     return ()
+50 │
+51 │ def main() -> int32:
+52 │     return 0

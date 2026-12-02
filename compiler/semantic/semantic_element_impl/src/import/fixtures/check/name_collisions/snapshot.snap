@@ -1,0 +1,60 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Each import reports why its name cannot be bound.
+ 2 │ import super
+   │        ^^^^^
+   ┆ [error][semantic_element_impl::unnamed_import]: the imported path has no name to bind
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/import/fixtures/check/name_collisions/main.ray:2:8
+   ┆   │
+   ┆ 2 │ import super
+   ┆   │        ━━━━━
+   ┆   │
+   ┆   ╰ help: name the import with `as`, as in `import super as parent`
+   ┆
+ 3 │ import shapes.area, shapes.detail.area
+   │                                   ^^^^
+   ┆ [error][semantic_element_impl::import_name_collision]: the name `area` is already defined in the scope `main`
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/import/fixtures/check/name_collisions/main.ray:3:35
+   ┆   │
+   ┆ 3 │ import shapes.area, shapes.detail.area
+   ┆   │               ┬───                ━━━━ imported again here
+   ┆   │               │
+   ┆   │               the name is imported here
+   ┆   │
+   ┆   ╰ help: rename the import with `as`
+   ┆
+ 4 │ import shapes.Square
+   │               ^^^^^^
+   ┆ [error][semantic_element_impl::import_name_collision]: the name `Square` is already defined in the scope `main`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/import/fixtures/check/name_collisions/main.ray:4:15
+   ┆    │
+   ┆  4 │ import shapes.Square
+   ┆    │               ━━━━━━ imported again here
+   ┆    ‡
+   ┆ 19 │ struct Square:
+   ┆    │        ────── the name is declared here
+   ┆    │
+   ┆    ╰ help: rename the import with `as`
+   ┆
+ 5 │
+ 6 │
+ 7 │ module shapes:
+ 8 │     pub struct Square[t]:
+ 9 │         pub side: t
+10 │
+11 │     pub def area() -> int32:
+12 │         return 0
+13 │
+14 │     pub module detail:
+15 │         pub def area() -> int32:
+16 │             return 1
+17 │
+18 │
+19 │ struct Square:
+20 │     side: int32
+21 │
+22 │
+23 │ def main() -> int32:
+24 │     return area()

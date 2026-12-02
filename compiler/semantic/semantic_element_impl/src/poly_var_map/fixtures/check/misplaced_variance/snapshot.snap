@@ -1,0 +1,28 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # ERROR: only struct, enum and `eff` parameters have a variance.
+ 2 │ def identity[+t](value: t) -> t:
+   │              ^
+   ┆ [error][semantic_element_impl::misplaced_variance_marker]: variance cannot be declared here
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/misplaced_variance/main.ray:2:14
+   ┆   │
+   ┆ 2 │ def identity[+t](value: t) -> t:
+   ┆   ╰╴             ━ only the parameters of a `struct`, an `enum` or an `eff` have a variance
+   ┆
+ 3 │     return value
+ 4 │
+ 5 │ # ERROR: nor do trait parameters.
+ 6 │ trait Show[=t]:
+   │            ^
+   ┆ [error][semantic_element_impl::misplaced_variance_marker]: variance cannot be declared here
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/misplaced_variance/main.ray:6:12
+   ┆   │
+   ┆ 6 │ trait Show[=t]:
+   ┆   ╰╴           ━ only the parameters of a `struct`, an `enum` or an `eff` have a variance
+   ┆
+ 7 │     def show(value: t) -> ()
+ 8 │
+ 9 │ def main() -> ():
+10 │     return ()

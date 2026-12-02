@@ -1,0 +1,63 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Codec[a]:
+ 2 │     def decode(value: int32) -> a
+ 3 │     def encode(value: a) -> int32
+ 4 │
+ 5 │ # ERROR: `decode` is not implemented.
+ 6 │ inst PartialCodec for Codec[int32]:
+   │      ^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `decode`
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/missing_members/main.ray:6:6
+   ┆   │
+   ┆ 2 │     def decode(value: int32) -> a
+   ┆   │         ────── the trait method is declared here
+   ┆   ‡
+   ┆ 6 │ inst PartialCodec for Codec[int32]:
+   ┆   ╰╴     ━━━━━━━━━━━━ implement `decode` in this instance
+   ┆
+ 7 │     def encode(value: int32) -> int32:
+ 8 │         return value
+ 9 │
+10 │ # ERROR: only `Return` is implemented.
+11 │ inst Missing for core.Def[bool]:
+   │      ^^^^^^^
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `Args`
+   ┆    ╭▸ __ray_core__/core.ray:2:14
+   ┆    │
+   ┆  2 │     pub type Args
+   ┆    │              ──── the trait method is declared here
+   ┆    │
+   ┆    ⸬  compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/missing_members/main.ray:11:6
+   ┆    │
+   ┆ 11 │ inst Missing for core.Def[bool]:
+   ┆    ╰╴     ━━━━━━━ implement `Args` in this instance
+   ┆
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `Effect`
+   ┆    ╭▸ __ray_core__/core.ray:4:14
+   ┆    │
+   ┆  4 │     pub type Effect: Effect
+   ┆    │              ────── the trait method is declared here
+   ┆    │
+   ┆    ⸬  compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/missing_members/main.ray:11:6
+   ┆    │
+   ┆ 11 │ inst Missing for core.Def[bool]:
+   ┆    ╰╴     ━━━━━━━ implement `Effect` in this instance
+   ┆
+   ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `call`
+   ┆    ╭▸ __ray_core__/core.ray:6:13
+   ┆    │
+   ┆  6 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
+   ┆    │             ──── the trait method is declared here
+   ┆    │
+   ┆    ⸬  compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/missing_members/main.ray:11:6
+   ┆    │
+   ┆ 11 │ inst Missing for core.Def[bool]:
+   ┆    ╰╴     ━━━━━━━ implement `call` in this instance
+   ┆
+12 │     type Return = bool
+13 │
+14 │ def main() -> int32:
+15 │     return 0

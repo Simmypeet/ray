@@ -1,0 +1,42 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ marker Send
+ 2 │
+ 3 │ trait NotMarker[]:
+ 4 │     type Item
+ 5 │
+ 6 │ trait Container[]:
+ 7 │     type Item
+ 8 │
+ 9 │ inst IntContainer for Container:
+10 │     type Item = int32
+11 │
+12 │ impl NotMarker for int32
+   │      ^^^^^^^^^
+   ┆ [error][resolution::expected_marker]: expected a marker, found trait
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/marker_implementation/main.ray:12:6
+   ┆    │
+   ┆ 12 │ impl NotMarker for int32
+   ┆    ╰╴     ━━━━━━━━━ expected a marker, found trait
+   ┆
+13 │ impl Missing for int32
+   │      ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/marker_implementation/main.ray:13:6
+   ┆    │
+   ┆ 13 │ impl Missing for int32
+   ┆    ╰╴     ━━━━━━━ symbol `Missing` is not found
+   ┆
+14 │ impl Send for IntContainer
+   │               ^^^^^^^^^^^^
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/paths/marker_implementation/main.ray:14:15
+   ┆    │
+   ┆ 14 │ impl Send for IntContainer
+   ┆    ╰╴              ━━━━━━━━━━━━
+   ┆
+15 │
+16 │ def main() -> int32:
+17 │     return 0

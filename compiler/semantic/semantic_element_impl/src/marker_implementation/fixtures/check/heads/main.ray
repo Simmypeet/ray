@@ -1,0 +1,22 @@
+marker Send
+
+trait Container[]:
+    type Item
+
+inst IntContainer for Container:
+    type Item = int32
+
+impl Send for IntContainer.Item
+impl[a] Send for a
+impl[a] Send for *int32
+impl[a] Send for (a, a)
+impl[a] Send for int32
+
+struct Unique['a]:
+    value: &'a mut int32
+
+# ERROR: a marker implementation cannot depend on a lifetime.
+impl core.Copy for Unique['static]
+
+def main() -> int32:
+    return 0

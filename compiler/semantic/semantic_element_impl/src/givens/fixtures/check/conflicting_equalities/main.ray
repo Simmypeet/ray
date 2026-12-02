@@ -1,0 +1,39 @@
+trait Container[]:
+    type Item
+
+# ERROR: `int32` never equals `bool`.
+def mismatched(value: c.Item) given (c: Container) -> int32 where (c.Item = int32, c.Item = bool):
+    return value
+
+# ERROR: the conflict is between the first components.
+def nested(value: int32) given (c: Container, d: Container) -> int32 where (
+    c.Item = (int32, d.Item),
+    c.Item = (bool, d.Item),
+):
+    return 0
+
+# ERROR: no finite type contains itself.
+def infinite(value: int32) given (c: Container) -> int32 where (c.Item = (c.Item, int32)):
+    return value
+
+# ERROR: distinct type parameters stay distinct.
+def parameters[a, b](value: int32) given (c: Container) -> int32 where (c.Item = a, c.Item = b):
+    return value
+
+# ERROR: the method's equalities conflict with the trait's.
+trait Box[]:
+    type Item
+    type Other
+
+trait Reader[] given (outer: Box) where (outer.Item = outer.Other):
+    def read(value: outer.Item) -> int32 where (outer.Other = int32)
+
+inst Combined for Reader[given outer] given (outer: Box) where (outer.Item = outer.Other):
+    def read(value: outer.Item) -> int32 where (outer.Other = int32):
+        return value
+
+trait Clashing[] given (outer: Box) where (outer.Item = outer.Other):
+    def clash(value: outer.Item) -> int32 where (outer.Other = int32, outer.Item = bool)
+
+def main() -> int32:
+    return 0

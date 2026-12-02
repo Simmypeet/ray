@@ -1,0 +1,15 @@
+trait Codec[a]:
+    def decode(value: int32) -> a
+    def encode(value: a) -> int32
+
+# ERROR: `decode` is not implemented.
+inst PartialCodec for Codec[int32]:
+    def encode(value: int32) -> int32:
+        return value
+
+# ERROR: only `Return` is implemented.
+inst Missing for core.Def[bool]:
+    type Return = bool
+
+def main() -> int32:
+    return 0

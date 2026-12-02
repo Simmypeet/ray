@@ -1,0 +1,5 @@
+inst Bare for Def[int32]:
+    type Return = int32
+
+def projection(value: core.Def.Return):
+    return

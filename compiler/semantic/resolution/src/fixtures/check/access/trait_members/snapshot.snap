@@ -1,0 +1,51 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ module sealed:
+ 2 │     pub trait Shape[t]:
+ 3 │         pub def sides(shape: t) -> int32
+ 4 │         def corners(shape: t) -> int32
+ 5 │
+ 6 │     pub struct Square:
+ 7 │         pub side: int32
+ 8 │
+ 9 │     # A trait can be implemented where all of its members are accessible.
+10 │     pub inst SquareShape for Shape[Square]:
+11 │         def sides(shape: Square) -> int32:
+12 │             return 4
+13 │
+14 │         def corners(shape: Square) -> int32:
+15 │             return 4
+16 │
+17 │
+18 │ def main() -> int32:
+19 │     let sides = sealed.SquareShape.sides(sealed.Square { side = 1 })
+20 │
+21 │     # An instance member has the accessibility of its trait member.
+22 │     let corners = sealed.SquareShape.corners(sealed.Square { side = 1 })
+   │                                      ^^^^^^^
+   ┆ [error][resolution::inaccessible_symbol]: instance def `corners` is not accessible here
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/access/trait_members/main.ray:22:38
+   ┆    │
+   ┆ 14 │         def corners(shape: Square) -> int32:
+   ┆    │             ─────── `corners` is declared here
+   ┆    ‡
+   ┆ 22 │     let corners = sealed.SquareShape.corners(sealed.Square { side = 1 })
+   ┆    │                                      ━━━━━━━ `corners` is not accessible here
+   ┆    │
+   ┆    ╰ help: `corners` has the accessibility of the trait member it implements, which is only accessible within `main.sealed`
+   ┆
+23 │     return sides + corners + sealed.Shape.corners(sealed.Square { side = 1 })
+   │                                           ^^^^^^^
+   ┆ [error][resolution::inaccessible_symbol]: trait def `corners` is not accessible here
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/access/trait_members/main.ray:23:43
+   ┆    │
+   ┆  4 │         def corners(shape: t) -> int32
+   ┆    │             ─────── `corners` is declared here
+   ┆    ‡
+   ┆ 23 │     return sides + corners + sealed.Shape.corners(sealed.Square { side = 1 })
+   ┆    │                                           ━━━━━━━ `corners` is not accessible here
+   ┆    │
+   ┆    ╰ help: `corners` is only accessible within `main.sealed`; declare it with `pub` to make it public
+   ┆

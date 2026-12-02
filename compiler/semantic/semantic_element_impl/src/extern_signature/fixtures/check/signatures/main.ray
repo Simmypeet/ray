@@ -1,0 +1,12 @@
+# OK: a variadic extern signature.
+extern def scanf(format: cstr, ...) -> c_int
+
+# ERROR: types an extern signature cannot use.
+extern def unitParameter(value: ()) -> c_int
+extern def tupleParameter(value: (c_int, c_int)) -> c_int
+extern def polymorphic(value: a) -> a
+
+def main() -> int32:
+    let mut value: c_int = 0
+    scanf("%d", value.&mut)
+    return 0

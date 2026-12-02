@@ -1,0 +1,80 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │
+ 4 │ # ERROR: `int32` never equals `bool`.
+ 5 │ def mismatched(value: c.Item) given (c: Container) -> int32 where (c.Item = int32, c.Item = bool):
+   │                                                                                    ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/conflicting_equalities/main.ray:5:84
+   ┆   │
+   ┆ 5 │ def mismatched(value: c.Item) given (c: Container) -> int32 where (c.Item = int32, c.Item = bool):
+   ┆   ╰╴                                                                                   ━━━━━━━━━━━━━ this implies that `int32` equals `bool`, which can never hold
+   ┆
+ 6 │     return value
+ 7 │
+ 8 │ # ERROR: the conflict is between the first components.
+ 9 │ def nested(value: int32) given (c: Container, d: Container) -> int32 where (
+10 │     c.Item = (int32, d.Item),
+   │                              ^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/conflicting_equalities/main.ray:10:30
+   ┆    │
+   ┆ 10 │       c.Item = (int32, d.Item),
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 11 │ ┃     c.Item = (bool, d.Item),
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ this implies that `int32` equals `bool`, which can never hold
+   ┆
+11 │     c.Item = (bool, d.Item),
+12 │ ):
+13 │     return 0
+14 │
+15 │ # ERROR: no finite type contains itself.
+16 │ def infinite(value: int32) given (c: Container) -> int32 where (c.Item = (c.Item, int32)):
+   │                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/conflicting_equalities/main.ray:16:65
+   ┆    │
+   ┆ 16 │ def infinite(value: int32) given (c: Container) -> int32 where (c.Item = (c.Item, int32)):
+   ┆    ╰╴                                                                ━━━━━━━━━━━━━━━━━━━━━━━━ this implies that `c.Item` equals `(c.Item, int32)`, which can never hold
+   ┆
+17 │     return value
+18 │
+19 │ # ERROR: distinct type parameters stay distinct.
+20 │ def parameters[a, b](value: int32) given (c: Container) -> int32 where (c.Item = a, c.Item = b):
+   │                                                                                     ^^^^^^^^^^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/conflicting_equalities/main.ray:20:85
+   ┆    │
+   ┆ 20 │ def parameters[a, b](value: int32) given (c: Container) -> int32 where (c.Item = a, c.Item = b):
+   ┆    ╰╴                                                                                    ━━━━━━━━━━ this implies that `a` equals `b`, which can never hold
+   ┆
+21 │     return value
+22 │
+23 │ # ERROR: the method's equalities conflict with the trait's.
+24 │ trait Box[]:
+25 │     type Item
+26 │     type Other
+27 │
+28 │ trait Reader[] given (outer: Box) where (outer.Item = outer.Other):
+29 │     def read(value: outer.Item) -> int32 where (outer.Other = int32)
+30 │
+31 │ inst Combined for Reader[given outer] given (outer: Box) where (outer.Item = outer.Other):
+32 │     def read(value: outer.Item) -> int32 where (outer.Other = int32):
+33 │         return value
+34 │
+35 │ trait Clashing[] given (outer: Box) where (outer.Item = outer.Other):
+36 │     def clash(value: outer.Item) -> int32 where (outer.Other = int32, outer.Item = bool)
+   │                                                                       ^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/conflicting_equalities/main.ray:36:71
+   ┆    │
+   ┆ 36 │     def clash(value: outer.Item) -> int32 where (outer.Other = int32, outer.Item = bool)
+   ┆    ╰╴                                                                      ━━━━━━━━━━━━━━━━━ this implies that `int32` equals `bool`, which can never hold
+   ┆
+37 │
+38 │ def main() -> int32:
+39 │     return 0

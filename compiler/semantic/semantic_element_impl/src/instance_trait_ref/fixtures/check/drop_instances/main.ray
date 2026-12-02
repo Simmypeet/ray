@@ -1,0 +1,39 @@
+@linear
+struct Handle:
+    fd: int32
+
+# ERROR: a linear struct cannot have a Drop instance.
+inst HandleDrop for core.Drop[Handle]:
+    def drop(self: Handle):
+        core.NoDrop { value = move self }
+
+# ERROR: built-in types have reserved `Drop` instances.
+inst IntDrop for core.Drop[int32]:
+    def drop(self: int32):
+        return
+
+inst PointerDrop[a] for core.Drop[*a]:
+    def drop(self: *a):
+        return
+
+inst TupleDrop[a, b] for core.Drop[(a, b)]:
+    def drop(self: (a, b)):
+        core.NoDrop { value = move self }
+        return
+
+trait Convert[a]:
+    type Item
+
+# ERROR: a `Drop` instance must be for a nominal type.
+inst AnyDrop[a] for core.Drop[a]:
+    def drop(self: a):
+        core.NoDrop { value = move self }
+        return
+
+inst ItemDrop for core.Drop[c.Item] given (c: Convert[int32]):
+    def drop(self: c.Item):
+        core.NoDrop { value = move self }
+        return
+
+def main() -> int32:
+    return 0

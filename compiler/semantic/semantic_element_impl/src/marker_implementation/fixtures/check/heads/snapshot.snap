@@ -1,0 +1,61 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ marker Send
+ 2 │
+ 3 │ trait Container[]:
+ 4 │     type Item
+ 5 │
+ 6 │ inst IntContainer for Container:
+ 7 │     type Item = int32
+ 8 │
+ 9 │ impl Send for IntContainer.Item
+10 │ impl[a] Send for a
+   │                  ^
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:10:18
+   ┆    │
+   ┆ 10 │ impl[a] Send for a
+   ┆    ╰╴                 ━ a marker implementation head must start with a type constructor
+   ┆
+11 │ impl[a] Send for *int32
+   │                  ^^^^^^
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:11:18
+   ┆    │
+   ┆ 11 │ impl[a] Send for *int32
+   ┆    ╰╴                 ━━━━━━ type constructor arguments in a marker implementation must be type variables
+   ┆
+12 │ impl[a] Send for (a, a)
+   │      ^
+   ┆ [error][semantic_element_impl::invalid_type_variable_occurrence]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:12:6
+   ┆    │
+   ┆ 12 │ impl[a] Send for (a, a)
+   ┆    ╰╴     ━ type variable `a` must occur exactly once in the implementation head; found 2 occurrences
+   ┆
+13 │ impl[a] Send for int32
+   │      ^
+   ┆ [error][semantic_element_impl::invalid_type_variable_occurrence]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:13:6
+   ┆    │
+   ┆ 13 │ impl[a] Send for int32
+   ┆    ╰╴     ━ type variable `a` must occur exactly once in the implementation head; found 0 occurrences
+   ┆
+14 │
+15 │ struct Unique['a]:
+16 │     value: &'a mut int32
+17 │
+18 │ # ERROR: a marker implementation cannot depend on a lifetime.
+19 │ impl core.Copy for Unique['static]
+   │                    ^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:19:20
+   ┆    │
+   ┆ 19 │ impl core.Copy for Unique['static]
+   ┆    ╰╴                   ━━━━━━━━━━━━━━━ type constructor arguments in a marker implementation must be type variables
+   ┆
+20 │
+21 │ def main() -> int32:
+22 │     return 0

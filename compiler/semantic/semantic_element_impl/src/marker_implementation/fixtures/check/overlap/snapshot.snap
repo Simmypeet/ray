@@ -1,0 +1,26 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ marker Send
+ 2 │ marker Copy
+ 3 │
+ 4 │ impl[a, b] Send for (a, b)
+ 5 │ impl[b, c] Send for (b, c)
+   │ ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::overlapping_implementation]: overlapping marker implementations
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/overlap/main.ray:5:1
+   ┆   │
+   ┆ 4 │ impl[a, b] Send for (a, b)
+   ┆   │ ────────────────────────── the first overlapping implementation is here
+   ┆ 5 │ impl[b, c] Send for (b, c)
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━ this marker is already implemented for the same type constructor
+   ┆
+ 6 │ impl[a, b, c] Send for (a, b, c)
+ 7 │
+ 8 │ impl[a, b] Copy for (a, b)
+ 9 │ impl Copy for int32
+10 │ impl Send for int32
+11 │
+12 │ def main() -> int32:
+13 │     return 0

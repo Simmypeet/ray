@@ -1,0 +1,31 @@
+module sealed:
+    pub trait Shape[t]:
+        pub def sides(shape: t) -> int32
+        def corners(shape: t) -> int32
+
+    pub struct Square:
+        pub side: int32
+
+    # A trait can be implemented where all of its members are accessible.
+    pub inst SquareShape for Shape[Square]:
+        def sides(shape: Square) -> int32:
+            return 4
+
+        def corners(shape: Square) -> int32:
+            return 4
+
+
+pub struct Triangle:
+    pub side: int32
+
+
+inst TriangleShape for sealed.Shape[Triangle]:
+    def sides(shape: Triangle) -> int32:
+        return 3
+
+    def corners(shape: Triangle) -> int32:
+        return 3
+
+
+def main() -> int32:
+    return sealed.SquareShape.sides(sealed.Square { side = 1 })
