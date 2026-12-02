@@ -1,0 +1,82 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Project[t]:
+ 2 │     type Out
+ 3 │
+ 4 │ # Naming `Witness['a, t]` requires `t: 'a` without implying it.
+ 5 │ struct Witness['a, t] where (t: 'a):
+ 6 │     value: *t
+ 7 │     lifetime: &'a int32
+ 8 │
+ 9 │ # ERROR: nothing implies `t: 'a` here.
+10 │ def unimplied['a, t](witness: *Witness['a, t]) -> ():
+   │                                ^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Witness` is not satisfied
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/one_pass/main.ray:10:32
+   ┆    │
+   ┆ 10 │ def unimplied['a, t](witness: *Witness['a, t]) -> ():
+   ┆    ╰╴                               ━━━━━━━━━━━━━━ `t` must outlive `'a`
+   ┆
+11 │     return ()
+12 │
+13 │ # OK: the parameter type `&'a &'b int32` implies `'b: 'a`.
+14 │ def parameter(value: &'a &'b int32, witness: *Witness['a, &'b int32]) -> ():
+15 │     return ()
+16 │
+17 │ # OK: the return type `&'a t` implies `t: 'a`.
+18 │ def returnType(anchor: &'a int32, value: t, witness: *Witness['a, t]) -> &'a t:
+19 │     return returnType(anchor, value, witness)
+20 │
+21 │ # OK: a given's trait arguments imply their own well-formedness, `t: 'a`.
+22 │ def givenArguments['a, t](witness: *Witness['a, t]) given (project: Project[&'a t]) -> ():
+23 │     return ()
+24 │
+25 │ # OK: a type in a where clause implies its own well-formedness, `'b: 'a`.
+26 │ def whereClause['a, 'b, t](witness: *Witness['a, &'b int32]) given (project: Project[t]) -> () where (
+27 │     project.Out = &'a &'b int32,
+28 │ ):
+29 │     return ()
+30 │
+31 │ # OK: a trait def's parameter type `&'a t` implies `t: 'a`.
+32 │ trait Get['a, t]:
+33 │     def get(value: &'a t) -> ()
+34 │
+35 │ # OK: an instance head implies `t: 'a`, which its associated type sees.
+36 │ inst GetReference['a, t] for Project[&'a t]:
+37 │     type Out = &'a t
+38 │
+39 │ # ERROR: an associated type implies nothing, so `t: 'a` is unknown here.
+40 │ inst GetPair['a, t] for Project[(t, int32)]:
+41 │     type Out = &'a t
+   │                ^^^^^
+   ┆ [error][resolution::referenced_type_may_not_live_long_enough]: the type `t` may not live long enough
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/one_pass/main.ray:41:16
+   ┆    │
+   ┆ 41 │     type Out = &'a t
+   ┆    │                ━━━━━ the reference requires `t: 'a`
+   ┆    │
+   ┆    ╰ help: consider adding `where (t: 'a)`
+   ┆
+42 │
+43 │ # OK: the bound is written out.
+44 │ inst GetPairBounded['a, t] for Project[(t, bool)] where (t: 'a):
+45 │     type Out = &'a t
+46 │
+47 │ # ERROR: an effect's declared bound is not implied where the effect is named.
+48 │ eff Reader['a, t] where (t: 'a):
+49 │     def ask() -> int32
+50 │
+51 │ def reading['a, t]() -> () \ Reader['a, t]:
+   │                              ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Reader` is not satisfied
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/one_pass/main.ray:51:30
+   ┆    │
+   ┆ 51 │ def reading['a, t]() -> () \ Reader['a, t]:
+   ┆    ╰╴                             ━━━━━━━━━━━━━ `t` must outlive `'a`
+   ┆
+52 │     return ()
+53 │
+54 │ def main() -> ():
+55 │     return ()

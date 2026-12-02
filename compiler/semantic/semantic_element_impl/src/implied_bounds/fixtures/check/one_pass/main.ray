@@ -1,0 +1,55 @@
+trait Project[t]:
+    type Out
+
+# Naming `Witness['a, t]` requires `t: 'a` without implying it.
+struct Witness['a, t] where (t: 'a):
+    value: *t
+    lifetime: &'a int32
+
+# ERROR: nothing implies `t: 'a` here.
+def unimplied['a, t](witness: *Witness['a, t]) -> ():
+    return ()
+
+# OK: the parameter type `&'a &'b int32` implies `'b: 'a`.
+def parameter(value: &'a &'b int32, witness: *Witness['a, &'b int32]) -> ():
+    return ()
+
+# OK: the return type `&'a t` implies `t: 'a`.
+def returnType(anchor: &'a int32, value: t, witness: *Witness['a, t]) -> &'a t:
+    return returnType(anchor, value, witness)
+
+# OK: a given's trait arguments imply their own well-formedness, `t: 'a`.
+def givenArguments['a, t](witness: *Witness['a, t]) given (project: Project[&'a t]) -> ():
+    return ()
+
+# OK: a type in a where clause implies its own well-formedness, `'b: 'a`.
+def whereClause['a, 'b, t](witness: *Witness['a, &'b int32]) given (project: Project[t]) -> () where (
+    project.Out = &'a &'b int32,
+):
+    return ()
+
+# OK: a trait def's parameter type `&'a t` implies `t: 'a`.
+trait Get['a, t]:
+    def get(value: &'a t) -> ()
+
+# OK: an instance head implies `t: 'a`, which its associated type sees.
+inst GetReference['a, t] for Project[&'a t]:
+    type Out = &'a t
+
+# ERROR: an associated type implies nothing, so `t: 'a` is unknown here.
+inst GetPair['a, t] for Project[(t, int32)]:
+    type Out = &'a t
+
+# OK: the bound is written out.
+inst GetPairBounded['a, t] for Project[(t, bool)] where (t: 'a):
+    type Out = &'a t
+
+# ERROR: an effect's declared bound is not implied where the effect is named.
+eff Reader['a, t] where (t: 'a):
+    def ask() -> int32
+
+def reading['a, t]() -> () \ Reader['a, t]:
+    return ()
+
+def main() -> ():
+    return ()

@@ -1,0 +1,79 @@
+# Naming a type or effect implies what it infers; `Witness` probes for `t: 'a`.
+struct Witness['a, t] where (t: 'a):
+    value: *t
+    # Uses `'a` without inferring `t: 'a`.
+    lifetime: &'a int32
+
+# Infers `t: 'a` through `Ref`.
+struct Ref['a, t]:
+    value: &'a t
+
+struct Holder['a, t]:
+    inner: Ref['a, t]
+
+# Infers `'b: 'a` and `t: 'b`, so `t: 'a` holds too.
+struct Nested['a, 'b, t]:
+    value: &'a &'b t
+
+# Infers `t: 'a` from its payloads.
+enum Borrowed['a, t]:
+    Direct(&'a t)
+
+# Mutually recursive declarations infer `t: 'a` for all of them.
+struct Even['a, t]:
+    value: &'a t
+    next: *Odd['a, t]
+
+struct Odd['a, t]:
+    next: *Even['a, t]
+
+enum Chain['a, t]:
+    Link(*Node['a, t])
+    End
+
+struct Node['a, t]:
+    value: &'a t
+    next: Chain['a, t]
+
+# An effect infers `t: 'a` from its operations, and through the structs it names.
+eff Lender['a, t]:
+    def lend() -> &'a t
+
+eff Visit['a, t]:
+    def visit(tree: *Tree['a, t]) -> ()
+
+struct Tagged[r: Effect]:
+    value: int32
+
+struct Tree['a, t]:
+    value: &'a t
+    visitor: Tagged[Visit['a, t]]
+
+# OK: each of these implies `t: 'a` through inference.
+def holder['a, t](value: *Holder['a, t], witness: *Witness['a, t]) -> ():
+    return ()
+
+def nested['a, 'b, t](value: *Nested['a, 'b, t], witness: *Witness['a, t]) -> ():
+    return ()
+
+def borrowed['a, t](value: *Borrowed['a, t], witness: *Witness['a, t]) -> ():
+    return ()
+
+def odd['a, t](value: *Odd['a, t], witness: *Witness['a, t]) -> ():
+    return ()
+
+def chain['a, t](value: *Chain['a, t], witness: *Witness['a, t]) -> ():
+    return ()
+
+def lending['a, t](witness: *Witness['a, t]) -> () \ Lender['a, t]:
+    return ()
+
+def visiting['a, t](witness: *Witness['a, t]) -> () \ Visit['a, t]:
+    return ()
+
+# ERROR: a declared bound is not inferred, so `Witness['a, t]` needs `t: 'a`.
+struct UsesWitness['a, t]:
+    inner: Witness['a, t]
+
+def main() -> ():
+    return ()

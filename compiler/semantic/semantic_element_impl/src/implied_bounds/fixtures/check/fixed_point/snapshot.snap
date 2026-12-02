@@ -1,0 +1,90 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Naming a type or effect implies what it infers; `Witness` probes for `t: 'a`.
+ 2 │ struct Witness['a, t] where (t: 'a):
+ 3 │     value: *t
+ 4 │     # Uses `'a` without inferring `t: 'a`.
+ 5 │     lifetime: &'a int32
+ 6 │
+ 7 │ # Infers `t: 'a` through `Ref`.
+ 8 │ struct Ref['a, t]:
+ 9 │     value: &'a t
+10 │
+11 │ struct Holder['a, t]:
+12 │     inner: Ref['a, t]
+13 │
+14 │ # Infers `'b: 'a` and `t: 'b`, so `t: 'a` holds too.
+15 │ struct Nested['a, 'b, t]:
+16 │     value: &'a &'b t
+17 │
+18 │ # Infers `t: 'a` from its payloads.
+19 │ enum Borrowed['a, t]:
+20 │     Direct(&'a t)
+21 │
+22 │ # Mutually recursive declarations infer `t: 'a` for all of them.
+23 │ struct Even['a, t]:
+24 │     value: &'a t
+25 │     next: *Odd['a, t]
+26 │
+27 │ struct Odd['a, t]:
+28 │     next: *Even['a, t]
+29 │
+30 │ enum Chain['a, t]:
+31 │     Link(*Node['a, t])
+32 │     End
+33 │
+34 │ struct Node['a, t]:
+35 │     value: &'a t
+36 │     next: Chain['a, t]
+37 │
+38 │ # An effect infers `t: 'a` from its operations, and through the structs it names.
+39 │ eff Lender['a, t]:
+40 │     def lend() -> &'a t
+41 │
+42 │ eff Visit['a, t]:
+43 │     def visit(tree: *Tree['a, t]) -> ()
+44 │
+45 │ struct Tagged[r: Effect]:
+46 │     value: int32
+47 │
+48 │ struct Tree['a, t]:
+49 │     value: &'a t
+50 │     visitor: Tagged[Visit['a, t]]
+51 │
+52 │ # OK: each of these implies `t: 'a` through inference.
+53 │ def holder['a, t](value: *Holder['a, t], witness: *Witness['a, t]) -> ():
+54 │     return ()
+55 │
+56 │ def nested['a, 'b, t](value: *Nested['a, 'b, t], witness: *Witness['a, t]) -> ():
+57 │     return ()
+58 │
+59 │ def borrowed['a, t](value: *Borrowed['a, t], witness: *Witness['a, t]) -> ():
+60 │     return ()
+61 │
+62 │ def odd['a, t](value: *Odd['a, t], witness: *Witness['a, t]) -> ():
+63 │     return ()
+64 │
+65 │ def chain['a, t](value: *Chain['a, t], witness: *Witness['a, t]) -> ():
+66 │     return ()
+67 │
+68 │ def lending['a, t](witness: *Witness['a, t]) -> () \ Lender['a, t]:
+69 │     return ()
+70 │
+71 │ def visiting['a, t](witness: *Witness['a, t]) -> () \ Visit['a, t]:
+72 │     return ()
+73 │
+74 │ # ERROR: a declared bound is not inferred, so `Witness['a, t]` needs `t: 'a`.
+75 │ struct UsesWitness['a, t]:
+76 │     inner: Witness['a, t]
+   │            ^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Witness` is not satisfied
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/fixed_point/main.ray:76:12
+   ┆    │
+   ┆ 76 │     inner: Witness['a, t]
+   ┆    ╰╴           ━━━━━━━━━━━━━━ `t` must outlive `'a`
+   ┆
+77 │
+78 │ def main() -> ():
+79 │     return ()
