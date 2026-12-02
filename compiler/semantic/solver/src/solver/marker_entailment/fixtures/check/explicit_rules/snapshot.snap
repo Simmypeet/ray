@@ -1,0 +1,56 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ marker Send
+ 2 │ marker Copy
+ 3 │
+ 4 │ impl[a, b, c] !Send for (a, b, c)
+ 5 │
+ 6 │ impl[a, b] Send for (a, b) where (
+ 7 │     b: Copy,
+ 8 │ )
+ 9 │
+10 │ def requireSend(value: a) -> a where (a: Send):
+11 │     return value
+12 │
+13 │ def accepted(value: a) -> (int32, a) where (a: Copy):
+14 │     return requireSend((0, value))
+15 │
+16 │ def rejected(value: a) -> (int32, a) where (a: Send):
+17 │     return requireSend((0, value))
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `(int32, a)` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/explicit_rules/main.ray:17:12
+   ┆    │
+   ┆ 17 │     return requireSend((0, value))
+   ┆    │            ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆    │
+   ┆    ╰ help: add `where (a: main.Copy)`
+   ┆ [note]: `(int32, a): main.Send` holds only if `a: main.Copy`, by this implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/explicit_rules/main.ray:6:1
+   ┆   │
+   ┆ 6 │ ┏ impl[a, b] Send for (a, b) where (
+   ┆ 7 │ ┃     b: Copy,
+   ┆ 8 │ ┃ )
+   ┆   ╰╴┗━┛
+   ┆ [note]: no implementation or given proves `a: main.Copy`
+   ┆
+18 │
+19 │ def rejectedNegative() -> (int32, bool, int32):
+20 │     return requireSend((0, true, 0))
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `(int32, bool, int32)` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/explicit_rules/main.ray:20:12
+   ┆    │
+   ┆ 20 │     return requireSend((0, true, 0))
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: `(int32, bool, int32)` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/explicit_rules/main.ray:4:1
+   ┆   │
+   ┆ 4 │ impl[a, b, c] !Send for (a, b, c)
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆
+21 │
+22 │ def main() -> int32:
+23 │     return 0

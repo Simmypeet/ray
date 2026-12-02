@@ -1,0 +1,185 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Without an explicit rule, a type holds a marker when everything it stores
+ 2 │ # does. A failure is explained by the shortest chain of fields to it.
+ 3 │
+ 4 │ marker Send
+ 5 │
+ 6 │ struct Secret:
+ 7 │     value: int32
+ 8 │
+ 9 │ impl !Send for Secret
+10 │
+11 │ struct Wrapper[a]:
+12 │     value: a
+13 │
+14 │ # The field `value` comes after the recursive one.
+15 │ struct Node[a]:
+16 │     next: Node[a]
+17 │     value: a
+18 │
+19 │ enum Holder:
+20 │     Empty
+21 │     Full(Secret)
+22 │
+23 │ struct Inner:
+24 │     pair: (int32, Secret)
+25 │
+26 │ struct Outer:
+27 │     count: int32
+28 │     inner: Inner
+29 │
+30 │ # Both fields fail, the first one more deeply.
+31 │ struct Both:
+32 │     deep: Wrapper[Wrapper[Secret]]
+33 │     shallow: Secret
+34 │
+35 │ def requireSend(value: a) -> a where (a: Send):
+36 │     return value
+37 │
+38 │ # OK: every field of `Wrapper` is `Send`.
+39 │ def wrapper(value: Wrapper[(int32, bool)]) -> Wrapper[(int32, bool)]:
+40 │     return requireSend(value)
+41 │
+42 │ # OK: a recursive struct assumes the goal while checking its own fields.
+43 │ def recursive(value: Node[(int32, bool)]) -> Node[(int32, bool)]:
+44 │     return requireSend(value)
+45 │
+46 │ # ERROR: the chain ends at the field `value`, not around the field `next`.
+47 │ def recursiveSecret(value: Node[Secret]) -> Node[Secret]:
+48 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Node[Secret]` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:48:12
+   ┆    │
+   ┆ 48 │     return requireSend(value)
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: `Node[Secret]` stores field `value` of type `Secret`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:17:5
+   ┆    │
+   ┆ 17 │     value: a
+   ┆    ╰╴    ━━━━━
+   ┆ [note]: `Secret` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:9:1
+   ┆   │
+   ┆ 9 │ impl !Send for Secret
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+49 │
+50 │ # ERROR: `Holder` may hold a `Secret` in its `Full` variant.
+51 │ def payload(value: Holder) -> Holder:
+52 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Holder` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:52:12
+   ┆    │
+   ┆ 52 │     return requireSend(value)
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: `Holder` stores the payload of variant `Full`, of type `Secret`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:21:5
+   ┆    │
+   ┆ 21 │     Full(Secret)
+   ┆    ╰╴    ━━━━
+   ┆ [note]: `Secret` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:9:1
+   ┆   │
+   ┆ 9 │ impl !Send for Secret
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+53 │
+54 │ # ERROR: `Outer` stores `Inner`, which stores a tuple holding `Secret`.
+55 │ def fieldChain(value: Outer) -> Outer:
+56 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Outer` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:56:12
+   ┆    │
+   ┆ 56 │     return requireSend(value)
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: `Outer` stores field `inner` of type `Inner`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:28:5
+   ┆    │
+   ┆ 28 │     inner: Inner
+   ┆    ╰╴    ━━━━━
+   ┆ [note]: `Inner` stores field `pair` of type `(int32, Secret)`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:24:5
+   ┆    │
+   ┆ 24 │     pair: (int32, Secret)
+   ┆    ╰╴    ━━━━
+   ┆ [note]: `(int32, Secret)` stores element `1`, of type `Secret`
+   ┆ [note]: `Secret` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:9:1
+   ┆   │
+   ┆ 9 │ impl !Send for Secret
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+57 │
+58 │ # ERROR: the chain goes through the field `shallow`, which is shorter.
+59 │ def shortest(value: Both) -> Both:
+60 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Both` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:60:12
+   ┆    │
+   ┆ 60 │     return requireSend(value)
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: `Both` stores field `shallow` of type `Secret`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:33:5
+   ┆    │
+   ┆ 33 │     shallow: Secret
+   ┆    ╰╴    ━━━━━━━
+   ┆ [note]: `Secret` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:9:1
+   ┆   │
+   ┆ 9 │ impl !Send for Secret
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+61 │
+62 │ # ERROR: nothing is known about `a`, so the caller is asked to require it.
+63 │ def generic(value: a) -> a:
+64 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `a` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:64:12
+   ┆    │
+   ┆ 64 │     return requireSend(value)
+   ┆    │            ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆    │
+   ┆    ╰ help: add `where (a: main.Send)`
+   ┆
+65 │
+66 │ # ERROR: the chain ends at `a`, stored in a struct.
+67 │ def genericField(value: Wrapper[a]) -> Wrapper[a]:
+68 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Wrapper[a]` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:68:12
+   ┆    │
+   ┆ 68 │     return requireSend(value)
+   ┆    │            ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆    │
+   ┆    ╰ help: add `where (a: main.Send)`
+   ┆ [note]: `Wrapper[a]` stores field `value` of type `a`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:12:5
+   ┆    │
+   ┆ 12 │     value: a
+   ┆    ╰╴    ━━━━━
+   ┆ [note]: no implementation or given proves `a: main.Send`
+   ┆
+69 │
+70 │ # ERROR: a reference stores no fields, and no implementation applies to it.
+71 │ def reference(value: &int32) -> &int32:
+72 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `&int32` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/structural/main.ray:72:12
+   ┆    │
+   ┆ 72 │     return requireSend(value)
+   ┆    ╰╴           ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆ [note]: no implementation or given proves `&int32: main.Send`
+   ┆
+73 │
+74 │ def main() -> int32:
+75 │     return 0

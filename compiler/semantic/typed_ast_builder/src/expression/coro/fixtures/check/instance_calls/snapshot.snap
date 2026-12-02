@@ -1,0 +1,87 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ trait Source[t]:
+ 6 │     def next(self: t) -> int32 \ Yield[int32]
+ 7 │
+ 8 │
+ 9 │ trait Sink[t]:
+10 │     def put(self: t) -> () \ Yield[int32]
+11 │
+12 │
+13 │ trait Mapper[t]:
+14 │     def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
+15 │
+16 │
+17 │ inst Doubler for Mapper[int32]:
+18 │     def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
+19 │         Yield.yield(self * 2)
+20 │         return value
+21 │
+22 │
+23 │ # The associated types of the coroutine of a call through an instance come
+24 │ # from the signature of the trait method.
+25 │ def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+26 │     co.Return = int32,
+27 │     co.Effect = Yield[int32],
+28 │ ):
+29 │     let held = k
+30 │
+31 │
+32 │ def resultOf(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> co.Return:
+33 │     return resultOf(k)
+34 │
+35 │
+36 │ # OK: the instance is a given, so the callee is not known yet.
+37 │ def throughGiven[t](source: t) given (s: Source[t], _: core.Drop[t]):
+38 │     generator(coro s.next(source))
+39 │
+40 │
+41 │ # ERROR: `put` returns `()`, not `int32`.
+42 │ def wrongReturn[t](source: t) given (s: Sink[t], _: core.Drop[t]):
+43 │     generator(coro s.put(source))
+   │     ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.generator` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/instance_calls/main.ray:43:5
+   ┆    │
+   ┆ 43 │     generator(coro s.put(source))
+   ┆    ╰╴    ━━━━━━━━━ `()` must equal `int32`
+   ┆
+44 │
+45 │
+46 │ # OK: once the instance is known, the coroutine of the call through it is the
+47 │ # coroutine of the instance's method, so both have the same type.
+48 │ def sameType():
+49 │     let mut k = coro Mapper[int32].map(1, true)
+50 │     k = coro Doubler.map(2, false)
+51 │     let result: bool = resultOf(k)
+52 │
+53 │
+54 │ # OK: a generic function, instantiated with a concrete instance.
+55 │ def generic[t, u](source: t, value: u) given (m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]) -> u:
+56 │     return resultOf(coro m.map(source, value))
+57 │
+58 │
+59 │ def instantiated():
+60 │     let result: bool = generic(1, true)
+61 │
+62 │
+63 │ # ERROR: the type shows the method of the instance.
+64 │ def shown():
+65 │     let k: int32 = coro Mapper[int32].map(1, true)
+   │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `int32`, but found `Continuation[(), &mut <coroutine of map[bool]>]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/instance_calls/main.ray:65:20
+   ┆    │
+   ┆ 65 │     let k: int32 = coro Mapper[int32].map(1, true)
+   ┆    ╰╴                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆
+66 │
+67 │
+68 │ def main() -> int32:
+69 │     return 0

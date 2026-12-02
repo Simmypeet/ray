@@ -1,0 +1,51 @@
+eff State[s]:
+    def get() -> s
+
+
+def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+    return ()
+
+
+# ERROR: each call introduces its own instantiation of `State`.
+def instantiations() -> ():
+    let varBool = true
+    let varInt = 42
+    let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+    return ()
+
+
+# ERROR: the opaque row `a` is not a part of `b`.
+def compose(
+    left: def() -> () \ a,
+    right: def() -> () \ b,
+) -> () \ b:
+    let result = (left(), right())
+    return ()
+
+
+pub trait EffWithAssoc[]:
+    pub type Assoc: Effect
+
+
+pub eff A:
+    def a()
+
+
+pub eff B:
+    def b()
+
+
+pub eff C:
+    def c()
+
+
+# OK: `i.Assoc` is `B`, so the callback's row is a part of the function's.
+pub def composeTest(
+    param: def() \ A + i.Assoc
+) given (i: EffWithAssoc) \ A + B + C where (i.Assoc = B):
+    param()
+    C.c()
+
+
+def main() -> ():
+    return ()

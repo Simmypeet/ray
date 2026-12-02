@@ -1,0 +1,110 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │ eff Ask:
+ 5 │     def ask() -> int32
+ 6 │
+ 7 │ eff State[a]:
+ 8 │     def get() -> a
+ 9 │     def set(value: a) -> ()
+10 │
+11 │ def numbers() -> () \ Yield[int32]:
+12 │     Yield.yield(1)
+13 │
+14 │ def addTwo() -> int32 \ Ask:
+15 │     return Ask.ask() + Ask.ask()
+16 │
+17 │ def counter() -> int32 \ State[int32]:
+18 │     State.set(State.get() + 1)
+19 │     return State.get()
+20 │
+21 │ # Runs a stateful coroutine from `state`. Each clause gets a continuation
+22 │ # that waits for what its operation returns.
+23 │ #
+24 │ # OK: `get` is answered with an `int32` and `set` with `()`, so the driver
+25 │ # is generic over `r` and recurses.
+26 │ def drive(k: core.Continuation[r, c], value: r, state: int32) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = State[int32]):
+27 │     return handle k(value):
+28 │         case State[int32].get() resume k1: drive(k1, state, state)
+29 │         case State[int32].set(value) resume k2: drive(k2, (), value)
+30 │
+31 │ # ERROR: `k1` waits for an `int32` and `k2` for `()`, so no single variable
+32 │ # can hold both.
+33 │ def store() -> int32:
+34 │     let mut con = coro counter()
+35 │
+36 │     while true:
+37 │         handle con():
+38 │             case State[int32].get() resume k1:
+39 │                 con = k1
+   │                       ^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `Continuation[(), &mut <coroutine of counter>]`, but found `Continuation[int32, &mut <coroutine of counter>]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/continuation_types/main.ray:39:23
+   ┆    │
+   ┆ 39 │                 con = k1
+   ┆    ╰╴                      ━━
+   ┆
+40 │             case State[int32].set(value) resume k2:
+41 │                 con = k2
+42 │             case return x:
+43 │                 return x
+44 │
+45 │     return 0
+46 │
+47 │ # ERROR: a new coroutine is always resumed with `()`.
+48 │ def wrongStart():
+49 │     let con = coro numbers()
+50 │     handle con(1):
+   │                ^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched type of the value a coroutine is resumed with: expected `()`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/continuation_types/main.ray:50:16
+   ┆    │
+   ┆ 50 │     handle con(1):
+   ┆    ╰╴               ━
+   ┆
+51 │         case Yield[int32].yield(value) resume k:
+52 │             pass
+53 │
+54 │ # ERROR: `ask` returns an `int32`, so its continuation waits for one.
+55 │ def wrongAnswer() -> int32:
+56 │     return handle coro addTwo():
+57 │         case Ask.ask() resume k:
+58 │             return handle k(true):
+   │                             ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched type of the value a coroutine is resumed with: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/continuation_types/main.ray:58:29
+   ┆    │
+   ┆ 58 │             return handle k(true):
+   ┆    ╰╴                            ━━━━
+   ┆
+59 │                 case Ask.ask() resume rest:
+60 │                     return 0
+61 │
+62 │ # ERROR: invoking a continuation takes the value it waits for.
+63 │ def wrongInvoke(k: core.Continuation[int32, c]) given (co: core.Coroutine[c]) -> co.Return \ co.Effect:
+64 │     return k(true)
+   │              ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/continuation_types/main.ray:64:14
+   ┆    │
+   ┆ 64 │     return k(true)
+   ┆    ╰╴             ━━━━
+   ┆
+65 │
+66 │ # ERROR: only a continuation can be resumed.
+67 │ def notContinuation(value: int32):
+68 │     handle value()
+   │            ^^^^^
+   ┆ [error][typed_ast_builder::handle_operand_not_continuation]: `handle` expects a continuation to resume, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/continuation_types/main.ray:68:12
+   ┆    │
+   ┆ 68 │     handle value()
+   ┆    ╰╴           ━━━━━ this is not a `core.Continuation`
+   ┆
+69 │
+70 │ def main() -> int32:
+71 │     return drive(coro counter(), (), 0)

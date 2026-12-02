@@ -1,0 +1,112 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Eq[a]:
+ 2 │     def equals(lhs: a, rhs: a) -> bool
+ 3 │
+ 4 │ inst EqInt for Eq[int32]:
+ 5 │     def equals(lhs: int32, rhs: int32) -> bool:
+ 6 │         return lhs == rhs
+ 7 │
+ 8 │ trait Missing[a]:
+ 9 │     def value() -> a
+10 │
+11 │ trait Choice[a]:
+12 │     def value() -> a
+13 │
+14 │ inst First for Choice[bool]:
+15 │     def value() -> bool:
+16 │         return true
+17 │
+18 │ inst Second for Choice[bool]:
+19 │     def value() -> bool:
+20 │         return false
+21 │
+22 │ inst Nested for Choice[int32] given (dictionary: Missing[bool]):
+23 │     def value() -> int32:
+24 │         return 0
+25 │
+26 │ def acceptsGiven(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+27 │     return true
+28 │
+29 │ def acceptsFive(value: a) given (first: Eq[a], second: Eq[a], third: Eq[a], fourth: Eq[a], fifth: Eq[a], drop: core.Drop[a]) -> bool:
+30 │     return true
+31 │
+32 │ def missing(value: a) given (dictionary: Missing[a]) -> bool:
+33 │     core.NoDrop { value = move value }
+34 │     return true
+35 │
+36 │ def ambiguous(value: a) given (dictionary: Choice[a], drop: core.Drop[a]) -> bool:
+37 │     return true
+38 │
+39 │ # OK: a global instance, a given left out of the explicit ones, and a given in
+40 │ # scope are each resolved implicitly.
+41 │ def found(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+42 │     return acceptsGiven(1) and acceptsFive[given EqInt, EqInt, fifth = EqInt, third = EqInt](1) and acceptsGiven(value)
+43 │
+44 │ # ERROR: no instance, two global instances, two givens in scope, a type not
+45 │ # known yet, and an instance whose own given has no instance.
+46 │ def testMissing() -> bool:
+47 │     return missing(true)
+   │            ^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[bool]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/lookup/main.ray:47:12
+   ┆    │
+   ┆ 47 │     return missing(true)
+   ┆    ╰╴           ━━━━━━━
+   ┆
+48 │
+49 │ def testAmbiguous() -> bool:
+50 │     return ambiguous(true)
+   │            ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: ambiguous global instances: `main.Choice[bool]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/lookup/main.ray:50:12
+   ┆    │
+   ┆ 14 │ inst First for Choice[bool]:
+   ┆    │      ───── candidate `main.First`
+   ┆    ‡
+   ┆ 18 │ inst Second for Choice[bool]:
+   ┆    │      ────── candidate `main.Second`
+   ┆    ‡
+   ┆ 50 │     return ambiguous(true)
+   ┆    ╰╴           ━━━━━━━━━
+   ┆
+51 │
+52 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
+53 │     return named.equals(value, value) and Eq.equals(value, value)
+   │                                           ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: ambiguous lexical instances: `main.Eq[a]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/lookup/main.ray:53:43
+   ┆    │
+   ┆ 52 │ def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
+   ┆    │                            ┬────  ───── given `named`
+   ┆    │                            │
+   ┆    │                            anonymous given
+   ┆ 53 │     return named.equals(value, value) and Eq.equals(value, value)
+   ┆    ╰╴                                          ━━━━━━━━━
+   ┆
+54 │
+55 │ def testUnknown() -> bool:
+56 │     let callback = (value) -> missing(value)
+   │                               ^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: cannot infer instance requirement: `main.Missing[{any}]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/lookup/main.ray:56:31
+   ┆    │
+   ┆ 56 │     let callback = (value) -> missing(value)
+   ┆    ╰╴                              ━━━━━━━
+   ┆
+57 │     return true
+58 │
+59 │ def testNested() -> bool:
+60 │     return ambiguous[given Nested](1)
+   │                            ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[bool]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/lookup/main.ray:60:28
+   ┆    │
+   ┆ 60 │     return ambiguous[given Nested](1)
+   ┆    ╰╴                           ━━━━━━
+   ┆
+61 │
+62 │ def main() -> int32:
+63 │     return 0

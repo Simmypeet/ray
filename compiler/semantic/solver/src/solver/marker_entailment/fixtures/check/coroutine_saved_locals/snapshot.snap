@@ -1,0 +1,135 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A coroutine holds a marker when every local it saves across a suspension
+ 2 │ # does.
+ 3 │
+ 4 │ pub marker Fizz
+ 5 │
+ 6 │
+ 7 │ impl !Fizz for int32
+ 8 │ impl['a, t] Fizz for &'a mut t where(t: Fizz)
+ 9 │ impl['a, t] Fizz for &'a t     where(t: Fizz)
+10 │
+11 │
+12 │ pub eff Yield:
+13 │     def yield()
+14 │
+15 │
+16 │ pub def requireFizz(value: a) given(_: core.Drop[a]) where(a: Fizz):
+17 │     pass
+18 │
+19 │
+20 │ pub trait Default[a]:
+21 │     pub def default() -> a
+22 │
+23 │
+24 │ pub inst DefaultInt32 for Default[int32]:
+25 │     def default() -> int32:
+26 │         return 0
+27 │
+28 │
+29 │ pub inst DefaultBool for Default[bool]:
+30 │     def default() -> bool:
+31 │         return false
+32 │
+33 │
+34 │ pub def savedYield[a, b]() given(
+35 │     defA: Default[a],
+36 │     defB: Default[b],
+37 │     dropA: core.Drop[a],
+38 │     dropB: core.Drop[b]
+39 │ ) -> (a, b) \ Yield:
+40 │     let fst = defA.default()
+41 │     let snd = defB.default()
+42 │
+43 │     Yield.yield()
+44 │
+45 │     return (fst, snd)
+46 │
+47 │
+48 │ pub def dontSave[a, b]() given(
+49 │     defA: Default[a],
+50 │     defB: Default[b]
+51 │ ) -> (a, b) \ Yield:
+52 │     let fst = defA.default()
+53 │     let snd = defB.default()
+54 │
+55 │     return (fst, snd)
+56 │
+57 │
+58 │ pub def recursiveYield[a]() given(
+59 │     defA: Default[a],
+60 │     dropA: core.Drop[a]
+61 │ ) -> a \ Yield:
+62 │     let fst = defA.default()
+63 │
+64 │     Yield.yield()
+65 │
+66 │     recursiveYield[a]() # recursive call to recursiveYield
+67 │
+68 │     return fst
+69 │
+70 │
+71 │ pub def useYield() \ Yield:
+72 │     # this will error since `int32` is saved and `int32` does not implement `Fizz`
+73 │     requireFizz(coro savedYield[int32, bool]())
+   │     ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Continuation[(), &mut <coroutine of savedYield[int32, bool]>]` does not satisfy marker `main.Fizz`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:73:5
+   ┆    │
+   ┆ 73 │     requireFizz(coro savedYield[int32, bool]())
+   ┆    ╰╴    ━━━━━━━━━━━ required by the where clause of `main.requireFizz`
+   ┆ [note]: the continuation stores the coroutine it resumes, of type `&mut <coroutine of savedYield[int32, bool]>`
+   ┆ [note]: `&mut <coroutine of savedYield[int32, bool]>: main.Fizz` holds only if `<coroutine of savedYield[int32, bool]>: main.Fizz`, by this implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:8:1
+   ┆   │
+   ┆ 8 │ impl['a, t] Fizz for &'a mut t where(t: Fizz)
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆ [note]: the coroutine of `main.savedYield` holds a variable of type `int32` across a suspension point
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:40:9
+   ┆    │
+   ┆ 40 │     let fst = defA.default()
+   ┆    │         ━━━ this variable
+   ┆    ‡
+   ┆ 43 │     Yield.yield()
+   ┆    ╰╴    ───────────── suspended here
+   ┆ [note]: `int32` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:7:1
+   ┆   │
+   ┆ 7 │ impl !Fizz for int32
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━
+   ┆
+74 │     # Okay since `bool` is saved and `bool` implements `Fizz`
+75 │     requireFizz(coro savedYield[bool, bool]())
+76 │     # Okay since `dontSave` doesn't have suspension point
+77 │     requireFizz(coro dontSave[int32, bool]())
+78 │     # this will error since `int32` is saved, even though the call is recursive
+79 │     requireFizz(coro recursiveYield[int32]())
+   │     ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Continuation[(), &mut <coroutine of recursiveYield[int32]>]` does not satisfy marker `main.Fizz`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:79:5
+   ┆    │
+   ┆ 79 │     requireFizz(coro recursiveYield[int32]())
+   ┆    ╰╴    ━━━━━━━━━━━ required by the where clause of `main.requireFizz`
+   ┆ [note]: the continuation stores the coroutine it resumes, of type `&mut <coroutine of recursiveYield[int32]>`
+   ┆ [note]: `&mut <coroutine of recursiveYield[int32]>: main.Fizz` holds only if `<coroutine of recursiveYield[int32]>: main.Fizz`, by this implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:8:1
+   ┆   │
+   ┆ 8 │ impl['a, t] Fizz for &'a mut t where(t: Fizz)
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆ [note]: the coroutine of `main.recursiveYield` holds a variable of type `int32` across a suspension point
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:62:9
+   ┆    │
+   ┆ 62 │     let fst = defA.default()
+   ┆    │         ━━━ this variable
+   ┆ 63 │
+   ┆ 64 │     Yield.yield()
+   ┆    ╰╴    ───────────── suspended here
+   ┆ [note]: `int32` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/coroutine_saved_locals/main.ray:7:1
+   ┆   │
+   ┆ 7 │ impl !Fizz for int32
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━
+   ┆

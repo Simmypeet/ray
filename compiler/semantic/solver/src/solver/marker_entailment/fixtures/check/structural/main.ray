@@ -1,0 +1,75 @@
+# Without an explicit rule, a type holds a marker when everything it stores
+# does. A failure is explained by the shortest chain of fields to it.
+
+marker Send
+
+struct Secret:
+    value: int32
+
+impl !Send for Secret
+
+struct Wrapper[a]:
+    value: a
+
+# The field `value` comes after the recursive one.
+struct Node[a]:
+    next: Node[a]
+    value: a
+
+enum Holder:
+    Empty
+    Full(Secret)
+
+struct Inner:
+    pair: (int32, Secret)
+
+struct Outer:
+    count: int32
+    inner: Inner
+
+# Both fields fail, the first one more deeply.
+struct Both:
+    deep: Wrapper[Wrapper[Secret]]
+    shallow: Secret
+
+def requireSend(value: a) -> a where (a: Send):
+    return value
+
+# OK: every field of `Wrapper` is `Send`.
+def wrapper(value: Wrapper[(int32, bool)]) -> Wrapper[(int32, bool)]:
+    return requireSend(value)
+
+# OK: a recursive struct assumes the goal while checking its own fields.
+def recursive(value: Node[(int32, bool)]) -> Node[(int32, bool)]:
+    return requireSend(value)
+
+# ERROR: the chain ends at the field `value`, not around the field `next`.
+def recursiveSecret(value: Node[Secret]) -> Node[Secret]:
+    return requireSend(value)
+
+# ERROR: `Holder` may hold a `Secret` in its `Full` variant.
+def payload(value: Holder) -> Holder:
+    return requireSend(value)
+
+# ERROR: `Outer` stores `Inner`, which stores a tuple holding `Secret`.
+def fieldChain(value: Outer) -> Outer:
+    return requireSend(value)
+
+# ERROR: the chain goes through the field `shallow`, which is shorter.
+def shortest(value: Both) -> Both:
+    return requireSend(value)
+
+# ERROR: nothing is known about `a`, so the caller is asked to require it.
+def generic(value: a) -> a:
+    return requireSend(value)
+
+# ERROR: the chain ends at `a`, stored in a struct.
+def genericField(value: Wrapper[a]) -> Wrapper[a]:
+    return requireSend(value)
+
+# ERROR: a reference stores no fields, and no implementation applies to it.
+def reference(value: &int32) -> &int32:
+    return requireSend(value)
+
+def main() -> int32:
+    return 0

@@ -1,0 +1,22 @@
+eff Operations:
+    def another_missing()
+    def missing()
+    def wrong(value: int32)
+    def duplicate()
+
+# ERROR: two operations have no handler, `wrong` misses its parameter,
+# `duplicate` is handled twice, and `extra` is no operation of the effect.
+def test() -> ():
+    let handled = run:
+        ()
+    with Operations:
+        def wrong():
+            return ()
+        def duplicate():
+            return ()
+        def duplicate():
+            return ()
+        def extra():
+            return ()
+
+    return ()

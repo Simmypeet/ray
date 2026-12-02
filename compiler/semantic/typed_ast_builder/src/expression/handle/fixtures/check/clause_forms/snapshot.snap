@@ -1,0 +1,78 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ eff Ask:
+ 6 │     def ask() -> int32
+ 7 │
+ 8 │
+ 9 │ def numbers() -> () \ Yield[int32]:
+10 │     Yield.yield(1)
+11 │     Yield.yield(2)
+12 │
+13 │
+14 │ def askThenYield() -> int32 \ Ask + Yield[int32]:
+15 │     let answer = Ask.ask()
+16 │     Yield.yield(answer)
+17 │     return answer
+18 │
+19 │
+20 │ # OK: a clause that does not name the continuation drops it with the clause,
+21 │ # which abandons the coroutine. A return clause may ignore the value.
+22 │ def abandon() -> int32:
+23 │     let con = coro numbers()
+24 │     return handle con():
+25 │         case Yield.yield(value): value
+26 │         case return: 0
+27 │
+28 │
+29 │ # OK: the type arguments of the effect may be written.
+30 │ def explicitArguments() -> int32:
+31 │     return handle coro numbers():
+32 │         case Yield[int32].yield(value): value
+33 │         case return x: 0
+34 │
+35 │
+36 │ # OK: a `handle` is an expression, and its clauses use the enclosing
+37 │ # variables directly.
+38 │ def asValue() -> int32:
+39 │     let base = 10
+40 │     let first = handle coro numbers():
+41 │         case Yield.yield(value): base + value
+42 │         case return: base
+43 │
+44 │     return first
+45 │
+46 │
+47 │ # OK: several effects of one coroutine are handled by one `handle`, and the
+48 │ # return clause may be written anywhere among the others.
+49 │ def twoEffects() -> int32:
+50 │     return handle coro askThenYield():
+51 │         case Ask.ask(): 1
+52 │         case return x: x
+53 │         case Yield.yield(value): value
+54 │
+55 │
+56 │ # OK: an effect without a clause is forwarded, so it stays in the effect of
+57 │ # the function.
+58 │ def forwardYield() -> int32 \ Yield[int32]:
+59 │     return handle coro askThenYield():
+60 │         case Ask.ask(): 7
+61 │
+62 │
+63 │ # OK: a clause may handle the continuation it binds.
+64 │ def nested() -> int32:
+65 │     return handle coro numbers():
+66 │         case Yield.yield(first) resume k:
+67 │             return handle k():
+68 │                 case Yield.yield(second): first + second
+69 │                 case return: first
+70 │         case return: 0
+71 │
+72 │
+73 │ def main() -> int32:
+74 │     return abandon() + asValue() + twoEffects() + nested()

@@ -1,0 +1,57 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Operations:
+ 2 │     def another_missing()
+ 3 │     def missing()
+ 4 │     def wrong(value: int32)
+ 5 │     def duplicate()
+ 6 │
+ 7 │ # ERROR: two operations have no handler, `wrong` misses its parameter,
+ 8 │ # `duplicate` is handled twice, and `extra` is no operation of the effect.
+ 9 │ def test() -> ():
+10 │     let handled = run:
+11 │         ()
+12 │     with Operations:
+   │          ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::missing_effect_operation_handler]: missing handlers for effect operations `main.Operations.another_missing`, `main.Operations.missing`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/handler_validation/main.ray:12:10
+   ┆    │
+   ┆ 12 │     with Operations:
+   ┆    ╰╴         ━━━━━━━━━━ add handlers for `main.Operations.another_missing`, `main.Operations.missing`
+   ┆
+13 │         def wrong():
+   │                  ^^
+   ┆ [error][typed_ast_builder::mismatched_effect_operation_handler_parameter_count]: handler for `main.Operations.wrong` expects 1 parameters, but 0 were provided
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/handler_validation/main.ray:13:18
+   ┆    │
+   ┆ 13 │         def wrong():
+   ┆    ╰╴                 ━━
+   ┆
+14 │             return ()
+15 │         def duplicate():
+16 │             return ()
+17 │         def duplicate():
+   │             ^^^^^^^^^
+   ┆ [error][typed_ast_builder::duplicate_effect_operation_handler]: duplicate handler for effect operation `duplicate`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/handler_validation/main.ray:17:13
+   ┆    │
+   ┆ 15 │         def duplicate():
+   ┆    │             ───────── the first handler is here
+   ┆ 16 │             return ()
+   ┆ 17 │         def duplicate():
+   ┆    ╰╴            ━━━━━━━━━ duplicate handler
+   ┆
+18 │             return ()
+19 │         def extra():
+   │             ^^^^^
+   ┆ [error][typed_ast_builder::extraneous_effect_operation_handler]: effect `main.Operations` has no operation named `extra`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/handler_validation/main.ray:19:13
+   ┆    │
+   ┆ 19 │         def extra():
+   ┆    ╰╴            ━━━━━
+   ┆
+20 │             return ()
+21 │
+22 │     return ()

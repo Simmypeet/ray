@@ -1,8 +1,0 @@
-trait Eq[a]:
-    def equals(lhs: a, rhs: a) -> bool
-
-def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
-    return named.equals(value, value) and Eq.equals(value, value)
-
-def needsDrop(value: a) -> ():
-    return ()

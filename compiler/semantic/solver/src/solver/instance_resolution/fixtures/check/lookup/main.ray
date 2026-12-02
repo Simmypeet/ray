@@ -1,0 +1,63 @@
+trait Eq[a]:
+    def equals(lhs: a, rhs: a) -> bool
+
+inst EqInt for Eq[int32]:
+    def equals(lhs: int32, rhs: int32) -> bool:
+        return lhs == rhs
+
+trait Missing[a]:
+    def value() -> a
+
+trait Choice[a]:
+    def value() -> a
+
+inst First for Choice[bool]:
+    def value() -> bool:
+        return true
+
+inst Second for Choice[bool]:
+    def value() -> bool:
+        return false
+
+inst Nested for Choice[int32] given (dictionary: Missing[bool]):
+    def value() -> int32:
+        return 0
+
+def acceptsGiven(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+    return true
+
+def acceptsFive(value: a) given (first: Eq[a], second: Eq[a], third: Eq[a], fourth: Eq[a], fifth: Eq[a], drop: core.Drop[a]) -> bool:
+    return true
+
+def missing(value: a) given (dictionary: Missing[a]) -> bool:
+    core.NoDrop { value = move value }
+    return true
+
+def ambiguous(value: a) given (dictionary: Choice[a], drop: core.Drop[a]) -> bool:
+    return true
+
+# OK: a global instance, a given left out of the explicit ones, and a given in
+# scope are each resolved implicitly.
+def found(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+    return acceptsGiven(1) and acceptsFive[given EqInt, EqInt, fifth = EqInt, third = EqInt](1) and acceptsGiven(value)
+
+# ERROR: no instance, two global instances, two givens in scope, a type not
+# known yet, and an instance whose own given has no instance.
+def testMissing() -> bool:
+    return missing(true)
+
+def testAmbiguous() -> bool:
+    return ambiguous(true)
+
+def mixed(value: a) given (Eq[a], named: Eq[a]) -> bool:
+    return named.equals(value, value) and Eq.equals(value, value)
+
+def testUnknown() -> bool:
+    let callback = (value) -> missing(value)
+    return true
+
+def testNested() -> bool:
+    return ambiguous[given Nested](1)
+
+def main() -> int32:
+    return 0

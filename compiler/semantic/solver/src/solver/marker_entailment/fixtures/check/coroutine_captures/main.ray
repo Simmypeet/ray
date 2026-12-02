@@ -1,0 +1,78 @@
+# A coroutine also saves the locals of what it calls and does not handle.
+
+pub marker Fizz
+
+
+impl !Fizz for int32
+impl['a, t] Fizz for &'a mut t where(t: Fizz)
+impl['a, t] Fizz for &'a t     where(t: Fizz)
+
+
+pub eff Yield:
+    def yield()
+
+
+pub def requireFizz(value: a) given(_: core.Drop[a]) where(a: Fizz):
+    pass
+
+
+pub trait Default[a]:
+    pub def default() -> a
+
+
+pub inst DefaultInt32 for Default[int32]:
+    def default() -> int32:
+        return 0
+
+
+pub def savedYield[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+    let fst = defA.default()
+    Yield.yield()
+    return fst
+
+
+pub def callee[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+    return savedYield[a]()
+
+
+pub def forwarded[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+    let fst = defA.default()
+    return run:
+        Yield.yield()
+        return fst
+    with Yield:
+        def yield():
+            # propagate the yield up
+            Yield.yield()
+
+
+pub def handled[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a:
+    let fst = defA.default()
+    return run:
+        Yield.yield()
+        return fst
+    with Yield:
+        def yield():
+            pass
+
+
+def yieldAndReturn(a: a) given (_: core.Drop[a]) -> a \ Yield:
+    Yield.yield()
+    return a
+
+
+pub def closure[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+    let value = defA.default()
+    let closure = () -> yieldAndReturn(value)
+    return closure()
+
+
+pub def useYield() \ Yield:
+    # ERROR: the coroutine of `savedYield` is saved within `callee`'s.
+    requireFizz(coro callee[int32]())
+    # ERROR: `run` forwards the yield, so `fst` is saved across it.
+    requireFizz(coro forwarded[int32]())
+    # OK: `run` handles the yield, so nothing is saved.
+    requireFizz(coro handled[int32]())
+    # ERROR: the closure's coroutine saves its capture.
+    requireFizz(coro closure[int32]())

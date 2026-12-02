@@ -1,0 +1,79 @@
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+
+extern def abs(value: c_int) -> c_int
+
+
+def numbers() -> () \ Yield[int32]:
+    Yield.yield(1)
+    Yield.yield(2)
+
+
+def countTo(limit: int32) -> int32 \ Yield[int32]:
+    Yield.yield(limit)
+    return limit
+
+
+def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
+    Yield.yield(1)
+    return value
+
+
+def pure(value: int32) -> int32:
+    return value
+
+
+def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+    let held = k
+
+
+# OK: `coro` runs none of the callee, so `suspended` performs no effect.
+def suspended() -> int32:
+    # A continuation can be kept in a local, moved and passed down.
+    let k = coro numbers()
+    let moved = k
+    keep(moved)
+
+    # The arguments are evaluated and stored in the coroutine.
+    let counting = coro countTo(pure(3))
+
+    # A polymorphic function has one coroutine type per instantiation.
+    let ints = coro echo(1)
+    let bools = coro echo(true)
+
+    # A function without an effect can be suspended too.
+    let plain = coro pure(1)
+
+    # A continuation that is never bound is dropped with its statement.
+    coro numbers()
+    return 0
+
+
+# ERROR: a value is not a call.
+def value(x: int32):
+    coro x
+
+
+# ERROR: a parenthesized call is not a call.
+def parenthesized():
+    coro (numbers())
+
+
+# ERROR: an operation is run by whoever handles it.
+def operation():
+    coro Yield.yield(1)
+
+
+# ERROR: an `extern def` has no body to suspend.
+def external():
+    coro abs(1)
+
+
+# ERROR: a callable value is called through its `Def` instance.
+def callable(numbers: def() -> int32):
+    coro numbers()
+
+
+def main() -> int32:
+    return 0

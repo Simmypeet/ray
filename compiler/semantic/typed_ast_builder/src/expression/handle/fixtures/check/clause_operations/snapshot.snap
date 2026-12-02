@@ -1,0 +1,230 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ eff Pair:
+ 6 │     def first() -> int32
+ 7 │     def second() -> int32
+ 8 │
+ 9 │
+10 │ def numbers() -> () \ Yield[int32]:
+11 │     Yield.yield(1)
+12 │
+13 │
+14 │ def both() -> int32 \ Pair:
+15 │     return Pair.first() + Pair.second()
+16 │
+17 │
+18 │ # ERROR: an operation has one clause, and so does the return.
+19 │ def duplicate() -> int32:
+20 │     handle coro numbers():
+21 │         case Yield.yield(value):
+22 │             pass
+23 │         case Yield[int32].yield(other) resume k:
+   │              ^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate clause for effect operation `main.Yield.yield`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:23:14
+   ┆    │
+   ┆ 21 │         case Yield.yield(value):
+   ┆    │              ─────────── the first clause is here
+   ┆ 22 │             pass
+   ┆ 23 │         case Yield[int32].yield(other) resume k:
+   ┆    ╰╴             ━━━━━━━━━━━━━━━━━━ duplicate clause
+   ┆
+24 │             pass
+25 │         case return:
+26 │             pass
+27 │         case return x:
+   │              ^^^^^^
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate `case return` clause
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:27:14
+   ┆    │
+   ┆ 25 │         case return:
+   ┆    │              ────── the first clause is here
+   ┆ 26 │             pass
+   ┆ 27 │         case return x:
+   ┆    ╰╴             ━━━━━━ duplicate clause
+   ┆
+28 │             pass
+29 │
+30 │     return 0
+31 │
+32 │
+33 │ # ERROR: `Yield` has no operation named `next`.
+34 │ def unknown() -> int32:
+35 │     handle coro numbers():
+   │     ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Yield[int32]` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:35:5
+   ┆    │
+   ┆ 35 │ ┏     handle coro numbers():
+   ┆ 36 │ ┃         case Yield.next(value) resume k:
+   ┆ 37 │ ┃             pass
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
+   ┆
+36 │         case Yield.next(value) resume k:
+   │                    ^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `next` is not found
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:36:20
+   ┆    │
+   ┆ 36 │         case Yield.next(value) resume k:
+   ┆    ╰╴                   ━━━━ symbol `next` is not found
+   ┆
+37 │             pass
+38 │
+39 │     return 0
+40 │
+41 │
+42 │ # ERROR: a clause names an effect operation.
+43 │ def notOperation() -> int32:
+44 │     handle coro numbers():
+   │     ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Yield[int32]` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:44:5
+   ┆    │
+   ┆ 44 │ ┏     handle coro numbers():
+   ┆ 45 │ ┃         case numbers() resume k:
+   ┆ 46 │ ┃             pass
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
+   ┆
+45 │         case numbers() resume k:
+   │              ^^^^^^^
+   ┆ [error][typed_ast_builder::handle_clause_not_operation]: a clause of a `handle` expects an effect operation
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:45:14
+   ┆    │
+   ┆ 45 │         case numbers() resume k:
+   ┆    │              ━━━━━━━ this is not an effect operation
+   ┆    │
+   ┆    ╰ help: write the operation as it is performed, as in `case Effect.operation(value) resume k:`
+   ┆
+46 │             pass
+47 │
+48 │     return 0
+49 │
+50 │
+51 │ # ERROR: `Pair` has two operations, and only one has a clause.
+52 │ def missing() -> int32:
+53 │     return handle coro both():
+54 │         case Pair.first(): 0
+   │              ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Pair.second`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:54:14
+   ┆    │
+   ┆ 54 │         case Pair.first(): 0
+   ┆    │              ━━━━━━━━━━ add a clause for `main.Pair.second`
+   ┆    │
+   ┆    ╰ help: a `handle` handles every operation of the effects it names
+   ┆
+55 │
+56 │
+57 │ def main() -> int32:
+58 │     return 0
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ eff Pair:
+ 6 │     def first() -> int32
+ 7 │     def second() -> int32
+ 8 │
+ 9 │
+10 │ def numbers() -> () \ Yield[int32]:
+11 │     Yield.yield(1)
+12 │
+13 │
+14 │ def both() -> int32 \ Pair:
+15 │     return Pair.first() + Pair.second()
+16 │
+17 │
+18 │ # ERROR: an operation has one clause, and so does the return.
+19 │ def duplicate() -> int32:
+20 │     handle coro numbers():
+21 │         case Yield.yield(value):
+22 │             pass
+23 │         case Yield[int32].yield(other) resume k:
+   │              ^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate clause for effect operation `main.Yield.yield`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:23:14
+   ┆    │
+   ┆ 21 │         case Yield.yield(value):
+   ┆    │              ─────────── the first clause is here
+   ┆ 22 │             pass
+   ┆ 23 │         case Yield[int32].yield(other) resume k:
+   ┆    ╰╴             ━━━━━━━━━━━━━━━━━━ duplicate clause
+   ┆
+24 │             pass
+25 │         case return:
+26 │             pass
+27 │         case return x:
+   │              ^^^^^^
+   ┆ [error][typed_ast_builder::duplicate_handle_clause]: duplicate `case return` clause
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:27:14
+   ┆    │
+   ┆ 25 │         case return:
+   ┆    │              ────── the first clause is here
+   ┆ 26 │             pass
+   ┆ 27 │         case return x:
+   ┆    ╰╴             ━━━━━━ duplicate clause
+   ┆
+28 │             pass
+29 │
+30 │     return 0
+31 │
+32 │
+33 │ # ERROR: `Yield` has no operation named `next`.
+34 │ def unknown() -> int32:
+35 │     handle coro numbers():
+36 │         case Yield.next(value) resume k:
+   │                    ^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `next` is not found
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:36:20
+   ┆    │
+   ┆ 36 │         case Yield.next(value) resume k:
+   ┆    ╰╴                   ━━━━ symbol `next` is not found
+   ┆
+37 │             pass
+38 │
+39 │     return 0
+40 │
+41 │
+42 │ # ERROR: a clause names an effect operation.
+43 │ def notOperation() -> int32:
+44 │     handle coro numbers():
+45 │         case numbers() resume k:
+   │              ^^^^^^^
+   ┆ [error][typed_ast_builder::handle_clause_not_operation]: a clause of a `handle` expects an effect operation
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:45:14
+   ┆    │
+   ┆ 45 │         case numbers() resume k:
+   ┆    │              ━━━━━━━ this is not an effect operation
+   ┆    │
+   ┆    ╰ help: write the operation as it is performed, as in `case Effect.operation(value) resume k:`
+   ┆
+46 │             pass
+47 │
+48 │     return 0
+49 │
+50 │
+51 │ # ERROR: `Pair` has two operations, and only one has a clause.
+52 │ def missing() -> int32:
+53 │     return handle coro both():
+54 │         case Pair.first(): 0
+   │              ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Pair.second`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/clause_operations/main.ray:54:14
+   ┆    │
+   ┆ 54 │         case Pair.first(): 0
+   ┆    │              ━━━━━━━━━━ add a clause for `main.Pair.second`
+   ┆    │
+   ┆    ╰ help: a `handle` handles every operation of the effects it names
+   ┆
+55 │
+56 │
+57 │ def main() -> int32:
+58 │     return 0

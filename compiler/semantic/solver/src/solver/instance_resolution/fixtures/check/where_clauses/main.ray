@@ -1,0 +1,19 @@
+trait Box[a]:
+    type Item
+
+inst BoolBox for Box[int32]:
+    type Item = bool
+
+trait Leaf[a]:
+    type Value
+
+inst LeafFromBox[a] for Leaf[a] given (box: Box[a]) where (box.Item = a):
+    type Value = a
+
+def acceptsLeaf(value: a) given (leaf: Leaf[a]) -> a:
+    return value
+
+# ERROR: the only instance of `Leaf[int32]` requires `box.Item = int32`, and
+# `BoolBox` gives `bool`.
+def direct() -> int32:
+    return acceptsLeaf(0)

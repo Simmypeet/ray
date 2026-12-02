@@ -1,0 +1,103 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A goal reached again: on the stack it is a cycle, and after it failed it is
+ 2 │ # explained as it was the first time.
+ 3 │
+ 4 │ trait Ping[a]:
+ 5 │     def ping() -> int32
+ 6 │
+ 7 │ trait Pong[a]:
+ 8 │     def pong() -> int32
+ 9 │
+10 │ struct Ball:
+11 │     value: int32
+12 │
+13 │ inst PingFromPong[a] for Ping[a] given (pong: Pong[a]):
+14 │     def ping() -> int32:
+15 │         return 0
+16 │
+17 │ inst PongFromPing[a] for Pong[a] given (ping: Ping[a]):
+18 │     def pong() -> int32:
+19 │         return 0
+20 │
+21 │ def ping(value: a) given (d: Ping[a], drop: core.Drop[a]) -> int32:
+22 │     return 0
+23 │
+24 │ # ERROR: `Ping[Ball]` needs `Pong[Ball]`, which needs `Ping[Ball]` again.
+25 │ def test(ball: Ball) -> int32:
+26 │     return ping(ball)
+   │            ^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: cyclic instance resolution: `main.Ping[Ball]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:26:12
+   ┆    │
+   ┆ 26 │     return ping(ball)
+   ┆    ╰╴           ━━━━
+   ┆ [note]: `main.PingFromPong` matches `main.Ping[Ball]`, but its given `pong` needs `main.Pong[Ball]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:13:41
+   ┆    │
+   ┆ 13 │ inst PingFromPong[a] for Ping[a] given (pong: Pong[a]):
+   ┆    ╰╴                                        ━━━━
+   ┆ [note]: `main.PongFromPing` matches `main.Pong[Ball]`, but its given `ping` needs `main.Ping[Ball]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:17:41
+   ┆    │
+   ┆ 17 │ inst PongFromPing[a] for Pong[a] given (ping: Ping[a]):
+   ┆    ╰╴                                        ━━━━
+   ┆ [note]: `main.Ping[Ball]` is required again while it is being resolved
+   ┆
+27 │
+28 │ trait Base[a]:
+29 │     def base() -> int32
+30 │
+31 │ trait Mid[a]:
+32 │     def mid() -> int32
+33 │
+34 │ trait Top[a]:
+35 │     def top() -> int32
+36 │
+37 │ trait Other[a]:
+38 │     def other() -> int32
+39 │
+40 │ inst MidOne[a] for Mid[a] given (x: Base[a]):
+41 │     def mid() -> int32:
+42 │         return 0
+43 │
+44 │ inst TopA[a] for Top[a] given (x: Mid[a]):
+45 │     def top() -> int32:
+46 │         return 0
+47 │
+48 │ inst TopB[a] for Top[a] given (y: Other[a]):
+49 │     def top() -> int32:
+50 │         return 0
+51 │
+52 │ inst OtherOne[a] for Other[a] given (x: Mid[a]):
+53 │     def other() -> int32:
+54 │         return 0
+55 │
+56 │ def top(value: a) given (d: Top[a], drop: core.Drop[a]) -> int32:
+57 │     return 0
+58 │
+59 │ # ERROR: `TopB` reaches `Mid[Ball]` again, which fails on `Base[Ball]` as before.
+60 │ def testShared(ball: Ball) -> int32:
+61 │     return top(ball)
+   │            ^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Top[Ball]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:61:12
+   ┆    │
+   ┆ 61 │     return top(ball)
+   ┆    ╰╴           ━━━
+   ┆ [note]: `main.TopA` matches `main.Top[Ball]`, but needs `main.Base[Ball]`, which has no instance
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:44:6
+   ┆    │
+   ┆ 44 │ inst TopA[a] for Top[a] given (x: Mid[a]):
+   ┆    ╰╴     ━━━━
+   ┆ [note]: `main.TopB` matches `main.Top[Ball]`, but needs `main.Base[Ball]`, which has no instance
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/revisited_goals/main.ray:48:6
+   ┆    │
+   ┆ 48 │ inst TopB[a] for Top[a] given (y: Other[a]):
+   ┆    ╰╴     ━━━━
+   ┆
+62 │
+63 │ def main() -> int32:
+64 │     return 0

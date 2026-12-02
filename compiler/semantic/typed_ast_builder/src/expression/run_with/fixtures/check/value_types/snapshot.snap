@@ -1,0 +1,87 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Convert[t]:
+ 2 │     def convert(value: t) -> t
+ 3 │
+ 4 │
+ 5 │ eff Console:
+ 6 │     def write()
+ 7 │
+ 8 │
+ 9 │ # ERROR: the body, the handler and its result are each checked against
+10 │ # their types.
+11 │ def handlerTyping() -> ():
+12 │     let captured = true
+13 │     let handled: int32 = run:
+14 │         let body_value: bool = 1
+   │                                ^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/value_types/main.ray:14:32
+   ┆    │
+   ┆ 14 │         let body_value: bool = 1
+   ┆    ╰╴                               ━
+   ┆
+15 │         Convert[int32].convert(1)
+16 │         return 1
+17 │     with Convert[int32]:
+18 │         def convert(value):
+19 │             let copied: bool = value
+   │                                ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/value_types/main.ray:19:32
+   ┆    │
+   ┆ 19 │             let copied: bool = value
+   ┆    ╰╴                               ━━━━━
+   ┆
+20 │             let closure = () -> captured
+21 │             return true
+   │                    ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/value_types/main.ray:21:20
+   ┆    │
+   ┆ 21 │             return true
+   ┆    ╰╴                   ━━━━
+   ┆
+22 │
+23 │     return ()
+24 │
+25 │
+26 │ # OK: the value of a `run` is what its body returns.
+27 │ def returnType() -> ():
+28 │     let result: bool = run:
+29 │         Console.write()
+30 │         return true
+31 │     with Console:
+32 │         def write():
+33 │             return ()
+34 │
+35 │     return ()
+36 │
+37 │
+38 │ # ERROR: a body that returns nothing has the value `()`.
+39 │ def unit() -> ():
+40 │     let result: int32 = run:
+   │                         ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `int32`, but found `()`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/value_types/main.ray:40:25
+   ┆    │
+   ┆ 40 │       let result: int32 = run:
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 41 │ ┃         Console.write()
+   ┆ 42 │ ┃     with Console:
+   ┆ 43 │ ┃         def write():
+   ┆ 44 │ ┃             return ()
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━┛
+   ┆
+41 │         Console.write()
+42 │     with Console:
+43 │         def write():
+44 │             return ()
+45 │
+46 │     return ()
+47 │
+48 │
+49 │ def main() -> ():
+50 │     return ()

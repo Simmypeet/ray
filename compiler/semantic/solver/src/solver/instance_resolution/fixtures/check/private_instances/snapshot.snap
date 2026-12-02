@@ -1,0 +1,35 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ pub trait Describe[t]:
+ 2 │     pub def describe(value: t) -> int32
+ 3 │
+ 4 │
+ 5 │ module numbers:
+ 6 │     # A private instance is resolved implicitly only within its module.
+ 7 │     inst DescribeInt for super.Describe[int32]:
+ 8 │         def describe(value: int32) -> int32:
+ 9 │             return value
+10 │
+11 │     pub inst DescribeBool for super.Describe[bool]:
+12 │         def describe(value: bool) -> int32:
+13 │             return if value: 1 else: 0
+14 │
+15 │     pub def describe_int(value: int32) -> int32:
+16 │         return super.Describe.describe(value)
+17 │
+18 │
+19 │ def main() -> int32:
+20 │     let number: int32 = 1
+21 │     let boolean = Describe.describe(true)
+22 │     # ERROR: `DescribeInt` is private to `numbers`.
+23 │     let int = Describe.describe(number)
+   │               ^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Describe[int32]`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/private_instances/main.ray:23:15
+   ┆    │
+   ┆ 23 │     let int = Describe.describe(number)
+   ┆    ╰╴              ━━━━━━━━━━━━━━━━━
+   ┆
+24 │     return boolean + int + numbers.describe_int(number)

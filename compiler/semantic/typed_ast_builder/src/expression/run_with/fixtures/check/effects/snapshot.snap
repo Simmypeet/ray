@@ -1,0 +1,76 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Handled:
+ 2 │     def first()
+ 3 │     def second()
+ 4 │
+ 5 │ eff BodyResidual:
+ 6 │     def perform()
+ 7 │
+ 8 │ eff FirstHandlerResidual:
+ 9 │     def perform()
+10 │
+11 │ eff SecondHandlerResidual:
+12 │     def perform()
+13 │
+14 │ # ERROR: what the body performs beyond `Handled`, and what the handlers
+15 │ # perform, stay in the effect of `test`, which allows none.
+16 │ def test() -> ():
+17 │     run:
+   │     ^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `FirstHandlerResidual + SecondHandlerResidual + BodyResidual` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/effects/main.ray:17:5
+   ┆    │
+   ┆ 17 │ ┏     run:
+   ┆ 18 │ ┃         Handled.first()
+   ┆ 19 │ ┃         BodyResidual.perform()
+   ┆ 20 │ ┃     with Handled:
+   ┆ 21 │ ┃         def first():
+   ┆ 22 │ ┃             FirstHandlerResidual.perform()
+   ┆    │ ┃             ────────────────────────────── effect `FirstHandlerResidual` introduced here
+   ┆ 23 │ ┃         def second():
+   ┆ 24 │ ┃             SecondHandlerResidual.perform()
+   ┆    │ ┃             ┬─────────────────────────────╿
+   ┆    │ ┗━━━━━━━━━━━━━│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┥
+   ┆    │               │                             this expression introduces an incompatible effect
+   ┆    ╰╴              effect `SecondHandlerResidual` introduced here
+   ┆
+18 │         Handled.first()
+19 │         BodyResidual.perform()
+20 │     with Handled:
+21 │         def first():
+22 │             FirstHandlerResidual.perform()
+23 │         def second():
+24 │             SecondHandlerResidual.perform()
+25 │
+26 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Handled:
+ 2 │     def first()
+ 3 │     def second()
+ 4 │
+ 5 │ eff BodyResidual:
+ 6 │     def perform()
+ 7 │
+ 8 │ eff FirstHandlerResidual:
+ 9 │     def perform()
+10 │
+11 │ eff SecondHandlerResidual:
+12 │     def perform()
+13 │
+14 │ # ERROR: what the body performs beyond `Handled`, and what the handlers
+15 │ # perform, stay in the effect of `test`, which allows none.
+16 │ def test() -> ():
+17 │     run:
+18 │         Handled.first()
+19 │         BodyResidual.perform()
+20 │     with Handled:
+21 │         def first():
+22 │             FirstHandlerResidual.perform()
+23 │         def second():
+24 │             SecondHandlerResidual.perform()
+25 │
+26 │     return ()

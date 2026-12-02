@@ -1,0 +1,34 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A marker goal whose premises nest without end stops at the depth limit.
+ 2 │
+ 3 │ marker Send
+ 4 │
+ 5 │ struct Wrap[a]:
+ 6 │     value: a
+ 7 │
+ 8 │ # Each `Node` holds a `Nest` of a larger type, so no goal repeats.
+ 9 │ enum Nest[a]:
+10 │     Leaf(a)
+11 │     Node(Nest[Wrap[a]])
+12 │
+13 │ def requireSend(value: a) -> a where (a: Send):
+14 │     return value
+15 │
+16 │ # ERROR: deciding `Nest[int32]: Send` nests deeper than the limit.
+17 │ def nested(value: Nest[int32]) -> Nest[int32]:
+18 │     return requireSend(value)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Nest[int32]` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/solver/src/solver/marker_entailment/fixtures/check/depth_limit/main.ray:18:12
+   ┆    │
+   ┆ 18 │     return requireSend(value)
+   ┆    │            ━━━━━━━━━━━ required by the where clause of `main.requireSend`
+   ┆    │
+   ┆    ╰ help: the search stopped at its depth limit of 64
+   ┆
+19 │
+20 │ def main() -> int32:
+21 │     return 0

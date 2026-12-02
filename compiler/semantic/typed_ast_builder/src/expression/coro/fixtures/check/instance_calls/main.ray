@@ -1,0 +1,69 @@
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+
+trait Source[t]:
+    def next(self: t) -> int32 \ Yield[int32]
+
+
+trait Sink[t]:
+    def put(self: t) -> () \ Yield[int32]
+
+
+trait Mapper[t]:
+    def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
+
+
+inst Doubler for Mapper[int32]:
+    def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
+        Yield.yield(self * 2)
+        return value
+
+
+# The associated types of the coroutine of a call through an instance come
+# from the signature of the trait method.
+def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+    co.Return = int32,
+    co.Effect = Yield[int32],
+):
+    let held = k
+
+
+def resultOf(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> co.Return:
+    return resultOf(k)
+
+
+# OK: the instance is a given, so the callee is not known yet.
+def throughGiven[t](source: t) given (s: Source[t], _: core.Drop[t]):
+    generator(coro s.next(source))
+
+
+# ERROR: `put` returns `()`, not `int32`.
+def wrongReturn[t](source: t) given (s: Sink[t], _: core.Drop[t]):
+    generator(coro s.put(source))
+
+
+# OK: once the instance is known, the coroutine of the call through it is the
+# coroutine of the instance's method, so both have the same type.
+def sameType():
+    let mut k = coro Mapper[int32].map(1, true)
+    k = coro Doubler.map(2, false)
+    let result: bool = resultOf(k)
+
+
+# OK: a generic function, instantiated with a concrete instance.
+def generic[t, u](source: t, value: u) given (m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]) -> u:
+    return resultOf(coro m.map(source, value))
+
+
+def instantiated():
+    let result: bool = generic(1, true)
+
+
+# ERROR: the type shows the method of the instance.
+def shown():
+    let k: int32 = coro Mapper[int32].map(1, true)
+
+
+def main() -> int32:
+    return 0

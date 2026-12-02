@@ -1,0 +1,26 @@
+eff Handled:
+    def first()
+    def second()
+
+eff BodyResidual:
+    def perform()
+
+eff FirstHandlerResidual:
+    def perform()
+
+eff SecondHandlerResidual:
+    def perform()
+
+# ERROR: what the body performs beyond `Handled`, and what the handlers
+# perform, stay in the effect of `test`, which allows none.
+def test() -> ():
+    run:
+        Handled.first()
+        BodyResidual.perform()
+    with Handled:
+        def first():
+            FirstHandlerResidual.perform()
+        def second():
+            SecondHandlerResidual.perform()
+
+    return ()

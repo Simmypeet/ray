@@ -1,0 +1,30 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Box[a]:
+ 2 │     type Item
+ 3 │
+ 4 │ inst BoolBox for Box[int32]:
+ 5 │     type Item = bool
+ 6 │
+ 7 │ trait Leaf[a]:
+ 8 │     type Value
+ 9 │
+10 │ inst LeafFromBox[a] for Leaf[a] given (box: Box[a]) where (box.Item = a):
+11 │     type Value = a
+12 │
+13 │ def acceptsLeaf(value: a) given (leaf: Leaf[a]) -> a:
+14 │     return value
+15 │
+16 │ # ERROR: the only instance of `Leaf[int32]` requires `box.Item = int32`, and
+17 │ # `BoolBox` gives `bool`.
+18 │ def direct() -> int32:
+19 │     return acceptsLeaf(0)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.LeafFromBox` is not satisfied
+   ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/where_clauses/main.ray:19:12
+   ┆    │
+   ┆ 19 │     return acceptsLeaf(0)
+   ┆    ╰╴           ━━━━━━━━━━━ `bool` must equal `int32`
+   ┆

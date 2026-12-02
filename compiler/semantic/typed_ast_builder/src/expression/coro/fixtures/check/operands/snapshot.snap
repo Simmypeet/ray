@@ -1,0 +1,128 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
+ 4 │
+ 5 │ extern def abs(value: c_int) -> c_int
+ 6 │
+ 7 │
+ 8 │ def numbers() -> () \ Yield[int32]:
+ 9 │     Yield.yield(1)
+10 │     Yield.yield(2)
+11 │
+12 │
+13 │ def countTo(limit: int32) -> int32 \ Yield[int32]:
+14 │     Yield.yield(limit)
+15 │     return limit
+16 │
+17 │
+18 │ def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
+19 │     Yield.yield(1)
+20 │     return value
+21 │
+22 │
+23 │ def pure(value: int32) -> int32:
+24 │     return value
+25 │
+26 │
+27 │ def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+28 │     let held = k
+29 │
+30 │
+31 │ # OK: `coro` runs none of the callee, so `suspended` performs no effect.
+32 │ def suspended() -> int32:
+33 │     # A continuation can be kept in a local, moved and passed down.
+34 │     let k = coro numbers()
+35 │     let moved = k
+36 │     keep(moved)
+37 │
+38 │     # The arguments are evaluated and stored in the coroutine.
+39 │     let counting = coro countTo(pure(3))
+40 │
+41 │     # A polymorphic function has one coroutine type per instantiation.
+42 │     let ints = coro echo(1)
+43 │     let bools = coro echo(true)
+44 │
+45 │     # A function without an effect can be suspended too.
+46 │     let plain = coro pure(1)
+47 │
+48 │     # A continuation that is never bound is dropped with its statement.
+49 │     coro numbers()
+50 │     return 0
+51 │
+52 │
+53 │ # ERROR: a value is not a call.
+54 │ def value(x: int32):
+55 │     coro x
+   │          ^
+   ┆ [error][typed_ast_builder::coro_operand_not_call]: `coro` expects a call
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/operands/main.ray:55:10
+   ┆    │
+   ┆ 55 │     coro x
+   ┆    │          ━ this is not a call
+   ┆    │
+   ┆    ╰ help: write `coro f(arguments)` to suspend the call of `f` before it runs
+   ┆
+56 │
+57 │
+58 │ # ERROR: a parenthesized call is not a call.
+59 │ def parenthesized():
+60 │     coro (numbers())
+   │         ^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::coro_operand_not_call]: `coro` expects a call
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/operands/main.ray:60:9
+   ┆    │
+   ┆ 60 │     coro (numbers())
+   ┆    │         ━━━━━━━━━━━━ this is not a call
+   ┆    │
+   ┆    ╰ help: write `coro f(arguments)` to suspend the call of `f` before it runs
+   ┆
+61 │
+62 │
+63 │ # ERROR: an operation is run by whoever handles it.
+64 │ def operation():
+65 │     coro Yield.yield(1)
+   │          ^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsupported_coro_callee]: `coro` is not supported on this call yet
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/operands/main.ray:65:10
+   ┆    │
+   ┆ 65 │     coro Yield.yield(1)
+   ┆    │          ━━━━━━━━━━━━━━ a coroutine cannot be created from this call
+   ┆    │
+   ┆    ╰ help: only a call of a named `def` or trait method can be suspended for now
+   ┆
+66 │
+67 │
+68 │ # ERROR: an `extern def` has no body to suspend.
+69 │ def external():
+70 │     coro abs(1)
+   │          ^^^^^^
+   ┆ [error][typed_ast_builder::unsupported_coro_callee]: `coro` is not supported on this call yet
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/operands/main.ray:70:10
+   ┆    │
+   ┆ 70 │     coro abs(1)
+   ┆    │          ━━━━━━ a coroutine cannot be created from this call
+   ┆    │
+   ┆    ╰ help: only a call of a named `def` or trait method can be suspended for now
+   ┆
+71 │
+72 │
+73 │ # ERROR: a callable value is called through its `Def` instance.
+74 │ def callable(numbers: def() -> int32):
+75 │     coro numbers()
+   │          ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsupported_coro_callee]: `coro` is not supported on this call yet
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/coro/fixtures/check/operands/main.ray:75:10
+   ┆    │
+   ┆ 75 │     coro numbers()
+   ┆    │          ━━━━━━━━━ a coroutine cannot be created from this call
+   ┆    │
+   ┆    ╰ help: only a call of a named `def` or trait method can be suspended for now
+   ┆
+76 │
+77 │
+78 │ def main() -> int32:
+79 │     return 0
