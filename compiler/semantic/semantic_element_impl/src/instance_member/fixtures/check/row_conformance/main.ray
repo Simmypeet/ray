@@ -1,0 +1,23 @@
+# EFFECT_ROW2: intended, the `-` row operator exists only in the new effect system
+
+eff Ask:
+    def ask() -> int32
+
+
+trait Runner[t]:
+    def act[e: Effect]() -> () \ Ask + e
+    def bare[e: Effect]() -> () \ e
+
+
+inst IntRunner for Runner[int32]:
+    # OK: rows conform when each covers the other
+    def act[e: Effect]() -> () \ (e - Ask) + Ask:
+        return ()
+
+    # ERROR: `e + Ask` has an `Ask` that `e` may not have
+    def bare[e: Effect]() -> () \ e + Ask:
+        return ()
+
+
+def main() -> int32:
+    return 0

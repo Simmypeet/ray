@@ -1,6 +1,0 @@
-def identity(value: a) -> a:
-    return value
-
-# No Drop dictionary is available for the discarded `a`.
-def discardPoly(value: a):
-    identity(value)

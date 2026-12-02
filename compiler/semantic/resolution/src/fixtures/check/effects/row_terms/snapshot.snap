@@ -1,0 +1,282 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, row operators and opaque rows in any position exist only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff State[t]:
+ 7 │     def get() -> t
+ 8 │
+ 9 │
+10 │ struct Tagged[r: Effect]:
+11 │     value: int32
+12 │
+13 │
+14 │ # OK: grouping and order don't change a row
+15 │ def bare(tagged: Tagged[Ask + State[int32] + e]) -> Tagged[State[int32] + (Ask + e)]:
+16 │     return tagged
+17 │
+18 │
+19 │ # OK: `+` and `-` read left to right
+20 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   │                           ^
+   │                                   ^^^^^^^^^^^^^^
+   │                                                           ^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:20:27
+   ┆    │
+   ┆ 20 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                          ━
+   ┆
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:20:35
+   ┆    │
+   ┆ 20 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                                  ━━━━━━━━━━━━━━
+   ┆
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:20:59
+   ┆    │
+   ┆ 20 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+   ┆    ╰╴                                                          ━
+   ┆
+21 │     return ()
+22 │
+23 │
+24 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   │                               ^
+   │                                      ^^^^^
+   │                                                              ^^^^^^^^^^^^^^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:24:31
+   ┆    │
+   ┆ 24 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆    ╰╴                              ━
+   ┆
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:24:38
+   ┆    │
+   ┆ 24 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆    ╰╴                                     ━━━━━
+   ┆
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:24:62
+   ┆    │
+   ┆ 24 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+   ┆    ╰╴                                                             ━━━━━━━━━━━━━━
+   ┆
+25 │     return ()
+26 │
+27 │
+28 │ # OK: a lone effect is a row of one label
+29 │ def single(f: def() -> () \ State[int32]) -> () \ State[int32] + {}:
+30 │     return ()
+31 │
+32 │
+33 │ def lone(tagged: Tagged[Ask]) -> Tagged[{} + Ask]:
+34 │     return tagged
+35 │
+36 │
+37 │ # OK: a row in type position
+38 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+39 │     return ()
+40 │
+41 │
+42 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+   │                                                                ^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:42:64
+   ┆    │
+   ┆ 42 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+   ┆    ╰╴                                                               ━━━━━━━━━━━
+   ┆
+43 │     return ()
+44 │
+45 │
+46 │ # ERROR: the labels still have to agree
+47 │ def swapped(tagged: Tagged[Ask + e]) -> Tagged[State[int32] + e]:
+48 │     return tagged
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:48:12
+   ┆    │
+   ┆ 48 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+49 │
+50 │
+51 │ # ERROR: a row of the new effect system is printed as it is written
+52 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+   │                                   ^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:52:35
+   ┆    │
+   ┆ 52 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+   ┆    ╰╴                                  ━━━━━━━━━━━━━━
+   ┆
+53 │     return tagged
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + e]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:53:12
+   ┆    │
+   ┆ 53 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+54 │
+55 │
+56 │ # ERROR: a struct is neither an effect nor a row
+57 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   │                                  ^^^^^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:57:34
+   ┆    │
+   ┆ 57 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   ┆    ╰╴                                 ━━━━━━━━━ expected an effect row, found a value type
+   ┆
+58 │     return ()
+59 │
+60 │
+61 │ # ERROR: an unknown row is reported once
+62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   │                              ^
+   │                                  ^^^^^^^
+   │                                          ^^^^^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:62:30
+   ┆    │
+   ┆ 62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                             ━
+   ┆
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:62:34
+   ┆    │
+   ┆ 62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                                 ━━━━━━━ symbol `Missing` is not found
+   ┆
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:62:42
+   ┆    │
+   ┆ 62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                                         ━━━━━
+   ┆
+63 │     return ()
+64 │
+65 │
+66 │ # ERROR: braces only write the empty row
+67 │ def braced(f: def() -> () \ {Ask}) -> ():
+   │                              ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `Ask` identifier, expected `}` punctuation
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:67:30
+   ┆    │
+   ┆ 67 │ def braced(f: def() -> () \ {Ask}) -> ():
+   ┆    ╰╴                             ━━━
+   ┆
+68 │     return ()
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, row operators and opaque rows in any position exist only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff State[t]:
+ 7 │     def get() -> t
+ 8 │
+ 9 │
+10 │ struct Tagged[r: Effect]:
+11 │     value: int32
+12 │
+13 │
+14 │ # OK: grouping and order don't change a row
+15 │ def bare(tagged: Tagged[Ask + State[int32] + e]) -> Tagged[State[int32] + (Ask + e)]:
+16 │     return tagged
+17 │
+18 │
+19 │ # OK: `+` and `-` read left to right
+20 │ def lift(f: def() -> () \ e + Ask - State[int32]) -> () \ e + Ask:
+21 │     return ()
+22 │
+23 │
+24 │ def grouped(f: def() -> () \ (e + g) - Ask) -> () \ Ask + (e - State[int32]):
+25 │     return ()
+26 │
+27 │
+28 │ # OK: a lone effect is a row of one label
+29 │ def single(f: def() -> () \ State[int32]) -> () \ State[int32] + {}:
+30 │     return ()
+31 │
+32 │
+33 │ def lone(tagged: Tagged[Ask]) -> Tagged[{} + Ask]:
+34 │     return tagged
+35 │
+36 │
+37 │ # OK: a row in type position
+38 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+39 │     return ()
+40 │
+41 │
+42 │ def agree(f: def() -> () \ e, h: def() -> () \ g) -> () where (e ~ g + Ask):
+43 │     return ()
+44 │
+45 │
+46 │ # ERROR: the labels still have to agree
+47 │ def swapped(tagged: Tagged[Ask + e]) -> Tagged[State[int32] + e]:
+48 │     return tagged
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[State[int32] + e]`, but found `Tagged[Ask + e]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:48:12
+   ┆    │
+   ┆ 48 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+49 │
+50 │
+51 │ # ERROR: a row of the new effect system is printed as it is written
+52 │ def retag(tagged: Tagged[Ask + (e - State[int32])]) -> Tagged[e]:
+53 │     return tagged
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Tagged[e]`, but found `Tagged[Ask + (e - State[int32])]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:53:12
+   ┆    │
+   ┆ 53 │     return tagged
+   ┆    ╰╴           ━━━━━━
+   ┆
+54 │
+55 │
+56 │ # ERROR: a struct is neither an effect nor a row
+57 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   │                                  ^^^^^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:57:34
+   ┆    │
+   ┆ 57 │ def struct_term(f: def() -> () \ Tagged[e] + e) -> ():
+   ┆    ╰╴                                 ━━━━━━━━━ expected an effect row, found a value type
+   ┆
+58 │     return ()
+59 │
+60 │
+61 │ # ERROR: an unknown row is reported once
+62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   │                                  ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:62:34
+   ┆    │
+   ┆ 62 │ def unknown(f: def() -> () \ e + Missing - Ask) -> ():
+   ┆    ╰╴                                 ━━━━━━━ symbol `Missing` is not found
+   ┆
+63 │     return ()
+64 │
+65 │
+66 │ # ERROR: braces only write the empty row
+67 │ def braced(f: def() -> () \ {Ask}) -> ():
+   │                              ^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `Ask` identifier, expected `}` punctuation
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/row_terms/main.ray:67:30
+   ┆    │
+   ┆ 67 │ def braced(f: def() -> () \ {Ask}) -> ():
+   ┆    ╰╴                             ━━━
+   ┆
+68 │     return ()

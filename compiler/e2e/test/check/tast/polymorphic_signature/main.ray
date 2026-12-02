@@ -1,2 +1,0 @@
-def createTuple(first: a, second: b, third: c) -> (a, b, c):
-    return (first, second, third)

@@ -73,8 +73,7 @@ fn tested_codes(compiler: &Path) -> BTreeMap<String, String> {
     codes
 }
 
-/// Whether a path relative to `compiler/` is in a central or co-located check
-/// fixture.
+/// Whether a path relative to `compiler/` is in a check fixture.
 fn is_check_fixture(path: &Path) -> bool {
     let components = path
         .components()
@@ -84,8 +83,7 @@ fn is_check_fixture(path: &Path) -> bool {
         })
         .collect::<Vec<_>>();
 
-    components.starts_with(&["e2e", "test", "check"])
-        || components.windows(2).any(|window| window == ["fixtures", "check"])
+    components.windows(2).any(|window| window == ["fixtures", "check"])
 }
 
 /// The code of a diagnostic's title line, written `[severity][owner::name]`

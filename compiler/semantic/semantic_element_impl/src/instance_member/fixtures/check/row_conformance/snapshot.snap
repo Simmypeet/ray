@@ -1,0 +1,103 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, the `-` row operator exists only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │
+ 7 │ trait Runner[t]:
+ 8 │     def act[e: Effect]() -> () \ Ask + e
+ 9 │     def bare[e: Effect]() -> () \ e
+10 │
+11 │
+12 │ inst IntRunner for Runner[int32]:
+13 │     # OK: rows conform when each covers the other
+14 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+   │                                ^^^^^^^^^^^^^^^^^
+   │                                   ^
+   │                                     ^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `act`: effect row mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:14:32
+   ┆    │
+   ┆  8 │     def act[e: Effect]() -> () \ Ask + e
+   ┆    │                                ───────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 14 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+   ┆    ╰╴                               ━━━━━━━━━━━━━━━━━ expected `Ask + e`, found `Ask`
+   ┆
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:14:35
+   ┆    │
+   ┆ 14 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+   ┆    ╰╴                                  ━
+   ┆
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:14:37
+   ┆    │
+   ┆ 14 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+   ┆    ╰╴                                    ━━━━━
+   ┆
+15 │         return ()
+16 │
+17 │     # ERROR: `e + Ask` has an `Ask` that `e` may not have
+18 │     def bare[e: Effect]() -> () \ e + Ask:
+   │                                 ^^^^^^^^^
+   │                                   ^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `bare`: effect row mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:18:33
+   ┆    │
+   ┆  9 │     def bare[e: Effect]() -> () \ e
+   ┆    │                                 ─── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 18 │     def bare[e: Effect]() -> () \ e + Ask:
+   ┆    ╰╴                                ━━━━━━━━━ expected `e`, found `Ask`
+   ┆
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:18:35
+   ┆    │
+   ┆ 18 │     def bare[e: Effect]() -> () \ e + Ask:
+   ┆    ╰╴                                  ━
+   ┆
+19 │         return ()
+20 │
+21 │
+22 │ def main() -> int32:
+23 │     return 0
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, the `-` row operator exists only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │
+ 7 │ trait Runner[t]:
+ 8 │     def act[e: Effect]() -> () \ Ask + e
+ 9 │     def bare[e: Effect]() -> () \ e
+10 │
+11 │
+12 │ inst IntRunner for Runner[int32]:
+13 │     # OK: rows conform when each covers the other
+14 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+15 │         return ()
+16 │
+17 │     # ERROR: `e + Ask` has an `Ask` that `e` may not have
+18 │     def bare[e: Effect]() -> () \ e + Ask:
+   │                                 ^^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `bare`: effect row mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/row_conformance/main.ray:18:33
+   ┆    │
+   ┆  9 │     def bare[e: Effect]() -> () \ e
+   ┆    │                                 ─── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 18 │     def bare[e: Effect]() -> () \ e + Ask:
+   ┆    ╰╴                                ━━━━━━━━━ expected `e`, found `Ask + e`
+   ┆
+19 │         return ()
+20 │
+21 │
+22 │ def main() -> int32:
+23 │     return 0

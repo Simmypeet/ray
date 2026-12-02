@@ -1,0 +1,109 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A `def(...)` parameter requires the closure's `Def` dictionary to have
+ 2 │ # exactly its arguments, result and effect.
+ 3 │ eff E:
+ 4 │     def value() -> int32
+ 5 │
+ 6 │ def pure(fn: def() -> int32) -> int32:
+ 7 │     return 0
+ 8 │
+ 9 │ def effectful(fn: def() -> int32 \ E) -> int32:
+10 │     return 0
+11 │
+12 │ def unused(fn: def(int32) -> bool) -> int32:
+13 │     return 0
+14 │
+15 │ # ERROR: the closure returns an `int32`, not a `bool`.
+16 │ def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
+17 │     return recursive((x) -> x + 1, depth - 1)
+   │            ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.recursive` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:17:12
+   ┆    │
+   ┆ 17 │     return recursive((x) -> x + 1, depth - 1)
+   ┆    ╰╴           ━━━━━━━━━ `int32` must equal `bool`
+   ┆
+18 │
+19 │ # ERROR: `pure` allows no effect, `effectful` requires `E`, and the closure
+20 │ # given to `unused` returns an `int32`.
+21 │ def main() -> int32:
+22 │     let a = pure(() -> E.value())
+   │             ^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.pure` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:22:13
+   ┆    │
+   ┆ 22 │     let a = pure(() -> E.value())
+   ┆    ╰╴            ━━━━ `E` must equal `{}`
+   ┆
+23 │     let closure = () -> 42
+24 │     let checked = pure(closure)
+25 │     let b = effectful(closure)
+   │             ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.effectful` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:25:13
+   ┆    │
+   ┆ 25 │     let b = effectful(closure)
+   ┆    ╰╴            ━━━━━━━━━ `{}` must equal `E`
+   ┆
+26 │     let ignored = unused((x) -> x + 1)
+   │                   ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.unused` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:26:19
+   ┆    │
+   ┆ 26 │     let ignored = unused((x) -> x + 1)
+   ┆    ╰╴                  ━━━━━━ `int32` must equal `bool`
+   ┆
+27 │     return a + b
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ # A `def(...)` parameter requires the closure's `Def` dictionary to have
+ 2 │ # exactly its arguments, result and effect.
+ 3 │ eff E:
+ 4 │     def value() -> int32
+ 5 │
+ 6 │ def pure(fn: def() -> int32) -> int32:
+ 7 │     return 0
+ 8 │
+ 9 │ def effectful(fn: def() -> int32 \ E) -> int32:
+10 │     return 0
+11 │
+12 │ def unused(fn: def(int32) -> bool) -> int32:
+13 │     return 0
+14 │
+15 │ # ERROR: the closure returns an `int32`, not a `bool`.
+16 │ def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
+17 │     return recursive((x) -> x + 1, depth - 1)
+   │            ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.recursive` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:17:12
+   ┆    │
+   ┆ 17 │     return recursive((x) -> x + 1, depth - 1)
+   ┆    ╰╴           ━━━━━━━━━ `int32` must equal `bool`
+   ┆
+18 │
+19 │ # ERROR: `pure` allows no effect, `effectful` requires `E`, and the closure
+20 │ # given to `unused` returns an `int32`.
+21 │ def main() -> int32:
+22 │     let a = pure(() -> E.value())
+23 │     let closure = () -> 42
+24 │     let checked = pure(closure)
+25 │     let b = effectful(closure)
+   │             ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.effectful` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:25:13
+   ┆    │
+   ┆ 25 │     let b = effectful(closure)
+   ┆    ╰╴            ━━━━━━━━━ `{}` must equal `E`
+   ┆
+26 │     let ignored = unused((x) -> x + 1)
+   │                   ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.unused` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/callable_parameters/main.ray:26:19
+   ┆    │
+   ┆ 26 │     let ignored = unused((x) -> x + 1)
+   ┆    ╰╴                  ━━━━━━ `int32` must equal `bool`
+   ┆
+27 │     return a + b

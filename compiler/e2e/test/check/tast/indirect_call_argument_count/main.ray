@@ -1,2 +1,0 @@
-def invoke(callback: def(int32, bool) -> int32) -> int32:
-    return callback(1)

@@ -26,7 +26,7 @@ that trivial code executes.
 
 ## Prefer End-to-End Tests
 
-Use `compiler/e2e/test/check/` for observable compiler behavior such as:
+Use a check fixture for observable compiler behavior such as:
 
 - accepting or rejecting a Ray program;
 - diagnostics, source spans, and other compiler output;
@@ -37,8 +37,11 @@ Use `compiler/e2e/test/check/` for observable compiler behavior such as:
 Use `compiler/e2e/test/run/` when the contract is observable only after compiling
 and running a Ray program, including stdout, stderr, or its exit code.
 
-Follow a nearby fixture's directory layout. Each case contains `main.ray` and an
-Insta `snapshot.snap`. Run the narrowest applicable target:
+Put a check fixture beside the module whose rule decides it, at
+`<crate>/src/<module>/fixtures/check/<name>/`, not beside the module that only
+reports the diagnostic. Follow a nearby fixture's layout and keep it at 80 lines
+or fewer. Each case contains `main.ray` and an Insta `snapshot.snap`. Run the
+narrowest applicable target:
 
 ```sh
 cargo test -p rayc_e2e --test check_e2e

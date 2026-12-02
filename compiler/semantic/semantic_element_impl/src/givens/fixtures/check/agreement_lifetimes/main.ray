@@ -1,0 +1,45 @@
+# EFFECT_ROW2: intended, the `~` row operator exists only in the new effect system
+
+eff Ask:
+    def ask() -> int32
+
+eff Sink['a]:
+    def put(value: &'a int32) -> ()
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+# OK: a label without a place for a lifetime agrees with any row
+struct Plain[e: Effect]:
+    tagged: Tagged[Ask + e]
+
+
+# ERROR: two `Sink`s agree only at one lifetime
+struct Sinks['x, 'y]:
+    tagged: Tagged[Sink['x] + Sink['y]]
+
+
+# ERROR: joining two `Sink`s requires their lifetimes stated equal
+def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+    return ()
+
+
+# OK: the where clause states it
+def sinks_stated(tagged: *Tagged[Sink['x] + Sink['y]]) -> () where ('x: 'y, 'y: 'x):
+    return ()
+
+
+# ERROR: a stated agreement of two `Sink`s requires the same
+def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
+    return ()
+
+
+# OK: the where clause states it
+def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
+    return ()
+
+
+def main() -> int32:
+    return 0

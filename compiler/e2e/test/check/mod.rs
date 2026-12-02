@@ -89,9 +89,6 @@ impl EffectRow2 {
     }
 }
 
-#[test_generator::test_resources("compiler/e2e/test/check/**/main.ray")]
-fn main(resource: &str) { run(resource, test); }
-
 #[test_generator::test_resources("compiler/**/fixtures/check/**/main.ray")]
 fn colocated(resource: &str) {
     run(resource, |file_path| {
@@ -130,8 +127,7 @@ const LONG: &str = "# FIXTURE: long,";
 /// The most lines a co-located fixture has without [`LONG`].
 const MAX_LINES: usize = 80;
 
-/// A fixture beside the code it tests, held to conventions the old location is
-/// exempt from until its fixtures move.
+/// A fixture beside the code it tests.
 struct Colocated<'a> {
     file_path: &'a Path,
     source: String,

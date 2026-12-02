@@ -1,0 +1,173 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, the `~` row operator exists only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff Sink['a]:
+ 7 │     def put(value: &'a int32) -> ()
+ 8 │
+ 9 │
+10 │ struct Tagged[r: Effect]:
+11 │     value: int32
+12 │
+13 │
+14 │ # OK: a label without a place for a lifetime agrees with any row
+15 │ struct Plain[e: Effect]:
+16 │     tagged: Tagged[Ask + e]
+17 │
+18 │
+19 │ # ERROR: two `Sink`s agree only at one lifetime
+20 │ struct Sinks['x, 'y]:
+21 │     tagged: Tagged[Sink['x] + Sink['y]]
+22 │
+23 │
+24 │ # ERROR: joining two `Sink`s requires their lifetimes stated equal
+25 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+26 │     return ()
+27 │
+28 │
+29 │ # OK: the where clause states it
+30 │ def sinks_stated(tagged: *Tagged[Sink['x] + Sink['y]]) -> () where ('x: 'y, 'y: 'x):
+31 │     return ()
+32 │
+33 │
+34 │ # ERROR: a stated agreement of two `Sink`s requires the same
+35 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
+   │                                     ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:35:37
+   ┆    │
+   ┆ 35 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
+   ┆    ╰╴                                    ━━━━━━━━━━━━━━━━━━━
+   ┆
+36 │     return ()
+37 │
+38 │
+39 │ # OK: the where clause states it
+40 │ def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
+   │                                            ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:40:44
+   ┆    │
+   ┆ 40 │ def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
+   ┆    ╰╴                                           ━━━━━━━━━━━━━━━━━━━
+   ┆
+41 │     return ()
+42 │
+43 │
+44 │ def main() -> int32:
+45 │     return 0
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, the `~` row operator exists only in the new effect system
+ 2 │
+ 3 │ eff Ask:
+ 4 │     def ask() -> int32
+ 5 │
+ 6 │ eff Sink['a]:
+ 7 │     def put(value: &'a int32) -> ()
+ 8 │
+ 9 │
+10 │ struct Tagged[r: Effect]:
+11 │     value: int32
+12 │
+13 │
+14 │ # OK: a label without a place for a lifetime agrees with any row
+15 │ struct Plain[e: Effect]:
+16 │     tagged: Tagged[Ask + e]
+17 │
+18 │
+19 │ # ERROR: two `Sink`s agree only at one lifetime
+20 │ struct Sinks['x, 'y]:
+21 │     tagged: Tagged[Sink['x] + Sink['y]]
+   │                             ^
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'x` does not outlive `'y`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:21:29
+   ┆    │
+   ┆ 21 │     tagged: Tagged[Sink['x] + Sink['y]]
+   ┆    │                             ━ requires `'x: 'y`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('x: 'y)`
+   ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
+   ┆
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'y` does not outlive `'x`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:21:29
+   ┆    │
+   ┆ 21 │     tagged: Tagged[Sink['x] + Sink['y]]
+   ┆    │                             ━ requires `'y: 'x`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('y: 'x)`
+   ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
+   ┆
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:21:29
+   ┆    │
+   ┆ 21 │     tagged: Tagged[Sink['x] + Sink['y]]
+   ┆    │                             ━ this agreement requires `'x: 'y` and `'y: 'x`
+   ┆    │
+   ┆    ╰ help: add `'x: 'y` and `'y: 'x` to the where clause
+   ┆
+22 │
+23 │
+24 │ # ERROR: joining two `Sink`s requires their lifetimes stated equal
+25 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+   │                                    ^
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'x` does not outlive `'y`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:25:36
+   ┆    │
+   ┆ 25 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+   ┆    │                                    ━ requires `'x: 'y`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('x: 'y)`
+   ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
+   ┆
+   ┆ [error][resolution::lifetime_does_not_outlive]: lifetime `'y` does not outlive `'x`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:25:36
+   ┆    │
+   ┆ 25 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+   ┆    │                                    ━ requires `'y: 'x`
+   ┆    │
+   ┆    ╰ help: consider adding `where ('y: 'x)`
+   ┆ [note]: this is required for `Sink['x]` and `Sink['y]` to agree
+   ┆
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:25:36
+   ┆    │
+   ┆ 25 │ def sinks(tagged: *Tagged[Sink['x] + Sink['y]]) -> ():
+   ┆    │                                    ━ this agreement requires `'x: 'y` and `'y: 'x`
+   ┆    │
+   ┆    ╰ help: add `'x: 'y` and `'y: 'x` to the where clause
+   ┆
+26 │     return ()
+27 │
+28 │
+29 │ # OK: the where clause states it
+30 │ def sinks_stated(tagged: *Tagged[Sink['x] + Sink['y]]) -> () where ('x: 'y, 'y: 'x):
+31 │     return ()
+32 │
+33 │
+34 │ # ERROR: a stated agreement of two `Sink`s requires the same
+35 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
+   │                                     ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_lifetimes/main.ray:35:37
+   ┆    │
+   ┆ 35 │ def declared['x, 'y]() -> () where (Sink['x] ~ Sink['y]):
+   ┆    │                                     ━━━━━━━━━━━━━━━━━━━ this agreement requires `'x: 'y` and `'y: 'x`
+   ┆    │
+   ┆    ╰ help: add `'x: 'y` and `'y: 'x` to the where clause
+   ┆
+36 │     return ()
+37 │
+38 │
+39 │ # OK: the where clause states it
+40 │ def declared_stated['x, 'y]() -> () where (Sink['x] ~ Sink['y], 'x: 'y, 'y: 'x):
+41 │     return ()
+42 │
+43 │
+44 │ def main() -> int32:
+45 │     return 0

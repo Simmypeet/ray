@@ -1,0 +1,53 @@
+# EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
+
+eff State[s]:
+    def get() -> s
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+# OK: a struct infers the agreement its row needs, `State[s] ~ e`
+struct Open[e: Effect, s]:
+    tagged: Tagged[State[s] + e]
+
+
+# OK: the guard removes the `State` that could disagree
+struct Guarded[e: Effect, s]:
+    tagged: Tagged[State[s] + (e - State[s])]
+
+
+# OK: the struct states the agreement its row needs, which it also infers
+struct Joined[e: Effect, f: Effect] where (e ~ f):
+    tagged: Tagged[e + f]
+
+
+# A declared agreement that no row needs is not inferred
+struct Declared[e: Effect, f: Effect] where (e ~ f):
+    left: Tagged[e]
+    right: Tagged[f]
+
+
+# OK: a signature assumes the agreements of the rows it writes
+def drain(f: def() -> () \ State[s] + e, joined: *Joined[State[s], e]) -> ():
+    return ()
+
+
+# OK: naming `Joined` implies the agreement that its row needs
+def inferred(joined: *Joined[e, f]) -> ():
+    return ()
+
+
+# ERROR: naming `Declared` requires an agreement that nothing states
+def unstated(declared: *Declared[e, f]) -> ():
+    return ()
+
+
+# OK: the where clause states it
+def stated(declared: *Declared[e, f]) -> () where (e ~ f):
+    return ()
+
+
+def main() -> int32:
+    return 0
