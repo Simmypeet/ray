@@ -1,0 +1,61 @@
+eff Read[t]:
+    def read() -> t
+
+eff Write[t]:
+    def write(value: t)
+
+struct Handler[e: Effect]:
+    value: int32
+
+trait Generic[]:
+    def generic(value: b) -> ()
+
+# ERROR: the implementation has no variable for the trait's `b`.
+inst Concrete for Generic:
+    def generic(value: int32) -> ():
+        return ()
+
+trait Swap[]:
+    def swap(first: *a, second: *b) -> *b
+
+# OK: the trait discovers its variables, so they pair by position even though
+# the implementation declares its own in another order: `a` is `x`, `b` is `y`.
+inst SwapExplicit for Swap:
+    def swap[y, x](first: *x, second: *y) -> *y:
+        return second
+
+# ERROR: `x` already stands for the trait's `a`, so `b` has no counterpart.
+inst SwapMerged for Swap:
+    def swap[x, y](first: *x, second: *x) -> *x:
+        return second
+
+trait Rows[]:
+    def opened(handler: *Handler[Read[a] + Write[b]], value: *b) -> *b
+
+# OK: effect labels are unordered, so `a` is `y` and `b` is `x`.
+inst RowsReordered for Rows:
+    def opened(handler: *Handler[Write[x] + Read[y]], value: *x) -> *x:
+        return value
+
+trait Scoped[]:
+    def both(handler: *Handler[Read[a] + Write[c] + Read[b]], value: *a) -> *a
+
+# OK: labels of the same effect keep their order, so the first `Read` is
+# `Read[x]` and the second is `Read[y]`: `a` is `x`, `b` is `y` and `c` is `z`.
+inst ScopedLabels for Scoped:
+    def both(handler: *Handler[Write[z] + Read[x] + Read[y]], value: *x) -> *x:
+        return value
+
+trait Container[]:
+    type Item[t]
+
+trait Project[]:
+    def get(item: *d.Item[a]) given (d: Container) -> int32
+
+# OK: `a` pairs with `x` through the projection's arguments.
+inst ProjectDiscovered for Project:
+    def get(item: *d.Item[x]) given (d: Container) -> int32:
+        return 0
+
+def main() -> int32:
+    return 0

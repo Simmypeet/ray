@@ -1,0 +1,179 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Box[a]:
+ 2 │     type Item
+ 3 │
+ 4 │ trait Inherited[a] given (outer: Box[a]) where (outer.Item = a):
+ 5 │     type Assoc
+ 6 │     type Related[b] given (box: Box[b]) where (box.Item = b)
+ 7 │     def equivalent(value: b) given (first: Box[b], second: Box[b]) -> b where (
+ 8 │         first.Item = b,
+ 9 │         second.Item = first.Item,
+10 │         first.Item = b,
+11 │     )
+12 │     def inherited(value: a) -> a where (outer.Item = a)
+13 │     def concrete(value: a) -> a where (this.Assoc = a)
+14 │
+15 │ # OK: the where clauses are equivalent to the trait's.
+16 │ inst GenericContract[a] for Inherited[a; given outer] given (outer: Box[a]) where (
+17 │     outer.Item = a,
+18 │ ):
+19 │     type Assoc = a
+20 │     type Related[c] given (renamed: Box[c]) where (renamed.Item = c) = c
+21 │     def equivalent(value: c) given (alpha: Box[c], beta: Box[c]) -> c where (
+22 │         alpha.Item = beta.Item,
+23 │         beta.Item = c,
+24 │     ):
+25 │         return value
+26 │     def inherited(value: a) -> a:
+27 │         return value
+28 │     def concrete(value: a) -> a:
+29 │         return value
+30 │
+31 │ trait Contract[]:
+32 │     type MissingType[a] given (box: Box[a]) where (box.Item = a)
+33 │     def missingPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+34 │         left.Item = a,
+35 │         right.Item = a,
+36 │     )
+37 │     def extraPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+38 │         left.Item = a,
+39 │     )
+40 │     def replaced(value: a) given (box: Box[a], drop: core.Drop[a]) -> a where (box.Item = a)
+41 │     def brokenTrait(value: a) given (box: Box[a]) -> a where (
+42 │         box.Missing = Unknown,
+   │             ^^^^^^^
+   │                       ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:42:13
+   ┆    │
+   ┆ 42 │         box.Missing = Unknown,
+   ┆    ╰╴            ━━━━━━━ symbol `Missing` is not found
+   ┆
+   ┆ [error][resolution::path_segment_not_found]: symbol `Unknown` is not found
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:42:23
+   ┆    │
+   ┆ 42 │         box.Missing = Unknown,
+   ┆    ╰╴                      ━━━━━━━ symbol `Unknown` is not found
+   ┆
+43 │     )
+44 │     def brokenInstance(value: a) given (box: Box[a]) -> a
+45 │
+46 │ # ERROR: the where clauses differ from the trait's.
+47 │ inst BadContract for Contract:
+48 │     type MissingType[b] given (box: Box[b]) = b
+   │          ^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `MissingType`: missing where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:48:10
+   ┆    │
+   ┆ 32 │     type MissingType[a] given (box: Box[a]) where (box.Item = a)
+   ┆    │                                                    ──────────── the required trait predicate is declared here
+   ┆    ‡
+   ┆ 48 │     type MissingType[b] given (box: Box[b]) = b
+   ┆    ╰╴         ━━━━━━━━━━━ missing requirement: `box.Item` must equal `b`
+   ┆
+49 │     def missingPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+   │                                                                           ^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `missingPartial`: missing where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:49:75
+   ┆    │
+   ┆ 34 │           left.Item = a,
+   ┆    │ ┌───────────────────────┘
+   ┆ 35 │ │         right.Item = a,
+   ┆    │ └──────────────────────┘ the required trait predicate is declared here
+   ┆    ‡
+   ┆ 49 │       def missingPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 50 │ ┃         left.Item = b,
+   ┆ 51 │ ┃     ):
+   ┆    ╰╴┗━━━━━┛ missing requirement: `right.Item` must equal `b`
+   ┆
+50 │         left.Item = b,
+51 │     ):
+52 │         return value
+53 │     def extraPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+54 │         left.Item = b,
+   │                       ^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `extraPartial`: extraneous where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:54:23
+   ┆    │
+   ┆ 37 │       def extraPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+   ┆    │           ──────────── the corresponding trait member declares no equivalent requirement
+   ┆    ‡
+   ┆ 54 │           left.Item = b,
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 55 │ ┃         right.Item = b,
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━┛ extra requirement: `right.Item` must equal `b`
+   ┆
+55 │         right.Item = b,
+56 │     ):
+57 │         return value
+58 │     def replaced(value: b) given (box: Box[b], drop: core.Drop[b]) -> bool where (box.Item = bool):
+   │                                                                            ^^^^^^^^^^^^^^^^^^^^^^^
+   │                                                                                   ^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `replaced`: missing where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:58:76
+   ┆    │
+   ┆ 40 │     def replaced(value: a) given (box: Box[a], drop: core.Drop[a]) -> a where (box.Item = a)
+   ┆    │                                                                                ──────────── the required trait predicate is declared here
+   ┆    ‡
+   ┆ 58 │     def replaced(value: b) given (box: Box[b], drop: core.Drop[b]) -> bool where (box.Item = bool):
+   ┆    ╰╴                                                                           ━━━━━━━━━━━━━━━━━━━━━━━ missing requirement: `box.Item` must equal `b`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `replaced`: extraneous where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:58:83
+   ┆    │
+   ┆ 40 │     def replaced(value: a) given (box: Box[a], drop: core.Drop[a]) -> a where (box.Item = a)
+   ┆    │         ──────── the corresponding trait member declares no equivalent requirement
+   ┆    ‡
+   ┆ 58 │     def replaced(value: b) given (box: Box[b], drop: core.Drop[b]) -> bool where (box.Item = bool):
+   ┆    ╰╴                                                                                  ━━━━━━━━━━━━━━━ extra requirement: `box.Item` must equal `bool`
+   ┆
+59 │         return true
+60 │     def brokenTrait(value: b) given (box: Box[b]) -> b:
+61 │         return value
+62 │     def brokenInstance(value: b) given (box: Box[b]) -> b where (
+63 │         box.Missing = Unknown,
+   │             ^^^^^^^
+   │                       ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:63:13
+   ┆    │
+   ┆ 63 │         box.Missing = Unknown,
+   ┆    ╰╴            ━━━━━━━ symbol `Missing` is not found
+   ┆
+   ┆ [error][resolution::path_segment_not_found]: symbol `Unknown` is not found
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:63:23
+   ┆    │
+   ┆ 63 │         box.Missing = Unknown,
+   ┆    ╰╴                      ━━━━━━━ symbol `Unknown` is not found
+   ┆
+64 │     ):
+65 │         return value
+66 │
+67 │ trait Use['a, t]:
+68 │     def plain(value: *t) -> ()
+69 │     def reference(value: &'a t) -> () where (t: 'a)
+70 │
+71 │ inst Uses['a, t] for Use['a, t]:
+72 │     # ERROR: the trait member does not promise `t: 'a`.
+73 │     def plain(value: *t) -> () where (t: 'a):
+   │                                       ^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `plain`: extraneous where-clause predicate
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/where_clauses/main.ray:73:39
+   ┆    │
+   ┆ 68 │     def plain(value: *t) -> ()
+   ┆    │         ───── the corresponding trait member declares no equivalent requirement
+   ┆    ‡
+   ┆ 73 │     def plain(value: *t) -> () where (t: 'a):
+   ┆    ╰╴                                      ━━━━━ extra requirement: `t` must outlive `'a`
+   ┆
+74 │         return ()
+75 │     # OK: the parameter type `&'a t` implies the promised `t: 'a`.
+76 │     def reference(value: &'a t) -> ():
+77 │         return ()
+78 │
+79 │ def main() -> int32:
+80 │     return 0

@@ -1,0 +1,80 @@
+trait Box[a]:
+    type Item
+
+trait Inherited[a] given (outer: Box[a]) where (outer.Item = a):
+    type Assoc
+    type Related[b] given (box: Box[b]) where (box.Item = b)
+    def equivalent(value: b) given (first: Box[b], second: Box[b]) -> b where (
+        first.Item = b,
+        second.Item = first.Item,
+        first.Item = b,
+    )
+    def inherited(value: a) -> a where (outer.Item = a)
+    def concrete(value: a) -> a where (this.Assoc = a)
+
+# OK: the where clauses are equivalent to the trait's.
+inst GenericContract[a] for Inherited[a; given outer] given (outer: Box[a]) where (
+    outer.Item = a,
+):
+    type Assoc = a
+    type Related[c] given (renamed: Box[c]) where (renamed.Item = c) = c
+    def equivalent(value: c) given (alpha: Box[c], beta: Box[c]) -> c where (
+        alpha.Item = beta.Item,
+        beta.Item = c,
+    ):
+        return value
+    def inherited(value: a) -> a:
+        return value
+    def concrete(value: a) -> a:
+        return value
+
+trait Contract[]:
+    type MissingType[a] given (box: Box[a]) where (box.Item = a)
+    def missingPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+        left.Item = a,
+        right.Item = a,
+    )
+    def extraPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+        left.Item = a,
+    )
+    def replaced(value: a) given (box: Box[a], drop: core.Drop[a]) -> a where (box.Item = a)
+    def brokenTrait(value: a) given (box: Box[a]) -> a where (
+        box.Missing = Unknown,
+    )
+    def brokenInstance(value: a) given (box: Box[a]) -> a
+
+# ERROR: the where clauses differ from the trait's.
+inst BadContract for Contract:
+    type MissingType[b] given (box: Box[b]) = b
+    def missingPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+        left.Item = b,
+    ):
+        return value
+    def extraPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+        left.Item = b,
+        right.Item = b,
+    ):
+        return value
+    def replaced(value: b) given (box: Box[b], drop: core.Drop[b]) -> bool where (box.Item = bool):
+        return true
+    def brokenTrait(value: b) given (box: Box[b]) -> b:
+        return value
+    def brokenInstance(value: b) given (box: Box[b]) -> b where (
+        box.Missing = Unknown,
+    ):
+        return value
+
+trait Use['a, t]:
+    def plain(value: *t) -> ()
+    def reference(value: &'a t) -> () where (t: 'a)
+
+inst Uses['a, t] for Use['a, t]:
+    # ERROR: the trait member does not promise `t: 'a`.
+    def plain(value: *t) -> () where (t: 'a):
+        return ()
+    # OK: the parameter type `&'a t` implies the promised `t: 'a`.
+    def reference(value: &'a t) -> ():
+        return ()
+
+def main() -> int32:
+    return 0

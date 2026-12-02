@@ -1,0 +1,118 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Choose[]:
+ 2 │     def pick[a, b](first: *a, second: *b) -> *a
+ 3 │
+ 4 │ # OK: both declare their type parameters, so they correspond in order: `a` is
+ 5 │ # `x` and `b` is `y`.
+ 6 │ inst Renamed for Choose:
+ 7 │     def pick[x, y](first: *x, second: *y) -> *x:
+ 8 │         return first
+ 9 │
+10 │ # ERROR: both declare their type parameters, so they correspond in order, and
+11 │ # the swapped signature does not match.
+12 │ inst Reordered for Choose:
+13 │     def pick[x, y](first: *y, second: *x) -> *y:
+   │                    ^^^^^^^^^
+   │                               ^^^^^^^^^^
+   │                                           ^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: parameter 1 type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:13:20
+   ┆    │
+   ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
+   ┆    │                    ───────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 13 │     def pick[x, y](first: *y, second: *x) -> *y:
+   ┆    ╰╴                   ━━━━━━━━━ expected `*x`, found `*y`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: parameter 2 type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:13:31
+   ┆    │
+   ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
+   ┆    │                               ────────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 13 │     def pick[x, y](first: *y, second: *x) -> *y:
+   ┆    ╰╴                              ━━━━━━━━━━ expected `*y`, found `*x`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: return type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:13:43
+   ┆    │
+   ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
+   ┆    │                                           ───── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 13 │     def pick[x, y](first: *y, second: *x) -> *y:
+   ┆    ╰╴                                          ━━━━━ expected `*x`, found `*y`
+   ┆
+14 │         return first
+15 │
+16 │ # OK: the trait's signature mentions all its variables, so an implementation
+17 │ # that discovers its variables pairs them by position: `a` is `q`, `b` is `p`.
+18 │ inst Discovered for Choose:
+19 │     def pick(first: *q, second: *p) -> *q:
+20 │         return first
+21 │
+22 │ # ERROR: the implementation has a type where the trait has its variable `b`,
+23 │ # so `b` has no counterpart.
+24 │ inst Instantiated for Choose:
+25 │     def pick(first: *x, second: *(y, int32)) -> *x:
+   │         ^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `pick`: polymorphic variable `b` has no counterpart
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:25:9
+   ┆    │
+   ┆  2 │     def pick[a, b](first: *a, second: *b) -> *a
+   ┆    │                 ─ the trait's variable occurs here
+   ┆    ‡
+   ┆ 25 │     def pick(first: *x, second: *(y, int32)) -> *x:
+   ┆    │         ━━━━ no variable of this implementation's signature occurs where `b` occurs in the trait's
+   ┆    │
+   ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
+   ┆
+26 │         return first
+27 │
+28 │ trait Make[]:
+29 │     def make[a, b](value: *a) -> *a
+30 │
+31 │ # ERROR: the trait's `b` is not mentioned in its signature, so an
+32 │ # implementation that discovers its variables cannot pair it.
+33 │ inst MakeDiscovered for Make:
+34 │     def make(value: *x) -> *x:
+   │         ^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `make`: type parameters must be declared explicitly
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:34:9
+   ┆    │
+   ┆ 29 │     def make[a, b](value: *a) -> *a
+   ┆    │                 ─ the trait declares this variable, but its signature does not mention it
+   ┆    ‡
+   ┆ 34 │     def make(value: *x) -> *x:
+   ┆    │         ━━━━ the trait's `b` cannot be matched with a variable this implementation introduces from its parameter types
+   ┆    │
+   ┆    ╰ help: declare this implementation's type parameters, as in `def name[a, b](...)`, to match them with the trait's in order
+   ┆
+35 │         return value
+36 │
+37 │ # OK: declaring the type parameters pairs them in order.
+38 │ inst MakeExplicit for Make:
+39 │     def make[x, y](value: *x) -> *x:
+40 │         return value
+41 │
+42 │ trait Shape[]:
+43 │     type Arity[b]
+44 │
+45 │ # ERROR: an associated type declares its parameters, and this one has none.
+46 │ inst Flat for Shape:
+47 │     type Arity = int32
+   │          ^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Arity`: polymorphic variable count mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/declared_variable_pairing/main.ray:47:10
+   ┆    │
+   ┆ 43 │     type Arity[b]
+   ┆    │          ───── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 47 │     type Arity = int32
+   ┆    ╰╴         ━━━━━ expected 1 polymorphic variables, found 0
+   ┆
+48 │
+49 │ def main() -> int32:
+50 │     return 0

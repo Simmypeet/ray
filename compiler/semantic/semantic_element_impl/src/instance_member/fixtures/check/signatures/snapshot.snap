@@ -1,0 +1,111 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Logging:
+ 2 │     def write()
+ 3 │
+ 4 │ trait Contract[]:
+ 5 │     def count(first: int32, second: bool) -> ()
+ 6 │     def signature(first: int32, second: bool) -> int32 \ Logging
+ 7 │
+ 8 │ # ERROR: each method differs from its trait method.
+ 9 │ inst BadContract for Contract:
+10 │     def count(first: int32) -> ():
+   │         ^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `count`: parameter count mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:10:9
+   ┆    │
+   ┆  5 │     def count(first: int32, second: bool) -> ()
+   ┆    │         ───── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 10 │     def count(first: int32) -> ():
+   ┆    ╰╴        ━━━━━ expected 2 parameters, found 1
+   ┆
+11 │         return ()
+12 │     def signature(first: bool, second: int32) -> bool:
+   │         ^^^^^^^^^
+   │                   ^^^^^^^^^^^
+   │                                ^^^^^^^^^^^^^
+   │                                               ^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: effect row mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:12:9
+   ┆    │
+   ┆  6 │     def signature(first: int32, second: bool) -> int32 \ Logging
+   ┆    │                                                        ───────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 12 │     def signature(first: bool, second: int32) -> bool:
+   ┆    ╰╴        ━━━━━━━━━ expected `Logging`, found `{}`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: parameter 1 type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:12:19
+   ┆    │
+   ┆  6 │     def signature(first: int32, second: bool) -> int32 \ Logging
+   ┆    │                   ──────────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 12 │     def signature(first: bool, second: int32) -> bool:
+   ┆    ╰╴                  ━━━━━━━━━━━ expected `int32`, found `bool`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: parameter 2 type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:12:32
+   ┆    │
+   ┆  6 │     def signature(first: int32, second: bool) -> int32 \ Logging
+   ┆    │                                 ──────────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 12 │     def signature(first: bool, second: int32) -> bool:
+   ┆    ╰╴                               ━━━━━━━━━━━━━ expected `bool`, found `int32`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `signature`: return type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:12:47
+   ┆    │
+   ┆  6 │     def signature(first: int32, second: bool) -> int32 \ Logging
+   ┆    │                                               ──────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 12 │     def signature(first: bool, second: int32) -> bool:
+   ┆    ╰╴                                              ━━━━━━━ expected `int32`, found `bool`
+   ┆
+13 │         return true
+14 │
+15 │ trait Convert[]:
+16 │     type Item
+17 │     def convert(value: this.Item) -> this.Item
+18 │
+19 │ # ERROR: `this.Item` is `int32` in this instance.
+20 │ inst Wrong for Convert:
+21 │     type Item = int32
+22 │     def convert(value: bool) -> bool:
+   │                 ^^^^^^^^^^^
+   │                              ^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `convert`: parameter 1 type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:22:17
+   ┆    │
+   ┆ 17 │     def convert(value: this.Item) -> this.Item
+   ┆    │                 ──────────────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 22 │     def convert(value: bool) -> bool:
+   ┆    ╰╴                ━━━━━━━━━━━ expected `int32`, found `bool`
+   ┆
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `convert`: return type mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/signatures/main.ray:22:30
+   ┆    │
+   ┆ 17 │     def convert(value: this.Item) -> this.Item
+   ┆    │                                   ──────────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 22 │     def convert(value: bool) -> bool:
+   ┆    ╰╴                             ━━━━━━━ expected `int32`, found `bool`
+   ┆
+23 │         return value
+24 │
+25 │ eff Read[]:
+26 │     def read() -> int32
+27 │
+28 │ # OK: the signature of `call` is projected from `Args`, `Return` and `Effect`.
+29 │ inst ReadValue for core.Def[int32]:
+30 │     type Args = ()
+31 │     type Return = int32
+32 │     type Effect = Read
+33 │     def call(value: int32, a: ()) -> int32 \ Read:
+34 │         return value + Read.read()
+35 │
+36 │ def main() -> int32:
+37 │     return 0

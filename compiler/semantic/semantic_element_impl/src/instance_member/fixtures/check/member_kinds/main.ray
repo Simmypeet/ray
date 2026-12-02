@@ -1,0 +1,21 @@
+trait Shape[]:
+    type AsMethod
+    def asType() -> ()
+
+# ERROR: each member is implemented as the other kind of member.
+inst Swapped for Shape:
+    def AsMethod() -> ():
+        return ()
+    type asType = int32
+
+trait Contract[]:
+    type Value
+    type Effects: Effect
+
+# ERROR: the ascribed kinds differ from the trait's.
+inst WrongAscription for Contract:
+    type Value: Effect = int32
+    type Effects: Star = {}
+
+def main() -> int32:
+    return 0

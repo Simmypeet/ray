@@ -1,0 +1,65 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Shape[]:
+ 2 │     type AsMethod
+ 3 │     def asType() -> ()
+ 4 │
+ 5 │ # ERROR: each member is implemented as the other kind of member.
+ 6 │ inst Swapped for Shape:
+ 7 │     def AsMethod() -> ():
+   │         ^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `AsMethod`: member kind mismatch
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/member_kinds/main.ray:7:9
+   ┆   │
+   ┆ 2 │     type AsMethod
+   ┆   │          ──────── the corresponding trait declaration is here
+   ┆   ‡
+   ┆ 7 │     def AsMethod() -> ():
+   ┆   ╰╴        ━━━━━━━━ expected an implementation of trait type, found instance def
+   ┆
+ 8 │         return ()
+ 9 │     type asType = int32
+   │          ^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `asType`: member kind mismatch
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/member_kinds/main.ray:9:10
+   ┆   │
+   ┆ 3 │     def asType() -> ()
+   ┆   │         ────── the corresponding trait declaration is here
+   ┆   ‡
+   ┆ 9 │     type asType = int32
+   ┆   ╰╴         ━━━━━━ expected an implementation of trait def, found instance type
+   ┆
+10 │
+11 │ trait Contract[]:
+12 │     type Value
+13 │     type Effects: Effect
+14 │
+15 │ # ERROR: the ascribed kinds differ from the trait's.
+16 │ inst WrongAscription for Contract:
+17 │     type Value: Effect = int32
+   │               ^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Value`: associated type kind mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/member_kinds/main.ray:17:15
+   ┆    │
+   ┆ 12 │     type Value
+   ┆    │          ───── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 17 │     type Value: Effect = int32
+   ┆    ╰╴              ━━━━━━━━ expected a value type, found an effect row
+   ┆
+18 │     type Effects: Star = {}
+   │                 ^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `Effects`: associated type kind mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/member_kinds/main.ray:18:17
+   ┆    │
+   ┆ 13 │     type Effects: Effect
+   ┆    │          ─────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 18 │     type Effects: Star = {}
+   ┆    ╰╴                ━━━━━━ expected an effect row, found a value type
+   ┆
+19 │
+20 │ def main() -> int32:
+21 │     return 0

@@ -1,0 +1,87 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Read[t]:
+ 2 │     def read() -> t
+ 3 │
+ 4 │ eff Write[t]:
+ 5 │     def write(value: t)
+ 6 │
+ 7 │ struct Handler[e: Effect]:
+ 8 │     value: int32
+ 9 │
+10 │ trait Generic[]:
+11 │     def generic(value: b) -> ()
+12 │
+13 │ # ERROR: the implementation has no variable for the trait's `b`.
+14 │ inst Concrete for Generic:
+15 │     def generic(value: int32) -> ():
+   │         ^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `generic`: polymorphic variable count mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/discovered_variable_pairing/main.ray:15:9
+   ┆    │
+   ┆ 11 │     def generic(value: b) -> ()
+   ┆    │         ─────── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 15 │     def generic(value: int32) -> ():
+   ┆    ╰╴        ━━━━━━━ expected 1 polymorphic variables, found 0
+   ┆
+16 │         return ()
+17 │
+18 │ trait Swap[]:
+19 │     def swap(first: *a, second: *b) -> *b
+20 │
+21 │ # OK: the trait discovers its variables, so they pair by position even though
+22 │ # the implementation declares its own in another order: `a` is `x`, `b` is `y`.
+23 │ inst SwapExplicit for Swap:
+24 │     def swap[y, x](first: *x, second: *y) -> *y:
+25 │         return second
+26 │
+27 │ # ERROR: `x` already stands for the trait's `a`, so `b` has no counterpart.
+28 │ inst SwapMerged for Swap:
+29 │     def swap[x, y](first: *x, second: *x) -> *x:
+   │         ^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `swap`: polymorphic variable `b` has no counterpart
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/discovered_variable_pairing/main.ray:29:9
+   ┆    │
+   ┆ 19 │     def swap(first: *a, second: *b) -> *b
+   ┆    │                                  ─ the trait's variable occurs here
+   ┆    ‡
+   ┆ 29 │     def swap[x, y](first: *x, second: *x) -> *x:
+   ┆    │         ━━━━ no variable of this implementation's signature occurs where `b` occurs in the trait's
+   ┆    │
+   ┆    ╰ help: the implementation's variables correspond to the trait's by where they occur in the signature
+   ┆
+30 │         return second
+31 │
+32 │ trait Rows[]:
+33 │     def opened(handler: *Handler[Read[a] + Write[b]], value: *b) -> *b
+34 │
+35 │ # OK: effect labels are unordered, so `a` is `y` and `b` is `x`.
+36 │ inst RowsReordered for Rows:
+37 │     def opened(handler: *Handler[Write[x] + Read[y]], value: *x) -> *x:
+38 │         return value
+39 │
+40 │ trait Scoped[]:
+41 │     def both(handler: *Handler[Read[a] + Write[c] + Read[b]], value: *a) -> *a
+42 │
+43 │ # OK: labels of the same effect keep their order, so the first `Read` is
+44 │ # `Read[x]` and the second is `Read[y]`: `a` is `x`, `b` is `y` and `c` is `z`.
+45 │ inst ScopedLabels for Scoped:
+46 │     def both(handler: *Handler[Write[z] + Read[x] + Read[y]], value: *x) -> *x:
+47 │         return value
+48 │
+49 │ trait Container[]:
+50 │     type Item[t]
+51 │
+52 │ trait Project[]:
+53 │     def get(item: *d.Item[a]) given (d: Container) -> int32
+54 │
+55 │ # OK: `a` pairs with `x` through the projection's arguments.
+56 │ inst ProjectDiscovered for Project:
+57 │     def get(item: *d.Item[x]) given (d: Container) -> int32:
+58 │         return 0
+59 │
+60 │ def main() -> int32:
+61 │     return 0

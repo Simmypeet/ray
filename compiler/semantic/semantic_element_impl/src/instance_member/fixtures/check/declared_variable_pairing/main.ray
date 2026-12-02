@@ -1,0 +1,50 @@
+trait Choose[]:
+    def pick[a, b](first: *a, second: *b) -> *a
+
+# OK: both declare their type parameters, so they correspond in order: `a` is
+# `x` and `b` is `y`.
+inst Renamed for Choose:
+    def pick[x, y](first: *x, second: *y) -> *x:
+        return first
+
+# ERROR: both declare their type parameters, so they correspond in order, and
+# the swapped signature does not match.
+inst Reordered for Choose:
+    def pick[x, y](first: *y, second: *x) -> *y:
+        return first
+
+# OK: the trait's signature mentions all its variables, so an implementation
+# that discovers its variables pairs them by position: `a` is `q`, `b` is `p`.
+inst Discovered for Choose:
+    def pick(first: *q, second: *p) -> *q:
+        return first
+
+# ERROR: the implementation has a type where the trait has its variable `b`,
+# so `b` has no counterpart.
+inst Instantiated for Choose:
+    def pick(first: *x, second: *(y, int32)) -> *x:
+        return first
+
+trait Make[]:
+    def make[a, b](value: *a) -> *a
+
+# ERROR: the trait's `b` is not mentioned in its signature, so an
+# implementation that discovers its variables cannot pair it.
+inst MakeDiscovered for Make:
+    def make(value: *x) -> *x:
+        return value
+
+# OK: declaring the type parameters pairs them in order.
+inst MakeExplicit for Make:
+    def make[x, y](value: *x) -> *x:
+        return value
+
+trait Shape[]:
+    type Arity[b]
+
+# ERROR: an associated type declares its parameters, and this one has none.
+inst Flat for Shape:
+    type Arity = int32
+
+def main() -> int32:
+    return 0

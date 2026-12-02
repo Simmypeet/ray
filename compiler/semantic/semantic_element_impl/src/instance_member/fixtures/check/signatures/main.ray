@@ -1,0 +1,37 @@
+eff Logging:
+    def write()
+
+trait Contract[]:
+    def count(first: int32, second: bool) -> ()
+    def signature(first: int32, second: bool) -> int32 \ Logging
+
+# ERROR: each method differs from its trait method.
+inst BadContract for Contract:
+    def count(first: int32) -> ():
+        return ()
+    def signature(first: bool, second: int32) -> bool:
+        return true
+
+trait Convert[]:
+    type Item
+    def convert(value: this.Item) -> this.Item
+
+# ERROR: `this.Item` is `int32` in this instance.
+inst Wrong for Convert:
+    type Item = int32
+    def convert(value: bool) -> bool:
+        return value
+
+eff Read[]:
+    def read() -> int32
+
+# OK: the signature of `call` is projected from `Args`, `Return` and `Effect`.
+inst ReadValue for core.Def[int32]:
+    type Args = ()
+    type Return = int32
+    type Effect = Read
+    def call(value: int32, a: ()) -> int32 \ Read:
+        return value + Read.read()
+
+def main() -> int32:
+    return 0
