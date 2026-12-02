@@ -70,3 +70,24 @@ expression: snapshot
    ┆    ╰ help: `y` is only accessible within `main.geometry`; declare it with `pub` to make it public
    ┆
 30 │     return x + y + geometry.y_of(other)
+31 │
+32 │ # ERROR: a tuple index past the end, and one too large for `usize`.
+33 │ def tupleIndex() -> int32:
+34 │     let pair = (1, 2)
+35 │     let first = pair.2
+   │                 ^^^^
+   ┆ [error][typed_ast_builder::out_of_bounds_tuple_index]: tuple index 2 is out of bounds for tuple of length 2
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/postfix/fixtures/check/field_access/main.ray:35:17
+   ┆    │
+   ┆ 35 │     let first = pair.2
+   ┆    ╰╴                ━━━━
+   ┆
+36 │     let second = pair.18446744073709551616
+   │                  ^^^^
+   ┆ [error][typed_ast_builder::out_of_bounds_tuple_index]: tuple index is out of bounds for tuple of length 2
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/postfix/fixtures/check/field_access/main.ray:36:18
+   ┆    │
+   ┆ 36 │     let second = pair.18446744073709551616
+   ┆    ╰╴                 ━━━━
+   ┆
+37 │     return 0

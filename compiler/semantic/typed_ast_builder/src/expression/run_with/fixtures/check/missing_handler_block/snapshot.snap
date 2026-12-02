@@ -1,0 +1,31 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Operations:
+ 2 │     def operation() -> int32
+ 3 │
+ 4 │ # ERROR: a `with` missing its handler block fails to parse and still misses
+ 5 │ # every operation of the effect.
+ 6 │ def test() -> ():
+ 7 │     let handled = run:
+ 8 │         return 1
+ 9 │     with Operations
+   │          ^^^^^^^^^^
+   │                    ^
+   ┆ [error][typed_ast_builder::missing_effect_operation_handler]: missing handler for effect operation `main.Operations.operation`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/missing_handler_block/main.ray:9:10
+   ┆   │
+   ┆ 9 │     with Operations
+   ┆   ╰╴         ━━━━━━━━━━ add a handler for `main.Operations.operation`
+   ┆
+   ┆ [error][parser::unexpected_syntax]: unexpected new line, expected `.` punctuation, indentation block, or `[ ... ]` block
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/missing_handler_block/main.ray:9:20
+   ┆   │
+   ┆ 9 │       with Operations
+   ┆   │ ┏━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 10│ ┃
+   ┆   ╰╴┗━┛
+   ┆
+10 │
+11 │     return ()

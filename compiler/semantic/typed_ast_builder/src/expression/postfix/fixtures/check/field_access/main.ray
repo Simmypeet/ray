@@ -28,3 +28,10 @@ def main() -> int32:
     let y = point.y
     let other = geometry.Point { x = 3, y = 4 }
     return x + y + geometry.y_of(other)
+
+# ERROR: a tuple index past the end, and one too large for `usize`.
+def tupleIndex() -> int32:
+    let pair = (1, 2)
+    let first = pair.2
+    let second = pair.18446744073709551616
+    return 0
