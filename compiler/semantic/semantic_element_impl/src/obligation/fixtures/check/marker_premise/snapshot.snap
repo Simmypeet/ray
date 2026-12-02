@@ -1,0 +1,45 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A marker goal that fails because a premise of an explicit implementation
+ 2 │ # fails, reported in a signature.
+ 3 │
+ 4 │ marker Send
+ 5 │
+ 6 │ struct Secret:
+ 7 │     value: int32
+ 8 │
+ 9 │ impl !Send for Secret
+10 │
+11 │ struct Box[t]:
+12 │     value: *t
+13 │
+14 │ impl[t] Send for Box[t] where (t: Send)
+15 │
+16 │ struct Guarded[t] where (t: Send):
+17 │     value: t
+18 │
+19 │ # ERROR: the signature names `Guarded[Box[Secret]]`, whose where clause fails.
+20 │ def signature(value: Guarded[Box[Secret]]) -> int32:
+   │                      ^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: `Box[Secret]` does not satisfy marker `main.Send`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/obligation/fixtures/check/marker_premise/main.ray:20:22
+   ┆    │
+   ┆ 20 │ def signature(value: Guarded[Box[Secret]]) -> int32:
+   ┆    ╰╴                     ━━━━━━━━━━━━━━━━━━━━ required by the where clause of `main.Guarded`
+   ┆ [note]: `Box[Secret]: main.Send` holds only if `Secret: main.Send`, by this implementation
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/obligation/fixtures/check/marker_premise/main.ray:14:1
+   ┆    │
+   ┆ 14 │ impl[t] Send for Box[t] where (t: Send)
+   ┆    ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ┆ [note]: `Secret` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/semantic_element_impl/src/obligation/fixtures/check/marker_premise/main.ray:9:1
+   ┆   │
+   ┆ 9 │ impl !Send for Secret
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+21 │     return 0
+22 │
+23 │ def main() -> int32:
+24 │     return 0
