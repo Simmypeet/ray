@@ -1,0 +1,95 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Container[]:
+ 2 │     type Item
+ 3 │     def identity(value: this.Item) -> this.Item
+ 4 │
+ 5 │ inst Concrete for Container:
+ 6 │     type Item = int32
+ 7 │     def identity(value: int32) -> int32:
+ 8 │         return value
+ 9 │
+10 │ trait Holder[]:
+11 │     type Item
+12 │
+13 │ inst WrongMember for Holder:
+14 │     type Item = this.Item
+   │                 ^^^^
+   ┆ [error][resolution::invalid_this_path]: `this` is only valid within a trait body
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:14:17
+   ┆    │
+   ┆ 14 │     type Item = this.Item
+   ┆    ╰╴                ━━━━
+   ┆
+15 │
+16 │ inst WrongHead for this:
+   │                    ^^^^
+   ┆ [error][resolution::invalid_this_path]: `this` is only valid within a trait body
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:16:20
+   ┆    │
+   ┆ 16 │ inst WrongHead for this:
+   ┆    ╰╴                   ━━━━
+   ┆
+17 │     type Item = int32
+18 │
+19 │ def named(value: Container.Item) -> int32:
+   │                  ^^^^^^^^^^^^^^
+   ┆ [error][resolution::named_trait_type_projection]: an associated type requires an instance dictionary, not a named trait
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:19:18
+   ┆    │
+   ┆ 19 │ def named(value: Container.Item) -> int32:
+   ┆    ╰╴                 ━━━━━━━━━━━━━━
+   ┆
+20 │     return 0
+21 │
+22 │ def missing(value: Concrete.Missing) -> int32:
+   │                             ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:22:29
+   ┆    │
+   ┆ 22 │ def missing(value: Concrete.Missing) -> int32:
+   ┆    ╰╴                            ━━━━━━━ symbol `Missing` is not found
+   ┆
+23 │     return 0
+24 │
+25 │ def method(value: Concrete.identity) -> int32:
+   │                   ^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:25:19
+   ┆    │
+   ┆ 25 │ def method(value: Concrete.identity) -> int32:
+   ┆    ╰╴                  ━━━━━━━━━━━━━━━━━
+   ┆
+26 │     return 0
+27 │
+28 │ def bare(value: Concrete) -> int32:
+   │                 ^^^^^^^^
+   ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:28:17
+   ┆    │
+   ┆ 28 │ def bare(value: Concrete) -> int32:
+   ┆    ╰╴                ━━━━━━━━
+   ┆
+29 │     return 0
+30 │
+31 │ def dictionary(value: dict) given (dict: Container) -> int32:
+   │                       ^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:31:23
+   ┆    │
+   ┆ 31 │ def dictionary(value: dict) given (dict: Container) -> int32:
+   ┆    ╰╴                      ━━━━ expected a value type, found an instance
+   ┆
+32 │     return 0
+33 │
+34 │ def main() -> int32:
+35 │     return Concrete.Item()
+   │            ^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::symbol_not_callable]: symbol `instance type main.Concrete.Item` is not callable
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:35:12
+   ┆    │
+   ┆ 35 │     return Concrete.Item()
+   ┆    ╰╴           ━━━━━━━━━━━━━
+   ┆

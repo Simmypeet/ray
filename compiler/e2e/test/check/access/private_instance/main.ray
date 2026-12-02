@@ -20,5 +20,4 @@ def main() -> int32:
     let number: int32 = 1
     let boolean = Describe.describe(true)
     let int = Describe.describe(number)
-    let explicit = numbers.DescribeInt.describe(number)
-    return boolean + int + explicit + numbers.describe_int(number)
+    return boolean + int + numbers.describe_int(number)

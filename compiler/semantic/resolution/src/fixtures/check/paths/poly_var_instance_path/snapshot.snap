@@ -1,0 +1,22 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Eq[a]:
+ 2 │     def equals(lhs: &'x a, rhs: &'y a) -> bool
+ 3 │
+ 4 │ inst EqInt for Eq[int32]:
+ 5 │     def equals(lhs: &'x int32, rhs: &'y int32) -> bool:
+ 6 │         return lhs.* == rhs.*
+ 7 │
+ 8 │ def equalsSelf(value: &a) given (equality: Eq[a]) -> bool:
+ 9 │     return equality.equals(value, value)
+10 │
+11 │ def concreteEquals(lhs: &int32, rhs: &int32) -> bool:
+12 │     return EqInt.equals(lhs, rhs)
+13 │
+14 │ def traitEquals(lhs: &int32, rhs: &int32) -> bool:
+15 │     return Eq[int32].equals(lhs, rhs)
+16 │
+17 │ def main() -> int32:
+18 │     return 0

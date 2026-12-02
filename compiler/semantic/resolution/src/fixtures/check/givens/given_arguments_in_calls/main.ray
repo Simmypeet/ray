@@ -1,0 +1,55 @@
+trait Eq[a]:
+    def equals(lhs: a, rhs: a) -> bool
+
+trait Ord[a]:
+    def less(lhs: a, rhs: a) -> bool
+
+inst EqInt for Eq[int32]:
+    def equals(lhs: int32, rhs: int32) -> bool:
+        return lhs == rhs
+
+inst EqBool for Eq[bool]:
+    def equals(lhs: bool, rhs: bool) -> bool:
+        return lhs == rhs
+
+inst OrdBool for Ord[bool]:
+    def less(lhs: bool, rhs: bool) -> bool:
+        return false
+
+def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+    return true
+
+# ERROR: an instance of another trait.
+def wrongTrait(value: int32) -> bool:
+    return accepts[given OrdBool](value)
+
+# ERROR: a given of another trait.
+def wrongPolyVar(value: a) given (ordering: Ord[a], drop: core.Drop[a]) -> bool:
+    return accepts[given ordering](value)
+
+def valid(value: int32) -> bool:
+    return accepts[given EqInt](value)
+
+def validPolyVar(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+    return accepts[given equality](value)
+
+trait Member[a]:
+    def check() given (equality: Eq[a]) -> bool
+
+inst IntMember for Member[int32]:
+    def check() given (equality: Eq[int32]) -> bool:
+        return true
+
+def validInstanceMember() -> bool:
+    return IntMember.check[given EqInt]()
+
+# ERROR: the instance fixes the required trait to `Eq[int32]`.
+def invalidInstanceMember() -> bool:
+    return IntMember.check[given EqBool]()
+
+def validPolyVarMember() given (member: Member[int32]) -> bool:
+    return member.check[given EqInt]()
+
+# ERROR: so does the given's trait.
+def invalidPolyVarMember() given (member: Member[int32]) -> bool:
+    return member.check[given EqBool]()

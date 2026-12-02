@@ -1,0 +1,67 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Ref['a, t]:
+ 2 │     value: &'a t
+ 3 │
+ 4 │ # ERROR: structs must declare their lifetimes.
+ 5 │ struct Undeclared:
+ 6 │     value: &'a int32
+   │             ^^
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'a`
+   ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/lifetimes/lifetime_resolution/main.ray:6:13
+   ┆   │
+   ┆ 6 │     value: &'a int32
+   ┆   │             ━━ lifetime `'a` is not declared
+   ┆   │
+   ┆   ╰ help: a `def` without a type-parameter list introduces the lifetimes its parameter types mention; every other declaration must declare its lifetimes
+   ┆
+ 7 │
+ 8 │ # ERROR: a lifetime is expected, not a type.
+ 9 │ def kindMismatch(reference: Ref[int32, int32]) -> ():
+   │                                 ^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/lifetimes/lifetime_resolution/main.ray:9:33
+   ┆   │
+   ┆ 9 │ def kindMismatch(reference: Ref[int32, int32]) -> ():
+   ┆   ╰╴                                ━━━━━ expected a lifetime, found a value type
+   ┆
+10 │     return ()
+11 │
+12 │ # ERROR: a `def` introduces only the lifetimes its parameter types mention.
+13 │ def returnOnly() -> &'b int32:
+   │                      ^^
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'b`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/lifetimes/lifetime_resolution/main.ray:13:22
+   ┆    │
+   ┆ 13 │ def returnOnly() -> &'b int32:
+   ┆    │                      ━━ lifetime `'b` is not declared
+   ┆    │
+   ┆    ╰ help: a `def` without a type-parameter list introduces the lifetimes its parameter types mention; every other declaration must declare its lifetimes
+   ┆
+14 │     return returnOnly()
+15 │
+16 │ # OK: `'a` is introduced by the parameter, and `'static` is always declared.
+17 │ def introduced(reference: &'a int32, other: &'static int32) -> &'a int32:
+18 │     return reference
+19 │
+20 │ # OK: outlives predicates resolve their lifetimes.
+21 │ def outlives(first: &'a int32, second: &'b int32) -> () where ('a: 'b, int32: 'a):
+22 │     return ()
+23 │
+24 │ # ERROR: `'c` is not declared.
+25 │ def undeclaredOutlives(first: &'a int32) -> () where ('a: 'c):
+   │                                                           ^^
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'c`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/lifetimes/lifetime_resolution/main.ray:25:59
+   ┆    │
+   ┆ 25 │ def undeclaredOutlives(first: &'a int32) -> () where ('a: 'c):
+   ┆    │                                                           ━━ lifetime `'c` is not declared
+   ┆    │
+   ┆    ╰ help: a `def` without a type-parameter list introduces the lifetimes its parameter types mention; every other declaration must declare its lifetimes
+   ┆
+26 │     return ()
+27 │
+28 │ def main() -> ():
+29 │     return ()

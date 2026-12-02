@@ -1,0 +1,21 @@
+pub trait Describe[t]:
+    pub def describe(value: t) -> int32
+
+
+module numbers:
+    inst DescribeInt for super.Describe[int32]:
+        def describe(value: int32) -> int32:
+            return value
+
+    pub inst DescribeBool for super.Describe[bool]:
+        def describe(value: bool) -> int32:
+            return if value: 1 else: 0
+
+
+def main() -> int32:
+    # ERROR: a private instance is not accessible by path outside its module.
+    let explicit = numbers.DescribeInt.describe(1)
+
+    # OK: a public one is.
+    let public = numbers.DescribeBool.describe(true)
+    return explicit + public

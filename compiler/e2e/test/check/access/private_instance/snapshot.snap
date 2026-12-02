@@ -31,17 +31,4 @@ expression: snapshot
    ┆ 22 │     let int = Describe.describe(number)
    ┆    ╰╴              ━━━━━━━━━━━━━━━━━
    ┆
-23 │     let explicit = numbers.DescribeInt.describe(number)
-   │                            ^^^^^^^^^^^
-   ┆ [error][resolution::inaccessible_symbol]: instance `DescribeInt` is not accessible here
-   ┆    ╭▸ compiler/e2e/test/check/access/private_instance/main.ray:23:28
-   ┆    │
-   ┆  7 │     inst DescribeInt for super.Describe[int32]:
-   ┆    │          ─────────── `DescribeInt` is declared here
-   ┆    ‡
-   ┆ 23 │     let explicit = numbers.DescribeInt.describe(number)
-   ┆    │                            ━━━━━━━━━━━ `DescribeInt` is not accessible here
-   ┆    │
-   ┆    ╰ help: `DescribeInt` is only accessible within `main.numbers`; declare it with `pub` to make it public
-   ┆
-24 │     return boolean + int + explicit + numbers.describe_int(number)
+23 │     return boolean + int + numbers.describe_int(number)

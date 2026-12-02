@@ -1,0 +1,26 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+1 │ def value() -> ():
+2 │     return ()
+3 │
+4 │ def invalid() -> () \ value:
+  │                       ^^^^^
+  ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
+  ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/function_effect_row/main.ray:4:23
+  ┆   │
+  ┆ 4 │ def invalid() -> () \ value:
+  ┆   ╰╴                      ━━━━━
+  ┆
+5 │     return ()
+6 │
+7 │ def invalidClosure(callback: def() -> () \ value) -> ():
+  │                                            ^^^^^
+  ┆ [error][resolution::expected_value_type]: expected a value type or an associated type projection
+  ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/effects/function_effect_row/main.ray:7:44
+  ┆   │
+  ┆ 7 │ def invalidClosure(callback: def() -> () \ value) -> ():
+  ┆   ╰╴                                           ━━━━━
+  ┆
+8 │     return ()

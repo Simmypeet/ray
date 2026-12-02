@@ -1,7 +1,0 @@
-eff InvalidOperation:
-    def apply(fn: def(int32) -> int32) -> int32
-
-extern def foreign(fn: def(int32) -> int32) -> int32
-
-def main() -> int32:
-    return 0

@@ -1,0 +1,87 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Eq[a]:
+ 2 │     def equals(lhs: a, rhs: a) -> bool
+ 3 │
+ 4 │ trait Ord[a]:
+ 5 │     def less(lhs: a, rhs: a) -> bool
+ 6 │
+ 7 │ inst EqInt for Eq[int32]:
+ 8 │     def equals(lhs: int32, rhs: int32) -> bool:
+ 9 │         return lhs == rhs
+10 │
+11 │ inst EqBool for Eq[bool]:
+12 │     def equals(lhs: bool, rhs: bool) -> bool:
+13 │         return lhs == rhs
+14 │
+15 │ inst OrdBool for Ord[bool]:
+16 │     def less(lhs: bool, rhs: bool) -> bool:
+17 │         return false
+18 │
+19 │ def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+20 │     return true
+21 │
+22 │ # ERROR: an instance of another trait.
+23 │ def wrongTrait(value: int32) -> bool:
+24 │     return accepts[given OrdBool](value)
+   │                          ^^^^^^^
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.OrdBool` does not implement `main.Eq[int32]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/givens/given_arguments_in_calls/main.ray:24:26
+   ┆    │
+   ┆ 24 │     return accepts[given OrdBool](value)
+   ┆    ╰╴                         ━━━━━━━
+   ┆
+25 │
+26 │ # ERROR: a given of another trait.
+27 │ def wrongPolyVar(value: a) given (ordering: Ord[a], drop: core.Drop[a]) -> bool:
+28 │     return accepts[given ordering](value)
+   │                          ^^^^^^^^
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `ordering` does not implement `main.Eq[a]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/givens/given_arguments_in_calls/main.ray:28:26
+   ┆    │
+   ┆ 28 │     return accepts[given ordering](value)
+   ┆    ╰╴                         ━━━━━━━━
+   ┆
+29 │
+30 │ def valid(value: int32) -> bool:
+31 │     return accepts[given EqInt](value)
+32 │
+33 │ def validPolyVar(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+34 │     return accepts[given equality](value)
+35 │
+36 │ trait Member[a]:
+37 │     def check() given (equality: Eq[a]) -> bool
+38 │
+39 │ inst IntMember for Member[int32]:
+40 │     def check() given (equality: Eq[int32]) -> bool:
+41 │         return true
+42 │
+43 │ def validInstanceMember() -> bool:
+44 │     return IntMember.check[given EqInt]()
+45 │
+46 │ # ERROR: the instance fixes the required trait to `Eq[int32]`.
+47 │ def invalidInstanceMember() -> bool:
+48 │     return IntMember.check[given EqBool]()
+   │                                  ^^^^^^
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/givens/given_arguments_in_calls/main.ray:48:34
+   ┆    │
+   ┆ 48 │     return IntMember.check[given EqBool]()
+   ┆    ╰╴                                 ━━━━━━
+   ┆
+49 │
+50 │ def validPolyVarMember() given (member: Member[int32]) -> bool:
+51 │     return member.check[given EqInt]()
+52 │
+53 │ # ERROR: so does the given's trait.
+54 │ def invalidPolyVarMember() given (member: Member[int32]) -> bool:
+55 │     return member.check[given EqBool]()
+   │                               ^^^^^^
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/givens/given_arguments_in_calls/main.ray:55:31
+   ┆    │
+   ┆ 55 │     return member.check[given EqBool]()
+   ┆    ╰╴                              ━━━━━━
+   ┆

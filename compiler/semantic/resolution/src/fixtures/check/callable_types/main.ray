@@ -1,0 +1,27 @@
+# Callable syntax is only a complete parameter type of an ordinary definition.
+
+# OK: an ordinary definition.
+def ordinary(fn: def(int32) -> int32) -> int32:
+    return fn(1)
+
+# ERROR: a trait method.
+trait InvalidContract[t]:
+    def invoke(fn: def(int32) -> int32) -> int32
+
+trait Contract[t]:
+    def invoke(fn: int32) -> int32
+
+# ERROR: an instance method.
+inst InvalidImplementation for Contract[int32]:
+    def invoke(fn: def(int32) -> int32) -> int32:
+        return 0
+
+# ERROR: an effect operation.
+eff InvalidOperation:
+    def apply(fn: def(int32) -> int32) -> int32
+
+# ERROR: an extern definition.
+extern def foreign(fn: def(int32) -> int32) -> int32
+
+def main() -> int32:
+    return 0

@@ -1,0 +1,79 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Contract[]:
+ 2 │     type Value
+ 3 │     type Effects: Effect
+ 4 │
+ 5 │ inst WrongEffect for Contract:
+ 6 │     type Value = int32
+ 7 │     type Effects = int32
+   │                    ^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:7:20
+   ┆   │
+   ┆ 7 │     type Effects = int32
+   ┆   ╰╴                   ━━━━━ expected an effect row, found a value type
+   ┆
+ 8 │
+ 9 │ inst Valid for Contract:
+10 │     type Value = int32
+11 │     type Effects = {}
+12 │
+13 │ trait RequiresEffect[e: Effect]:
+14 │     type Value
+15 │
+16 │ inst BadArgument for RequiresEffect[Valid.Value]:
+   │                                     ^^^^^^^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:16:37
+   ┆    │
+   ┆ 16 │ inst BadArgument for RequiresEffect[Valid.Value]:
+   ┆    ╰╴                                    ━━━━━━━━━━━ expected an effect row, found a value type
+   ┆
+17 │     type Value = int32
+18 │
+19 │ def wrongValue(value: Valid.Effects) -> int32:
+   │                       ^^^^^^^^^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:19:23
+   ┆    │
+   ┆ 19 │ def wrongValue(value: Valid.Effects) -> int32:
+   ┆    ╰╴                      ━━━━━━━━━━━━━ expected a value type, found an effect row
+   ┆
+20 │     return 0
+21 │
+22 │ def wrongEffect(callback: def() -> int32 \ Valid.Value) -> int32:
+   │                                            ^^^^^^^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:22:44
+   ┆    │
+   ┆ 22 │ def wrongEffect(callback: def() -> int32 \ Valid.Value) -> int32:
+   ┆    ╰╴                                           ━━━━━━━━━━━ expected an effect row, found a value type
+   ┆
+23 │     return 0
+24 │
+25 │ def wrongEquality() given (i: Contract) -> int32 where (i.Effects = int32):
+   │                                                                     ^^^^^
+   ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:25:69
+   ┆    │
+   ┆ 25 │ def wrongEquality() given (i: Contract) -> int32 where (i.Effects = int32):
+   ┆    ╰╴                                                                    ━━━━━ expected an effect row, found a value type
+   ┆
+26 │     return 0
+27 │
+28 │ # Failed effect arguments should emit only the lookup error, not a kind mismatch.
+29 │ inst MissingEffectArgument for RequiresEffect[Missing.Effects]:
+   │                                               ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:29:47
+   ┆    │
+   ┆ 29 │ inst MissingEffectArgument for RequiresEffect[Missing.Effects]:
+   ┆    ╰╴                                              ━━━━━━━ symbol `Missing` is not found
+   ┆
+30 │     type Value = int32
+31 │
+32 │ def main() -> int32:
+33 │     return 0

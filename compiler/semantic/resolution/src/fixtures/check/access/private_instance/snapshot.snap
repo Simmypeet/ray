@@ -1,0 +1,37 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ pub trait Describe[t]:
+ 2 │     pub def describe(value: t) -> int32
+ 3 │
+ 4 │
+ 5 │ module numbers:
+ 6 │     inst DescribeInt for super.Describe[int32]:
+ 7 │         def describe(value: int32) -> int32:
+ 8 │             return value
+ 9 │
+10 │     pub inst DescribeBool for super.Describe[bool]:
+11 │         def describe(value: bool) -> int32:
+12 │             return if value: 1 else: 0
+13 │
+14 │
+15 │ def main() -> int32:
+16 │     # ERROR: a private instance is not accessible by path outside its module.
+17 │     let explicit = numbers.DescribeInt.describe(1)
+   │                            ^^^^^^^^^^^
+   ┆ [error][resolution::inaccessible_symbol]: instance `DescribeInt` is not accessible here
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/access/private_instance/main.ray:17:28
+   ┆    │
+   ┆  6 │     inst DescribeInt for super.Describe[int32]:
+   ┆    │          ─────────── `DescribeInt` is declared here
+   ┆    ‡
+   ┆ 17 │     let explicit = numbers.DescribeInt.describe(1)
+   ┆    │                            ━━━━━━━━━━━ `DescribeInt` is not accessible here
+   ┆    │
+   ┆    ╰ help: `DescribeInt` is only accessible within `main.numbers`; declare it with `pub` to make it public
+   ┆
+18 │
+19 │     # OK: a public one is.
+20 │     let public = numbers.DescribeBool.describe(true)
+21 │     return explicit + public

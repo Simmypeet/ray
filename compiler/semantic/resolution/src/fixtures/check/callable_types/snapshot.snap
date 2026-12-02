@@ -1,0 +1,59 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Callable syntax is only a complete parameter type of an ordinary definition.
+ 2 │
+ 3 │ # OK: an ordinary definition.
+ 4 │ def ordinary(fn: def(int32) -> int32) -> int32:
+ 5 │     return fn(1)
+ 6 │
+ 7 │ # ERROR: a trait method.
+ 8 │ trait InvalidContract[t]:
+ 9 │     def invoke(fn: def(int32) -> int32) -> int32
+   │                    ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::unsupported_callable_type]: callable syntax is only supported as a complete parameter type on ordinary definitions
+   ┆   ╭▸ compiler/semantic/resolution/src/fixtures/check/callable_types/main.ray:9:20
+   ┆   │
+   ┆ 9 │     def invoke(fn: def(int32) -> int32) -> int32
+   ┆   ╰╴                   ━━━━━━━━━━━━━━━━━━━
+   ┆
+10 │
+11 │ trait Contract[t]:
+12 │     def invoke(fn: int32) -> int32
+13 │
+14 │ # ERROR: an instance method.
+15 │ inst InvalidImplementation for Contract[int32]:
+16 │     def invoke(fn: def(int32) -> int32) -> int32:
+   │                    ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::unsupported_callable_type]: callable syntax is only supported as a complete parameter type on ordinary definitions
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/callable_types/main.ray:16:20
+   ┆    │
+   ┆ 16 │     def invoke(fn: def(int32) -> int32) -> int32:
+   ┆    ╰╴                   ━━━━━━━━━━━━━━━━━━━
+   ┆
+17 │         return 0
+18 │
+19 │ # ERROR: an effect operation.
+20 │ eff InvalidOperation:
+21 │     def apply(fn: def(int32) -> int32) -> int32
+   │                   ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::unsupported_callable_type]: callable syntax is only supported as a complete parameter type on ordinary definitions
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/callable_types/main.ray:21:19
+   ┆    │
+   ┆ 21 │     def apply(fn: def(int32) -> int32) -> int32
+   ┆    ╰╴                  ━━━━━━━━━━━━━━━━━━━
+   ┆
+22 │
+23 │ # ERROR: an extern definition.
+24 │ extern def foreign(fn: def(int32) -> int32) -> int32
+   │                        ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::unsupported_callable_type]: callable syntax is only supported as a complete parameter type on ordinary definitions
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/callable_types/main.ray:24:24
+   ┆    │
+   ┆ 24 │ extern def foreign(fn: def(int32) -> int32) -> int32
+   ┆    ╰╴                       ━━━━━━━━━━━━━━━━━━━
+   ┆
+25 │
+26 │ def main() -> int32:
+27 │     return 0

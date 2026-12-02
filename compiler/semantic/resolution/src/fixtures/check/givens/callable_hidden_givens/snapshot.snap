@@ -1,0 +1,23 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ inst Integer for core.Def[int32]:
+ 2 │     type Args = ()
+ 3 │     type Return = int32
+ 4 │     type Effect = {}
+ 5 │     def call(fn: int32, args: ()) -> int32:
+ 6 │         return fn
+ 7 │
+ 8 │ def invoke(fn: def() -> int32) -> int32:
+ 9 │     return fn()
+10 │
+11 │ def main() -> int32:
+12 │     return invoke[given Integer](42)
+   │                         ^^^^^^^
+   ┆ [error][resolution::too_many_given_arguments]: only 0 explicit given arguments are accepted
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/givens/callable_hidden_givens/main.ray:12:25
+   ┆    │
+   ┆ 12 │     return invoke[given Integer](42)
+   ┆    ╰╴                        ━━━━━━━
+   ┆
