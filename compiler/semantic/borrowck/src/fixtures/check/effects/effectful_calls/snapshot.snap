@@ -1,0 +1,184 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Source['a]:
+ 5 │     def get() -> &'a int32
+ 6 │
+ 7 │
+ 8 │ def putsParameter['a](x: &'a int32) -> () \ Sink['a]:
+ 9 │     # OK: the handler of `Sink['a]` takes a `&'a int32`.
+10 │     Sink.put(x)
+11 │
+12 │
+13 │ def getsReference['a]() -> &'a int32 \ Source['a]:
+14 │     # OK: the handler of `Source['a]` gives back a `&'a int32`.
+15 │     return Source.get()
+16 │
+17 │
+18 │ def callsWithParameter['a](x: &'a int32) -> () \ Sink['a]:
+19 │     # OK: the callee performs `Sink['a]`, which is the effect of this
+20 │     # function.
+21 │     putsParameter(x)
+22 │
+23 │
+24 │ def callsWithLocal['a]() -> () \ Sink['a]:
+25 │     let x = 1
+26 │     # ERROR: the callee passes the reference on to the handler of `Sink['a]`.
+27 │     putsParameter(x.&)
+   │                   ^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/effectful_calls/main.ray:27:19
+   ┆    │
+   ┆ 25 │     let x = 1
+   ┆    │         ─ this variable goes out of scope while it is still borrowed
+   ┆ 26 │     # ERROR: the callee passes the reference on to the handler of `Sink['a]`.
+   ┆ 27 │     putsParameter(x.&)
+   ┆    ╰╴                  ━━━ borrowed value does not live long enough
+   ┆
+28 │
+29 │
+30 │ def callsUnrelated['a, 'b](x: &'a int32) -> () \ Sink['b]:
+31 │     # ERROR: the callee performs `Sink` with the lifetime of its argument,
+32 │     # and nothing states `'a: 'b`.
+33 │     putsParameter(x)
+   │     ^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/effectful_calls/main.ray:33:5
+   ┆    │
+   ┆ 33 │     putsParameter(x)
+   ┆    │     ━━━━━━━━━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+34 │
+35 │
+36 │ def callsOutlived['a, 'b](x: &'a int32) -> () \ Sink['b] where ('a: 'b):
+37 │     # OK: the where clause states `'a: 'b`.
+38 │     putsParameter(x)
+39 │
+40 │
+41 │ def callsAmongOthers['a, 'b](x: &'a int32) -> &'b int32 \ Source['b] + Sink['a]:
+42 │     # OK: each callee performs a part of the effect of this function.
+43 │     putsParameter(x)
+44 │     return getsReference()
+45 │
+46 │
+47 │ def callsAmongOthersUnrelated['a, 'b](x: &'a int32) -> &'a int32 \ Source['b] + Sink['b]:
+48 │     # ERROR: `Sink['b]` takes a `&'b int32`, and nothing states `'a: 'b`.
+49 │     putsParameter(x)
+   │     ^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/effectful_calls/main.ray:49:5
+   ┆    │
+   ┆ 49 │     putsParameter(x)
+   ┆    │     ━━━━━━━━━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+50 │     # ERROR: `Source['b]` gives back a `&'b int32`, and nothing states
+51 │     # `'b: 'a`.
+52 │     return getsReference()
+   │            ^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/effectful_calls/main.ray:52:12
+   ┆    │
+   ┆ 52 │     return getsReference()
+   ┆    │            ━━━━━━━━━━━━━━━ this requires `'b` to outlive `'a`
+   ┆    │
+   ┆    ╰ help: consider adding `'b: 'a` to the where clause
+   ┆
+53 │
+54 │
+55 │ def callsCallback['a](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['a]:
+56 │     # OK: the callback performs the effect of this function.
+57 │     callback(x)
+58 │
+59 │
+60 │ def callsCallbackUnrelated['a, 'b](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['b]:
+61 │     # ERROR: the callback performs `Sink['a]`, and nothing states `'a: 'b`.
+62 │     callback(x)
+   │     ^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/effectful_calls/main.ray:62:5
+   ┆    │
+   ┆ 62 │     callback(x)
+   ┆    │     ━━━━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+63 │
+64 │
+65 │ def main():
+66 │     pass
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Source['a]:
+ 5 │     def get() -> &'a int32
+ 6 │
+ 7 │
+ 8 │ def putsParameter['a](x: &'a int32) -> () \ Sink['a]:
+ 9 │     # OK: the handler of `Sink['a]` takes a `&'a int32`.
+10 │     Sink.put(x)
+11 │
+12 │
+13 │ def getsReference['a]() -> &'a int32 \ Source['a]:
+14 │     # OK: the handler of `Source['a]` gives back a `&'a int32`.
+15 │     return Source.get()
+16 │
+17 │
+18 │ def callsWithParameter['a](x: &'a int32) -> () \ Sink['a]:
+19 │     # OK: the callee performs `Sink['a]`, which is the effect of this
+20 │     # function.
+21 │     putsParameter(x)
+22 │
+23 │
+24 │ def callsWithLocal['a]() -> () \ Sink['a]:
+25 │     let x = 1
+26 │     # ERROR: the callee passes the reference on to the handler of `Sink['a]`.
+27 │     putsParameter(x.&)
+28 │
+29 │
+30 │ def callsUnrelated['a, 'b](x: &'a int32) -> () \ Sink['b]:
+31 │     # ERROR: the callee performs `Sink` with the lifetime of its argument,
+32 │     # and nothing states `'a: 'b`.
+33 │     putsParameter(x)
+34 │
+35 │
+36 │ def callsOutlived['a, 'b](x: &'a int32) -> () \ Sink['b] where ('a: 'b):
+37 │     # OK: the where clause states `'a: 'b`.
+38 │     putsParameter(x)
+39 │
+40 │
+41 │ def callsAmongOthers['a, 'b](x: &'a int32) -> &'b int32 \ Source['b] + Sink['a]:
+42 │     # OK: each callee performs a part of the effect of this function.
+43 │     putsParameter(x)
+44 │     return getsReference()
+45 │
+46 │
+47 │ def callsAmongOthersUnrelated['a, 'b](x: &'a int32) -> &'a int32 \ Source['b] + Sink['b]:
+48 │     # ERROR: `Sink['b]` takes a `&'b int32`, and nothing states `'a: 'b`.
+49 │     putsParameter(x)
+50 │     # ERROR: `Source['b]` gives back a `&'b int32`, and nothing states
+51 │     # `'b: 'a`.
+52 │     return getsReference()
+53 │
+54 │
+55 │ def callsCallback['a](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['a]:
+56 │     # OK: the callback performs the effect of this function.
+57 │     callback(x)
+58 │
+59 │
+60 │ def callsCallbackUnrelated['a, 'b](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['b]:
+61 │     # ERROR: the callback performs `Sink['a]`, and nothing states `'a: 'b`.
+62 │     callback(x)
+63 │
+64 │
+65 │ def main():
+66 │     pass

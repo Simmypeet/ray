@@ -1,0 +1,57 @@
+def capture() -> int32:
+    let mut value = 32
+    let mut other = 0
+
+    # The closure holds the borrow of its capture for as long as it is live.
+    let address = () -> value.&
+    other = 1           # <-- Expect NO error here: `other` is not captured.
+    value = 42          # <-- Expect an error here: `address` borrows `value`.
+    let read = address().*
+
+    value = 42          # <-- Expect NO error here: `address` is not used again.
+    return read + other
+
+
+def nestedCapture() -> int32:
+    let mut value = 32
+
+    # Both inner closures borrow `value` and live in the same tuple, so the
+    # mutable borrow of the writer conflicts with the borrow of the reader.
+    let outer = () -> (() -> value, () -> value = 42)
+    let callbacks = outer()
+    callbacks.1()
+    return callbacks.0()
+
+
+def result() -> int32:
+    let mut value = 32
+
+    # The result of the closure is a reborrow of its capture, so it keeps the
+    # borrow of `value` once the closure itself is no longer used.
+    let address = () -> value.&
+    let p = address()
+    value = 42          # <-- Expect an error here: `p` borrows `value`.
+    let read = p.*
+
+    # Only the first argument is given back.
+    let first = (kept, dropped) -> kept
+    let mut x = 1
+    let mut y = 2
+    let q = first(x.&, y.&)
+    y = 3               # <-- Expect NO error here: `q` did not come from `y.&`.
+    x = 3               # <-- Expect an error here: `q` came from `x.&`.
+    let kept = q.*
+
+    # The closure stores its argument in `r`, which is used after `b` is gone.
+    let a = 1
+    let mut r = a.&
+    let assign = (shorter) -> r = shorter
+    if true:
+        let b = 2
+        assign(b.&)     # <-- Expect an error here: `r` is used after `b`.
+
+    return read + kept + r.*
+
+
+def main() -> int32:
+    return capture() + nestedCapture() + result()

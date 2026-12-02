@@ -1,0 +1,66 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ def identity(x: &'a mut int32) -> &'a mut int32:
+ 2 │     return x
+ 3 │
+ 4 │ # A dereferenced call result is held in a temporary, which goes out of scope
+ 5 │ # at the end of the statement. Only the pointer is stored there: the memory it
+ 6 │ # points to is not part of the temporary.
+ 7 │
+ 8 │ def reborrowPastStatement():
+ 9 │     let mut x = 1
+10 │     # OK: `unique` borrows the memory behind the temporary pointer, which
+11 │     # outlives the statement.
+12 │     let unique = identity(x.&mut).*.&mut
+13 │     unique.* = 2
+14 │
+15 │ def reborrowKeepsOriginalBorrowed():
+16 │     let mut x = 1
+17 │     let unique = identity(x.&mut).*.&mut
+18 │     # ERROR: `unique` still borrows `x`, through the temporary pointer.
+19 │     x = 3
+   │     ^^^^^
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/conflicts/temporary_pointer/main.ray:19:5
+   ┆    │
+   ┆ 17 │     let unique = identity(x.&mut).*.&mut
+   ┆    │                           ────── mutable borrow occurs here
+   ┆ 18 │     # ERROR: `unique` still borrows `x`, through the temporary pointer.
+   ┆ 19 │     x = 3
+   ┆    │     ━━━━━ the borrowed place is assigned here
+   ┆ 20 │     unique.* = 2
+   ┆    ╰╴    ──────────── borrow later used here
+   ┆
+20 │     unique.* = 2
+21 │
+22 │ def main():
+23 │     reborrowPastStatement()
+24 │     reborrowKeepsOriginalBorrowed()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def identity(x: &'a mut int32) -> &'a mut int32:
+ 2 │     return x
+ 3 │
+ 4 │ # A dereferenced call result is held in a temporary, which goes out of scope
+ 5 │ # at the end of the statement. Only the pointer is stored there: the memory it
+ 6 │ # points to is not part of the temporary.
+ 7 │
+ 8 │ def reborrowPastStatement():
+ 9 │     let mut x = 1
+10 │     # OK: `unique` borrows the memory behind the temporary pointer, which
+11 │     # outlives the statement.
+12 │     let unique = identity(x.&mut).*.&mut
+13 │     unique.* = 2
+14 │
+15 │ def reborrowKeepsOriginalBorrowed():
+16 │     let mut x = 1
+17 │     let unique = identity(x.&mut).*.&mut
+18 │     # ERROR: `unique` still borrows `x`, through the temporary pointer.
+19 │     x = 3
+20 │     unique.* = 2
+21 │
+22 │ def main():
+23 │     reborrowPastStatement()
+24 │     reborrowKeepsOriginalBorrowed()

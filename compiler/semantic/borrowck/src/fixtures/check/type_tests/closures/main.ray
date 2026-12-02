@@ -1,0 +1,28 @@
+# Gives back `anchor`, and requires `t: 'a` of its callers.
+def pick['a, t](anchor: &'a int32, value: &t) -> &'a int32 where (t: 'a):
+    return anchor
+
+
+def typeTest['a, t](anchor: &'a int32, value: &t) -> &'a int32:
+    # ERROR: the call within the closure requires `t` to outlive the lifetime
+    # of `other`, which is `'a` where the closure is called, and nothing
+    # states `t: 'a`.
+    let picker = (other) -> pick(other, value)
+    return picker(anchor)
+
+
+def typeTestDeclared['a, t](anchor: &'a int32, value: &t) -> &'a int32 where (t: 'a):
+    # OK: the where clause states `t: 'a`.
+    let picker = (other) -> pick(other, value)
+    return picker(anchor)
+
+
+def typeTestNotReturned['a, t](anchor: &'a int32, value: &t) -> int32:
+    # OK: the lifetime of the result need not outlive `'a`, and any type is
+    # valid for a lifetime within the body.
+    let picker = (other) -> pick(other, value)
+    return picker(anchor).*
+
+
+def main():
+    pass

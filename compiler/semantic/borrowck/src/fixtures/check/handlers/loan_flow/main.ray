@@ -1,0 +1,56 @@
+eff Sink['a]:
+    def put(value: &'a int32)
+
+eff Source['a]:
+    def get() -> &'a int32
+
+eff Counter:
+    def tick() -> int32
+
+
+def main() -> int32:
+    # The handler gives back a borrow of `value`, which the body returns, so
+    # the value of the `run` keeps the borrow.
+    let mut value = 32
+    let p = run:
+        return Source.get()
+    with Source:
+        def get():
+            return value.&
+    value = 42          # <-- Expect an error here: `p` borrows `value`.
+    let read = p.*
+
+    # The body only reads what the handler gives back, so the borrow ends
+    # with the `run`.
+    let mut other = 1
+    let copied = run:
+        return Source.get().*
+    with Source:
+        def get():
+            return other.&
+    other = 2           # <-- Expect NO error here.
+
+    # The handlers borrow `count` mutably for the `run` alone.
+    let mut count = 0
+    run:
+        Counter.tick()
+        Counter.tick()
+    with Counter:
+        def tick():
+            count = count + 1
+            return count
+    count = count + 1   # <-- Expect NO error here.
+
+    # The handler stores its argument in `kept`, which is used after `b` is
+    # gone.
+    let a = 1
+    let mut kept = a.&
+    if true:
+        let b = 2
+        run:            # <-- Expect an error here: `kept` is used after `b`.
+            Sink.put(b.&)
+        with Sink:
+            def put(value):
+                kept = value
+
+    return read + copied + count + kept.*

@@ -1,0 +1,171 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ def returned['a, 'b](x: &'a int32) -> &'b int32:
+ 2 │     # ERROR: the closure gives back its argument, so the lifetime of its
+ 3 │     # argument must outlive the lifetime of its result, and nothing states
+ 4 │     # `'a: 'b`.
+ 5 │     let same = (value) -> value
+ 6 │     return same(x)
+   │            ^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆   ╭▸ compiler/semantic/borrowck/src/fixtures/check/closures/requirements/main.ray:6:12
+   ┆   │
+   ┆ 6 │     return same(x)
+   ┆   │            ━━━━━━━ this requires `'a` to outlive `'b`
+   ┆   │
+   ┆   ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+ 7 │
+ 8 │
+ 9 │ def returnedOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+10 │     # OK: the where clause states `'a: 'b`.
+11 │     let same = (value) -> value
+12 │     return same(x)
+13 │
+14 │
+15 │ def stored['a, 'b](x: &'a int32, out: &mut &'b int32):
+16 │     # ERROR: the closure stores its argument where a `&'b int32` is expected.
+17 │     # The error points at the store, within the closure.
+18 │     let store = (value) -> out.* = value
+   │                            ^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/closures/requirements/main.ray:18:28
+   ┆    │
+   ┆ 18 │     let store = (value) -> out.* = value
+   ┆    │                            ━━━━━━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆ 19 │     store(x)
+   ┆    │     ──────── the value of lifetime `'a` flows in here
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+19 │     store(x)
+20 │
+21 │
+22 │ def storedOutlived['a, 'b](x: &'a int32, out: &mut &'b int32) where ('a: 'b):
+23 │     # OK: the where clause states `'a: 'b`.
+24 │     let store = (value) -> out.* = value
+25 │     store(x)
+26 │
+27 │
+28 │ def twoLevels['a, 'b](x: &'a int32) -> &'b int32:
+29 │     # ERROR: what the inner closure requires of its argument and its result
+30 │     # is required of the outer closure, and then of this function.
+31 │     let outer = (value) -> ((inner) -> inner)(value)
+32 │     return outer(x)
+   │            ^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/closures/requirements/main.ray:32:12
+   ┆    │
+   ┆ 32 │     return outer(x)
+   ┆    │            ━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+33 │
+34 │
+35 │ trait Source[t]:
+36 │     type Item['x]
+37 │
+38 │
+39 │ def projected['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> s.Item['b]:
+40 │     # ERROR: the closure gives back its argument, whose type is a projection
+41 │     # that nothing reduces. The lifetimes of the projection are those of the
+42 │     # closure type, and the arguments of a projection are invariant.
+43 │     let local = item
+   │     ^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/closures/requirements/main.ray:43:5
+   ┆    │
+   ┆ 43 │     let local = item
+   ┆    │     ━━━━━━━━━━━━━━━━ this requires `'b` to outlive `'a`
+   ┆ 44 │     let same = (value) -> value
+   ┆ 45 │     return same(local)
+   ┆    │            ─────────── the value of lifetime `'b` flows in here
+   ┆    │
+   ┆    ╰ help: consider adding `'b: 'a` to the where clause
+   ┆
+44 │     let same = (value) -> value
+45 │     return same(local)
+   │            ^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/closures/requirements/main.ray:45:12
+   ┆    │
+   ┆ 43 │     let local = item
+   ┆    │     ──────────────── the value of lifetime `'a` flows in here
+   ┆ 44 │     let same = (value) -> value
+   ┆ 45 │     return same(local)
+   ┆    │            ━━━━━━━━━━━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+46 │
+47 │
+48 │ def projectedSameLifetime['a](item: s.Item['a]) given (s: Source[int32]) -> s.Item['a]:
+49 │     # OK: the argument and the result have the same lifetime.
+50 │     let local = item
+51 │     let same = (value) -> value
+52 │     return same(local)
+53 │
+54 │
+55 │ def main():
+56 │     pass
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def returned['a, 'b](x: &'a int32) -> &'b int32:
+ 2 │     # ERROR: the closure gives back its argument, so the lifetime of its
+ 3 │     # argument must outlive the lifetime of its result, and nothing states
+ 4 │     # `'a: 'b`.
+ 5 │     let same = (value) -> value
+ 6 │     return same(x)
+ 7 │
+ 8 │
+ 9 │ def returnedOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+10 │     # OK: the where clause states `'a: 'b`.
+11 │     let same = (value) -> value
+12 │     return same(x)
+13 │
+14 │
+15 │ def stored['a, 'b](x: &'a int32, out: &mut &'b int32):
+16 │     # ERROR: the closure stores its argument where a `&'b int32` is expected.
+17 │     # The error points at the store, within the closure.
+18 │     let store = (value) -> out.* = value
+19 │     store(x)
+20 │
+21 │
+22 │ def storedOutlived['a, 'b](x: &'a int32, out: &mut &'b int32) where ('a: 'b):
+23 │     # OK: the where clause states `'a: 'b`.
+24 │     let store = (value) -> out.* = value
+25 │     store(x)
+26 │
+27 │
+28 │ def twoLevels['a, 'b](x: &'a int32) -> &'b int32:
+29 │     # ERROR: what the inner closure requires of its argument and its result
+30 │     # is required of the outer closure, and then of this function.
+31 │     let outer = (value) -> ((inner) -> inner)(value)
+32 │     return outer(x)
+33 │
+34 │
+35 │ trait Source[t]:
+36 │     type Item['x]
+37 │
+38 │
+39 │ def projected['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> s.Item['b]:
+40 │     # ERROR: the closure gives back its argument, whose type is a projection
+41 │     # that nothing reduces. The lifetimes of the projection are those of the
+42 │     # closure type, and the arguments of a projection are invariant.
+43 │     let local = item
+44 │     let same = (value) -> value
+45 │     return same(local)
+46 │
+47 │
+48 │ def projectedSameLifetime['a](item: s.Item['a]) given (s: Source[int32]) -> s.Item['a]:
+49 │     # OK: the argument and the result have the same lifetime.
+50 │     let local = item
+51 │     let same = (value) -> value
+52 │     return same(local)
+53 │
+54 │
+55 │ def main():
+56 │     pass

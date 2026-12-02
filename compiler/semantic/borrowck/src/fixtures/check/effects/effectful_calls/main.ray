@@ -1,0 +1,66 @@
+eff Sink['a]:
+    def put(value: &'a int32)
+
+eff Source['a]:
+    def get() -> &'a int32
+
+
+def putsParameter['a](x: &'a int32) -> () \ Sink['a]:
+    # OK: the handler of `Sink['a]` takes a `&'a int32`.
+    Sink.put(x)
+
+
+def getsReference['a]() -> &'a int32 \ Source['a]:
+    # OK: the handler of `Source['a]` gives back a `&'a int32`.
+    return Source.get()
+
+
+def callsWithParameter['a](x: &'a int32) -> () \ Sink['a]:
+    # OK: the callee performs `Sink['a]`, which is the effect of this
+    # function.
+    putsParameter(x)
+
+
+def callsWithLocal['a]() -> () \ Sink['a]:
+    let x = 1
+    # ERROR: the callee passes the reference on to the handler of `Sink['a]`.
+    putsParameter(x.&)
+
+
+def callsUnrelated['a, 'b](x: &'a int32) -> () \ Sink['b]:
+    # ERROR: the callee performs `Sink` with the lifetime of its argument,
+    # and nothing states `'a: 'b`.
+    putsParameter(x)
+
+
+def callsOutlived['a, 'b](x: &'a int32) -> () \ Sink['b] where ('a: 'b):
+    # OK: the where clause states `'a: 'b`.
+    putsParameter(x)
+
+
+def callsAmongOthers['a, 'b](x: &'a int32) -> &'b int32 \ Source['b] + Sink['a]:
+    # OK: each callee performs a part of the effect of this function.
+    putsParameter(x)
+    return getsReference()
+
+
+def callsAmongOthersUnrelated['a, 'b](x: &'a int32) -> &'a int32 \ Source['b] + Sink['b]:
+    # ERROR: `Sink['b]` takes a `&'b int32`, and nothing states `'a: 'b`.
+    putsParameter(x)
+    # ERROR: `Source['b]` gives back a `&'b int32`, and nothing states
+    # `'b: 'a`.
+    return getsReference()
+
+
+def callsCallback['a](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['a]:
+    # OK: the callback performs the effect of this function.
+    callback(x)
+
+
+def callsCallbackUnrelated['a, 'b](callback: def(&'a int32) \ Sink['a], x: &'a int32) -> () \ Sink['b]:
+    # ERROR: the callback performs `Sink['a]`, and nothing states `'a: 'b`.
+    callback(x)
+
+
+def main():
+    pass

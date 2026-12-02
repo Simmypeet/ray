@@ -1,0 +1,205 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Source['a]:
+ 2 │     def get() -> &'a int32
+ 3 │
+ 4 │ eff Counter:
+ 5 │     def tick() -> int32
+ 6 │
+ 7 │
+ 8 │ def bodyReturns['a, 'b](x: &'a int32) -> &'b int32:
+ 9 │     # ERROR: the handled body gives back `x`, which is the value of the
+10 │     # `run`, and nothing states `'a: 'b`.
+11 │     return run:
+   │            ^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/handled_value/main.ray:11:12
+   ┆    │
+   ┆ 11 │       return run:
+   ┆    │ ┏━━━━━━━━━━━━┛
+   ┆ 12 │ ┃         Counter.tick()
+   ┆ 13 │ ┃         return x
+   ┆    │ ┃                ─ the value of lifetime `'a` flows in here
+   ┆ 14 │ ┃     with Counter:
+   ┆ 15 │ ┃         def tick():
+   ┆ 16 │ ┃             return 0
+   ┆    │ ┗━━━━━━━━━━━━━━━━━━━━┛ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+12 │         Counter.tick()
+13 │         return x
+14 │     with Counter:
+15 │         def tick():
+16 │             return 0
+17 │
+18 │
+19 │ def bodyReturnsOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+20 │     # OK: the where clause states `'a: 'b`.
+21 │     return run:
+22 │         Counter.tick()
+23 │         return x
+24 │     with Counter:
+25 │         def tick():
+26 │             return 0
+27 │
+28 │
+29 │ def handlerGives['a, 'b](x: &'a int32) -> &'b int32:
+30 │     # ERROR: the handler of `Source['b]` gives back `x` where a `&'b int32`
+31 │     # is expected, and nothing states `'a: 'b`. The error points at the
+32 │     # `return`, within the handler.
+33 │     return run:
+34 │         return Source.get()
+35 │     with Source['b]:
+36 │         def get():
+37 │             return x
+   │                    ^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/handled_value/main.ray:37:20
+   ┆    │
+   ┆ 37 │             return x
+   ┆    │                    ━ this requires `'a` to outlive `'b`
+   ┆    │
+   ┆    ╰ help: consider adding `'a: 'b` to the where clause
+   ┆
+38 │
+39 │
+40 │ def handlerGivesOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+41 │     # OK: the where clause states `'a: 'b`.
+42 │     return run:
+43 │         return Source.get()
+44 │     with Source['b]:
+45 │         def get():
+46 │             return x
+47 │
+48 │
+49 │ def nearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
+50 │     # OK: the body performs the nearest `Source`, which gives back `x`.
+51 │     return run:
+52 │         return run:
+53 │             return Source.get()
+54 │         with Source['a]:
+55 │             def get():
+56 │                 return x
+57 │     with Source['b]:
+58 │         def get():
+59 │             return y
+60 │
+61 │
+62 │ def notNearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
+63 │     # ERROR: the body performs the nearest `Source`, which gives back `y`,
+64 │     # and nothing states `'b: 'a`.
+65 │     return run:
+   │            ^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/handled_value/main.ray:65:12
+   ┆    │
+   ┆ 65 │        return run:
+   ┆    │ ┏━━━━━━━━━━━━━┛
+   ┆ 66 │ ┃          return run:
+   ┆    │ ┃┌────────────────┘
+   ┆ 67 │ ┃│             return Source.get()
+   ┆ 68 │ ┃│         with Source['b]:
+   ┆ 69 │ ┃│             def get():
+   ┆ 70 │ ┃│                 return y
+   ┆    │ ┃└────────────────────────┘ the value of lifetime `'b` flows in here
+   ┆ 71 │ ┃      with Source['a]:
+   ┆ 72 │ ┃          def get():
+   ┆ 73 │ ┃              return x
+   ┆    │ ┗━━━━━━━━━━━━━━━━━━━━━┛ this requires `'b` to outlive `'a`
+   ┆    │
+   ┆    ╰ help: consider adding `'b: 'a` to the where clause
+   ┆
+66 │         return run:
+67 │             return Source.get()
+68 │         with Source['b]:
+69 │             def get():
+70 │                 return y
+71 │     with Source['a]:
+72 │         def get():
+73 │             return x
+74 │
+75 │
+76 │ def main():
+77 │     pass
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Source['a]:
+ 2 │     def get() -> &'a int32
+ 3 │
+ 4 │ eff Counter:
+ 5 │     def tick() -> int32
+ 6 │
+ 7 │
+ 8 │ def bodyReturns['a, 'b](x: &'a int32) -> &'b int32:
+ 9 │     # ERROR: the handled body gives back `x`, which is the value of the
+10 │     # `run`, and nothing states `'a: 'b`.
+11 │     return run:
+12 │         Counter.tick()
+13 │         return x
+14 │     with Counter:
+15 │         def tick():
+16 │             return 0
+17 │
+18 │
+19 │ def bodyReturnsOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+20 │     # OK: the where clause states `'a: 'b`.
+21 │     return run:
+22 │         Counter.tick()
+23 │         return x
+24 │     with Counter:
+25 │         def tick():
+26 │             return 0
+27 │
+28 │
+29 │ def handlerGives['a, 'b](x: &'a int32) -> &'b int32:
+30 │     # ERROR: the handler of `Source['b]` gives back `x` where a `&'b int32`
+31 │     # is expected, and nothing states `'a: 'b`. The error points at the
+32 │     # `return`, within the handler.
+33 │     return run:
+34 │         return Source.get()
+35 │     with Source['b]:
+36 │         def get():
+37 │             return x
+38 │
+39 │
+40 │ def handlerGivesOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
+41 │     # OK: the where clause states `'a: 'b`.
+42 │     return run:
+43 │         return Source.get()
+44 │     with Source['b]:
+45 │         def get():
+46 │             return x
+47 │
+48 │
+49 │ def nearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
+50 │     # OK: the body performs the nearest `Source`, which gives back `x`.
+51 │     return run:
+52 │         return run:
+53 │             return Source.get()
+54 │         with Source['a]:
+55 │             def get():
+56 │                 return x
+57 │     with Source['b]:
+58 │         def get():
+59 │             return y
+60 │
+61 │
+62 │ def notNearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
+63 │     # ERROR: the body performs the nearest `Source`, which gives back `y`,
+64 │     # and nothing states `'b: 'a`.
+65 │     return run:
+66 │         return run:
+67 │             return Source.get()
+68 │         with Source['b]:
+69 │             def get():
+70 │                 return y
+71 │     with Source['a]:
+72 │         def get():
+73 │             return x
+74 │
+75 │
+76 │ def main():
+77 │     pass

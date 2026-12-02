@@ -1,0 +1,159 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # Simulating a lending iterator with generic associated types.
+ 2 │ pub trait LendingIterator[t]:
+ 3 │     pub type Item['x] where (t: 'x)
+ 4 │
+ 5 │     pub def next(self: &'x mut t) -> this.Item['x] where (t: 'x)
+ 6 │
+ 7 │
+ 8 │ pub struct Holding['a]:
+ 9 │     hold: &'a mut int32
+10 │
+11 │
+12 │ pub struct Sharing['a]:
+13 │     hold: &'a int32
+14 │
+15 │
+16 │ inst HoldingIteratorWrong['a] for LendingIterator[Holding['a]]:
+17 │     type Item['x] where ('a: 'x) = &'a mut int32
+18 │
+19 │     def next(self: &'x mut Holding['a]) -> &'a mut int32 where ('a: 'x):
+20 │         # ERROR:
+21 │         #
+22 │         # suppose '?r is a region that holds the loan of entire `.&mut` expression.
+23 │         # - dereferencing `self.*` creates a reborrow that generates `'x -> '?r`
+24 │         # - dereferencing `self.*.hold.*` creates a reborrow that generates `'a -> '?r`
+25 │         # - finally returning the expression `&'?r mut int32` creates a constraint `'?r -> 'a`
+26 │         #
+27 │         # Thus, generates this graph
+28 │         # 'x -----> '?r ---+
+29 │         #            ^     |
+30 │         #            |     |
+31 │         # 'a --------+     |
+32 │         #  ^               |
+33 │         #  |               |
+34 │         #  +---------------+
+35 │         #
+36 │         # `'a: 'a` is trivially true, but `'x: 'a` is not satisfied.
+37 │         return self.*.hold.*.&mut
+   │                ^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::lifetime_may_not_live_long_enough]: lifetime may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/universal_regions/lending_iterator/main.ray:37:16
+   ┆    │
+   ┆ 37 │         return self.*.hold.*.&mut
+   ┆    │                ━━━━━━━━━━━━━━━━━━ this requires `'x` to outlive `'a`
+   ┆    │
+   ┆    ╰ help: consider adding `'x: 'a` to the where clause
+   ┆
+38 │
+39 │
+40 │ inst HoldingIteratorCorrect['a] for LendingIterator[Holding['a]]:
+41 │     type Item['x] where ('a: 'x) = &'x mut int32
+42 │
+43 │     def next(self: &'x mut Holding['a]) -> &'x mut int32 where ('a: 'x):
+44 │         # This instead generates this graph
+45 │         #
+46 │         #  +----------+
+47 │         #  |          |
+48 │         #  V          |
+49 │         # 'x ------> '?r
+50 │         #             ^
+51 │         #             |
+52 │         # 'a ---------+
+53 │         #
+54 │         # Instead, 'a does flow to 'x, but it's covered by the where clause
+55 │         return self.*.hold.*.&mut
+56 │
+57 │
+58 │ inst SharingIteratorShort['a] for LendingIterator[Sharing['a]]:
+59 │     type Item['x] where ('a: 'x) = &'x int32
+60 │
+61 │     def next(self: &'x mut Sharing['a]) -> &'x int32 where ('a: 'x):
+62 │         # OK: likewise for a shared reference.
+63 │         return self.*.hold.*.&
+64 │
+65 │
+66 │ inst SharingIteratorLong['a] for LendingIterator[Sharing['a]]:
+67 │     type Item['x] where ('a: 'x) = &'a int32
+68 │
+69 │     def next(self: &'x mut Sharing['a]) -> &'a int32 where ('a: 'x):
+70 │         # OK: unlike `&mut`, a shared reference is copied out of `self` for
+71 │         # all of `'a`.
+72 │         return self.*.hold.*.&
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ # Simulating a lending iterator with generic associated types.
+ 2 │ pub trait LendingIterator[t]:
+ 3 │     pub type Item['x] where (t: 'x)
+ 4 │
+ 5 │     pub def next(self: &'x mut t) -> this.Item['x] where (t: 'x)
+ 6 │
+ 7 │
+ 8 │ pub struct Holding['a]:
+ 9 │     hold: &'a mut int32
+10 │
+11 │
+12 │ pub struct Sharing['a]:
+13 │     hold: &'a int32
+14 │
+15 │
+16 │ inst HoldingIteratorWrong['a] for LendingIterator[Holding['a]]:
+17 │     type Item['x] where ('a: 'x) = &'a mut int32
+18 │
+19 │     def next(self: &'x mut Holding['a]) -> &'a mut int32 where ('a: 'x):
+20 │         # ERROR:
+21 │         #
+22 │         # suppose '?r is a region that holds the loan of entire `.&mut` expression.
+23 │         # - dereferencing `self.*` creates a reborrow that generates `'x -> '?r`
+24 │         # - dereferencing `self.*.hold.*` creates a reborrow that generates `'a -> '?r`
+25 │         # - finally returning the expression `&'?r mut int32` creates a constraint `'?r -> 'a`
+26 │         #
+27 │         # Thus, generates this graph
+28 │         # 'x -----> '?r ---+
+29 │         #            ^     |
+30 │         #            |     |
+31 │         # 'a --------+     |
+32 │         #  ^               |
+33 │         #  |               |
+34 │         #  +---------------+
+35 │         #
+36 │         # `'a: 'a` is trivially true, but `'x: 'a` is not satisfied.
+37 │         return self.*.hold.*.&mut
+38 │
+39 │
+40 │ inst HoldingIteratorCorrect['a] for LendingIterator[Holding['a]]:
+41 │     type Item['x] where ('a: 'x) = &'x mut int32
+42 │
+43 │     def next(self: &'x mut Holding['a]) -> &'x mut int32 where ('a: 'x):
+44 │         # This instead generates this graph
+45 │         #
+46 │         #  +----------+
+47 │         #  |          |
+48 │         #  V          |
+49 │         # 'x ------> '?r
+50 │         #             ^
+51 │         #             |
+52 │         # 'a ---------+
+53 │         #
+54 │         # Instead, 'a does flow to 'x, but it's covered by the where clause
+55 │         return self.*.hold.*.&mut
+56 │
+57 │
+58 │ inst SharingIteratorShort['a] for LendingIterator[Sharing['a]]:
+59 │     type Item['x] where ('a: 'x) = &'x int32
+60 │
+61 │     def next(self: &'x mut Sharing['a]) -> &'x int32 where ('a: 'x):
+62 │         # OK: likewise for a shared reference.
+63 │         return self.*.hold.*.&
+64 │
+65 │
+66 │ inst SharingIteratorLong['a] for LendingIterator[Sharing['a]]:
+67 │     type Item['x] where ('a: 'x) = &'a int32
+68 │
+69 │     def next(self: &'x mut Sharing['a]) -> &'a int32 where ('a: 'x):
+70 │         # OK: unlike `&mut`, a shared reference is copied out of `self` for
+71 │         # all of `'a`.
+72 │         return self.*.hold.*.&

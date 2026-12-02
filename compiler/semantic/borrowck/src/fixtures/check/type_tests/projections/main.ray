@@ -1,0 +1,42 @@
+trait Source[t]:
+    type Item['x]
+
+
+# Gives back `anchor`, and requires `s.Item['x]: 'a` of its callers.
+def pickItem['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (s: Source[int32]) -> &'a int32 where (
+    s.Item['x]: 'a,
+):
+    return anchor
+
+
+def projectionUndeclared['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (
+    s: Source[int32],
+) -> &'a int32:
+    # ERROR: nothing states `s.Item['x]: 'a`.
+    return pickItem(anchor, item)
+
+
+def projectionDeclared['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (
+    s: Source[int32],
+) -> &'a int32 where (s.Item['x]: 'a):
+    # OK: passing `item` makes the lifetime argument of the projection `'x`,
+    # which the where clause is about.
+    return pickItem(anchor, item)
+
+
+def projectionOtherLifetime['a, 'x, 'y](anchor: &'a int32, item: &s.Item['x]) given (
+    s: Source[int32],
+) -> &'a int32 where (s.Item['y]: 'a):
+    # ERROR: the where clause is about `s.Item['y]`, which is another type.
+    return pickItem(anchor, item)
+
+
+def projectionEqualLifetimes['a, 'x, 'y](anchor: &'a int32, item: &s.Item['x]) given (
+    s: Source[int32],
+) -> &'a int32 where (s.Item['y]: 'a, 'x: 'y, 'y: 'x):
+    # OK: `'x` and `'y` outlive each other, so they are the same lifetime.
+    return pickItem(anchor, item)
+
+
+def main():
+    pass

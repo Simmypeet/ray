@@ -1,0 +1,164 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Values['a]:
+ 2 │     def get() -> &'a int32
+ 3 │     def update()
+ 4 │
+ 5 │ eff Source['a]:
+ 6 │     def get() -> &'a int32
+ 7 │
+ 8 │ eff Counter:
+ 9 │     def tick() -> int32
+10 │
+11 │
+12 │ # The handlers of one `run` share their captures, and each may run many
+13 │ # times. `update` writes `a`, so the handlers capture it mutably, and `get`
+14 │ # may not give out a borrow of it: the body could still use that borrow when
+15 │ # `update` runs.
+16 │ def returned() -> int32:
+17 │     let mut a = 1
+18 │     return run:
+19 │         let r = Values.get()
+20 │         Values.update()
+21 │         return r.*
+22 │     with Values:
+23 │         def get():
+24 │             return a.&      # <-- Expect an error here.
+   │                    ^^^
+   ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_escape/main.ray:24:20
+   ┆    │
+   ┆ 24 │             return a.&      # <-- Expect an error here.
+   ┆    │                    ━━━ this lets a borrow of a captured variable escape the operation handler
+   ┆    │
+   ┆    ╰ help: an operation handler may run again while the borrow is still in use, so a borrow of what it captures mutably may only be used within the handler
+   ┆
+25 │         def update():
+26 │             a = 40
+27 │
+28 │
+29 │ def returnedShared() -> int32:
+30 │     let a = 1
+31 │     # OK: no handler writes `a`, so the handlers capture it by a shared
+32 │     # reference, which `get` only copies.
+33 │     return run:
+34 │         let r = Source.get()
+35 │         return r.*
+36 │     with Source:
+37 │         def get():
+38 │             return a.&
+39 │
+40 │
+41 │ def returnedThroughReference['a](x: &'a mut int32) -> int32:
+42 │     # ERROR: `x` is captured mutably, and the handler reborrows what it
+43 │     # points at for longer than one run.
+44 │     return run:
+45 │         let r = Values.get()
+46 │         Values.update()
+47 │         return r.*
+48 │     with Values:
+49 │         def get():
+50 │             return x.*.&
+   │                    ^^^^^
+   ┆ [error][borrowck::handler_capture_escapes]: captured variable cannot escape the operation handler
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_escape/main.ray:50:20
+   ┆    │
+   ┆ 50 │             return x.*.&
+   ┆    │                    ━━━━━ this lets a borrow of a captured variable escape the operation handler
+   ┆    │
+   ┆    ╰ help: an operation handler may run again while the borrow is still in use, so a borrow of what it captures mutably may only be used within the handler
+   ┆
+51 │         def update():
+52 │             x.* = 40
+53 │
+54 │
+55 │ def usedWithin() -> int32:
+56 │     let mut a = 1
+57 │     # OK: the borrow of the capture is only used within one run.
+58 │     return run:
+59 │         Counter.tick()
+60 │         return Counter.tick()
+61 │     with Counter:
+62 │         def tick():
+63 │             let p = a.&mut
+64 │             p.* = p.* + 1
+65 │             let q = a.&
+66 │             return q.*
+67 │
+68 │
+69 │ def main() -> int32:
+70 │     return returned() + returnedShared() + usedWithin()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Values['a]:
+ 2 │     def get() -> &'a int32
+ 3 │     def update()
+ 4 │
+ 5 │ eff Source['a]:
+ 6 │     def get() -> &'a int32
+ 7 │
+ 8 │ eff Counter:
+ 9 │     def tick() -> int32
+10 │
+11 │
+12 │ # The handlers of one `run` share their captures, and each may run many
+13 │ # times. `update` writes `a`, so the handlers capture it mutably, and `get`
+14 │ # may not give out a borrow of it: the body could still use that borrow when
+15 │ # `update` runs.
+16 │ def returned() -> int32:
+17 │     let mut a = 1
+18 │     return run:
+19 │         let r = Values.get()
+20 │         Values.update()
+21 │         return r.*
+22 │     with Values:
+23 │         def get():
+24 │             return a.&      # <-- Expect an error here.
+25 │         def update():
+26 │             a = 40
+27 │
+28 │
+29 │ def returnedShared() -> int32:
+30 │     let a = 1
+31 │     # OK: no handler writes `a`, so the handlers capture it by a shared
+32 │     # reference, which `get` only copies.
+33 │     return run:
+34 │         let r = Source.get()
+35 │         return r.*
+36 │     with Source:
+37 │         def get():
+38 │             return a.&
+39 │
+40 │
+41 │ def returnedThroughReference['a](x: &'a mut int32) -> int32:
+42 │     # ERROR: `x` is captured mutably, and the handler reborrows what it
+43 │     # points at for longer than one run.
+44 │     return run:
+45 │         let r = Values.get()
+46 │         Values.update()
+47 │         return r.*
+48 │     with Values:
+49 │         def get():
+50 │             return x.*.&
+51 │         def update():
+52 │             x.* = 40
+53 │
+54 │
+55 │ def usedWithin() -> int32:
+56 │     let mut a = 1
+57 │     # OK: the borrow of the capture is only used within one run.
+58 │     return run:
+59 │         Counter.tick()
+60 │         return Counter.tick()
+61 │     with Counter:
+62 │         def tick():
+63 │             let p = a.&mut
+64 │             p.* = p.* + 1
+65 │             let q = a.&
+66 │             return q.*
+67 │
+68 │
+69 │ def main() -> int32:
+70 │     return returned() + returnedShared() + usedWithin()

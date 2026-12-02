@@ -1,0 +1,67 @@
+eff Sink['a]:
+    def put(value: &'a int32)
+
+eff Source['a]:
+    def get() -> &'a int32
+
+eff State[s]:
+    def load() -> s
+    def save(value: s)
+
+
+def putsParameter['a](x: &'a int32) -> () \ Sink['a]:
+    # OK: the handler of `Sink['a]` takes a `&'a int32`.
+    Sink.put(x)
+
+
+def putsLocal['a]() -> () \ Sink['a]:
+    let x = 1
+    # ERROR: the handler may keep the reference for `'a`, and `x` is gone
+    # when the function returns.
+    Sink.put(x.&)
+
+
+def putsUnrelated['a, 'b](x: &'a int32) -> () \ Sink['b]:
+    # ERROR: the handler takes a `&'b int32`, and nothing states `'a: 'b`.
+    Sink.put(x)
+
+
+def putsOutlived['a, 'b](x: &'a int32) -> () \ Sink['b] where ('a: 'b):
+    # OK: the where clause states `'a: 'b`.
+    Sink.put(x)
+
+
+def getsReference['a]() -> &'a int32 \ Source['a]:
+    # OK: the handler of `Source['a]` gives back a `&'a int32`.
+    return Source.get()
+
+
+def getsUnrelated['a, 'b]() -> &'b int32 \ Source['a]:
+    # ERROR: the handler gives back a `&'a int32`, and nothing states
+    # `'a: 'b`.
+    return Source.get()
+
+
+def getsShortened['a, 'b]() -> &'b int32 \ Source['a] where ('a: 'b):
+    # OK: the where clause states `'a: 'b`.
+    return Source.get()
+
+
+def savesParameter['a](x: &'a int32) -> () \ State[&'a int32]:
+    # OK: the state is a `&'a int32`.
+    State.save(x)
+
+
+def savesLocal['a]() -> () \ State[&'a int32]:
+    let x = 1
+    # ERROR: the saved reference outlives `x`.
+    State.save(x.&)
+
+
+def loadsUnrelated['a, 'b]() -> &'b int32 \ State[&'a int32]:
+    # ERROR: the state is a `&'a int32`, and nothing states `'a: 'b`.
+    return State.load()
+
+
+def main():
+    pass

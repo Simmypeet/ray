@@ -1,0 +1,39 @@
+eff Sink['a]:
+    def put(value: &'a int32)
+
+eff Counter:
+    def tick() -> int32
+
+
+def stored() -> int32:
+    let mut a = 1
+    let b = 2
+    let mut slot = b.&
+    run:
+        Counter.tick()
+        Counter.tick()
+    with Counter:
+        def tick():
+            a = a + 1
+            slot = a.&      # <-- Expect an error here: `slot` outlives a run.
+            return 0
+    return slot.*
+
+
+def performed['a]() -> () \ Sink['a]:
+    let mut a = 1
+    # ERROR: the handler of `Sink['a]` may keep the borrow of `a` that `tick`
+    # passes it, past this function, where `a` is gone.
+    run:
+        Counter.tick()
+    with Counter:
+        def tick():
+            a = a + 1
+            # ERROR: the handler of `Sink['a]` may also keep the borrow past
+            # this run of `tick`.
+            Sink.put(a.&)
+            return 0
+
+
+def main() -> int32:
+    return stored()

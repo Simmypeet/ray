@@ -1,0 +1,150 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Source['a]:
+ 5 │     def get() -> &'a int32
+ 6 │
+ 7 │ eff Counter:
+ 8 │     def tick() -> int32
+ 9 │
+10 │
+11 │ def main() -> int32:
+12 │     # The handler gives back a borrow of `value`, which the body returns, so
+13 │     # the value of the `run` keeps the borrow.
+14 │     let mut value = 32
+15 │     let p = run:
+16 │         return Source.get()
+17 │     with Source:
+18 │         def get():
+19 │             return value.&
+20 │     value = 42          # <-- Expect an error here: `p` borrows `value`.
+   │     ^^^^^^^^^^
+   ┆ [error][borrowck::assign_to_borrowed]: cannot assign to a place because it is borrowed
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/loan_flow/main.ray:20:5
+   ┆    │
+   ┆ 15 │       let p = run:
+   ┆    │ ┌─────────────┘
+   ┆ 16 │ │         return Source.get()
+   ┆ 17 │ │     with Source:
+   ┆ 18 │ │         def get():
+   ┆ 19 │ │             return value.&
+   ┆    │ └──────────────────────────┘ immutable borrow occurs here, by a capture
+   ┆ 20 │       value = 42          # <-- Expect an error here: `p` borrows `value`.
+   ┆    │       ━━━━━━━━━━ the borrowed place is assigned here
+   ┆ 21 │       let read = p.*
+   ┆    ╰╴                 ─── borrow later used here
+   ┆
+21 │     let read = p.*
+22 │
+23 │     # The body only reads what the handler gives back, so the borrow ends
+24 │     # with the `run`.
+25 │     let mut other = 1
+26 │     let copied = run:
+27 │         return Source.get().*
+28 │     with Source:
+29 │         def get():
+30 │             return other.&
+31 │     other = 2           # <-- Expect NO error here.
+32 │
+33 │     # The handlers borrow `count` mutably for the `run` alone.
+34 │     let mut count = 0
+35 │     run:
+36 │         Counter.tick()
+37 │         Counter.tick()
+38 │     with Counter:
+39 │         def tick():
+40 │             count = count + 1
+41 │             return count
+42 │     count = count + 1   # <-- Expect NO error here.
+43 │
+44 │     # The handler stores its argument in `kept`, which is used after `b` is
+45 │     # gone.
+46 │     let a = 1
+47 │     let mut kept = a.&
+48 │     if true:
+49 │         let b = 2
+50 │         run:            # <-- Expect an error here: `kept` is used after `b`.
+   │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/loan_flow/main.ray:50:9
+   ┆    │
+   ┆ 49 │           let b = 2
+   ┆    │               ─ this variable goes out of scope while it is still borrowed
+   ┆ 50 │ ┏         run:            # <-- Expect an error here: `kept` is used after `b`.
+   ┆ 51 │ ┃             Sink.put(b.&)
+   ┆ 52 │ ┃         with Sink:
+   ┆ 53 │ ┃             def put(value):
+   ┆ 54 │ ┃                 kept = value
+   ┆    │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ borrowed value does not live long enough, by a capture
+   ┆ 55 │
+   ┆ 56 │       return read + copied + count + kept.*
+   ┆    ╰╴                                     ────── borrow later used here
+   ┆
+51 │             Sink.put(b.&)
+52 │         with Sink:
+53 │             def put(value):
+54 │                 kept = value
+55 │
+56 │     return read + copied + count + kept.*
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Source['a]:
+ 5 │     def get() -> &'a int32
+ 6 │
+ 7 │ eff Counter:
+ 8 │     def tick() -> int32
+ 9 │
+10 │
+11 │ def main() -> int32:
+12 │     # The handler gives back a borrow of `value`, which the body returns, so
+13 │     # the value of the `run` keeps the borrow.
+14 │     let mut value = 32
+15 │     let p = run:
+16 │         return Source.get()
+17 │     with Source:
+18 │         def get():
+19 │             return value.&
+20 │     value = 42          # <-- Expect an error here: `p` borrows `value`.
+21 │     let read = p.*
+22 │
+23 │     # The body only reads what the handler gives back, so the borrow ends
+24 │     # with the `run`.
+25 │     let mut other = 1
+26 │     let copied = run:
+27 │         return Source.get().*
+28 │     with Source:
+29 │         def get():
+30 │             return other.&
+31 │     other = 2           # <-- Expect NO error here.
+32 │
+33 │     # The handlers borrow `count` mutably for the `run` alone.
+34 │     let mut count = 0
+35 │     run:
+36 │         Counter.tick()
+37 │         Counter.tick()
+38 │     with Counter:
+39 │         def tick():
+40 │             count = count + 1
+41 │             return count
+42 │     count = count + 1   # <-- Expect NO error here.
+43 │
+44 │     # The handler stores its argument in `kept`, which is used after `b` is
+45 │     # gone.
+46 │     let a = 1
+47 │     let mut kept = a.&
+48 │     if true:
+49 │         let b = 2
+50 │         run:            # <-- Expect an error here: `kept` is used after `b`.
+51 │             Sink.put(b.&)
+52 │         with Sink:
+53 │             def put(value):
+54 │                 kept = value
+55 │
+56 │     return read + copied + count + kept.*
