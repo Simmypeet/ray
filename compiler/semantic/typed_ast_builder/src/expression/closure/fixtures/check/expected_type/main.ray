@@ -1,0 +1,17 @@
+eff State[s]:
+    def get() -> s
+
+
+def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+    return ()
+
+
+def requireBool(callback: def() \ State[bool]):
+    return ()
+
+def main() -> ():
+    let mut var
+    requireBool(() -> withPolyState(var))
+    var = 32
+    
+    return ()

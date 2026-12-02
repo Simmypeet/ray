@@ -1,0 +1,46 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Pair:
+ 2 │     first: int32
+ 3 │     second: bool
+ 4 │
+ 5 │ def main() -> ():
+ 6 │     let pair = Pair {
+   │                ^^^^^^
+   ┆ [error][typed_ast_builder::missing_struct_field_initialization]: missing initialization for field `second` of struct `main.Pair`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/struct_initialization/fixtures/check/field_initialization/main.ray:6:16
+   ┆    │
+   ┆  3 │       second: bool
+   ┆    │       ────── field declared here
+   ┆    ‡
+   ┆  6 │       let pair = Pair {
+   ┆    │ ┏━━━━━━━━━━━━━━━━┛
+   ┆  7 │ ┃         first = 1,
+   ┆  8 │ ┃         first = 2,
+   ┆  9 │ ┃         mystery = true
+   ┆ 10 │ ┃     }
+   ┆    ╰╴┗━━━━━┛ this field must be initialized
+   ┆
+ 7 │         first = 1,
+ 8 │         first = 2,
+   │         ^^^^^
+   ┆ [error][typed_ast_builder::duplicate_struct_field_initialization]: duplicate initialization for struct field `first`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/struct_initialization/fixtures/check/field_initialization/main.ray:8:9
+   ┆   │
+   ┆ 7 │         first = 1,
+   ┆   │         ───── the first initialization is here
+   ┆ 8 │         first = 2,
+   ┆   ╰╴        ━━━━━ this field is initialized more than once
+   ┆
+ 9 │         mystery = true
+   │         ^^^^^^^
+   ┆ [error][typed_ast_builder::unknown_struct_field]: struct `main.Pair` has no field named `mystery`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/struct_initialization/fixtures/check/field_initialization/main.ray:9:9
+   ┆   │
+   ┆ 9 │         mystery = true
+   ┆   ╰╴        ━━━━━━━ unknown struct field
+   ┆
+10 │     }
+11 │     return ()

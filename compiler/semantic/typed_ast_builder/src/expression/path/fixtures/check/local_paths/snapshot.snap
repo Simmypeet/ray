@@ -1,0 +1,90 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ enum Maybe[t]:
+ 2 │     Some(t)
+ 3 │     Nothing
+ 4 │
+ 5 │ struct Point:
+ 6 │     x: int32
+ 7 │     y: int32
+ 8 │
+ 9 │ struct Holder:
+10 │     point: Point
+11 │     pair: (int32, int32)
+12 │
+13 │ struct Callbacks[f]:
+14 │     callback: f
+15 │
+16 │ def helper() -> int32:
+17 │     return 0
+18 │
+19 │ # OK: a path rooted at a local is the local followed by field accesses,
+20 │ # before or after a tuple index or a place operator.
+21 │ def fields(holder: Holder) -> int32:
+22 │     let reference = holder.&
+23 │     let x = holder.point.x
+24 │     let first = holder.pair.0
+25 │     let y = reference.*.point.y
+26 │     return x + first + y
+27 │
+28 │ # OK: a path rooted at a local calls the closure it names.
+29 │ def callField(holder: Callbacks[f]) given (d: core.Def[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+30 │     return holder.callback(1)
+31 │
+32 │ # OK: a local shadows an enum of the same name.
+33 │ def shadow(Maybe: Point) -> int32:
+34 │     return Maybe.x
+35 │
+36 │ # ERROR: neither an enum nor a function is a value.
+37 │ def notValues():
+38 │     let enum_ = Maybe
+   │                 ^^^^^
+   ┆ [error][typed_ast_builder::unbound_name]: unbound name `Maybe`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/path/fixtures/check/local_paths/main.ray:38:17
+   ┆    │
+   ┆ 38 │     let enum_ = Maybe
+   ┆    ╰╴                ━━━━━
+   ┆
+39 │     let enum_path = target.Maybe
+   │                     ^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::symbol_not_value]: enum `main.Maybe` is not a value
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/path/fixtures/check/local_paths/main.ray:39:21
+   ┆    │
+   ┆ 39 │     let enum_path = target.Maybe
+   ┆    ╰╴                    ━━━━━━━━━━━━ expected a value
+   ┆
+40 │     let function = target.helper
+   │                    ^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::symbol_not_value]: def `main.helper` is not a value
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/path/fixtures/check/local_paths/main.ray:40:20
+   ┆    │
+   ┆ 40 │     let function = target.helper
+   ┆    ╰╴                   ━━━━━━━━━━━━━ expected a value
+   ┆
+41 │
+42 │ # ERROR: a field takes no type arguments.
+43 │ def fieldArguments(point: Point) -> int32:
+44 │     return point.x[int32]
+   │                   ^^^^^^^
+   ┆ [error][typed_ast_builder::field_type_arguments]: a field takes no type arguments
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/path/fixtures/check/local_paths/main.ray:44:19
+   ┆    │
+   ┆ 44 │     return point.x[int32]
+   ┆    ╰╴                  ━━━━━━━ remove these arguments
+   ┆
+45 │
+46 │ # ERROR: a field that does not exist, on a path rooted at a local.
+47 │ def unknownField(point: Point) -> int32:
+48 │     return point.z
+   │                  ^
+   ┆ [error][typed_ast_builder::unknown_struct_field]: struct `main.Point` has no field named `z`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/path/fixtures/check/local_paths/main.ray:48:18
+   ┆    │
+   ┆ 48 │     return point.z
+   ┆    ╰╴                 ━ unknown struct field
+   ┆
+49 │
+50 │ def main() -> int32:
+51 │     return 0

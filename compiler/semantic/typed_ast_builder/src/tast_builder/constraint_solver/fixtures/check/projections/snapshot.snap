@@ -1,0 +1,77 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # A projection is shown normalized, and distinct givens give distinct
+ 2 │ # projections.
+ 3 │ trait Source[]:
+ 4 │     type Item
+ 5 │     type Identity[a]
+ 6 │
+ 7 │ inst Concrete for Source:
+ 8 │     type Item = Concrete.Identity[int32]
+ 9 │     type Identity[a] = a
+10 │
+11 │ def nested(value: (Concrete.Item, bool)) -> (bool, Concrete.Item):
+12 │     return value
+   │            ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `(bool, int32)`, but found `(int32, bool)`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/projections/main.ray:12:12
+   ┆    │
+   ┆ 12 │     return value
+   ┆    ╰╴           ━━━━━
+   ┆
+13 │
+14 │ def contextual(value: d.Item) given (d: Source) -> bool where (d.Item = Concrete.Identity[int32]):
+15 │     return value
+   │            ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/projections/main.ray:15:12
+   ┆    │
+   ┆ 15 │     return value
+   ┆    ╰╴           ━━━━━
+   ┆
+16 │
+17 │ def opaque(value: d.Item) given (d: Source) -> bool:
+18 │     return value
+   │            ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `d.Item`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/projections/main.ray:18:12
+   ┆    │
+   ┆ 18 │     return value
+   ┆    ╰╴           ━━━━━
+   ┆
+19 │
+20 │ trait Missing[a]:
+21 │     type Item
+22 │
+23 │ def requires(value: a) given (m: Missing[a], drop: core.Drop[a]) -> bool:
+24 │     return true
+25 │
+26 │ def missing(value: Concrete.Item) -> bool:
+27 │     return requires(value)
+   │            ^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Missing[int32]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/projections/main.ray:27:12
+   ┆    │
+   ┆ 27 │     return requires(value)
+   ┆    ╰╴           ━━━━━━━━
+   ┆
+28 │
+29 │ trait Convert[]:
+30 │     type Item
+31 │     def convert(value: this.Item) -> this.Item
+32 │
+33 │ # ERROR: `i.Item` and `j.Item` come from distinct givens.
+34 │ def distinct(value: i.Item) given (i: Convert, j: Convert) -> j.Item:
+35 │     return value
+   │            ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `j.Item`, but found `i.Item`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/projections/main.ray:35:12
+   ┆    │
+   ┆ 35 │     return value
+   ┆    ╰╴           ━━━━━
+   ┆
+36 │
+37 │ def main() -> int32:
+38 │     return 0

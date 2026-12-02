@@ -1,0 +1,77 @@
+trait Eq[a]:
+    def equals(lhs: a, rhs: a) -> bool
+
+inst EqInt for Eq[int32]:
+    def equals(lhs: int32, rhs: int32) -> bool:
+        return lhs == rhs
+
+inst EqBool for Eq[bool]:
+    def equals(lhs: bool, rhs: bool) -> bool:
+        return lhs == rhs
+
+def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+    return true
+
+inst GenericEq[a] for Eq[a]:
+    def equals(lhs: a, rhs: a) -> bool:
+        core.NoDrop { value = (move lhs, move rhs) }
+        return true
+
+# A given argument fixes the callee's type arguments, so a mismatch shows at
+# the value argument.
+def wrongType(value: int32) -> bool:
+    return accepts[given equality = EqBool](value)
+
+# OK: a generic instance fixes the callee's type argument too.
+def generic(value: int32) -> bool:
+    return accepts[given GenericEq[int32]](value)
+
+# ERROR: likewise, `GenericEq[bool]` fixes it to `bool`.
+def genericMismatch(value: int32) -> bool:
+    return accepts[given GenericEq[bool]](value)
+
+def validLiteral() -> bool:
+    return accepts[given EqInt](1)
+
+def inferredGeneric(value: int32) -> bool:
+    return accepts[given GenericEq](value)
+
+eff Reader[a] given (equality: Eq[a]):
+    def read() -> a
+
+def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
+    return ()
+
+# ERROR: the callback's effect has another given argument.
+def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
+    requireBool(callback)
+    return ()
+
+def requireGenericBool(callback: def() -> () \ Reader[bool; given GenericEq[bool]]):
+    return ()
+
+# ERROR: the same with generic instances, shown with their arguments.
+def genericMismatchCallback(callback: def() -> () \ Reader[int32; given GenericEq[int32]]) -> ():
+    requireGenericBool(callback)
+    return ()
+
+trait Box[a]:
+    type Item
+
+inst IntBox for Box[int32]:
+    type Item = int32
+
+inst BoolBox for Box[int32]:
+    type Item = bool
+
+def acceptsBox(value: a) given (box: Box[a]) -> a where (box.Item = a):
+    return value
+
+# ERROR: `BoolBox` does not satisfy the where clause of `acceptsBox`.
+def explicitWhereClause() -> int32:
+    let valid = acceptsBox[given IntBox](42)
+    let invalid = acceptsBox[given BoolBox](42)
+    return valid
+
+def main() -> int32:
+    return 0

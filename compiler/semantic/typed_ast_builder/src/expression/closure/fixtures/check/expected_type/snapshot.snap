@@ -1,0 +1,47 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
+ 4 │
+ 5 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+ 6 │     return ()
+ 7 │
+ 8 │
+ 9 │ def requireBool(callback: def() \ State[bool]):
+10 │     return ()
+11 │
+12 │ def main() -> ():
+13 │     let mut var
+14 │     requireBool(() -> withPolyState(var))
+15 │     var = 32
+   │           ^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:15:11
+   ┆    │
+   ┆ 15 │     var = 32
+   ┆    ╰╴          ━━
+   ┆
+16 │
+17 │     return ()
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
+ 4 │
+ 5 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+ 6 │     return ()
+ 7 │
+ 8 │
+ 9 │ def requireBool(callback: def() \ State[bool]):
+10 │     return ()
+11 │
+12 │ def main() -> ():
+13 │     let mut var
+14 │     requireBool(() -> withPolyState(var))
+15 │     var = 32
+16 │
+17 │     return ()

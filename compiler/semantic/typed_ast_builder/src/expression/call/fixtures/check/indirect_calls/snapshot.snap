@@ -1,0 +1,170 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ def global(value: int32) -> int32:
+ 2 │     return value
+ 3 │
+ 4 │ # OK: a callable parameter is called with its arguments, also when
+ 5 │ # parenthesized or chained.
+ 6 │ def invoke(callback: def(int32) -> int32, value: int32) -> int32:
+ 7 │     let result = callback(value)
+ 8 │     return result
+ 9 │
+10 │ def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
+11 │     return (callback)(value)
+12 │
+13 │ def invokeChained(callback: f) given (first: core.Def[f], second: core.Def[first.Return]) -> bool where (first.Args = (int32,), first.Effect = {}, second.Args = (int32,), second.Return = bool, second.Effect = {}):
+14 │     return callback(1)(2)
+15 │
+16 │ def invokeGlobal() -> int32:
+17 │     return global(3)
+18 │
+19 │ # OK: the forms of a callable type.
+20 │ def zero(callback: def()):
+21 │     return callback()
+22 │
+23 │ def omitted(callback: def(int32)):
+24 │     return callback(1)
+25 │
+26 │ def explicit(callback: def(int32, bool,) -> float32) -> float32:
+27 │     return callback(1, true)
+28 │
+29 │ def polymorphic(callback: def(a, b) -> b, value: a, other: b) -> b:
+30 │     return callback(value, other)
+31 │
+32 │ # ERROR: the callable takes two arguments.
+33 │ def invokeCount(callback: def(int32, bool) -> int32) -> int32:
+34 │     return callback(1)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_indirect_argument_count]: callable expects 2 arguments, but 1 were provided
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:34:12
+   ┆    │
+   ┆ 34 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+35 │
+36 │ # ERROR: the argument has the wrong type.
+37 │ def invokeType(callback: def(int32) -> int32) -> int32:
+38 │     return callback(true)
+   │                     ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:38:21
+   ┆    │
+   ┆ 38 │     return callback(true)
+   ┆    ╰╴                    ━━━━
+   ┆
+39 │
+40 │ def callback(value: int32) -> int32:
+41 │     return value
+42 │
+43 │ # ERROR: the parameter shadows the function, and an `int32` is not callable.
+44 │ def shadowed(callback: int32) -> int32:
+45 │     return callback(1)
+   │            ^^^^^^^^^^^
+   │                    ^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `{any}.Effect` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:20
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴                   ━━━
+   ┆
+
+══════ EFFECT_ROW2_DIFFER ══════
+ 1 │ def global(value: int32) -> int32:
+ 2 │     return value
+ 3 │
+ 4 │ # OK: a callable parameter is called with its arguments, also when
+ 5 │ # parenthesized or chained.
+ 6 │ def invoke(callback: def(int32) -> int32, value: int32) -> int32:
+ 7 │     let result = callback(value)
+ 8 │     return result
+ 9 │
+10 │ def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
+11 │     return (callback)(value)
+12 │
+13 │ def invokeChained(callback: f) given (first: core.Def[f], second: core.Def[first.Return]) -> bool where (first.Args = (int32,), first.Effect = {}, second.Args = (int32,), second.Return = bool, second.Effect = {}):
+14 │     return callback(1)(2)
+15 │
+16 │ def invokeGlobal() -> int32:
+17 │     return global(3)
+18 │
+19 │ # OK: the forms of a callable type.
+20 │ def zero(callback: def()):
+21 │     return callback()
+22 │
+23 │ def omitted(callback: def(int32)):
+24 │     return callback(1)
+25 │
+26 │ def explicit(callback: def(int32, bool,) -> float32) -> float32:
+27 │     return callback(1, true)
+28 │
+29 │ def polymorphic(callback: def(a, b) -> b, value: a, other: b) -> b:
+30 │     return callback(value, other)
+31 │
+32 │ # ERROR: the callable takes two arguments.
+33 │ def invokeCount(callback: def(int32, bool) -> int32) -> int32:
+34 │     return callback(1)
+   │            ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_indirect_argument_count]: callable expects 2 arguments, but 1 were provided
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:34:12
+   ┆    │
+   ┆ 34 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+35 │
+36 │ # ERROR: the argument has the wrong type.
+37 │ def invokeType(callback: def(int32) -> int32) -> int32:
+38 │     return callback(true)
+   │                     ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:38:21
+   ┆    │
+   ┆ 38 │     return callback(true)
+   ┆    ╰╴                    ━━━━
+   ┆
+39 │
+40 │ def callback(value: int32) -> int32:
+41 │     return value
+42 │
+43 │ # ERROR: the parameter shadows the function, and an `int32` is not callable.
+44 │ def shadowed(callback: int32) -> int32:
+45 │     return callback(1)
+   │            ^^^^^^^^^^^
+   │                    ^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴           ━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:20
+   ┆    │
+   ┆ 45 │     return callback(1)
+   ┆    ╰╴                   ━━━
+   ┆

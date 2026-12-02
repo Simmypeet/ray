@@ -1,0 +1,30 @@
+module geometry:
+    pub struct Point:
+        pub x: int32
+        y: int32
+
+    pub def new_point(x: int32, y: int32) -> Point:
+        # A private field is accessible within the module of its struct.
+        return Point { x = x, y = y }
+
+    pub def y_of(point: Point) -> int32:
+        return point.y
+
+struct Box[a]:
+    value: a
+
+# ERROR: `Box` has no field `missing`.
+def unknown(box: Box[int32]) -> int32:
+    return box.missing
+
+# ERROR: an `int32` has no fields.
+def nonStruct(value: int32) -> int32:
+    return value.field
+
+# ERROR: `y` is private to `geometry`, when read and when initialized.
+def main() -> int32:
+    let point = geometry.new_point(1, 2)
+    let x = point.x
+    let y = point.y
+    let other = geometry.Point { x = 3, y = 4 }
+    return x + y + geometry.y_of(other)

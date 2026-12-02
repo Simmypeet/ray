@@ -1,0 +1,52 @@
+# ERROR: only a place can be assigned or borrowed.
+def literal() -> ():
+    32 = 64
+    return ()
+
+def temporaryField() -> ():
+    (1, 2).0 = 3
+    return ()
+
+def referenceOfValue() -> ():
+    let a = 1.&
+    return ()
+
+# ERROR: assignment and `&mut` need a mutable place.
+def firstCase(a: int32) -> ():
+    a = 32
+    return ()
+
+def secondCase(a: (int32, int32)) -> ():
+    a.0 = 32
+    return ()
+
+def thirdCase(a: *int32) -> ():
+    unsafe:
+        a.* = 32
+    return ()
+
+def fourthCase(a: *int32) -> ():
+    let b = unsafe: a.*.&mut
+    return ()
+
+def fifthCase(a: &int32) -> ():
+    a.* = 32
+    return ()
+
+def sixthCase(a: &int32) -> ():
+    let b = a.*.&mut
+    return ()
+
+# OK: every place is mutable.
+def okCase(
+    mut a: int32,
+    mut b: (int32, int32),
+    c: *mut int32,
+    d: &mut int32,
+) -> ():
+    a = 32
+    b.0 = 32
+    unsafe:
+        c.* = 32
+    d.* = 32
+    return ()

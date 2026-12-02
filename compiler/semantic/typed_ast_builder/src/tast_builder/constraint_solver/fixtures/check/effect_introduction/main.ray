@@ -47,5 +47,29 @@ pub def composeTest(
     C.c()
 
 
+eff Perform:
+    def perform()
+
+# ERROR: an effect in a branch or a loop body is an effect of the function.
+def effectInIf(condition: bool) -> ():
+    if condition:
+        Perform.perform()
+    return ()
+
+def effectInWhile() -> ():
+    while false:
+        Perform.perform()
+    return ()
+
+trait TraitAssocEff[a]:
+    type Assoc: Effect
+
+    def executeSomething() \ this.Assoc
+
+# OK: a method performs its associated effect, named by the given.
+def testAssoc(param: a) given (i: TraitAssocEff[a], drop: core.Drop[a]) \ i.Assoc:
+    i.executeSomething()
+
+
 def main() -> ():
     return ()

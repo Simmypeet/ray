@@ -1,0 +1,27 @@
+# A `def(...)` parameter requires the closure's `Def` dictionary to have
+# exactly its arguments, result and effect.
+eff E:
+    def value() -> int32
+
+def pure(fn: def() -> int32) -> int32:
+    return 0
+
+def effectful(fn: def() -> int32 \ E) -> int32:
+    return 0
+
+def unused(fn: def(int32) -> bool) -> int32:
+    return 0
+
+# ERROR: the closure returns an `int32`, not a `bool`.
+def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
+    return recursive((x) -> x + 1, depth - 1)
+
+# ERROR: `pure` allows no effect, `effectful` requires `E`, and the closure
+# given to `unused` returns an `int32`.
+def main() -> int32:
+    let a = pure(() -> E.value())
+    let closure = () -> 42
+    let checked = pure(closure)
+    let b = effectful(closure)
+    let ignored = unused((x) -> x + 1)
+    return a + b

@@ -1,0 +1,51 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+struct Point:
+    x: int32
+    y: int32
+
+struct Holder:
+    point: Point
+    pair: (int32, int32)
+
+struct Callbacks[f]:
+    callback: f
+
+def helper() -> int32:
+    return 0
+
+# OK: a path rooted at a local is the local followed by field accesses,
+# before or after a tuple index or a place operator.
+def fields(holder: Holder) -> int32:
+    let reference = holder.&
+    let x = holder.point.x
+    let first = holder.pair.0
+    let y = reference.*.point.y
+    return x + first + y
+
+# OK: a path rooted at a local calls the closure it names.
+def callField(holder: Callbacks[f]) given (d: core.Def[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+    return holder.callback(1)
+
+# OK: a local shadows an enum of the same name.
+def shadow(Maybe: Point) -> int32:
+    return Maybe.x
+
+# ERROR: neither an enum nor a function is a value.
+def notValues():
+    let enum_ = Maybe
+    let enum_path = target.Maybe
+    let function = target.helper
+
+# ERROR: a field takes no type arguments.
+def fieldArguments(point: Point) -> int32:
+    return point.x[int32]
+
+# ERROR: a field that does not exist, on a path rooted at a local.
+def unknownField(point: Point) -> int32:
+    return point.z
+
+def main() -> int32:
+    return 0

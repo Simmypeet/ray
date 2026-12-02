@@ -72,8 +72,46 @@ expression: snapshot
 47 │     C.c()
 48 │
 49 │
-50 │ def main() -> ():
-51 │     return ()
+50 │ eff Perform:
+51 │     def perform()
+52 │
+53 │ # ERROR: an effect in a branch or a loop body is an effect of the function.
+54 │ def effectInIf(condition: bool) -> ():
+55 │     if condition:
+56 │         Perform.perform()
+   │         ^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Perform` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_introduction/main.ray:56:9
+   ┆    │
+   ┆ 56 │         Perform.perform()
+   ┆    ╰╴        ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+57 │     return ()
+58 │
+59 │ def effectInWhile() -> ():
+60 │     while false:
+61 │         Perform.perform()
+   │         ^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Perform` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_introduction/main.ray:61:9
+   ┆    │
+   ┆ 61 │         Perform.perform()
+   ┆    ╰╴        ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+62 │     return ()
+63 │
+64 │ trait TraitAssocEff[a]:
+65 │     type Assoc: Effect
+66 │
+67 │     def executeSomething() \ this.Assoc
+68 │
+69 │ # OK: a method performs its associated effect, named by the given.
+70 │ def testAssoc(param: a) given (i: TraitAssocEff[a], drop: core.Drop[a]) \ i.Assoc:
+71 │     i.executeSomething()
+72 │
+73 │
+74 │ def main() -> ():
+75 │     return ()
 
 ══════ EFFECT_ROW2_DIFFER ══════
  1 │ eff State[s]:
@@ -125,5 +163,29 @@ expression: snapshot
 47 │     C.c()
 48 │
 49 │
-50 │ def main() -> ():
-51 │     return ()
+50 │ eff Perform:
+51 │     def perform()
+52 │
+53 │ # ERROR: an effect in a branch or a loop body is an effect of the function.
+54 │ def effectInIf(condition: bool) -> ():
+55 │     if condition:
+56 │         Perform.perform()
+57 │     return ()
+58 │
+59 │ def effectInWhile() -> ():
+60 │     while false:
+61 │         Perform.perform()
+62 │     return ()
+63 │
+64 │ trait TraitAssocEff[a]:
+65 │     type Assoc: Effect
+66 │
+67 │     def executeSomething() \ this.Assoc
+68 │
+69 │ # OK: a method performs its associated effect, named by the given.
+70 │ def testAssoc(param: a) given (i: TraitAssocEff[a], drop: core.Drop[a]) \ i.Assoc:
+71 │     i.executeSomething()
+72 │
+73 │
+74 │ def main() -> ():
+75 │     return ()

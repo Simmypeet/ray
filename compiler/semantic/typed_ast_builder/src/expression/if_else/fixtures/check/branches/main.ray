@@ -1,0 +1,15 @@
+# ERROR: the condition is a `bool`.
+def invalidCondition() -> int32:
+    return if 1: 2 else: 3
+
+# ERROR: both branches have one type.
+def invalidBranches() -> int32:
+    return if true: 1 else: false
+
+# ERROR: without `else`, the missing branch is `()`.
+def withoutElse() -> int32:
+    let value = if true: 42
+    return 0
+
+def main() -> int32:
+    return 0

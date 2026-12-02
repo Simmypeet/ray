@@ -1,0 +1,55 @@
+eff State[s]:
+    def get() -> s
+    def put(value: s)
+
+def identity(value: a) -> a:
+    return value
+
+# OK: type arguments are inferred from the arguments.
+def polymorphic() -> ():
+    let number = identity(1)
+    let boolean = identity(true)
+    return ()
+
+# OK: a signature may be polymorphic in every parameter.
+def createTuple(first: a, second: b, third: c) -> (a, b, c):
+    return (first, second, third)
+
+# OK: effect type arguments can be written or inferred.
+def explicitEffectArguments() -> int32 \ State[int32]:
+    State[int32].put(1)
+    return State[int32].get()
+
+def inferredEffectArguments() -> int32 \ State[int32]:
+    State.put(1)
+    return State.get()
+
+trait Identity[a]:
+    def identity(value: a) -> a
+
+inst IntIdentity for Identity[int32]:
+    def identity(value: int32) -> int32:
+        return value
+
+# OK: a trait method's instance is found from written or inferred trait
+# arguments, or from a given.
+def global() -> int32:
+    return Identity[int32].identity(1)
+
+def inferred(value: int32) -> int32:
+    return Identity.identity(value)
+
+def lexical(value: a) given (dictionary: Identity[a]) -> a:
+    return Identity[a].identity(value)
+
+trait Source[a]:
+    type Item
+    def get(value: a) -> this.Item
+
+inst IntSource for Source[int32]:
+    type Item = bool
+    def get(value: int32) -> bool:
+        return true
+
+def associated() -> bool:
+    return Source[int32].get(1)

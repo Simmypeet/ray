@@ -1,0 +1,123 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Eq[a]:
+ 2 │     def equals(lhs: a, rhs: a) -> bool
+ 3 │
+ 4 │ inst EqInt for Eq[int32]:
+ 5 │     def equals(lhs: int32, rhs: int32) -> bool:
+ 6 │         return lhs == rhs
+ 7 │
+ 8 │ inst EqBool for Eq[bool]:
+ 9 │     def equals(lhs: bool, rhs: bool) -> bool:
+10 │         return lhs == rhs
+11 │
+12 │ def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+13 │     return true
+14 │
+15 │ inst GenericEq[a] for Eq[a]:
+16 │     def equals(lhs: a, rhs: a) -> bool:
+17 │         core.NoDrop { value = (move lhs, move rhs) }
+18 │         return true
+19 │
+20 │ # A given argument fixes the callee's type arguments, so a mismatch shows at
+21 │ # the value argument.
+22 │ def wrongType(value: int32) -> bool:
+23 │     return accepts[given equality = EqBool](value)
+   │                                             ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:23:45
+   ┆    │
+   ┆ 23 │     return accepts[given equality = EqBool](value)
+   ┆    ╰╴                                            ━━━━━
+   ┆
+24 │
+25 │ # OK: a generic instance fixes the callee's type argument too.
+26 │ def generic(value: int32) -> bool:
+27 │     return accepts[given GenericEq[int32]](value)
+28 │
+29 │ # ERROR: likewise, `GenericEq[bool]` fixes it to `bool`.
+30 │ def genericMismatch(value: int32) -> bool:
+31 │     return accepts[given GenericEq[bool]](value)
+   │                                           ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `bool`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:31:43
+   ┆    │
+   ┆ 31 │     return accepts[given GenericEq[bool]](value)
+   ┆    ╰╴                                          ━━━━━
+   ┆
+32 │
+33 │ def validLiteral() -> bool:
+34 │     return accepts[given EqInt](1)
+35 │
+36 │ def inferredGeneric(value: int32) -> bool:
+37 │     return accepts[given GenericEq](value)
+38 │
+39 │ eff Reader[a] given (equality: Eq[a]):
+40 │     def read() -> a
+41 │
+42 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
+   │                                                             ^^^^^^
+   ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:42:61
+   ┆    │
+   ┆ 42 │ def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
+   ┆    ╰╴                                                            ━━━━━━
+   ┆
+43 │     return ()
+44 │
+45 │ # ERROR: the callback's effect has another given argument.
+46 │ def badLocal(callback: def() -> () \ Reader[int32; given EqInt]) -> ():
+47 │     requireBool(callback)
+   │     ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireBool` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:47:5
+   ┆    │
+   ┆ 47 │     requireBool(callback)
+   ┆    ╰╴    ━━━━━━━━━━━ `callable dictionary.Effect` must equal `Reader[int32; given EqBool]`
+   ┆
+48 │     return ()
+49 │
+50 │ def requireGenericBool(callback: def() -> () \ Reader[bool; given GenericEq[bool]]):
+51 │     return ()
+52 │
+53 │ # ERROR: the same with generic instances, shown with their arguments.
+54 │ def genericMismatchCallback(callback: def() -> () \ Reader[int32; given GenericEq[int32]]) -> ():
+55 │     requireGenericBool(callback)
+   │     ^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireGenericBool` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:55:5
+   ┆    │
+   ┆ 55 │     requireGenericBool(callback)
+   ┆    ╰╴    ━━━━━━━━━━━━━━━━━━ `callable dictionary.Effect` must equal `Reader[bool; given GenericEq[bool]]`
+   ┆
+56 │     return ()
+57 │
+58 │ trait Box[a]:
+59 │     type Item
+60 │
+61 │ inst IntBox for Box[int32]:
+62 │     type Item = int32
+63 │
+64 │ inst BoolBox for Box[int32]:
+65 │     type Item = bool
+66 │
+67 │ def acceptsBox(value: a) given (box: Box[a]) -> a where (box.Item = a):
+68 │     return value
+69 │
+70 │ # ERROR: `BoolBox` does not satisfy the where clause of `acceptsBox`.
+71 │ def explicitWhereClause() -> int32:
+72 │     let valid = acceptsBox[given IntBox](42)
+73 │     let invalid = acceptsBox[given BoolBox](42)
+   │                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.acceptsBox` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/given_arguments/main.ray:73:19
+   ┆    │
+   ┆ 73 │     let invalid = acceptsBox[given BoolBox](42)
+   ┆    ╰╴                  ━━━━━━━━━━━━━━━━━━━━━━━━━ `bool` must equal `int32`
+   ┆
+74 │     return valid
+75 │
+76 │ def main() -> int32:
+77 │     return 0

@@ -1,0 +1,155 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ enum Maybe[t]:
+ 2 │     Some(t)
+ 3 │     Nothing
+ 4 │
+ 5 │ enum List[t]:
+ 6 │     Cons((t, *List[t]))
+ 7 │     Nil
+ 8 │
+ 9 │ module shapes:
+10 │     pub enum Shape:
+11 │         Square(int32)
+12 │         Circle(int32)
+13 │
+14 │     enum Hidden:
+15 │         Secret(int32)
+16 │
+17 │ # OK: a variant without a payload, its enum arguments inferred from the
+18 │ # return type.
+19 │ def nothing() -> Maybe[int32]:
+20 │     return Maybe.Nothing
+21 │
+22 │ # OK: a variant called with its payload infers the enum arguments from it.
+23 │ def some() -> Maybe[bool]:
+24 │     return Maybe.Some(true)
+25 │
+26 │ # OK: the enum arguments can be written out.
+27 │ def explicit() -> Maybe[int32]:
+28 │     let value = Maybe[int32].Nothing
+29 │     return value
+30 │
+31 │ # OK: a payload declared as a tuple is passed as one.
+32 │ def cons(tail: *List[int32]) -> List[int32]:
+33 │     return List.Cons((1, tail))
+34 │
+35 │ # OK: a variant named through a module path.
+36 │ def square() -> shapes.Shape:
+37 │     return shapes.Shape.Square(4)
+38 │
+39 │ # OK: a variant of a generic enum in a generic function.
+40 │ def wrap[t](value: t) -> Maybe[t]:
+41 │     return Maybe.Some(value)
+42 │
+43 │ # ERROR: the payload has the wrong type.
+44 │ def mismatched() -> Maybe[int32]:
+45 │     return Maybe[int32].Some(true)
+   │                              ^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched type in variant payload: expected `int32`, but found `bool`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:45:30
+   ┆    │
+   ┆ 45 │     return Maybe[int32].Some(true)
+   ┆    ╰╴                             ━━━━
+   ┆
+46 │
+47 │ # ERROR: a variant carrying a payload is not called.
+48 │ def missingPayload() -> Maybe[int32]:
+49 │     return Maybe.Some
+   │            ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Some` carries a payload
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:49:12
+   ┆    │
+   ┆ 49 │     return Maybe.Some
+   ┆    │            ━━━━━━━━━━
+   ┆    │
+   ┆    ╰ help: write `Some(value)` to construct it with its payload
+   ┆
+50 │
+51 │ # ERROR: a variant without a payload is called.
+52 │ def calledNothing() -> Maybe[int32]:
+53 │     return Maybe.Nothing()
+   │            ^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Nothing` carries no payload
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:53:12
+   ┆    │
+   ┆ 53 │     return Maybe.Nothing()
+   ┆    │            ━━━━━━━━━━━━━━━
+   ┆    │
+   ┆    ╰ help: write `Nothing` without parentheses to construct it
+   ┆
+54 │
+55 │ # ERROR: a payload is a single value.
+56 │ def twoArguments() -> Maybe[(int32, int32)]:
+57 │     return Maybe.Some(1, 2)
+   │            ^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_variant_payload]: variant `main.Maybe.Some` expects 1 payload value, but 2 were provided
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:57:12
+   ┆    │
+   ┆ 57 │     return Maybe.Some(1, 2)
+   ┆    │            ━━━━━━━━━━━━━━━━
+   ┆    │
+   ┆    ╰ help: a payload of several values is a tuple: write `Some((first, second))`
+   ┆
+58 │
+59 │ # ERROR: nothing tells the type argument of `Maybe`.
+60 │ def undetermined():
+61 │     let value = Maybe.Nothing
+   │                 ^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:61:17
+   ┆    │
+   ┆  1 │ enum Maybe[t]:
+   ┆    │            ─ type parameter declared here
+   ┆    ‡
+   ┆ 61 │     let value = Maybe.Nothing
+   ┆    │                 ━━━━━━━━━━━━━ cannot infer the type parameter `t` of `main.Maybe`
+   ┆    │
+   ┆    ╰ help: consider providing the type arguments of `main.Maybe` explicitly
+   ┆
+62 │
+63 │ # ERROR: a variant that does not exist.
+64 │ def unknownVariant() -> Maybe[int32]:
+65 │     return Maybe.Other
+   │                  ^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Other` is not found
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:65:18
+   ┆    │
+   ┆ 65 │     return Maybe.Other
+   ┆    ╰╴                 ━━━━━ symbol `Other` is not found
+   ┆
+66 │
+67 │ # ERROR: the enum of the variant is private to `shapes`.
+68 │ def hidden() -> int32:
+69 │     let value = shapes.Hidden.Secret(1)
+   │                        ^^^^^^
+   ┆ [error][resolution::inaccessible_symbol]: enum `Hidden` is not accessible here
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:69:24
+   ┆    │
+   ┆ 14 │     enum Hidden:
+   ┆    │          ────── `Hidden` is declared here
+   ┆    ‡
+   ┆ 69 │     let value = shapes.Hidden.Secret(1)
+   ┆    │                        ━━━━━━ `Hidden` is not accessible here
+   ┆    │
+   ┆    ╰ help: `Hidden` is only accessible within `main.shapes`; declare it with `pub` to make it public
+   ┆
+70 │     return 0
+71 │
+72 │ # ERROR: a variant cannot be suspended.
+73 │ def suspended():
+74 │     let continuation = coro Maybe.Some(1)
+   │                             ^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsupported_coro_callee]: `coro` is not supported on this call yet
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/variant/fixtures/check/variants/main.ray:74:29
+   ┆    │
+   ┆ 74 │     let continuation = coro Maybe.Some(1)
+   ┆    │                             ━━━━━━━━━━━━━ a coroutine cannot be created from this call
+   ┆    │
+   ┆    ╰ help: only a call of a named `def` or trait method can be suspended for now
+   ┆
+75 │
+76 │ def main() -> int32:
+77 │     return 0

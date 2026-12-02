@@ -1,0 +1,26 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait SomeTrait[]:
+ 2 │     def someDef(value: b) -> b
+ 3 │
+ 4 │ inst SomeInst[a] for SomeTrait[]:
+ 5 │     def someDef(value: b) -> b:
+ 6 │         let first = (x) -> x + 1
+ 7 │         let second = () -> ((x) -> x + 2)
+ 8 │         return value
+ 9 │
+10 │ def ordinary(value: a) given (drop: core.Drop[a]) -> a:
+11 │     let closure = () -> value
+12 │     return value
+   │            ^^^^^
+   ┆ [error][memory::use_after_move]: use of moved value
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/polymorphic_owner/main.ray:12:12
+   ┆    │
+   ┆ 10 │ def ordinary(value: a) given (drop: core.Drop[a]) -> a:
+   ┆    │              ───── value moved here
+   ┆ 11 │     let closure = () -> value
+   ┆ 12 │     return value
+   ┆    ╰╴           ━━━━━ value used here after it was moved
+   ┆

@@ -1,0 +1,26 @@
+# ERROR: `break` and `continue` need a loop.
+def outsideLoop() -> int32:
+    break
+    continue
+    return 0
+
+# OK: a bare `return` returns `()`.
+def unitReturn() -> ():
+    return
+
+def valueReturn() -> int32:
+    return 1
+
+# ERROR: so it does not fit an `int32`.
+def mismatchedUnitReturn() -> int32:
+    return
+
+def identity(value: a) -> a:
+    return value
+
+# No Drop dictionary is available for the discarded `a`.
+def discardPoly(value: a):
+    identity(value)
+
+def main() -> int32:
+    return 0

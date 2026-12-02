@@ -1,0 +1,45 @@
+def global(value: int32) -> int32:
+    return value
+
+# OK: a callable parameter is called with its arguments, also when
+# parenthesized or chained.
+def invoke(callback: def(int32) -> int32, value: int32) -> int32:
+    let result = callback(value)
+    return result
+
+def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
+    return (callback)(value)
+
+def invokeChained(callback: f) given (first: core.Def[f], second: core.Def[first.Return]) -> bool where (first.Args = (int32,), first.Effect = {}, second.Args = (int32,), second.Return = bool, second.Effect = {}):
+    return callback(1)(2)
+
+def invokeGlobal() -> int32:
+    return global(3)
+
+# OK: the forms of a callable type.
+def zero(callback: def()):
+    return callback()
+
+def omitted(callback: def(int32)):
+    return callback(1)
+
+def explicit(callback: def(int32, bool,) -> float32) -> float32:
+    return callback(1, true)
+
+def polymorphic(callback: def(a, b) -> b, value: a, other: b) -> b:
+    return callback(value, other)
+
+# ERROR: the callable takes two arguments.
+def invokeCount(callback: def(int32, bool) -> int32) -> int32:
+    return callback(1)
+
+# ERROR: the argument has the wrong type.
+def invokeType(callback: def(int32) -> int32) -> int32:
+    return callback(true)
+
+def callback(value: int32) -> int32:
+    return value
+
+# ERROR: the parameter shadows the function, and an `int32` is not callable.
+def shadowed(callback: int32) -> int32:
+    return callback(1)

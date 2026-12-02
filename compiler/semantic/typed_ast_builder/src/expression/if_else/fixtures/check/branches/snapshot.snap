@@ -1,0 +1,40 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # ERROR: the condition is a `bool`.
+ 2 │ def invalidCondition() -> int32:
+ 3 │     return if 1: 2 else: 3
+   │               ^
+   ┆ [error][typed_ast_builder::residual_subtype]: if expression condition must be `bool`: expected `bool`, but found `int32`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/if_else/fixtures/check/branches/main.ray:3:15
+   ┆   │
+   ┆ 3 │     return if 1: 2 else: 3
+   ┆   ╰╴              ━
+   ┆
+ 4 │
+ 5 │ # ERROR: both branches have one type.
+ 6 │ def invalidBranches() -> int32:
+ 7 │     return if true: 1 else: false
+   │                             ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in if expression branches: expected `int32`, but found `bool`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/if_else/fixtures/check/branches/main.ray:7:29
+   ┆   │
+   ┆ 7 │     return if true: 1 else: false
+   ┆   ╰╴                            ━━━━━
+   ┆
+ 8 │
+ 9 │ # ERROR: without `else`, the missing branch is `()`.
+10 │ def withoutElse() -> int32:
+11 │     let value = if true: 42
+   │                          ^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in if expression branches: expected `()`, but found `int32`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/if_else/fixtures/check/branches/main.ray:11:26
+   ┆    │
+   ┆ 11 │     let value = if true: 42
+   ┆    ╰╴                         ━━
+   ┆
+12 │     return 0
+13 │
+14 │ def main() -> int32:
+15 │     return 0

@@ -1,0 +1,60 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # ERROR: `break` and `continue` need a loop.
+ 2 │ def outsideLoop() -> int32:
+ 3 │     break
+   │     ^^^^^
+   ┆ [error][typed_ast_builder::break_outside_loop]: `break` can only be used inside a loop
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/bind/statement/fixtures/check/statements/main.ray:3:5
+   ┆   │
+   ┆ 3 │     break
+   ┆   ╰╴    ━━━━━
+   ┆
+ 4 │     continue
+   │     ^^^^^^^^
+   ┆ [error][typed_ast_builder::continue_outside_loop]: `continue` can only be used inside a loop
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/bind/statement/fixtures/check/statements/main.ray:4:5
+   ┆   │
+   ┆ 4 │     continue
+   ┆   ╰╴    ━━━━━━━━
+   ┆
+ 5 │     return 0
+ 6 │
+ 7 │ # OK: a bare `return` returns `()`.
+ 8 │ def unitReturn() -> ():
+ 9 │     return
+10 │
+11 │ def valueReturn() -> int32:
+12 │     return 1
+13 │
+14 │ # ERROR: so it does not fit an `int32`.
+15 │ def mismatchedUnitReturn() -> int32:
+16 │     return
+   │     ^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `()`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/bind/statement/fixtures/check/statements/main.ray:16:5
+   ┆    │
+   ┆ 16 │     return
+   ┆    ╰╴    ━━━━━━
+   ┆
+17 │
+18 │ def identity(value: a) -> a:
+19 │     return value
+20 │
+21 │ # No Drop dictionary is available for the discarded `a`.
+22 │ def discardPoly(value: a):
+23 │     identity(value)
+   │     ^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Drop[a]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/bind/statement/fixtures/check/statements/main.ray:23:5
+   ┆    │
+   ┆ 23 │     identity(value)
+   ┆    │     ━━━━━━━━━━━━━━━
+   ┆    │
+   ┆    ╰ help: add `given (core.Drop[a])`
+   ┆
+24 │
+25 │ def main() -> int32:
+26 │     return 0
