@@ -2,8 +2,8 @@ use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::syntax::{
-    DefBodySyntaxKey, EffectRowSyntaxKey, GivenParameterListSyntaxKey, ImportsSyntaxKey,
-    InstanceTraitSyntaxKey, KindAscriptionSyntaxKey, LinearTypeKey,
+    DefBodySyntaxKey, EffectRowSyntaxKey, GivenParameterListSyntaxKey, ImplTypeSyntaxKey,
+    ImportsSyntaxKey, InstanceTraitSyntaxKey, KindAscriptionSyntaxKey, LinearTypeKey,
     MarkerImplementationMarkerSyntaxKey, MarkerImplementationTypeSyntaxKey,
     NegativeMarkerImplementationSyntaxKey, ParameterListSyntaxKey, ReturnTypeSyntaxKey,
     StructBodySyntaxKey, TypeDefinitionSyntaxKey, TypeParameterListSyntaxKey, VariadicDefKey,
@@ -280,3 +280,17 @@ pub async fn imports_syntax_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static IMPORTS_SYNTAX_EXECUTOR: Registration<Config> =
     Registration::new::<ImportsSyntaxKey, ImportsSyntaxExecutor>();
+
+symbol_projection!(ImplTypeSyntaxProjection -> Option<Type> = get_impl_type_syntax);
+
+#[executor(config = Config)]
+pub async fn impl_type_syntax_executor(
+    &ImplTypeSyntaxKey { symbol_id }: &ImplTypeSyntaxKey,
+    engine: &TrackedEngine,
+) -> Option<Type> {
+    project(engine, ImplTypeSyntaxProjection { symbol_id }).await
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static IMPL_TYPE_SYNTAX_EXECUTOR: Registration<Config> =
+    Registration::new::<ImplTypeSyntaxKey, ImplTypeSyntaxExecutor>();

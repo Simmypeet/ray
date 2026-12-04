@@ -1,0 +1,62 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Point:
+ 2 │     x: int32
+ 3 │
+ 4 │ trait Show[t]:
+ 5 │     # ERROR: only an `impl` method can take a shorthand `self`.
+ 6 │     def show(&self) -> int32
+   │              ^^^^^
+   ┆ [error][symbol_impl::invalid_def_declaration]: only a method of an `impl` can take a shorthand `self`; elsewhere, write its type, as `self: &T`
+   ┆   ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/self_parameter/main.ray:6:14
+   ┆   │
+   ┆ 6 │     def show(&self) -> int32
+   ┆   ╰╴             ━━━━━
+   ┆
+ 7 │
+ 8 │ impl Point:
+ 9 │     # OK: a shorthand `self` takes the implementation's type.
+10 │     def get(&self) -> int32:
+11 │         return self.x
+12 │
+13 │     # ERROR: `self` must come first.
+14 │     def late(value: int32, &self) -> int32:
+   │                            ^^^^^
+   ┆ [error][symbol_impl::invalid_def_declaration]: `self` must be the first parameter
+   ┆    ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/self_parameter/main.ray:14:28
+   ┆    │
+   ┆ 14 │     def late(value: int32, &self) -> int32:
+   ┆    ╰╴                           ━━━━━
+   ┆
+15 │         return value
+16 │
+17 │ # ERROR: a module `def` has no implementation type to take.
+18 │ def free(&self) -> int32:
+   │          ^^^^^
+   ┆ [error][symbol_impl::invalid_def_declaration]: only a method of an `impl` can take a shorthand `self`; elsewhere, write its type, as `self: &T`
+   ┆    ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/self_parameter/main.ray:18:10
+   ┆    │
+   ┆ 18 │ def free(&self) -> int32:
+   ┆    ╰╴         ━━━━━
+   ┆
+19 │     return 0
+20 │
+21 │ # ERROR: an explicit `self` must come first too.
+22 │ def second(x: int32, self: int32) -> int32:
+   │                      ^^^^^^^^^^^
+   ┆ [error][symbol_impl::invalid_def_declaration]: `self` must be the first parameter
+   ┆    ╭▸ compiler/semantic/symbol_impl/src/registration/fixtures/check/self_parameter/main.ray:22:22
+   ┆    │
+   ┆ 22 │ def second(x: int32, self: int32) -> int32:
+   ┆    ╰╴                     ━━━━━━━━━━━
+   ┆
+23 │     return x
+24 │
+25 │ # OK: a module `def` whose first parameter is `self` is an extension method.
+26 │ def x(self: &Point) -> int32:
+27 │     return self.x
+28 │
+29 │ def main() -> int32:
+30 │     return 0

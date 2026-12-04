@@ -65,6 +65,7 @@ pub struct Infos {
     negative_marker_implementation: Option<bool>,
     marker_implementation_marker: Option<Option<SyntaxPath>>,
     marker_implementation_type: Option<Option<Type>>,
+    impl_type: Option<Option<Type>>,
     type_definition: Option<Option<Type>>,
     kind_ascription: Option<Option<KindAscription>>,
     variant_payload: Option<Option<Type>>,
@@ -89,6 +90,7 @@ struct SyntaxTable {
     negative_marker_implementations: Map<bool>,
     marker_implementation_markers: Map<Option<SyntaxPath>>,
     marker_implementation_types: Map<Option<Type>>,
+    impl_types: Map<Option<Type>>,
     type_definitions: Map<Option<Type>>,
     kind_ascriptions: Map<Option<KindAscription>>,
     variant_payloads: Map<Option<Type>>,
@@ -390,6 +392,11 @@ impl Table {
     }
 
     #[must_use]
+    pub fn get_impl_type_syntax(&self, symbol_id: SymbolID) -> Option<Option<Type>> {
+        self.syntaxes.impl_types.get(&symbol_id).cloned()
+    }
+
+    #[must_use]
     pub fn get_type_definition_syntax(&self, symbol_id: SymbolID) -> Option<Option<Type>> {
         self.syntaxes.type_definitions.get(&symbol_id).cloned()
     }
@@ -559,6 +566,10 @@ impl Table {
 
         if let Some(implementor) = info.marker_implementation_type {
             self.syntaxes.marker_implementation_types.insert(symbol_id, implementor);
+        }
+
+        if let Some(self_type) = info.impl_type {
+            self.syntaxes.impl_types.insert(symbol_id, self_type);
         }
 
         if let Some(type_definition) = info.type_definition {

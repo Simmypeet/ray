@@ -1,0 +1,30 @@
+struct Point:
+    x: int32
+
+trait Show[t]:
+    # ERROR: only an `impl` method can take a shorthand `self`.
+    def show(&self) -> int32
+
+impl Point:
+    # OK: a shorthand `self` takes the implementation's type.
+    def get(&self) -> int32:
+        return self.x
+
+    # ERROR: `self` must come first.
+    def late(value: int32, &self) -> int32:
+        return value
+
+# ERROR: a module `def` has no implementation type to take.
+def free(&self) -> int32:
+    return 0
+
+# ERROR: an explicit `self` must come first too.
+def second(x: int32, self: int32) -> int32:
+    return x
+
+# OK: a module `def` whose first parameter is `self` is an extension method.
+def x(self: &Point) -> int32:
+    return self.x
+
+def main() -> int32:
+    return 0

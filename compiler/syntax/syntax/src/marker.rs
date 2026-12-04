@@ -6,7 +6,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Punctuation, access_modifier::AccessModifier, effect::TypeParameterList,
-    path::Path, r#type::Type, where_clause::WhereClause,
+    given::GivenParameterList, path::Path, r#type::Type, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
@@ -24,6 +24,7 @@ abstract_tree::abstract_tree! {
         pub access_modifier: AccessModifier = ast::<AccessModifier>().optional(),
         pub impl_keyword: Keyword = expect::Keyword::Impl,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
+        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub negation: Punctuation = '!'.optional(),
         pub marker: Path = ast::<Path>(),
         pub for_keyword: Keyword = expect::Keyword::For,

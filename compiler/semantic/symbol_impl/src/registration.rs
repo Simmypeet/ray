@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -11,15 +12,17 @@ use rayc_syntax::{
     Passable,
     access_modifier::AccessModifier,
     attribute::Attribute,
-    def::{Def, DefSignature, ParameterEntry},
+    def::{Def, DefSignature, ParameterEntry, ParameterList},
     effect::{Effect, OperationSignature},
     r#enum::{Enum, Variant},
     extern_def::ExternDef,
+    implementation::Implementation,
     instance::{Instance, InstanceAssociatedType, InstanceMember},
     marker::{Marker, MarkerImplementation},
     module::{Module, ModuleMember},
     r#struct::Struct,
     r#trait::{Trait, TraitAssociatedType, TraitMember},
+    r#type::Type,
 };
 
 use crate::{
@@ -43,6 +46,24 @@ impl MemberBuilder {
 }
 
 impl Table {
+    /// Reports a `self` parameter that is not first, and a shorthand `self`
+    /// parameter outside a method of an `impl`.
+    fn report_self_parameters(&mut self, parameters: Option<&ParameterList>, in_impl: bool) {
+        for (index, entry) in parameters.into_iter().flat_map(ParameterList::entries).enumerate() {
+            let kind = if entry.as_self_parameter().is_some() && !in_impl {
+                InvalidDefDeclarationKind::MisplacedSelfShorthand
+            } else if index > 0 && entry.binds_self() {
+                InvalidDefDeclarationKind::SelfNotFirst
+            } else {
+                continue;
+            };
+            self.push_diagnostic(Diagnostic::InvalidDefDeclaration(InvalidDefDeclaration::new(
+                kind,
+                entry.span(),
+            )));
+        }
+    }
+
     /// Reports the access modifier written on an instance member, which has
     /// the accessibility of the trait member it implements instead.
     fn report_instance_member_access_modifier(&mut self, access_modifier: Option<&AccessModifier>) {
@@ -243,7 +264,7 @@ impl Table {
                 .name(engine.intern_unsized("[marker implementation]"))
                 .span(implementation.span())
                 .type_parameters(implementation.type_parameters())
-                .given_parameter_list(None)
+                .given_parameter_list(implementation.given_parameter_list())
                 .where_clause(implementation.where_clause())
                 .negative_marker_implementation(implementation.negation().is_some())
                 .marker_implementation_marker(implementation.marker())
@@ -267,12 +288,8 @@ impl Table {
             return;
         };
         let parameters = signature.parameter_list();
-        let ellipsis = parameters.as_ref().and_then(|parameters| {
-            parameters.entries().find_map(|entry| match entry {
-                ParameterEntry::Parameter(_) => None,
-                ParameterEntry::Ellipsis(ellipsis) => Some(ellipsis),
-            })
-        });
+        self.report_self_parameters(parameters.as_ref(), false);
+        let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
 
         // Ordinary definitions cannot declare variadic parameters.
         if let Some(ellipsis) = ellipsis {
@@ -316,6 +333,7 @@ impl Table {
             return;
         };
         let parameters = def.parameter_list();
+        self.report_self_parameters(parameters.as_ref(), false);
 
         // Extern definitions allow a single variadic marker at the end.
         let entries =
@@ -365,13 +383,9 @@ impl Table {
             return;
         };
         let parameters = operation.parameter_list();
+        self.report_self_parameters(parameters.as_ref(), false);
         let return_type = operation.return_type();
-        let ellipsis = parameters.as_ref().and_then(|parameters| {
-            parameters.entries().find_map(|entry| match entry {
-                ParameterEntry::Parameter(_) => None,
-                ParameterEntry::Ellipsis(ellipsis) => Some(ellipsis),
-            })
-        });
+        let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
         if let Some(ellipsis) = ellipsis {
             self.push_diagnostic(Diagnostic::InvalidEffectOperationDeclaration(
                 InvalidEffectOperationDeclaration::new(ellipsis.span()),
@@ -450,12 +464,8 @@ impl Table {
             return;
         };
         let parameters = signature.parameter_list();
-        let ellipsis = parameters.as_ref().and_then(|parameters| {
-            parameters.entries().find_map(|entry| match entry {
-                ParameterEntry::Parameter(_) => None,
-                ParameterEntry::Ellipsis(ellipsis) => Some(ellipsis),
-            })
-        });
+        self.report_self_parameters(parameters.as_ref(), false);
+        let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
         if let Some(ellipsis) = ellipsis {
             self.push_diagnostic(Diagnostic::InvalidDefDeclaration(InvalidDefDeclaration::new(
                 InvalidDefDeclarationKind::NonExternVariadic,
@@ -590,6 +600,95 @@ impl Table {
         self.insert_symbol_members(trait_id.id, trait_members, engine);
     }
 
+    async fn register_impl(
+        &mut self,
+        member_builder: &mut MemberBuilder,
+        implementation: Implementation,
+        engine: &TrackedEngine,
+    ) {
+        // named after its type, for display
+        let type_name = implementation
+            .self_type()
+            .and_then(Type::into_path)
+            .and_then(|path| path.segments().last())
+            .and_then(|segment| segment.identifier())
+            .map(|identifier| identifier.kind.0);
+        let name: Interned<str> =
+            type_name.unwrap_or_else(|| engine.intern_unsized("[impl]".to_owned()));
+        let impl_id = self
+            .insert_unnamed_symbol(
+                member_builder,
+                Infos::builder()
+                    .symbol_kind(SymbolKind::Impl)
+                    .definition_span(implementation.span())
+                    .accessibility(DeclaredAccessibility::Declared(Accessibility::Public))
+                    .name(name.clone())
+                    .span(implementation.span())
+                    .type_parameters(implementation.type_parameters())
+                    .given_parameter_list(implementation.given_parameter_list())
+                    .where_clause(implementation.where_clause())
+                    .impl_type(implementation.self_type())
+                    .build(),
+                engine,
+            )
+            .await;
+
+        let mut impl_members = member_builder.child(impl_id, name);
+        if let Some(body) = implementation.body() {
+            for def in body.definitions() {
+                self.register_impl_def(&mut impl_members, def, engine).await;
+            }
+        }
+
+        self.insert_symbol_members(impl_id.id, impl_members, engine);
+    }
+
+    async fn register_impl_def(
+        &mut self,
+        member_builder: &mut MemberBuilder,
+        def: Def,
+        engine: &TrackedEngine,
+    ) {
+        let Some(signature) = def.signature() else {
+            return;
+        };
+        let Some(ident) = signature.name() else {
+            return;
+        };
+        let parameters = signature.parameter_list();
+        self.report_self_parameters(parameters.as_ref(), true);
+        let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
+        if let Some(ellipsis) = ellipsis {
+            self.push_diagnostic(Diagnostic::InvalidDefDeclaration(InvalidDefDeclaration::new(
+                InvalidDefDeclarationKind::NonExternVariadic,
+                ellipsis.span(),
+            )));
+        }
+
+        self.insert_symbol(
+            member_builder,
+            Infos::builder()
+                .symbol_kind(SymbolKind::ImplDef)
+                .definition_span(def.span())
+                .accessibility(
+                    member_builder.declared_accessibility(signature.access_modifier().as_ref()),
+                )
+                .name(ident.kind.0.clone())
+                .span(ident.span)
+                .type_parameters(signature.type_parameters())
+                .parameter_list(parameters)
+                .given_parameter_list(signature.given_parameter_list())
+                .where_clause(signature.where_clause())
+                .return_type(signature.return_type())
+                .effect_row(signature.effect_row())
+                .def_body(def.block())
+                .variadic(false)
+                .build(),
+            engine,
+        )
+        .await;
+    }
+
     async fn register_instance(
         &mut self,
         member_builder: &mut MemberBuilder,
@@ -657,12 +756,8 @@ impl Table {
         };
         self.report_instance_member_access_modifier(signature.access_modifier().as_ref());
         let parameters = signature.parameter_list();
-        let ellipsis = parameters.as_ref().and_then(|parameters| {
-            parameters.entries().find_map(|entry| match entry {
-                ParameterEntry::Parameter(_) => None,
-                ParameterEntry::Ellipsis(ellipsis) => Some(ellipsis),
-            })
-        });
+        self.report_self_parameters(parameters.as_ref(), false);
+        let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
         if let Some(ellipsis) = ellipsis {
             self.push_diagnostic(Diagnostic::InvalidDefDeclaration(InvalidDefDeclaration::new(
                 InvalidDefDeclarationKind::NonExternVariadic,
@@ -810,6 +905,9 @@ impl Table {
                         engine,
                     )
                     .await;
+                }
+                ModuleMember::Implementation(implementation) => {
+                    self.register_impl(member_builder, implementation.clone(), engine).await;
                 }
                 ModuleMember::Module(module) => {
                     self.register_module(member_builder, module.clone(), directory, engine).await;

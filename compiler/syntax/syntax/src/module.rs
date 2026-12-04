@@ -12,6 +12,7 @@ use crate::{
     effect::Effect,
     r#enum::Enum,
     extern_def::ExternDef,
+    implementation::Implementation,
     import::Import,
     instance::Instance,
     marker::{Marker, MarkerImplementation},
@@ -32,6 +33,7 @@ abstract_tree::abstract_tree! {
         Enum(Enum = ast::<Enum>()),
         Marker(Marker = ast::<Marker>()),
         MarkerImplementation(MarkerImplementation = ast::<MarkerImplementation>()),
+        Implementation(Implementation = ast::<Implementation>()),
         Module(Module = ast::<Module>())
     }
 }

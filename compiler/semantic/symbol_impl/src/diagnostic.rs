@@ -163,6 +163,8 @@ impl Explain for InvalidEffectOperationDeclaration {
 pub enum InvalidDefDeclarationKind {
     NonExternVariadic,
     VariadicNotLast,
+    MisplacedSelfShorthand,
+    SelfNotFirst,
 }
 
 #[derive(
@@ -188,6 +190,11 @@ impl Explain for InvalidDefDeclaration {
             InvalidDefDeclarationKind::VariadicNotLast => {
                 "the variadic marker must be last in the parameter list"
             }
+            InvalidDefDeclarationKind::MisplacedSelfShorthand => {
+                "only a method of an `impl` can take a shorthand `self`; elsewhere, write its \
+                 type, as `self: &T`"
+            }
+            InvalidDefDeclarationKind::SelfNotFirst => "`self` must be the first parameter",
         };
         Explanation::builder()
             .message(message)

@@ -156,6 +156,16 @@ pub struct MarkerImplementationTypeSyntaxKey {
     pub symbol_id: GlobalSymbolID,
 }
 
+/// Retrieves the self type of an inherent implementation.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Option<Type>)]
+#[extend(by_val, name = get_impl_type_syntax)]
+pub struct ImplTypeSyntaxKey {
+    pub symbol_id: GlobalSymbolID,
+}
+
 /// Retrieves the type definition declared by an instance associated type.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,

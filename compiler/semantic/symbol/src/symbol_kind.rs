@@ -31,6 +31,8 @@ pub enum SymbolKind {
     EffectOperation,
     Enum,
     ExternDef,
+    Impl,
+    ImplDef,
     Instance,
     InstanceDef,
     InstanceType,
@@ -74,6 +76,8 @@ impl SymbolKind {
             | Self::Trait => true,
 
             Self::EffectOperation
+            | Self::Impl
+            | Self::ImplDef
             | Self::Instance
             | Self::InstanceDef
             | Self::InstanceType
@@ -87,7 +91,10 @@ impl SymbolKind {
     /// Checks if this kind of symbol has a [`Member`] component.
     #[must_use]
     pub const fn has_member(&self) -> bool {
-        matches!(self, Self::Effect | Self::Enum | Self::Instance | Self::Module | Self::Trait)
+        matches!(
+            self,
+            Self::Effect | Self::Enum | Self::Impl | Self::Instance | Self::Module | Self::Trait
+        )
     }
 
     /// Checks if this kind of symbol is an ADT: a struct or an enum.
@@ -96,7 +103,9 @@ impl SymbolKind {
 
     /// Checks if this kind of symbol has a definition body.
     #[must_use]
-    pub const fn has_def_body(&self) -> bool { matches!(self, Self::Def | Self::InstanceDef) }
+    pub const fn has_def_body(&self) -> bool {
+        matches!(self, Self::Def | Self::ImplDef | Self::InstanceDef)
+    }
 
     /// Checks if this kind of symbol owns a polymorphic-variable map.
     #[must_use]
@@ -106,6 +115,8 @@ impl SymbolKind {
             Self::Def
                 | Self::Effect
                 | Self::Enum
+                | Self::Impl
+                | Self::ImplDef
                 | Self::Instance
                 | Self::InstanceDef
                 | Self::InstanceType
@@ -126,6 +137,8 @@ impl SymbolKind {
             Self::Def
             | Self::EffectOperation
             | Self::ExternDef
+            | Self::Impl
+            | Self::ImplDef
             | Self::Instance
             | Self::InstanceDef
             | Self::InstanceType
@@ -144,7 +157,7 @@ impl SymbolKind {
     /// type arguments are always inferred.
     #[must_use]
     pub const fn has_optional_type_parameter_list(&self) -> bool {
-        matches!(self, Self::Def | Self::InstanceDef | Self::TraitDef)
+        matches!(self, Self::Def | Self::ImplDef | Self::InstanceDef | Self::TraitDef)
     }
 
     /// Checks if this kind of symbol has a parameter list
@@ -155,6 +168,7 @@ impl SymbolKind {
             Self::Def
                 | Self::EffectOperation
                 | Self::ExternDef
+                | Self::ImplDef
                 | Self::InstanceDef
                 | Self::TraitDef
         )
@@ -168,6 +182,7 @@ impl SymbolKind {
             Self::Def
                 | Self::EffectOperation
                 | Self::ExternDef
+                | Self::ImplDef
                 | Self::InstanceDef
                 | Self::TraitDef
         )
@@ -176,7 +191,7 @@ impl SymbolKind {
     /// Checks if this kind of symbol has a parameter list
     #[must_use]
     pub const fn has_effect_row_annotation(&self) -> bool {
-        matches!(self, Self::Def | Self::InstanceDef | Self::TraitDef)
+        matches!(self, Self::Def | Self::ImplDef | Self::InstanceDef | Self::TraitDef)
     }
 
     /// Checks if this kind of symbol supports a where clause.
@@ -186,6 +201,8 @@ impl SymbolKind {
             Self::Def
             | Self::Effect
             | Self::Enum
+            | Self::Impl
+            | Self::ImplDef
             | Self::Instance
             | Self::InstanceDef
             | Self::InstanceType
@@ -211,6 +228,8 @@ impl SymbolKind {
             Self::EffectOperation => "effect operation",
             Self::Enum => "enum",
             Self::ExternDef => "extern def",
+            Self::Impl => "impl",
+            Self::ImplDef => "impl def",
             Self::Instance => "instance",
             Self::InstanceDef => "instance def",
             Self::InstanceType => "instance type",
@@ -264,6 +283,16 @@ pub struct AllInstanceIDs {
 #[value(Arc<[SymbolID]>)]
 #[extend(name = get_all_marker_implementation_ids, by_val)]
 pub struct AllMarkerImplementationIDs {
+    pub target: TargetID,
+}
+
+/// Retrieves all inherent implementation symbol IDs in a given target.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Arc<[SymbolID]>)]
+#[extend(name = get_all_impl_ids, by_val)]
+pub struct AllImplIDs {
     pub target: TargetID,
 }
 

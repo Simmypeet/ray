@@ -79,6 +79,8 @@ pub enum IdentifierValue {
     U32,
     #[display("u64")]
     U64,
+    #[display("self")]
+    SelfValue,
 }
 
 impl IdentifierValue {
@@ -97,6 +99,7 @@ impl IdentifierValue {
             Self::U16 => "u16",
             Self::U32 => "u32",
             Self::U64 => "u64",
+            Self::SelfValue => "self",
         }
     }
 }

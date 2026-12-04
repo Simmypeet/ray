@@ -14,7 +14,7 @@ use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::{
     SymbolID,
     symbol_kind::{
-        AllAdtIDs, AllCallableDefIDs, AllDefWithBodyIDs, AllEffectIDs, AllInstanceIDs,
+        AllAdtIDs, AllCallableDefIDs, AllDefWithBodyIDs, AllEffectIDs, AllImplIDs, AllInstanceIDs,
         AllMarkerImplementationIDs, AllSymbolIDs, Key, SymbolKind,
     },
 };
@@ -88,6 +88,19 @@ pub async fn all_marker_implementation_ids_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static ALL_MARKER_IMPLEMENTATION_IDS_EXECUTOR: Registration<Config> =
     Registration::new::<AllMarkerImplementationIDs, AllMarkerImplementationIdsExecutor>();
+
+#[executor(config = Config, style = qbice::ExecutionStyle::Firewall)]
+pub async fn all_impl_ids_executor(
+    &AllImplIDs { target }: &AllImplIDs,
+    engine: &TrackedEngine,
+) -> Arc<[SymbolID]> {
+    let summaries = engine.get_target_table_summaries(target).await;
+    summaries.iter().flat_map(|summary| summary.symbol_ids_of_kind(SymbolKind::Impl)).collect()
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static ALL_IMPL_IDS_EXECUTOR: Registration<Config> =
+    Registration::new::<AllImplIDs, AllImplIdsExecutor>();
 
 #[executor(config = Config, style = qbice::ExecutionStyle::Firewall)]
 pub async fn all_adt_ids_executor(
