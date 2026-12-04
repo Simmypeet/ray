@@ -78,10 +78,11 @@ async fn return_lifetime_elision(
     symbol_kind: SymbolKind,
 ) -> LifetimeElision {
     match symbol_kind {
-        SymbolKind::Def => {
+        SymbolKind::Def | SymbolKind::ImplDef => {
             LifetimeElision::Output(sole_parameter_lifetime(engine, symbol_id).await)
         }
-        SymbolKind::InstanceDef
+        SymbolKind::Impl
+        | SymbolKind::InstanceDef
         | SymbolKind::TraitDef
         | SymbolKind::ExternDef
         | SymbolKind::EffectOperation

@@ -6,7 +6,10 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::SourceElement;
 use rayc_symbol::source_map::to_absolute_span;
-use rayc_syntax::r#type::{Lifetime as LifetimeSyntax, LifetimeName, Reference};
+use rayc_syntax::{
+    def::SelfReference,
+    r#type::{Lifetime as LifetimeSyntax, LifetimeName, Reference},
+};
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarOrigin, get_poly_var_map},
     ty::{Ty, TyKind, lifetime::Lifetime},
@@ -31,7 +34,7 @@ pub enum LifetimeElision {
 
     /// Each elided lifetime is the fresh lifetime parameter of the site that
     /// was introduced for it (see [`PolyVarOrigin::ElidedLifetime`]). This is
-    /// used in the parameter types of a plain `def`.
+    /// used in the parameter types of a plain `def` and an `impl` method.
     FreshParameter,
 
     /// Every elided lifetime is the one lifetime the parameters mention. This
@@ -119,8 +122,8 @@ impl Explain for MissingLifetime {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         let help = match self.context {
             MissingLifetimeContext::Declaration => {
-                "lifetimes can only be elided in the signatures of plain `def`s and in function \
-                 bodies"
+                "lifetimes can only be elided in the signatures of plain `def`s and `impl` \
+                 methods, and in function bodies"
             }
             MissingLifetimeContext::ReturnType => {
                 "an elided lifetime in a return type needs the parameters to mention exactly one \
@@ -147,6 +150,13 @@ impl Explain for MissingLifetime {
 /// otherwise.
 #[must_use]
 pub fn elided_reference_lifetime_span(reference: &Reference) -> RelativeSpan {
+    reference.lifetime().map_or_else(|| reference.span(), |lifetime| lifetime.span())
+}
+
+/// Returns the span that identifies the lifetime elided in the reference of
+/// a shorthand `self` parameter, like [`elided_reference_lifetime_span`].
+#[must_use]
+pub fn elided_self_lifetime_span(reference: &SelfReference) -> RelativeSpan {
     reference.lifetime().map_or_else(|| reference.span(), |lifetime| lifetime.span())
 }
 

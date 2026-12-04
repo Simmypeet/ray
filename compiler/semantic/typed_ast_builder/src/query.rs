@@ -5,6 +5,7 @@ use qbice::{
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
 use rayc_symbol::{GlobalSymbolID, symbol_kind::get_all_def_with_body_ids};
+use rayc_syntax::def::ParameterEntry;
 use rayc_target::TargetID;
 use rayc_typed_ast::{TypedAst, name_binding::Source, typed_function::TypedFunctionLocalID};
 
@@ -40,24 +41,37 @@ impl TAstBuilder {
 
         if let Some(parameter_syn) = self.parameter_list_syntax_of_current_function().await {
             for ((param_id, parameter), syn) in
-                parameter_map.iter().zip(parameter_syn.entries().filter_map(|entry| match entry {
-                    rayc_syntax::def::ParameterEntry::Parameter(parameter) => Some(parameter),
-                    rayc_syntax::def::ParameterEntry::Ellipsis(_) => None,
-                }))
+                parameter_map.iter().zip(parameter_syn.value_parameters())
             {
-                let Some(pat) = syn.irrefutable_pattern() else {
-                    continue;
-                };
-
-                self.insert_name_binding_to_group_from_pattern(
-                    parameter_name_binding_group,
-                    &pat,
-                    parameter.ty(),
-                    Source::Parameter(TypedFunctionLocalID::new(
-                        self.current_typed_function_id(),
-                        param_id,
-                    )),
-                );
+                let source = Source::Parameter(TypedFunctionLocalID::new(
+                    self.current_typed_function_id(),
+                    param_id,
+                ));
+                match syn {
+                    ParameterEntry::Parameter(syn) => {
+                        let Some(pat) = syn.irrefutable_pattern() else {
+                            continue;
+                        };
+                        self.insert_name_binding_to_group_from_pattern(
+                            parameter_name_binding_group,
+                            &pat,
+                            parameter.ty(),
+                            source,
+                        );
+                    }
+                    ParameterEntry::SelfParameter(syn) => {
+                        let Some(name) = syn.self_name() else { continue };
+                        self.insert_name_binding_to_group(
+                            parameter_name_binding_group,
+                            &name,
+                            name.span,
+                            false,
+                            parameter.ty(),
+                            source,
+                        );
+                    }
+                    ParameterEntry::Ellipsis(_) => {}
+                }
             }
         }
     }

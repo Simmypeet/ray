@@ -1,0 +1,109 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Point:
+ 2 │     x: int32
+ 3 │
+ 4 │ trait Show[t]:
+ 5 │     def show(value: t) -> int32
+ 6 │
+ 7 │ # OK: an implementation of a struct of this target.
+ 8 │ impl Point:
+ 9 │     def origin() -> Point:
+10 │         return Point { x = 0 }
+11 │
+12 │ # ERROR: only a struct or an enum can have an implementation.
+13 │ impl int32:
+   │      ^^^^^
+   ┆ [error][semantic_element_impl::invalid_impl_type]: invalid inherent implementation type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:13:6
+   ┆    │
+   ┆ 13 │ impl int32:
+   ┆    ╰╴     ━━━━━ only a struct or an enum can have an `impl`
+   ┆
+14 │     def zero() -> int32:
+15 │         return 0
+16 │
+17 │ impl (int32, bool):
+   │     ^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::invalid_impl_type]: invalid inherent implementation type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:17:5
+   ┆    │
+   ┆ 17 │ impl (int32, bool):
+   ┆    ╰╴    ━━━━━━━━━━━━━━ only a struct or an enum can have an `impl`
+   ┆
+18 │     def zero() -> int32:
+19 │         return 0
+20 │
+21 │ # ERROR: the type does not exist.
+22 │ impl Missing:
+   │      ^^^^^^^
+   ┆ [error][resolution::path_segment_not_found]: symbol `Missing` is not found
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:22:6
+   ┆    │
+   ┆ 22 │ impl Missing:
+   ┆    ╰╴     ━━━━━━━ symbol `Missing` is not found
+   ┆
+23 │     def zero() -> int32:
+24 │         return 0
+25 │
+26 │ struct Box[a]:
+27 │     value: a
+28 │
+29 │ struct Keyed[k] given (s: Show[k]):
+30 │     key: k
+31 │
+32 │ # OK: the self type mentions every parameter, the given one too.
+33 │ impl[k] given (s: Show[k]) Keyed[k; given s]:
+34 │     def show(&self) -> int32:
+35 │         return 0
+36 │
+37 │ # ERROR: `b` and `'x` are not in the self type.
+38 │ impl[a, b, 'x] Box[a]:
+   │         ^
+   │            ^^
+   ┆ [error][semantic_element_impl::unconstrained_impl_parameter]: `b` is not used in the implementation's type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:38:9
+   ┆    │
+   ┆ 38 │ impl[a, b, 'x] Box[a]:
+   ┆    ╰╴        ━ every parameter of an `impl` must occur in its self type
+   ┆
+   ┆ [error][semantic_element_impl::unconstrained_impl_parameter]: `'x` is not used in the implementation's type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:38:12
+   ┆    │
+   ┆ 38 │ impl[a, b, 'x] Box[a]:
+   ┆    ╰╴           ━━ every parameter of an `impl` must occur in its self type
+   ┆
+39 │     def first() -> int32:
+40 │         return 0
+41 │
+42 │ # ERROR: neither is the given `s`.
+43 │ impl[a] given (s: Show[a]) Box[a]:
+   │                ^
+   ┆ [error][semantic_element_impl::unconstrained_impl_parameter]: `s` is not used in the implementation's type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:43:16
+   ┆    │
+   ┆ 43 │ impl[a] given (s: Show[a]) Box[a]:
+   ┆    ╰╴               ━ every parameter of an `impl` must occur in its self type
+   ┆
+44 │     def second() -> int32:
+45 │         return 0
+46 │
+47 │ trait Container[t]:
+48 │     type Item
+49 │
+50 │ # ERROR: an associated type does not name the implementation's type.
+51 │ impl[t] given (c: Container[t]) Box[c.Item]:
+   │                                 ^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::associated_type_in_impl_type]: an `impl` type cannot mention an associated type
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:51:33
+   ┆    │
+   ┆ 51 │ impl[t] given (c: Container[t]) Box[c.Item]:
+   ┆    ╰╴                                ━━━━━━━━━━━ name the type it stands for instead
+   ┆
+52 │     def third() -> int32:
+53 │         return 0
+54 │
+55 │ def main() -> int32:
+56 │     return 0

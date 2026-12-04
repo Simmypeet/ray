@@ -1,0 +1,26 @@
+struct Counter:
+    value: int32
+
+impl Counter:
+    # OK: `self` by value, and borrowed with an elided lifetime.
+    def into(self) -> int32:
+        return self.value
+
+    def get(&self) -> &int32:
+        return self.value.&
+
+    def bump(&mut self) -> &mut int32:
+        self.value = self.value + 1
+        return self.value.&mut
+
+    # OK: a named lifetime is introduced by its first use.
+    def peek(&'a self) -> &'a int32:
+        return self.value.&
+
+    # ERROR: an explicit type-parameter list must declare the lifetime.
+    def undeclared['a](&'b self) -> int32:
+        return 0
+
+
+def main() -> int32:
+    return 0

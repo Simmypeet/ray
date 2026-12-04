@@ -44,18 +44,40 @@ expression: snapshot
    ┆    ╰╴     ━ type variable `a` must occur exactly once in the implementation head; found 0 occurrences
    ┆
 14 │
-15 │ struct Unique['a]:
-16 │     value: &'a mut int32
+15 │ trait Show[t]:
+16 │     def show(value: t) -> int32
 17 │
-18 │ # ERROR: a marker implementation cannot depend on a lifetime.
-19 │ impl core.Copy for Unique['static]
+18 │ struct Keyed[k] given (s: Show[k]):
+19 │     key: k
+20 │
+21 │ # OK: a given occurs in the head, like any other variable.
+22 │ impl[k] given (s: Show[k]) Send for Keyed[k; given s]
+23 │
+24 │ struct Plain[k]:
+25 │     key: k
+26 │
+27 │ # ERROR: a given must occur in the head too.
+28 │ impl[k] given (s: Show[k]) Send for Plain[k]
+   │                ^
+   ┆ [error][semantic_element_impl::invalid_type_variable_occurrence]: invalid marker implementation head
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:28:16
+   ┆    │
+   ┆ 28 │ impl[k] given (s: Show[k]) Send for Plain[k]
+   ┆    ╰╴               ━ type variable `s` must occur exactly once in the implementation head; found 0 occurrences
+   ┆
+29 │
+30 │ struct Unique['a]:
+31 │     value: &'a mut int32
+32 │
+33 │ # ERROR: a marker implementation cannot depend on a lifetime.
+34 │ impl core.Copy for Unique['static]
    │                    ^^^^^^^^^^^^^^^
    ┆ [error][semantic_element_impl::invalid_marker_implementation_head]: invalid marker implementation head
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:19:20
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/marker_implementation/fixtures/check/heads/main.ray:34:20
    ┆    │
-   ┆ 19 │ impl core.Copy for Unique['static]
+   ┆ 34 │ impl core.Copy for Unique['static]
    ┆    ╰╴                   ━━━━━━━━━━━━━━━ type constructor arguments in a marker implementation must be type variables
    ┆
-20 │
-21 │ def main() -> int32:
-22 │     return 0
+35 │
+36 │ def main() -> int32:
+37 │     return 0

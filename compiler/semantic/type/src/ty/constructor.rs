@@ -298,14 +298,11 @@ impl Ty {
     ) -> Option<Interned<Self>> {
         if !matches!(
             engine.get_symbol_kind(function_id).await,
-            SymbolKind::Def | SymbolKind::InstanceDef
+            SymbolKind::Def | SymbolKind::ImplDef | SymbolKind::InstanceDef
         ) {
             return None;
         }
 
-        // The substitution of a suspendable callee covers all of them: a
-        // `def` is enclosed by no polymorphic symbol, and the substitution of
-        // an instance's `def` includes the arguments of the instance.
         let poly_vars = engine.get_enclosing_poly_var_maps(function_id).await;
         let poly_args = poly_vars
             .create_args_from_subst(call_subst)

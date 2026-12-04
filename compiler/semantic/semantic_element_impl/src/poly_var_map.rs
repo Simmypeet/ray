@@ -407,6 +407,66 @@ async fn declare_type_parameters(
     poly_vars
 }
 
+/// Declares or discovers the polymorphic variables of a function-like
+/// definition.
+async fn function_poly_vars(
+    engine: &TrackedEngine,
+    symbol_id: GlobalSymbolID,
+    symbol_kind: SymbolKind,
+    enclosing: Option<&PolyVarStack>,
+    storage: &Storage<Diagnostic>,
+) -> PolyVarMap {
+    let parameters = engine.get_parameter_list_syntax(symbol_id).await;
+
+    // The given parameters are resolved after the type parameters,
+    // but their traits are known to discovery; see `GivenTraits`.
+    let given_parameters = engine.get_given_parameter_list_syntax(symbol_id).await;
+    let given_traits = GivenTraits::new(engine, symbol_id, given_parameters.as_ref()).await;
+
+    // Only a plain `def` or an impl def introduces lifetimes for
+    // elision. Trait and instance defs forbid elided lifetimes in
+    // their parameter types.
+    let introduce_elided = matches!(symbol_kind, SymbolKind::Def | SymbolKind::ImplDef);
+
+    // An explicit type-parameter list declares every named
+    // variable, so only elided lifetimes are discovered after it.
+    // Without one, parameter types introduce their variables.
+    if engine.get_type_parameter_list_syntax(symbol_id).await.is_some() {
+        let poly_vars = declare_type_parameters(
+            engine,
+            symbol_id,
+            enclosing,
+            symbol_kind.has_variance_map(),
+            storage,
+        )
+        .await;
+
+        if introduce_elided {
+            discover_elided_lifetimes(
+                engine,
+                symbol_id,
+                parameters.as_ref(),
+                &given_traits,
+                enclosing,
+                poly_vars,
+            )
+            .await
+        } else {
+            poly_vars
+        }
+    } else {
+        discover_parameter_poly_vars(
+            engine,
+            symbol_id,
+            parameters.as_ref(),
+            &given_traits,
+            enclosing,
+            introduce_elided,
+        )
+        .await
+    }
+}
+
 impl Build for rayc_type::poly_var::Key {
     type Diagnostic = Diagnostic;
 
@@ -424,60 +484,16 @@ impl Build for rayc_type::poly_var::Key {
         };
 
         let mut poly_vars = match symbol_kind {
-            SymbolKind::Def | SymbolKind::InstanceDef | SymbolKind::TraitDef => {
-                let parameters = engine.get_parameter_list_syntax(symbol_id).await;
-
-                // The given parameters are resolved after the type parameters,
-                // but their traits are known to discovery; see `GivenTraits`.
-                let given_parameters = engine.get_given_parameter_list_syntax(symbol_id).await;
-                let given_traits =
-                    GivenTraits::new(engine, symbol_id, given_parameters.as_ref()).await;
-
-                // Only a plain `def` introduces lifetimes for elision. Trait
-                // and instance defs forbid elided lifetimes in their
-                // parameter types.
-                let introduce_elided = symbol_kind == SymbolKind::Def;
-
-                // An explicit type-parameter list declares every named
-                // variable, so only elided lifetimes are discovered after it.
-                // Without one, parameter types introduce their variables.
-                if engine.get_type_parameter_list_syntax(symbol_id).await.is_some() {
-                    let poly_vars = declare_type_parameters(
-                        engine,
-                        symbol_id,
-                        enclosing.as_deref(),
-                        symbol_kind.has_variance_map(),
-                        &storage,
-                    )
-                    .await;
-
-                    if introduce_elided {
-                        discover_elided_lifetimes(
-                            engine,
-                            symbol_id,
-                            parameters.as_ref(),
-                            &given_traits,
-                            enclosing.as_deref(),
-                            poly_vars,
-                        )
-                        .await
-                    } else {
-                        poly_vars
-                    }
-                } else {
-                    discover_parameter_poly_vars(
-                        engine,
-                        symbol_id,
-                        parameters.as_ref(),
-                        &given_traits,
-                        enclosing.as_deref(),
-                        introduce_elided,
-                    )
+            SymbolKind::Def
+            | SymbolKind::ImplDef
+            | SymbolKind::InstanceDef
+            | SymbolKind::TraitDef => {
+                function_poly_vars(engine, symbol_id, symbol_kind, enclosing.as_deref(), &storage)
                     .await
-                }
             }
             SymbolKind::Effect
             | SymbolKind::Enum
+            | SymbolKind::Impl
             | SymbolKind::Instance
             | SymbolKind::MarkerImplementation
             | SymbolKind::Struct

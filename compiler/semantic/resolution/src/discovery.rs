@@ -24,7 +24,7 @@ use rayc_symbol::{
 };
 use rayc_syntax::{
     Identifier,
-    def::{Callable, ParameterEntry, ParameterList, ParameterType},
+    def::{Callable, ParameterEntry, ParameterList, ParameterType, SelfParameter},
     effect_row::{EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm},
     given::{GivenArguments, GivenParameterList, GivenParameters},
     path::{Path, PathRoot, PathSegment},
@@ -197,13 +197,30 @@ impl Discovery<'_> {
     /// Discovers the variables in every parameter type, in order.
     async fn discover_parameters(mut self, parameters: Option<&ParameterList>) -> PolyVarMap {
         for entry in parameters.into_iter().flat_map(ParameterList::entries) {
-            let ParameterEntry::Parameter(parameter) = entry else { continue };
-            if let Some(ty) = parameter.r#type() {
-                self.discover_parameter_type(&ty).await;
+            match entry {
+                ParameterEntry::Parameter(parameter) => {
+                    if let Some(ty) = parameter.r#type() {
+                        self.discover_parameter_type(&ty).await;
+                    }
+                }
+                ParameterEntry::SelfParameter(parameter) => {
+                    self.discover_self_parameter(&parameter);
+                }
+                ParameterEntry::Ellipsis(_) => {}
             }
         }
 
         self.poly_vars
+    }
+
+    /// Discovers the lifetime of a shorthand `self` reference; its type is
+    /// the implementation's.
+    fn discover_self_parameter(&mut self, parameter: &SelfParameter) {
+        let Some(reference) = parameter.reference() else { return };
+        match reference.lifetime() {
+            Some(lifetime) => self.discover_lifetime(&lifetime),
+            None => self.introduce_elided_lifetime(lifetime::elided_self_lifetime_span(&reference)),
+        }
     }
 
     /// Discovers the variables in the annotation of a parameter.

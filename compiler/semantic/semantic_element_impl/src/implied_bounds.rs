@@ -34,7 +34,9 @@ impl Source {
             SymbolKind::Def
             | SymbolKind::TraitDef
             | SymbolKind::InstanceDef
-            | SymbolKind::Instance => Some(Self::Header),
+            | SymbolKind::Instance
+            | SymbolKind::Impl
+            | SymbolKind::ImplDef => Some(Self::Header),
 
             SymbolKind::Struct | SymbolKind::Enum | SymbolKind::Effect => Some(Self::Inferred),
 

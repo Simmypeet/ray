@@ -1,7 +1,9 @@
 use qbice::storage::intern::Interned;
 use rayc_lexical::tree::{RelativeLocation, RelativeSpan};
 use rayc_source_file::SourceElement;
-use rayc_syntax::irrefutable_pattern::IrrefutablePattern as IrrefutablePatternSyntax;
+use rayc_syntax::{
+    Identifier, irrefutable_pattern::IrrefutablePattern as IrrefutablePatternSyntax,
+};
 use rayc_type::ty::Ty;
 use rayc_typed_ast::name_binding::{NameBinding, NameBindingGroupID, NameBindingID, Source};
 
@@ -82,31 +84,49 @@ impl TAstBuilder {
                 let Some(name_ident) = name.identifier() else {
                     return;
                 };
-
-                let name_binding = NameBinding::builder()
-                    .ty(ty.clone())
-                    .name(name_ident.kind.0.clone())
-                    .source(source)
-                    .mutable(name.mut_keyword().is_some())
-                    .span(name.span())
-                    .build();
-
-                let name_binding_id = self.function_map.insert_name_binding(name_binding);
-
-                if let Err(existing_id) =
-                    self.function_map.insert_name_binding_to_group(group_id, name_binding_id)
-                {
-                    self.push_diagnostic(Diagnostic::DuplicateNameBinding(
-                        DuplicateNameBinding::builder()
-                            .existing_name_binding(
-                                *self.function_map.get_name_binding(existing_id).span(),
-                            )
-                            .new_name_binding(name_ident.span())
-                            .new_name(name_ident.kind.0)
-                            .build(),
-                    ));
-                }
+                let mutable = name.mut_keyword().is_some();
+                self.insert_name_binding_to_group(
+                    group_id,
+                    &name_ident,
+                    name.span(),
+                    mutable,
+                    ty,
+                    source,
+                );
             }
+        }
+    }
+
+    /// Binds `identifier`, declared by the syntax at `span`, in `group_id`.
+    pub fn insert_name_binding_to_group(
+        &mut self,
+        group_id: NameBindingGroupID,
+        identifier: &Identifier,
+        span: RelativeSpan,
+        mutable: bool,
+        ty: &Interned<Ty>,
+        source: Source,
+    ) {
+        let name_binding = NameBinding::builder()
+            .ty(ty.clone())
+            .name(identifier.kind.0.clone())
+            .source(source)
+            .mutable(mutable)
+            .span(span)
+            .build();
+
+        let name_binding_id = self.function_map.insert_name_binding(name_binding);
+
+        if let Err(existing_id) =
+            self.function_map.insert_name_binding_to_group(group_id, name_binding_id)
+        {
+            self.push_diagnostic(Diagnostic::DuplicateNameBinding(
+                DuplicateNameBinding::builder()
+                    .existing_name_binding(*self.function_map.get_name_binding(existing_id).span())
+                    .new_name_binding(identifier.span)
+                    .new_name(identifier.kind.0.clone())
+                    .build(),
+            ));
         }
     }
 

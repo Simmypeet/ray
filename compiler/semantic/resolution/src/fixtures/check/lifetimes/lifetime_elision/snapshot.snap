@@ -12,7 +12,7 @@ expression: snapshot
    ┆ 3 │     value: &int32
    ┆   │            ━━━━━━ expected a named lifetime
    ┆   │
-   ┆   ╰ help: lifetimes can only be elided in the signatures of plain `def`s and in function bodies
+   ┆   ╰ help: lifetimes can only be elided in the signatures of plain `def`s and `impl` methods, and in function bodies
    ┆
  4 │
  5 │ # OK: the one parameter lifetime is the result's lifetime.
@@ -73,7 +73,7 @@ expression: snapshot
    ┆ 28 │     def read(value: &int32) -> int32
    ┆    │                     ━━━━━━ expected a named lifetime
    ┆    │
-   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and in function bodies
+   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and `impl` methods, and in function bodies
    ┆
 29 │
 30 │     # ERROR: nor in return types.
@@ -85,7 +85,7 @@ expression: snapshot
    ┆ 31 │     def first(value: &'a int32) -> &int32
    ┆    │                                    ━━━━━━ expected a named lifetime
    ┆    │
-   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and in function bodies
+   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and `impl` methods, and in function bodies
    ┆
 32 │
 33 │ inst Reader for Read[]:
@@ -97,7 +97,7 @@ expression: snapshot
    ┆ 34 │     def read(value: &int32) -> int32:
    ┆    │                     ━━━━━━ expected a named lifetime
    ┆    │
-   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and in function bodies
+   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and `impl` methods, and in function bodies
    ┆
 35 │         return value.*
 36 │
@@ -109,7 +109,7 @@ expression: snapshot
    ┆ 37 │     def first(value: &'a int32) -> &int32:
    ┆    │                                    ━━━━━━ expected a named lifetime
    ┆    │
-   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and in function bodies
+   ┆    ╰ help: lifetimes can only be elided in the signatures of plain `def`s and `impl` methods, and in function bodies
    ┆
 38 │         return value
 39 │

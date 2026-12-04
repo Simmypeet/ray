@@ -12,6 +12,21 @@ impl[a] Send for *int32
 impl[a] Send for (a, a)
 impl[a] Send for int32
 
+trait Show[t]:
+    def show(value: t) -> int32
+
+struct Keyed[k] given (s: Show[k]):
+    key: k
+
+# OK: a given occurs in the head, like any other variable.
+impl[k] given (s: Show[k]) Send for Keyed[k; given s]
+
+struct Plain[k]:
+    key: k
+
+# ERROR: a given must occur in the head too.
+impl[k] given (s: Show[k]) Send for Plain[k]
+
 struct Unique['a]:
     value: &'a mut int32
 

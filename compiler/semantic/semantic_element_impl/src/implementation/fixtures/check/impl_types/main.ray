@@ -1,0 +1,56 @@
+struct Point:
+    x: int32
+
+trait Show[t]:
+    def show(value: t) -> int32
+
+# OK: an implementation of a struct of this target.
+impl Point:
+    def origin() -> Point:
+        return Point { x = 0 }
+
+# ERROR: only a struct or an enum can have an implementation.
+impl int32:
+    def zero() -> int32:
+        return 0
+
+impl (int32, bool):
+    def zero() -> int32:
+        return 0
+
+# ERROR: the type does not exist.
+impl Missing:
+    def zero() -> int32:
+        return 0
+
+struct Box[a]:
+    value: a
+
+struct Keyed[k] given (s: Show[k]):
+    key: k
+
+# OK: the self type mentions every parameter, the given one too.
+impl[k] given (s: Show[k]) Keyed[k; given s]:
+    def show(&self) -> int32:
+        return 0
+
+# ERROR: `b` and `'x` are not in the self type.
+impl[a, b, 'x] Box[a]:
+    def first() -> int32:
+        return 0
+
+# ERROR: neither is the given `s`.
+impl[a] given (s: Show[a]) Box[a]:
+    def second() -> int32:
+        return 0
+
+trait Container[t]:
+    type Item
+
+# ERROR: an associated type does not name the implementation's type.
+impl[t] given (c: Container[t]) Box[c.Item]:
+    def third() -> int32:
+        return 0
+
+def main() -> int32:
+    return 0

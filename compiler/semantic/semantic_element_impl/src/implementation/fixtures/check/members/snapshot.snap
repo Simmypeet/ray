@@ -1,0 +1,80 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Point:
+ 2 │     x: int32
+ 3 │
+ 4 │ enum Shape:
+ 5 │     Circle
+ 6 │     Square
+ 7 │
+ 8 │ struct Box[a]:
+ 9 │     value: a
+10 │
+11 │ impl Point:
+12 │     def get(self: &Point) -> int32:
+13 │         return self.x
+14 │
+15 │ # ERROR: another implementation of `Point` already declares `get`.
+16 │ impl Point:
+17 │     def get(self: Point) -> int32:
+   │         ^^^
+   ┆ [error][semantic_element_impl::duplicate_impl_member]: the type already has a member named `get`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/members/main.ray:17:9
+   ┆    │
+   ┆ 12 │     def get(self: &Point) -> int32:
+   ┆    │         ─── the existing member is here
+   ┆    ‡
+   ┆ 17 │     def get(self: Point) -> int32:
+   ┆    ╰╴        ━━━
+   ┆
+18 │         return self.x
+19 │
+20 │ # ERROR: `Circle` already names a variant.
+21 │ impl Shape:
+22 │     def Circle() -> Shape:
+   │         ^^^^^^
+   ┆ [error][semantic_element_impl::duplicate_impl_member]: the type already has a member named `Circle`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/members/main.ray:22:9
+   ┆    │
+   ┆  5 │     Circle
+   ┆    │     ────── the existing member is here
+   ┆    ‡
+   ┆ 22 │     def Circle() -> Shape:
+   ┆    ╰╴        ━━━━━━
+   ┆
+23 │         return Shape.Circle
+24 │
+25 │ # OK: `self` is the implementation's type or a reference to it.
+26 │ impl[a] Box[a]:
+27 │     def get(self: &Box[a]) -> &a:
+28 │         return self.value.&
+29 │
+30 │     def into(self: Box[a]) -> a:
+31 │         return self.value
+32 │
+33 │ # ERROR: `self` is a different type.
+34 │ impl[a] Box[a]:
+35 │     def other(self: &Point) -> int32:
+   │               ^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::invalid_self_parameter]: invalid `self` parameter
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/members/main.ray:35:15
+   ┆    │
+   ┆ 35 │     def other(self: &Point) -> int32:
+   ┆    ╰╴              ━━━━━━━━━━━━ `self` must be `Box[a]`, `&Box[a]` or `&mut Box[a]`
+   ┆
+36 │         return 0
+37 │
+38 │     def nested(self: &&Box[a]) -> int32:
+   │                ^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::invalid_self_parameter]: invalid `self` parameter
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/members/main.ray:38:16
+   ┆    │
+   ┆ 38 │     def nested(self: &&Box[a]) -> int32:
+   ┆    ╰╴               ━━━━━━━━━━━━━━ `self` must be `Box[a]`, `&Box[a]` or `&mut Box[a]`
+   ┆
+39 │         return 0
+40 │
+41 │ def main() -> int32:
+42 │     return 0

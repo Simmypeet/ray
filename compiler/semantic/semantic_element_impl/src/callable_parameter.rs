@@ -17,17 +17,11 @@ impl Build for Key {
         let mut entries = Vec::new();
 
         // Only ordinary polymorphic definitions own generated binders.
-        if engine.get_symbol_kind(symbol_id).await == SymbolKind::Def
+        if matches!(engine.get_symbol_kind(symbol_id).await, SymbolKind::Def | SymbolKind::ImplDef)
             && let Some(parameters) = engine.get_parameter_list_syntax(symbol_id).await
         {
-            for (index, parameter) in parameters
-                .entries()
-                .filter_map(|entry| match entry {
-                    ParameterEntry::Parameter(parameter) => Some(parameter),
-                    ParameterEntry::Ellipsis(_) => None,
-                })
-                .enumerate()
-            {
+            for (index, entry) in parameters.value_parameters().enumerate() {
+                let ParameterEntry::Parameter(parameter) = entry else { continue };
                 if let Some(ParameterType::CallableSugar(syntax)) = parameter.r#type() {
                     entries.push(CallableParameter::new(symbol_id, index, syntax));
                 }

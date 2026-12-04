@@ -1,0 +1,42 @@
+struct Point:
+    x: int32
+
+enum Shape:
+    Circle
+    Square
+
+struct Box[a]:
+    value: a
+
+impl Point:
+    def get(self: &Point) -> int32:
+        return self.x
+
+# ERROR: another implementation of `Point` already declares `get`.
+impl Point:
+    def get(self: Point) -> int32:
+        return self.x
+
+# ERROR: `Circle` already names a variant.
+impl Shape:
+    def Circle() -> Shape:
+        return Shape.Circle
+
+# OK: `self` is the implementation's type or a reference to it.
+impl[a] Box[a]:
+    def get(self: &Box[a]) -> &a:
+        return self.value.&
+
+    def into(self: Box[a]) -> a:
+        return self.value
+
+# ERROR: `self` is a different type.
+impl[a] Box[a]:
+    def other(self: &Point) -> int32:
+        return 0
+
+    def nested(self: &&Box[a]) -> int32:
+        return 0
+
+def main() -> int32:
+    return 0

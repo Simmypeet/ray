@@ -172,6 +172,21 @@ async fn single_rendered_executor(
         }
     }
 
+    if kind == rayc_symbol::symbol_kind::SymbolKind::Impl {
+        let key = rayc_semantic_element::implementation::Key { symbol_id };
+        for diagnostic in engine.query(&DiagnosticKey::new(key)).await.iter() {
+            rendered.push(diagnostic.report(engine).await);
+        }
+    }
+
+    // a type reports the members its implementations repeat
+    if kind.is_adt() {
+        let key = crate::implementation::DuplicateMembersKey { adt_id: symbol_id };
+        for duplicate in engine.query(&key).await.iter() {
+            rendered.push(duplicate.report(engine).await);
+        }
+    }
+
     if kind == rayc_symbol::symbol_kind::SymbolKind::Module {
         let key = rayc_semantic_element::import::Key { module_id: symbol_id };
         for diagnostic in engine.query(&DiagnosticKey::new(key)).await.iter() {

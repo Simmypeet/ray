@@ -413,6 +413,8 @@ impl VarianceOwner {
             SymbolKind::Def
             | SymbolKind::EffectOperation
             | SymbolKind::ExternDef
+            | SymbolKind::Impl
+            | SymbolKind::ImplDef
             | SymbolKind::Instance
             | SymbolKind::InstanceDef
             | SymbolKind::InstanceType

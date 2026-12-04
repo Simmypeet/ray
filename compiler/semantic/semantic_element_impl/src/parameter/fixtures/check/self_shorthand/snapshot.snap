@@ -1,0 +1,49 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Counter:
+ 2 │     value: int32
+ 3 │
+ 4 │ impl Counter:
+ 5 │     # OK: `self` by value, and borrowed with an elided lifetime.
+ 6 │     def into(self) -> int32:
+ 7 │         return self.value
+ 8 │
+ 9 │     def get(&self) -> &int32:
+10 │         return self.value.&
+11 │
+12 │     def bump(&mut self) -> &mut int32:
+13 │         self.value = self.value + 1
+14 │         return self.value.&mut
+15 │
+16 │     # OK: a named lifetime is introduced by its first use.
+17 │     def peek(&'a self) -> &'a int32:
+18 │         return self.value.&
+19 │
+20 │     # ERROR: an explicit type-parameter list must declare the lifetime.
+21 │     def undeclared['a](&'b self) -> int32:
+   │                         ^^
+   ┆ [error][resolution::lifetime_not_found]: use of undeclared lifetime `'b`
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/parameter/fixtures/check/self_shorthand/main.ray:21:25
+   ┆    │
+   ┆ 21 │     def undeclared['a](&'b self) -> int32:
+   ┆    │                         ━━ lifetime `'b` is not declared
+   ┆    │
+   ┆    ╰ help: a `def` without a type-parameter list introduces the lifetimes its parameter types mention; every other declaration must declare its lifetimes
+   ┆
+22 │         return 0
+23 │
+24 │     # ERROR: a shared `self` cannot be assigned through.
+25 │     def write(&self):
+26 │         self.value = 1
+   │         ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::immutable_lvalue]: assignment requires a mutable lvalue
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/parameter/fixtures/check/self_shorthand/main.ray:26:9
+   ┆    │
+   ┆ 26 │         self.value = 1
+   ┆    ╰╴        ━━━━━━━━━━ this destination is immutable
+   ┆
+27 │
+28 │ def main() -> int32:
+29 │     return 0

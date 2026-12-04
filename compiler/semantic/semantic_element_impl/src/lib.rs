@@ -6,6 +6,7 @@ pub mod diagnostic;
 mod effect_row;
 mod extern_signature;
 mod givens;
+mod implementation;
 mod implied_bounds;
 mod import;
 pub mod instance_member;

@@ -31,7 +31,7 @@ async fn header_obligations_executor(
     let mut obligations = Vec::new();
 
     match engine.get_symbol_kind(symbol_id).await {
-        SymbolKind::Def | SymbolKind::TraitDef | SymbolKind::InstanceDef => {
+        SymbolKind::Def | SymbolKind::TraitDef | SymbolKind::InstanceDef | SymbolKind::ImplDef => {
             extend(&mut obligations, rayc_type::poly_var::Key { symbol_id }, engine).await;
             extend(&mut obligations, rayc_type::where_clause::DeclaredKey { symbol_id }, engine)
                 .await;
@@ -47,6 +47,8 @@ async fn header_obligations_executor(
             let key = rayc_type::trait_ref::InstanceTraitRefKey { symbol_id };
             extend(&mut obligations, key, engine).await;
         }
+
+        SymbolKind::Impl => extend_with_impl_header(&mut obligations, symbol_id, engine).await,
 
         SymbolKind::Struct => {
             extend(&mut obligations, rayc_type::poly_var::Key { symbol_id }, engine).await;
@@ -97,6 +99,17 @@ static HEADER_OBLIGATIONS_EXECUTOR: Registration<Config> =
 
 async fn extend<T: Build>(obligations: &mut Vec<Obligation>, key: T, engine: &TrackedEngine) {
     obligations.extend(engine.query(&ObligationKey::new(key)).await.iter().cloned());
+}
+
+/// Adds the obligations of an inherent implementation's header.
+async fn extend_with_impl_header(
+    obligations: &mut Vec<Obligation>,
+    symbol_id: GlobalSymbolID,
+    engine: &TrackedEngine,
+) {
+    extend(obligations, rayc_type::poly_var::Key { symbol_id }, engine).await;
+    extend(obligations, rayc_type::where_clause::DeclaredKey { symbol_id }, engine).await;
+    extend(obligations, rayc_semantic_element::implementation::Key { symbol_id }, engine).await;
 }
 
 /// Adds the obligations of a callable's parameters and return type.
