@@ -1,0 +1,80 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Pair[a]:
+ 2 │     first: a
+ 3 │     second: a
+ 4 │
+ 5 │ impl[a] Pair[a]:
+ 6 │     def of(first: a, second: a) -> Pair[a]:
+ 7 │         return Pair { first = first, second = second }
+ 8 │
+ 9 │     def combine[b](self, f: def(a, a) -> b) -> b:
+10 │         return f(self.first, self.second)
+11 │
+12 │ impl Pair[int32]:
+13 │     def zeros() -> Pair[int32]:
+14 │         return Pair { first = 0, second = 0 }
+15 │
+16 │ enum Choice:
+17 │     Yes
+18 │     No
+19 │
+20 │ impl Choice:
+21 │     def default() -> Choice:
+22 │         return Choice.No
+23 │
+24 │ # OK: an associated function is named through its type, whose arguments are
+25 │ # written or inferred.
+26 │ def build() -> Pair[bool]:
+27 │     let inferred = Pair.of(1, 2)
+28 │     let written = Pair[bool].of(true, false)
+29 │     let zeros = Pair.zeros()
+30 │     let choice = Choice.default()
+31 │     return written
+32 │
+33 │ # OK: explicit type arguments of a method called through its type.
+34 │ def combined(pair: Pair[int32]) -> bool:
+35 │     return Pair.combine[bool](pair, (first, second) -> first == second)
+36 │
+37 │ # ERROR: `zeros` is only declared for `Pair[int32]`.
+38 │ def wrongType() -> Pair[bool]:
+39 │     return Pair[bool].zeros()
+   │            ^^^^^^^^^^^^^^^^^^
+   │                       ^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `Pair[bool]`, but found `Pair[int32]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/associated_functions/main.ray:39:12
+   ┆    │
+   ┆ 39 │     return Pair[bool].zeros()
+   ┆    ╰╴           ━━━━━━━━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::residual_subtype]: the method does not apply to this type: expected `Pair[int32]`, but found `Pair[bool]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/associated_functions/main.ray:39:23
+   ┆    │
+   ┆ 39 │     return Pair[bool].zeros()
+   ┆    ╰╴                      ━━━━━
+   ┆
+40 │
+41 │ # ERROR: an inherent member is not a type.
+42 │ def notType(pair: Pair.of) -> int32:
+   │                   ^^^^
+   │                        ^^
+   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Pair` here
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/associated_functions/main.ray:42:19
+   ┆    │
+   ┆ 42 │ def notType(pair: Pair.of) -> int32:
+   ┆    │                   ━━━━ expected 1 type arguments
+   ┆    │
+   ┆    ╰ help: provide all type arguments explicitly
+   ┆
+   ┆ [error][resolution::path_segment_not_found]: symbol `of` is not found
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/associated_functions/main.ray:42:24
+   ┆    │
+   ┆ 42 │ def notType(pair: Pair.of) -> int32:
+   ┆    ╰╴                       ━━ symbol `of` is not found
+   ┆
+43 │     return 0
+44 │
+45 │ def main() -> int32:
+46 │     return 0

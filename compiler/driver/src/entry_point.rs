@@ -71,6 +71,8 @@ pub(super) async fn validate_entry_point(
         | SymbolKind::EffectOperation
         | SymbolKind::Enum
         | SymbolKind::ExternDef
+        | SymbolKind::Impl
+        | SymbolKind::ImplDef
         | SymbolKind::Instance
         | SymbolKind::InstanceDef
         | SymbolKind::Marker

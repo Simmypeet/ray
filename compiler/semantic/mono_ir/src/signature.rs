@@ -75,13 +75,14 @@ enum DefKind {
 impl DefKind {
     fn of(kind: SymbolKind) -> Self {
         match kind {
-            SymbolKind::Def => Self::Free,
+            SymbolKind::Def | SymbolKind::ImplDef => Self::Free,
             SymbolKind::InstanceDef => Self::InstanceMember,
             SymbolKind::ExternDef => Self::Extern,
 
             SymbolKind::Effect
             | SymbolKind::EffectOperation
             | SymbolKind::Enum
+            | SymbolKind::Impl
             | SymbolKind::Instance
             | SymbolKind::Marker
             | SymbolKind::MarkerImplementation

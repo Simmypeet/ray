@@ -75,6 +75,10 @@ pub enum SubtypeSource {
 
     /// Every clause of a `handle` has the type of the whole expression.
     HandleClause,
+
+    /// The type an inherent member is used through has to be the self type
+    /// of its implementation.
+    ImplSelfType,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]

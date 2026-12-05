@@ -1,0 +1,46 @@
+struct Pair[a]:
+    first: a
+    second: a
+
+impl[a] Pair[a]:
+    def of(first: a, second: a) -> Pair[a]:
+        return Pair { first = first, second = second }
+
+    def combine[b](self, f: def(a, a) -> b) -> b:
+        return f(self.first, self.second)
+
+impl Pair[int32]:
+    def zeros() -> Pair[int32]:
+        return Pair { first = 0, second = 0 }
+
+enum Choice:
+    Yes
+    No
+
+impl Choice:
+    def default() -> Choice:
+        return Choice.No
+
+# OK: an associated function is named through its type, whose arguments are
+# written or inferred.
+def build() -> Pair[bool]:
+    let inferred = Pair.of(1, 2)
+    let written = Pair[bool].of(true, false)
+    let zeros = Pair.zeros()
+    let choice = Choice.default()
+    return written
+
+# OK: explicit type arguments of a method called through its type.
+def combined(pair: Pair[int32]) -> bool:
+    return Pair.combine[bool](pair, (first, second) -> first == second)
+
+# ERROR: `zeros` is only declared for `Pair[int32]`.
+def wrongType() -> Pair[bool]:
+    return Pair[bool].zeros()
+
+# ERROR: an inherent member is not a type.
+def notType(pair: Pair.of) -> int32:
+    return 0
+
+def main() -> int32:
+    return 0

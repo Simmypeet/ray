@@ -1,8 +1,8 @@
 use qbice::storage::intern::Interned;
-use rayc_handler::Storage;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_resolution::{
     GenInferWithSpan,
+    environment::Environment,
     lifetime::LifetimeElision,
     path::{Effect, PathResolution, PathResolutionError},
     resolver::Resolver,
@@ -37,21 +37,23 @@ impl TAstBuilder {
         syntax: &TypeSyntax,
     ) -> Interned<Ty> {
         let poly_vars = self.engine().get_enclosing_poly_var_maps(self.current_def_id()).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::<rayc_resolution::Obligation>::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::<rayc_resolution::Obligation>::new();
+        let env = Environment::builder()
             .engine(self.engine())
             .poly_var_stack(&poly_vars)
             .site(self.current_def_id())
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .lifetime_elision(LifetimeElision::Erased)
             .build();
 
-        let ty = resolver.resolve_type(syntax).await;
+        let ty = resolver.resolve_type(&env, syntax).await;
 
-        self.push_resolution_obligations(obligations.into_vec()).await;
-        self.extend_diagnostics(diagnostics.into_vec());
+        self.push_resolution_obligations(obligations).await;
+        self.extend_diagnostics(diagnostics);
 
         ty
     }
@@ -61,28 +63,29 @@ impl TAstBuilder {
         path: &Path,
     ) -> Result<Effect, PathResolutionError> {
         let poly_vars = self.engine.get_enclosing_poly_var_maps(self.current_def_id).await;
-        let diagnostics = Storage::<rayc_resolution::Diagnostic>::new();
-        let obligations = Storage::<rayc_resolution::Obligation>::new();
+        let mut diagnostics = Vec::<rayc_resolution::Diagnostic>::new();
+        let mut obligations = Vec::<rayc_resolution::Obligation>::new();
         let mut inference = ResolutionInference::new(&mut self.constraint_solver);
 
         let resolution = {
-            let mut resolver = Resolver::builder()
+            let env = Environment::builder()
                 .engine(&self.engine)
                 .poly_var_stack(&poly_vars)
                 .site(self.current_def_id)
-                .handler(&diagnostics)
-                .obligation_handler(&obligations)
+                .build();
+            let mut resolver = Resolver::builder()
+                .handler(&mut diagnostics)
+                .obligation_handler(&mut obligations)
                 .infer_gen(&mut inference)
                 .lifetime_elision(LifetimeElision::Erased)
                 .build();
-            resolver.resolve_effect_path(path).await
+            resolver.resolve_effect_path(&env, path).await
         };
 
         let constraints = inference.into_constraints();
         self.push_constraints(constraints).await;
-        self.push_resolution_obligations(obligations.into_vec()).await;
-        self.diagnostics
-            .extend(diagnostics.into_vec().into_iter().map(crate::diagnostic::Diagnostic::from));
+        self.push_resolution_obligations(obligations).await;
+        self.diagnostics.extend(diagnostics.into_iter().map(crate::diagnostic::Diagnostic::from));
         resolution
     }
 
@@ -91,29 +94,31 @@ impl TAstBuilder {
         path: &Path,
     ) -> Result<PathResolution, PathResolutionError> {
         let poly_vars = self.engine.get_enclosing_poly_var_maps(self.current_def_id).await;
-        let diagnostics = Storage::<rayc_resolution::Diagnostic>::new();
-        let obligations = Storage::new();
+        let mut diagnostics = Vec::<rayc_resolution::Diagnostic>::new();
+        let mut obligations = Vec::new();
         let mut inference = ResolutionInference::new(&mut self.constraint_solver);
 
         let resolution = {
-            let mut resolver = Resolver::builder()
+            let env = Environment::builder()
                 .engine(&self.engine)
                 .poly_var_stack(&poly_vars)
                 .site(self.current_def_id)
-                .handler(&diagnostics)
-                .obligation_handler(&obligations)
+                .build();
+            let mut resolver = Resolver::builder()
+                .handler(&mut diagnostics)
+                .obligation_handler(&mut obligations)
                 .infer_gen(&mut inference)
                 .lifetime_elision(LifetimeElision::Erased)
                 .build();
-            resolver.resolve_path(path).await
+            resolver.resolve_path(&env, path).await
         };
 
         // Submit even on resolution failure: earlier path segments may have generated
         // obligations.
         let constrs = inference.into_constraints();
         self.push_constraints(constrs).await;
-        self.push_resolution_obligations(obligations.into_vec()).await;
-        self.diagnostics.extend(diagnostics.into_vec().into_iter().map(Diagnostic::from));
+        self.push_resolution_obligations(obligations).await;
+        self.diagnostics.extend(diagnostics.into_iter().map(Diagnostic::from));
         resolution
     }
 }

@@ -257,6 +257,16 @@ impl TAstBuilder {
                         .await,
                 )
             }
+            PathResolution::ImplMember(member) => {
+                let subst = member.substitution(self.engine()).await;
+                (
+                    ResolvedCallTarget::Direct {
+                        function_id: member.symbol_id(),
+                        symbol_kind: SymbolKind::ImplDef,
+                    },
+                    subst,
+                )
+            }
             PathResolution::ResolvedInstanceMember(def)
                 if resolution.symbol_kind() == Some(SymbolKind::InstanceDef) =>
             {

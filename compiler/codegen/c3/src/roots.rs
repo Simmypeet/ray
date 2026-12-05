@@ -62,12 +62,13 @@ pub(crate) async fn lifetime_erased_instance(
 /// being provided by the C environment.
 fn is_lowered_from_body(kind: SymbolKind) -> bool {
     match kind {
-        SymbolKind::Def | SymbolKind::InstanceDef => true,
+        SymbolKind::Def | SymbolKind::ImplDef | SymbolKind::InstanceDef => true,
         SymbolKind::ExternDef => false,
 
         SymbolKind::Effect
         | SymbolKind::EffectOperation
         | SymbolKind::Enum
+        | SymbolKind::Impl
         | SymbolKind::Instance
         | SymbolKind::Marker
         | SymbolKind::MarkerImplementation

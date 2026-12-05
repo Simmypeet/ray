@@ -1,0 +1,10 @@
+# A segment after a type goes to the member of its implementation.
+struct Counter:
+  value: int32
+
+impl Counter:
+  def new() -> Counter:
+    return Counter { value = 0 }
+
+pub def main():
+  let counter = Counter.n<cursor>ew()

@@ -361,6 +361,7 @@ impl Position {
             SymbolKind::Def
             | SymbolKind::ExternDef
             | SymbolKind::TraitDef
+            | SymbolKind::ImplDef
             | SymbolKind::InstanceDef => {
                 matches!(self, Self::Call | Self::Expression | Self::Unknown)
             }
@@ -388,7 +389,7 @@ impl Position {
                 Self::Type | Self::Call | Self::Expression | Self::Dictionary | Self::Unknown
             ),
             // an implementation has no name to write
-            SymbolKind::MarkerImplementation => false,
+            SymbolKind::MarkerImplementation | SymbolKind::Impl => false,
         }
     }
 
@@ -448,6 +449,7 @@ const fn item_kind(kind: SymbolKind) -> CompletionItemKind {
         | SymbolKind::ExternDef
         | SymbolKind::EffectOperation
         | SymbolKind::TraitDef
+        | SymbolKind::ImplDef
         | SymbolKind::InstanceDef => CompletionItemKind::FUNCTION,
         SymbolKind::Struct => CompletionItemKind::STRUCT,
         SymbolKind::Enum => CompletionItemKind::ENUM,
@@ -456,6 +458,8 @@ const fn item_kind(kind: SymbolKind) -> CompletionItemKind {
             CompletionItemKind::INTERFACE
         }
         SymbolKind::TraitType | SymbolKind::InstanceType => CompletionItemKind::TYPE_PARAMETER,
-        SymbolKind::Instance | SymbolKind::MarkerImplementation => CompletionItemKind::CLASS,
+        SymbolKind::Instance | SymbolKind::MarkerImplementation | SymbolKind::Impl => {
+            CompletionItemKind::CLASS
+        }
     }
 }
