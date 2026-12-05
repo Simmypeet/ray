@@ -5,7 +5,7 @@ use qbice::{Decode, Encode, StableHash};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::ByteIndex;
-use rayc_symbol::source_map::to_absolute_span;
+use rayc_symbol::{GlobalSymbolID, source_map::to_absolute_span};
 
 use crate::{typed_expr::TypedExprID, typed_function::TypedFunctionLocalID};
 
@@ -22,6 +22,31 @@ pub struct MemberAccess {
     /// The expression whose member is accessed, after it has been
     /// dereferenced through the references in front of the member.
     receiver: TypedFunctionLocalID<TypedExprID>,
+}
+
+/// The name of a method call, with the method it calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, StableHash, Encode, Decode)]
+pub struct MethodName {
+    span: RelativeSpan,
+    method_id: GlobalSymbolID,
+}
+
+impl MethodName {
+    #[must_use]
+    pub const fn new(span: RelativeSpan, method_id: GlobalSymbolID) -> Self {
+        Self { span, method_id }
+    }
+
+    #[must_use]
+    pub const fn method_id(&self) -> GlobalSymbolID { self.method_id }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
+
+    /// Returns whether the cursor at `offset` is on the name.
+    pub async fn holds_cursor(&self, engine: &TrackedEngine, offset: ByteIndex) -> bool {
+        engine.to_absolute_span(&self.span).await.contains_cursor(offset)
+    }
 }
 
 impl MemberAccess {

@@ -12,7 +12,7 @@ use rayc_type::{
 
 use crate::{
     block::Block,
-    member_access::MemberAccess,
+    member_access::{MemberAccess, MethodName},
     name_binding::{
         NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID, NameBindingMap,
     },
@@ -35,6 +35,9 @@ pub struct TypedFunctionMap {
 
     /// The member accesses of every function, in the order they were bound.
     member_accesses: Vec<MemberAccess>,
+
+    /// The names of the method calls of every function.
+    method_names: Vec<MethodName>,
 }
 
 impl TypedFunctionMap {
@@ -58,6 +61,7 @@ impl TypedFunctionMap {
             root,
             closures: FxHashMap::default(),
             member_accesses: Vec::new(),
+            method_names: Vec::new(),
         }
     }
 
@@ -315,6 +319,27 @@ impl TypedFunctionMap {
     /// Records a member access of this def.
     pub fn insert_member_access(&mut self, member_access: MemberAccess) {
         self.member_accesses.push(member_access);
+    }
+
+    /// Records the name of a method call of this def.
+    pub fn insert_method_name(&mut self, method_name: MethodName) {
+        self.method_names.push(method_name);
+    }
+
+    /// Returns the method whose call's name the cursor at `offset` is on,
+    /// with the span of the name.
+    pub async fn method_at(
+        &self,
+        engine: &TrackedEngine,
+        offset: ByteIndex,
+    ) -> Option<(GlobalSymbolID, RelativeSpan)> {
+        for method_name in &self.method_names {
+            if method_name.holds_cursor(engine, offset).await {
+                return Some((method_name.method_id(), method_name.span()));
+            }
+        }
+
+        None
     }
 
     /// Returns the type of the receiver of the member access whose member the
