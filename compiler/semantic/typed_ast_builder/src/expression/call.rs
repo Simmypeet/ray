@@ -76,20 +76,6 @@ impl ResolvedCallTarget<'_> {
         }
     }
 
-    /// Returns the type of the coroutine that a `coro` of this target
-    /// creates, where `call_subst` instantiates the type parameters of the
-    /// called symbol, or `None` when the target cannot be suspended.
-    ///
-    /// A direct call of a `def` that has a body suspends that function. A
-    /// call through an instance suspends whichever implementation the
-    /// instance turns out to have. An operation is run by whoever handles it,
-    /// and an `extern def` has no body to suspend.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `call_subst` does not instantiate every parameter of the
-    /// suspended function and its enclosing symbols, or of the trait def of a
-    /// call through an instance.
     async fn coroutine_ty(
         &self,
         call_subst: &Subst,
@@ -120,14 +106,6 @@ impl ResolvedCallTarget<'_> {
         }
     }
 
-    /// Returns the substitution instantiating the signature of this target,
-    /// where `call_subst` instantiates the type parameters of the called
-    /// symbol.
-    ///
-    /// The signature of a trait def also mentions the parameters of its
-    /// enclosing trait and the trait's self dictionary, which `call_subst`
-    /// leaves out: they are instantiated with the arguments of the trait
-    /// reference the call goes through, and with its dictionary.
     async fn signature_subst(&self, call_subst: &Subst, engine: &TrackedEngine) -> Subst {
         match self {
             Self::Direct { .. } | Self::EffectOperation { .. } => call_subst.clone(),
@@ -144,15 +122,6 @@ impl ResolvedCallTarget<'_> {
             }
         }
     }
-
-    /// Builds the call of this target with `arguments`, where `call_subst`
-    /// instantiates the type parameters of the called symbol.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `call_subst` does not instantiate exactly the type
-    /// parameters of the trait def of a call through an unresolved instance:
-    /// the dictionary tells those of the enclosing trait.
     async fn into_call(
         self,
         arguments: Vec<TypedExprID>,
@@ -211,12 +180,6 @@ impl TAstBuilder {
         arguments
     }
 
-    /// Returns what the call of the path resolved to `resolution` invokes,
-    /// with the substitution that instantiates the type parameters of the
-    /// called symbol alone.
-    ///
-    /// Returns `None` when the symbol cannot be called, which is reported at
-    /// `path_span`.
     async fn resolve_call_target<'a>(
         &mut self,
         resolution: &'a PathResolution,
@@ -387,10 +350,6 @@ impl TAstBuilder {
         }
     }
 
-    /// Builds the coroutine of `coro target(arguments)`, where `call_subst`
-    /// instantiates the type parameters of the called symbol alone.
-    ///
-    /// `call_span` is the call and `span` is the whole `coro`.
     pub(super) async fn build_resolved_coro(
         &mut self,
         target: ResolvedCallTarget<'_>,
@@ -403,8 +362,6 @@ impl TAstBuilder {
             return self.reject_coro_operand(call_span, true, arguments, span);
         };
 
-        // The arguments are stored in the coroutine as a call would pass
-        // them, so they are checked against the parameters the same way.
         let signature_subst = target.signature_subst(&call_subst, self.engine()).await;
         self.check_resolved_call_arguments(
             &target,
@@ -418,8 +375,6 @@ impl TAstBuilder {
         self.build_coro(coroutine_ty, arguments, span).await
     }
 
-    /// Builds the call of `target` with `arguments`, where `call_subst`
-    /// instantiates the type parameters of the called symbol alone.
     pub(super) async fn build_resolved_direct_call(
         &mut self,
         target: ResolvedCallTarget<'_>,
@@ -431,9 +386,6 @@ impl TAstBuilder {
     ) -> TypedExprID {
         let signature_subst = target.signature_subst(&call_subst, self.engine()).await;
 
-        // Check arguments before reading the resulting signature: constraints
-        // may resolve inference variables and associated types used by
-        // the call.
         self.check_resolved_call_arguments(
             &target,
             &mut arguments,
@@ -463,8 +415,6 @@ impl TAstBuilder {
         let parameters = self.engine().get_parameter_map(target.function_id()).await;
         self.check_call_argument_count(target, parameters.len(), arguments.len(), span).await;
 
-        // Def.call's second parameter packages the source value-call arguments.
-        // Keep their individual locations available for argument diagnostics.
         for (index, ((_, parameter), argument)) in parameters.iter().zip(arguments).enumerate() {
             let parameter_ty =
                 parameter.ty().apply_subst_or_clone(signature_subst, self.engine()).await;
@@ -535,9 +485,6 @@ impl TAstBuilder {
                 self.push_function_call_constraint(expected, *actual).await;
             }
         } else {
-            // An unresolved Args projection retains the ordinary tuple
-            // constraint. This generally shouldn't happen, but it's
-            // a good defensive fallback
             self.push_function_call_constraint(parameter_ty, argument_tuple).await;
         }
     }
