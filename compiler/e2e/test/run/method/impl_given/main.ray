@@ -1,0 +1,40 @@
+# The given of a type decides the instance an `impl` uses, though two exist.
+trait Hasher[k]:
+    def hash(value: k) -> int32
+
+inst Triple for Hasher[int32]:
+    def hash(value: int32) -> int32:
+        return value * 3
+
+inst Double for Hasher[int32]:
+    def hash(value: int32) -> int32:
+        return value * 2
+
+struct Map[k] given (h: Hasher[k]):
+    key: k
+
+impl[k] given (h: Hasher[k]) Map[k; given h]:
+    def new(key: k) -> Map[k; given h]:
+        return Map { key = key }
+
+    def bucket(self) -> int32:
+        return h.hash(self.key)
+
+    def first(&'a self) -> &'a k:
+        return self.key.&
+
+enum Slot[k] given (h: Hasher[k]):
+    Empty
+    Full(k)
+
+impl[k] given (h: Hasher[k]) Slot[k; given h]:
+    def seed(&self, key: k) -> int32:
+        return h.hash(key)
+
+def main() -> int32:
+    let triple = Map[int32; given Triple].new(5)      # 15
+    let first = triple.first().*                      # 5
+    let double = Map[int32; given Double].new(5)      # 10 
+    let slot = Slot[int32; given Double].Empty
+    let seed = slot.seed(10)                          # 20
+    return first + triple.bucket() + double.bucket() + slot.seed(10)

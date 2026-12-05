@@ -1,0 +1,16 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 60
+
+stdout:
+get: 6, doubled: 12
+pair: 2 1
+twice: 10, temporary: 0
+light: 1
+
+
+stderr:

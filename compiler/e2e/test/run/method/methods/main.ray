@@ -1,0 +1,77 @@
+from extensions import (twice, doubled)
+
+extern def printf(format: cstr, ...) -> c_int
+
+
+struct Counter:
+    value: int32
+    step: int32
+
+
+impl Counter:
+    def new(step: int32) -> Counter:
+        return Counter { value = 0, step = step }
+
+    def get(&self) -> int32:
+        return self.value
+
+    def bump(&mut self):
+        self.value = self.value + self.step
+
+    def into(self) -> int32:
+        return self.value * 10
+
+
+struct Pair[a]:
+    first: a
+    second: a
+
+
+impl[a] Pair[a]:
+    def of(first: a, second: a) -> Pair[a]:
+        return Pair { first = first, second = second }
+
+    def swap(self) -> Pair[a]:
+        return Pair { first = self.second, second = self.first }
+
+
+enum Light:
+    Red
+    Green
+
+
+impl Light:
+    def next(self) -> Light:
+        return Light.Green
+
+    def code(&self) -> int32:
+        return 1
+
+
+module extensions:
+    pub def twice(self: int32) -> int32:
+        return self * 2
+
+    pub def doubled(self: &super.Counter) -> int32:
+        return self.get().twice()
+
+
+def main() -> int32:
+    let mut counter = Counter.new(3)
+    counter.bump()
+    counter.bump()
+
+    # counter.step = 3
+    # counter.bump()
+    let reference = counter.&  
+
+    printf("get: %d, doubled: %d\n", reference.get(), reference.doubled())
+
+    let pair = Pair.of(1, 2).swap()
+    printf("pair: %d %d\n", pair.first, pair.second)
+
+    let five: int32 = 5
+    printf("twice: %d, temporary: %d\n", five.twice(), Counter.new(7).get())
+    let light = Light.Red
+    printf("light: %d\n", light.next().code())
+    return counter.into()
