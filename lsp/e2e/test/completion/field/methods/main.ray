@@ -1,0 +1,21 @@
+# A receiver offers its fields, the methods of its type, and the extension
+# methods in scope, but not its associated functions.
+struct Counter:
+  value: int32
+
+impl Counter:
+  def new() -> Counter:
+    return Counter { value = 0 }
+
+  def get(&self) -> int32:
+    return self.value
+
+def doubled(self: &Counter) -> int32:
+  return self.value * 2
+
+def twice(self: int32) -> int32:
+  return self * 2
+
+pub def main():
+  let counter = Counter.new()
+  let x = counter.<cursor>

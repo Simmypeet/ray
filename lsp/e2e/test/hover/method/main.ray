@@ -1,0 +1,11 @@
+# A method call's name shows the method's declaration.
+struct Counter:
+  value: int32
+
+impl Counter:
+  pub def get(&self) -> int32:
+    return self.value
+
+pub def main():
+  let counter = Counter { value = 1 }
+  let value = counter.g<cursor>et()

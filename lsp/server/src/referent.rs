@@ -50,6 +50,13 @@ impl Referent {
             return Some((Self::Local(Local::new(name_binding)), span));
         }
 
+        // the name of a method call
+        if let Some(typed_ast) = &typed_ast
+            && let Some((method_id, span)) = typed_ast.functions().method_at(engine, offset).await
+        {
+            return Some((Self::Symbol(method_id), span));
+        }
+
         // a segment of a path, naming a symbol, unless the path is a local
         // followed by field accesses
         let (segment_at, span) = segment_at(file, offset)?;

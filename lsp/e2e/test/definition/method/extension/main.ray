@@ -1,0 +1,10 @@
+# The name of a method call goes to the extension method it calls.
+struct Counter:
+  value: int32
+
+def doubled(self: &Counter) -> int32:
+  return self.value * 2
+
+pub def main():
+  let counter = Counter { value = 1 }
+  let value = counter.dou<cursor>bled()

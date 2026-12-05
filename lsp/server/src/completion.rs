@@ -7,10 +7,11 @@
 //! - In a path, it offers what the segment at the cursor can name: see
 //!   [`path`].
 //! - After a `.` in a body, it offers the members of the receiver's type: the
-//!   fields of a struct that the def can access, or the indices of a tuple. The
-//!   typed AST records every member access with its receiver, including the
-//!   ones that fail to bind, such as a dangling `p.`. The parser reads `p.x` as
-//!   a path, which is a member access when `p` names a local.
+//!   fields of a struct that the def can access, or the indices of a tuple,
+//!   then the methods of its type and the extension methods in scope. The typed
+//!   AST records every member access with its receiver, including the ones that
+//!   fail to bind, such as a dangling `p.`. The parser reads `p.x` as a path,
+//!   which is a member access when `p` names a local.
 //! - Elsewhere in a body, it offers the local variables visible at the cursor,
 //!   as the typed AST records them, then the first segments of a path.
 //!
@@ -26,12 +27,21 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::{kind, tree::Tree};
 use rayc_parser::concrete_tree::Node;
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::struct_body::get_struct_body;
+use rayc_semantic_element::{
+    implementation::{extends, get_inherent_impls, is_inherent_method},
+    import::get_imports,
+    struct_body::get_struct_body,
+};
 use rayc_source_file::ByteIndex;
-use rayc_symbol::GlobalSymbolID;
+use rayc_symbol::{
+    GlobalSymbolID, member::get_members, name::get_name, parent::get_closest_module_id,
+};
 use rayc_syntax::irrefutable_pattern::IrrefutablePattern;
 use rayc_target::TargetID;
-use rayc_type::{subst::Substitutable, ty::Ty};
+use rayc_type::{
+    accessibility::is_symbol_accessible_from, signature::get_return_type, subst::Substitutable,
+    ty::Ty,
+};
 use rayc_typed_ast::{get_typed_ast, typed_function::TypedFunctionMap};
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind};
 
@@ -228,9 +238,69 @@ async fn complete_members(
         }
     }
 
-    // the fields are found in no particular order
+    items.extend(complete_methods(engine, def_id, ty).await);
+
+    // the members are found in no particular order
     items.sort_by(|left, right| left.label.cmp(&right.label));
     items
+}
+
+/// Lists the methods a receiver of type `ty` can call from `def_id`: those of
+/// its type's implementations, then the extension methods in scope.
+async fn complete_methods(
+    engine: &TrackedEngine,
+    def_id: GlobalSymbolID,
+    ty: &Interned<Ty>,
+) -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+
+    // the methods of the type's implementations accessible from the def
+    if let Some(adt_id) = ty.as_adt_id() {
+        for impl_id in engine.get_inherent_impls(adt_id).await.iter().copied() {
+            for member_id in engine.get_members(impl_id).await.namable_members() {
+                let member_id = impl_id.target_id.make_global(member_id);
+                if is_inherent_method(engine, member_id).await
+                    && engine.is_symbol_accessible_from(member_id, def_id).await
+                {
+                    let name = engine.get_name(member_id).await.to_string();
+                    items.push(method_item(engine, name, member_id).await);
+                }
+            }
+        }
+    }
+
+    // the extension methods named in the def's module, by the names they are
+    // called with
+    let module_id = def_id.target_id.make_global(engine.get_closest_module_id(def_id).await);
+    for member_id in engine.get_members(module_id).await.namable_members() {
+        let member_id = module_id.target_id.make_global(member_id);
+        if extends(engine, member_id, ty).await {
+            let name = engine.get_name(member_id).await.to_string();
+            items.push(method_item(engine, name, member_id).await);
+        }
+    }
+    for (name, symbol_id) in engine.get_imports(module_id).await.iter() {
+        if extends(engine, symbol_id, ty).await {
+            items.push(method_item(engine, name.to_string(), symbol_id).await);
+        }
+    }
+
+    items
+}
+
+/// Creates the item of the method `symbol_id` called as `label`.
+async fn method_item(
+    engine: &TrackedEngine,
+    label: String,
+    symbol_id: GlobalSymbolID,
+) -> CompletionItem {
+    let return_ty = engine.get_return_type(symbol_id).await;
+    CompletionItem {
+        label,
+        kind: Some(CompletionItemKind::METHOD),
+        detail: Some(return_ty.display(engine).await.to_string()),
+        ..CompletionItem::default()
+    }
 }
 
 /// Creates the item of the member `label` whose type is `ty`.
