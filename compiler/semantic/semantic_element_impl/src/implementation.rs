@@ -9,11 +9,10 @@ use qbice::{
     storage::intern::Interned,
 };
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_semantic_element::implementation::{
     Implementation, InherentImplsKey, Key, get_implementation, get_inherent_impls,
 };
@@ -204,20 +203,22 @@ impl Build for Key {
     type Diagnostic = Diagnostic;
 
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
-        let diagnostics = Storage::<Diagnostic>::new();
-        let obligations = Storage::new();
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let mut resolver = Resolver::builder()
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
 
         let syntax = engine.get_impl_type_syntax(symbol_id).await;
         let self_ty = match syntax.as_ref() {
-            Some(syntax) => resolver.resolve_type(syntax).await,
+            Some(syntax) => resolver.resolve_type(&env, syntax).await,
             None => Ty::new_star_error(engine),
         };
 
@@ -230,18 +231,18 @@ impl Build for Key {
             && !self_ty.contains_error()
         {
             if local.is_none() {
-                diagnostics.receive(Diagnostic::InvalidImplType(InvalidImplType {
+                diagnostics.push(Diagnostic::InvalidImplType(InvalidImplType {
                     span: syntax.span(),
                     foreign: adt_id.is_some(),
                 }));
             }
             if projection {
-                diagnostics.receive(Diagnostic::AssociatedTypeInImplType(
-                    AssociatedTypeInImplType { span: syntax.span() },
-                ));
+                diagnostics.push(Diagnostic::AssociatedTypeInImplType(AssociatedTypeInImplType {
+                    span: syntax.span(),
+                }));
             } else {
                 for unconstrained in unconstrained_parameters(engine, symbol_id, &self_ty).await {
-                    diagnostics.receive(Diagnostic::UnconstrainedImplParameter(unconstrained));
+                    diagnostics.push(Diagnostic::UnconstrainedImplParameter(unconstrained));
                 }
             }
         }
@@ -252,8 +253,8 @@ impl Build for Key {
         // implementation, never checked
         Output::new_with(
             engine.intern(Implementation::new(self_ty, valid)),
-            diagnostics.into_vec(),
-            obligations.into_vec(),
+            diagnostics,
+            obligations,
             engine,
         )
     }

@@ -17,6 +17,9 @@ use state::{Generator, Rebind, State};
 use crate::state::FreeGenerator;
 
 pub mod state;
+mod vec_arena;
+
+pub use vec_arena::VecArena;
 
 #[cfg(any(test, feature = "arbitrary"))]
 pub mod arbitrary;

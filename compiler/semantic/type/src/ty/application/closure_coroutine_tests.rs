@@ -49,7 +49,7 @@ async fn fixture() -> (TrackedEngine, CoreDef) {
     };
 
     let mut trait_vars = PolyVarMap::new();
-    let f = trait_vars.insert(PolyVar::new_type(engine.intern_unsized("f"), span)).unwrap();
+    let f = trait_vars.insert(PolyVar::new_type(engine.intern_unsized("f"), span)).id();
 
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
         (CoreItemKey { role: CoreItem::DefTrait }, def_trait),

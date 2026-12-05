@@ -116,12 +116,15 @@ impl<T: std::fmt::Debug> Handler<T> for Panic {
     }
 }
 
-/// An alternative trait to [`Handler`] that is not object-safe but allows
-/// for more ergonomic usage in some contexts.
+/// An alternative trait to [`Handler`] that receives through a mutable
+/// reference.
 pub trait Handler2<T> {
     fn receive(&mut self, error: T);
 
-    fn receive_many<I: IntoIterator<Item = T>>(&mut self, errors: I) {
+    fn receive_many<I: IntoIterator<Item = T>>(&mut self, errors: I)
+    where
+        Self: Sized,
+    {
         for error in errors {
             self.receive(error);
         }
@@ -131,7 +134,10 @@ pub trait Handler2<T> {
 impl<T, U: From<T>> Handler2<T> for Vec<U> {
     fn receive(&mut self, error: T) { self.push(error.into()) }
 
-    fn receive_many<I: IntoIterator<Item = T>>(&mut self, errors: I) {
+    fn receive_many<I: IntoIterator<Item = T>>(&mut self, errors: I)
+    where
+        Self: Sized,
+    {
         self.extend(errors.into_iter().map(U::from));
     }
 }

@@ -5,10 +5,9 @@ use qbice::{
     storage::intern::Interned,
 };
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_semantic_element::marker_implementation::{
     Key, MarkerImplementation as SemanticMarkerImplementation, MarkerImplementationPolarity,
     get_marker_implementation,
@@ -263,7 +262,7 @@ async fn validate_head(
     symbol_id: GlobalSymbolID,
     implementor: &Interned<Ty>,
     span: RelativeSpan,
-    diagnostics: &Storage<Diagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) -> bool {
     // Resolution errors already explain malformed or incorrectly-kinded types.
     if implementor.contains_error() {
@@ -271,7 +270,7 @@ async fn validate_head(
     }
 
     if implementor.contains_instance_associated_type() {
-        diagnostics.receive(Diagnostic::InvalidHead(InvalidHead {
+        diagnostics.push(Diagnostic::InvalidHead(InvalidHead {
             span,
             kind: InvalidHeadKind::AssociatedType,
         }));
@@ -281,13 +280,13 @@ async fn validate_head(
     let arguments = match head_arguments(implementor) {
         Ok(arguments) => arguments,
         Err(kind) => {
-            diagnostics.receive(Diagnostic::InvalidHead(InvalidHead { span, kind }));
+            diagnostics.push(Diagnostic::InvalidHead(InvalidHead { span, kind }));
             return false;
         }
     };
 
     if arguments.iter().copied().any(|argument| argument.as_poly_var().is_none()) {
-        diagnostics.receive(Diagnostic::InvalidHead(InvalidHead {
+        diagnostics.push(Diagnostic::InvalidHead(InvalidHead {
             span,
             kind: InvalidHeadKind::NonVariableArgument,
         }));
@@ -306,7 +305,7 @@ async fn validate_head(
             .count();
 
         if occurrences != 1 {
-            diagnostics.receive(Diagnostic::InvalidTypeVariableOccurrence(
+            diagnostics.push(Diagnostic::InvalidTypeVariableOccurrence(
                 InvalidTypeVariableOccurrence {
                     name: parameter.name().clone(),
                     span: parameter.span(),
@@ -411,8 +410,8 @@ impl Build for Key {
     type Diagnostic = Diagnostic;
 
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
         let negative = engine.is_negative_marker_implementation(symbol_id).await;
         let polarity = if negative {
             MarkerImplementationPolarity::Negative
@@ -420,18 +419,20 @@ impl Build for Key {
             MarkerImplementationPolarity::Positive
         };
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let mut resolver = Resolver::builder()
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
 
         // Resolve the marker name without attempting marker entailment.
         let marker_id =
             if let Some(syntax) = engine.get_marker_implementation_marker_syntax(symbol_id).await {
-                resolver.resolve_marker_path(&syntax).await.ok()
+                resolver.resolve_marker_path(&env, &syntax).await.ok()
             } else {
                 None
             };
@@ -439,12 +440,12 @@ impl Build for Key {
         // Resolve and validate the simple implementation head.
         let type_syntax = engine.get_marker_implementation_type_syntax(symbol_id).await;
         let implementor = if let Some(syntax) = type_syntax.as_ref() {
-            resolver.resolve_type(syntax).await
+            resolver.resolve_type(&env, syntax).await
         } else {
             Ty::new_star_error(engine)
         };
         let valid_head = if let Some(syntax) = type_syntax.as_ref() {
-            validate_head(engine, symbol_id, &implementor, syntax.span(), &diagnostics).await
+            validate_head(engine, symbol_id, &implementor, syntax.span(), &mut diagnostics).await
         } else {
             false
         };
@@ -452,7 +453,7 @@ impl Build for Key {
         // Conditional negative reasoning needs a three-valued applicability
         // check, which the Boolean marker solver deliberately does not expose.
         if negative && let Some(where_clause) = engine.get_where_clause_syntax(symbol_id).await {
-            diagnostics.receive(Diagnostic::NegativeImplementationWhereClause(
+            diagnostics.push(Diagnostic::NegativeImplementationWhereClause(
                 NegativeImplementationWhereClause { span: where_clause.span() },
             ));
         }
@@ -462,12 +463,7 @@ impl Build for Key {
         let implementation =
             SemanticMarkerImplementation::new(marker_id, implementor, valid_head, polarity);
 
-        Output::new_with(
-            engine.intern(implementation),
-            diagnostics.into_vec(),
-            obligations.into_vec(),
-            engine,
-        )
+        Output::new_with(engine.intern(implementation), diagnostics, obligations, engine)
     }
 }
 

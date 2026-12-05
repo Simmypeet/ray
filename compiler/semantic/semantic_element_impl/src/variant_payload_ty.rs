@@ -1,6 +1,5 @@
-use rayc_handler::Storage;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_semantic_element::variant_payload_ty::Key;
 use rayc_symbol::syntax::get_variant_payload_syntax;
 use rayc_type::poly_var::get_enclosing_poly_var_maps;
@@ -21,19 +20,21 @@ impl Build for Key {
         // A variant owns no polymorphic variables; its payload is resolved in
         // the scope of its enum's type parameters.
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<rayc_resolution::Diagnostic>::new();
+        let mut obligations = Vec::new();
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
 
-        let ty = resolver.resolve_type(&syntax).await;
+        let ty = resolver.resolve_type(&env, &syntax).await;
 
-        Output::new_with(Some(ty), diagnostics.into_vec(), obligations.into_vec(), engine)
+        Output::new_with(Some(ty), diagnostics, obligations, engine)
     }
 }
 

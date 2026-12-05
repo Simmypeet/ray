@@ -5,10 +5,11 @@ use qbice::{
     storage::intern::Interned,
 };
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_resolution::{Obligation, lifetime::LifetimeElision, resolver::Resolver};
+use rayc_resolution::{
+    Obligation, environment::Environment, lifetime::LifetimeElision, resolver::Resolver,
+};
 use rayc_semantic_element::callable_parameter::get_callable_parameters;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -19,7 +20,8 @@ use rayc_symbol::{
     syntax::get_where_clause_syntax,
 };
 use rayc_syntax::where_clause::{
-    AgreementPredicate as AgreementPredicateSyntax, Constraint, OutlivesPredicate, TypeEquality,
+    AgreementPredicate as AgreementPredicateSyntax, Constraint,
+    MarkerPredicate as MarkerPredicateSyntax, OutlivesPredicate, TypeEquality,
 };
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarOrigin, get_enclosing_poly_var_maps, get_poly_var_map},
@@ -167,14 +169,17 @@ impl Build for DeclaredKey {
         // Resolve both operands in the declaration's polymorphic and given
         // scope.
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut resolution_diagnostics = Vec::<rayc_resolution::Diagnostic>::new();
+        let mut obligations = Vec::new();
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut resolution_diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
 
         let mut predicates = Vec::new();
@@ -184,9 +189,9 @@ impl Build for DeclaredKey {
             match constraint {
                 Constraint::TypeEquality(equality) => predicates.extend(
                     resolve_type_equality(
-                        engine,
+                        &env,
                         &mut resolver,
-                        &diagnostics,
+                        &mut diagnostics,
                         &equality,
                         is_marker_implementation,
                     )
@@ -194,7 +199,7 @@ impl Build for DeclaredKey {
                 ),
 
                 Constraint::OutlivesPredicate(syntax) if is_marker_implementation => {
-                    diagnostics.receive(Diagnostic::InvalidMarkerImplementationPredicate(
+                    diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
                         InvalidMarkerImplementationPredicate {
                             span: syntax.span(),
                             kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
@@ -204,7 +209,7 @@ impl Build for DeclaredKey {
 
                 Constraint::OutlivesPredicate(syntax) => {
                     if let Some(predicate) =
-                        resolve_outlives_predicate(&mut resolver, &syntax).await
+                        resolve_outlives_predicate(&env, &mut resolver, &syntax).await
                     {
                         predicates.push(Predicate::new(
                             PredicateKind::Outlives(predicate),
@@ -219,54 +224,31 @@ impl Build for DeclaredKey {
                         continue;
                     }
 
-                    predicates.extend(resolve_agreement(&mut resolver, &syntax).await);
+                    predicates.extend(resolve_agreement(&env, &mut resolver, &syntax).await);
                 }
-                Constraint::MarkerPredicate(predicate) => {
-                    // Incomplete predicates already have parser diagnostics.
-                    let (Some(implementor_syntax), Some(marker_syntax)) =
-                        (predicate.implementor(), predicate.marker())
-                    else {
-                        continue;
-                    };
-
-                    let implementor = resolver.resolve_type(&implementor_syntax).await;
-                    let marker_id = resolver.resolve_marker_path(&marker_syntax).await.ok();
-
-                    if is_marker_implementation
-                        && !implementor.contains_error()
-                        && implementor.as_poly_var().is_none()
-                    {
-                        diagnostics.receive(Diagnostic::InvalidMarkerImplementationPredicate(
-                            InvalidMarkerImplementationPredicate {
-                                span: implementor_syntax.span(),
-                                kind: InvalidMarkerImplementationPredicateKind::NonVariableImplementor,
-                            },
-                        ));
-                        continue;
-                    }
-
-                    if let Some(marker_id) = marker_id
-                        && !implementor.contains_error()
-                    {
-                        predicates.push(Predicate::new(
-                            PredicateKind::Marker(MarkerPredicate::new(marker_id, implementor)),
-                            predicate.span(),
-                            PredicateOrigin::Declared,
-                        ));
-                    }
-                }
+                Constraint::MarkerPredicate(predicate) => predicates.extend(
+                    resolve_marker_predicate(
+                        &env,
+                        &mut resolver,
+                        &mut diagnostics,
+                        &predicate,
+                        is_marker_implementation,
+                    )
+                    .await,
+                ),
             }
         }
 
         // Elaborate each callable contract in the completed declaration scope.
         for entry in engine.get_callable_parameters(symbol_id).await.iter() {
-            elaborate_callable(engine, &mut resolver, entry, &mut predicates).await;
+            elaborate_callable(&env, &mut resolver, entry, &mut predicates).await;
         }
 
+        diagnostics.extend(resolution_diagnostics.into_iter().map(Diagnostic::from));
         Output::new_with(
             engine.intern(WhereClause::new(engine.intern_unsized(predicates))),
-            diagnostics.into_vec(),
-            obligations.into_vec(),
+            diagnostics,
+            obligations,
             engine,
         )
     }
@@ -338,15 +320,15 @@ async fn head_requirements(symbol_id: GlobalSymbolID, engine: &TrackedEngine) ->
 /// Resolves a type equality of a where clause into a predicate, reporting an
 /// equality that is not allowed.
 async fn resolve_type_equality(
-    engine: &TrackedEngine,
+    env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
-    diagnostics: &dyn Handler<Diagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
     equality: &TypeEquality,
     is_marker_implementation: bool,
 ) -> Option<Predicate> {
     // Marker implementations only accept marker predicates.
     if is_marker_implementation {
-        diagnostics.receive(Diagnostic::InvalidMarkerImplementationPredicate(
+        diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
             InvalidMarkerImplementationPredicate {
                 span: equality.equals().map_or_else(|| equality.span(), |equals| equals.span()),
                 kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
@@ -362,14 +344,14 @@ async fn resolve_type_equality(
     let left_span = left.span();
 
     // Infer the left operand's kind, then check the right against it.
-    let left = resolver.infer_type_term(&left).await;
-    let right = resolver.resolve_type_term(&right, left.kind_of(engine).await).await;
+    let left = resolver.infer_type_term(env, &left).await;
+    let right = resolver.resolve_type_term(env, &right, left.kind_of(env.engine()).await).await;
 
     match left.is_opaque_projection() {
         Some(true) => {}
         Some(false) => {
             diagnostics
-                .receive(Diagnostic::InvalidEqualityLeft(InvalidEqualityLeft { span: left_span }));
+                .push(Diagnostic::InvalidEqualityLeft(InvalidEqualityLeft { span: left_span }));
             return None;
         }
         None => return None,
@@ -382,8 +364,48 @@ async fn resolve_type_equality(
     ))
 }
 
+/// Resolves a marker predicate of a where clause, reporting an implementor
+/// that a marker implementation does not allow.
+async fn resolve_marker_predicate(
+    env: &Environment<'_>,
+    resolver: &mut Resolver<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+    predicate: &MarkerPredicateSyntax,
+    is_marker_implementation: bool,
+) -> Option<Predicate> {
+    // Incomplete predicates already have parser diagnostics.
+    let (Some(implementor_syntax), Some(marker_syntax)) =
+        (predicate.implementor(), predicate.marker())
+    else {
+        return None;
+    };
+
+    let implementor = resolver.resolve_type(env, &implementor_syntax).await;
+    let marker_id = resolver.resolve_marker_path(env, &marker_syntax).await.ok();
+    if implementor.contains_error() {
+        return None;
+    }
+
+    if is_marker_implementation && implementor.as_poly_var().is_none() {
+        diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
+            InvalidMarkerImplementationPredicate {
+                span: implementor_syntax.span(),
+                kind: InvalidMarkerImplementationPredicateKind::NonVariableImplementor,
+            },
+        ));
+        return None;
+    }
+
+    Some(Predicate::new(
+        PredicateKind::Marker(MarkerPredicate::new(marker_id?, implementor)),
+        predicate.span(),
+        PredicateOrigin::Declared,
+    ))
+}
+
 /// Resolves `e ~ f`, kept whole until the complete where clause settles it.
 async fn resolve_agreement(
+    env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     syntax: &AgreementPredicateSyntax,
 ) -> Option<Predicate> {
@@ -391,8 +413,8 @@ async fn resolve_agreement(
         return None;
     };
 
-    let left = resolver.resolve_effect_row(&left).await;
-    let right = resolver.resolve_effect_row(&right).await;
+    let left = resolver.resolve_effect_row(env, &left).await;
+    let right = resolver.resolve_effect_row(env, &right).await;
     if left.contains_error() || right.contains_error() {
         return None;
     }
@@ -410,6 +432,7 @@ async fn resolve_agreement(
 /// Returns `None` when an operand is missing or failed to resolve, since
 /// those are already reported.
 async fn resolve_outlives_predicate(
+    env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     syntax: &OutlivesPredicate,
 ) -> Option<rayc_type::where_clause::OutlivesPredicate> {
@@ -417,8 +440,8 @@ async fn resolve_outlives_predicate(
         return None;
     };
 
-    let bounded = resolver.infer_type_term(&bounded_syntax).await;
-    let bound = resolver.resolve_lifetime(&bound_syntax).await;
+    let bounded = resolver.infer_type_term(env, &bounded_syntax).await;
+    let bound = resolver.resolve_lifetime(env, &bound_syntax).await;
     if bounded.contains_error() || bound.contains_error() {
         return None;
     }
@@ -427,11 +450,12 @@ async fn resolve_outlives_predicate(
 }
 
 async fn elaborate_callable(
-    engine: &TrackedEngine,
+    env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     entry: &rayc_semantic_element::callable_parameter::CallableParameter,
     predicates: &mut Vec<Predicate>,
 ) {
+    let engine = env.engine();
     let syntax = entry.syntax();
     let map = engine.get_poly_var_map(entry.owner()).await;
     let id = map.find_generated(&PolyVarOrigin::CallableDictionary(entry.occurrence())).unwrap();
@@ -443,7 +467,7 @@ async fn elaborate_callable(
     let mut args = Vec::new();
     if let Some(parameters) = syntax.parameters() {
         for parameter in parameters.parameters() {
-            args.push(resolver.resolve_type(&parameter).await);
+            args.push(resolver.resolve_type(env, &parameter).await);
         }
     }
 
@@ -453,7 +477,7 @@ async fn elaborate_callable(
     // Return type of the callable
     let result = if let Some(annotation) = syntax.return_type() {
         if let Some(ty) = annotation.r#type() {
-            resolver.resolve_type(&ty).await
+            resolver.resolve_type(env, &ty).await
         } else {
             Ty::new_star_error(engine)
         }
@@ -465,7 +489,7 @@ async fn elaborate_callable(
     // Effect row of the callable
     let effect = if let Some(annotation) = syntax.effect_row() {
         if let Some(row) = annotation.effect_row() {
-            resolver.resolve_effect_row(&row).await
+            resolver.resolve_effect_row(env, &row).await
         } else {
             Ty::new_error(TyKind::of_effect_rows(engine).await, engine)
         }

@@ -546,9 +546,9 @@ impl Discovery<'_> {
             return;
         }
 
-        self.poly_vars.insert_generated(
-            PolyVar::new_lifetime(self.engine.intern_unsized("'_"), span),
-            PolyVarOrigin::ElidedLifetime(span),
+        self.poly_vars.insert(
+            PolyVar::new_lifetime(self.engine.intern_unsized("'_"), span)
+                .with_origin(PolyVarOrigin::ElidedLifetime(span)),
         );
     }
 }

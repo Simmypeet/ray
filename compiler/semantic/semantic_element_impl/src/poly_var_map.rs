@@ -1,12 +1,12 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{
     Obligation,
     discovery::{GivenTraits, discover_elided_lifetimes, discover_parameter_poly_vars},
+    environment::Environment,
     lifetime::lifetime_parameter_name,
     resolver::Resolver,
 };
@@ -179,7 +179,7 @@ impl Explain for MisplacedVarianceMarker {
 fn lifetime_parameter(
     engine: &TrackedEngine,
     lifetime: &LifetimeSyntax,
-    storage: &Storage<Diagnostic>,
+    storage: &mut Vec<Diagnostic>,
 ) -> Option<PolyVar> {
     let identifier = lifetime.identifier();
     let identifier = match identifier {
@@ -188,7 +188,7 @@ fn lifetime_parameter(
         // `'static` and `'_` are not names.
         Some(_) | None => {
             if lifetime.name().is_some() {
-                storage.receive(Diagnostic::ReservedLifetimeName(ReservedLifetimeName {
+                storage.push(Diagnostic::ReservedLifetimeName(ReservedLifetimeName {
                     span: lifetime.span(),
                 }));
             }
@@ -208,29 +208,28 @@ fn insert_poly_var(
     poly_vars: &mut PolyVarMap,
     enclosing: Option<&PolyVarStack>,
     poly_var: PolyVar,
-    storage: &Storage<Diagnostic>,
+    storage: &mut Vec<Diagnostic>,
 ) {
     // The shadowing variable is still declared, so the symbol keeps its
     // arity and uses of the name inside it resolve without further errors.
     if let Some(original_span) =
         enclosing.and_then(|stack| stack.span_of(stack.find_by_name(poly_var.name())?))
     {
-        storage.receive(Diagnostic::DuplicatePolyVar(DuplicatePolyVar {
+        storage.push(Diagnostic::DuplicatePolyVar(DuplicatePolyVar {
             name: poly_var.name().clone(),
             original_span,
             duplicate_span: poly_var.span(),
         }));
     }
 
-    match poly_vars.insert(poly_var) {
-        Ok(_) => { /* Yay! */ }
-        Err((original, id)) => {
-            storage.receive(Diagnostic::DuplicatePolyVar(DuplicatePolyVar {
-                name: original.name().clone(),
-                original_span: poly_vars[id].span(),
-                duplicate_span: original.span(),
-            }));
-        }
+    let inserted = poly_vars.insert(poly_var);
+    if let Some(original) = inserted.collided_with() {
+        let duplicate = &poly_vars[inserted.id()];
+        storage.push(Diagnostic::DuplicatePolyVar(DuplicatePolyVar {
+            name: duplicate.name().clone(),
+            original_span: poly_vars[original].span(),
+            duplicate_span: duplicate.span(),
+        }));
     }
 }
 
@@ -264,13 +263,13 @@ async fn insert_callable_dictionaries(
         ] {
             let requirement =
                 TraitRef::new(engine.get_core_item(role).await, Args::new([ty.clone()], engine));
-            poly_vars.insert_generated(
+            poly_vars.insert(
                 PolyVar::new_instance(
                     engine.intern_unsized(name),
                     requirement,
                     entry.syntax().span(),
-                ),
-                origin,
+                )
+                .with_origin(origin),
             );
         }
     }
@@ -281,20 +280,22 @@ async fn insert_given_parameters(
     site: GlobalSymbolID,
     enclosing: Option<&PolyVarStack>,
     poly_vars: &mut PolyVarMap,
-    storage: &Storage<Diagnostic>,
-    obligations: &Storage<Obligation>,
+    storage: &mut Vec<Diagnostic>,
+    obligations: &mut Vec<Obligation>,
 ) {
     if let Some(given_parameters) = engine.get_given_parameter_list_syntax(site).await
         && let Some(given_parameters) = given_parameters.parameters()
     {
         for parameter in given_parameters.parameters() {
-            let mut resolver = Resolver::builder()
+            let env = Environment::builder()
                 .engine(engine)
                 .maybe_poly_var_stack(enclosing)
                 .building_poly_var_map(poly_vars)
                 .site(site)
-                .handler(storage)
-                .obligation_handler(obligations)
+                .build();
+            let mut resolver = Resolver::builder()
+                .handler(&mut *storage)
+                .obligation_handler(&mut *obligations)
                 .build();
 
             let Some(trait_path) = parameter.trait_reference() else {
@@ -309,7 +310,7 @@ async fn insert_given_parameters(
                 }
                 None => None,
             };
-            let Ok(trait_ref) = resolver.resolve_trait_path(&trait_path).await else {
+            let Ok(trait_ref) = resolver.resolve_trait_path(&env, &trait_path).await else {
                 continue;
             };
 
@@ -321,11 +322,14 @@ async fn insert_given_parameters(
                     storage,
                 ),
                 None => {
-                    poly_vars.insert_anonymous(PolyVar::new_instance(
-                        engine.intern_unsized("_"),
-                        trait_ref,
-                        trait_path.span(),
-                    ));
+                    poly_vars.insert(
+                        PolyVar::new_instance(
+                            engine.intern_unsized("_"),
+                            trait_ref,
+                            trait_path.span(),
+                        )
+                        .with_origin(PolyVarOrigin::Anonymous),
+                    );
                 }
             }
         }
@@ -349,7 +353,7 @@ async fn declare_type_parameters(
     symbol_id: GlobalSymbolID,
     enclosing: Option<&PolyVarStack>,
     has_variance: bool,
-    storage: &Storage<Diagnostic>,
+    storage: &mut Vec<Diagnostic>,
 ) -> PolyVarMap {
     let mut poly_vars = PolyVarMap::new();
 
@@ -394,7 +398,7 @@ async fn declare_type_parameters(
                 if has_variance {
                     variable = variable.with_declared_variance(marked_variance(&marker));
                 } else {
-                    storage.receive(Diagnostic::MisplacedVarianceMarker(MisplacedVarianceMarker {
+                    storage.push(Diagnostic::MisplacedVarianceMarker(MisplacedVarianceMarker {
                         span: marker.span(),
                     }));
                 }
@@ -414,7 +418,7 @@ async fn function_poly_vars(
     symbol_id: GlobalSymbolID,
     symbol_kind: SymbolKind,
     enclosing: Option<&PolyVarStack>,
-    storage: &Storage<Diagnostic>,
+    storage: &mut Vec<Diagnostic>,
 ) -> PolyVarMap {
     let parameters = engine.get_parameter_list_syntax(symbol_id).await;
 
@@ -471,8 +475,8 @@ impl Build for rayc_type::poly_var::Key {
     type Diagnostic = Diagnostic;
 
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
-        let storage = Storage::new();
-        let obligations = Storage::new();
+        let mut storage = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
 
         let symbol_kind = engine.get_symbol_kind(symbol_id).await;
 
@@ -488,8 +492,14 @@ impl Build for rayc_type::poly_var::Key {
             | SymbolKind::ImplDef
             | SymbolKind::InstanceDef
             | SymbolKind::TraitDef => {
-                function_poly_vars(engine, symbol_id, symbol_kind, enclosing.as_deref(), &storage)
-                    .await
+                function_poly_vars(
+                    engine,
+                    symbol_id,
+                    symbol_kind,
+                    enclosing.as_deref(),
+                    &mut storage,
+                )
+                .await
             }
             SymbolKind::Effect
             | SymbolKind::Enum
@@ -505,7 +515,7 @@ impl Build for rayc_type::poly_var::Key {
                     symbol_id,
                     enclosing.as_deref(),
                     symbol_kind.has_variance_map(),
-                    &storage,
+                    &mut storage,
                 )
                 .await
             }
@@ -528,9 +538,9 @@ impl Build for rayc_type::poly_var::Key {
         // positional order.
         let callables = engine.get_callable_parameters(symbol_id).await;
         for entry in callables.iter() {
-            poly_vars.insert_generated(
-                PolyVar::new_type(engine.intern_unsized("callable"), entry.syntax().span()),
-                PolyVarOrigin::CallableType(entry.occurrence()),
+            poly_vars.insert(
+                PolyVar::new_type(engine.intern_unsized("callable"), entry.syntax().span())
+                    .with_origin(PolyVarOrigin::CallableType(entry.occurrence())),
             );
         }
 
@@ -539,18 +549,13 @@ impl Build for rayc_type::poly_var::Key {
             symbol_id,
             enclosing.as_deref(),
             &mut poly_vars,
-            &storage,
-            &obligations,
+            &mut storage,
+            &mut obligations,
         )
         .await;
         insert_callable_dictionaries(engine, symbol_id, &callables, &mut poly_vars).await;
 
-        Output::new_with(
-            engine.intern(poly_vars),
-            storage.into_vec(),
-            obligations.into_vec(),
-            engine,
-        )
+        Output::new_with(engine.intern(poly_vars), storage, obligations, engine)
     }
 }
 

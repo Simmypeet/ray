@@ -44,7 +44,7 @@ async fn engine_with_type_poly_var()
             end: location,
             source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
         }))
-        .unwrap();
+        .id();
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         rayc_type::poly_var::Key { symbol_id: parent_id },
         engine.intern(poly_vars),

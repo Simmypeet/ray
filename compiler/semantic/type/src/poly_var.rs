@@ -1,11 +1,11 @@
-use std::{collections::hash_map::Entry, ops::Index};
+use std::ops::Index;
 
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_arena::{ID, OrderedArena};
+use rayc_arena::{ID, VecArena};
 use rayc_extend::extend;
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
@@ -28,6 +28,20 @@ pub enum PolyVarKind {
     Instance(TraitRef),
 }
 
+impl PolyVarOrigin {
+    /// Whether the user wrote the variable and so supplies it positionally.
+    #[must_use]
+    pub const fn is_source(self) -> bool {
+        match self {
+            Self::Source | Self::Anonymous => true,
+            Self::CallableType(_)
+            | Self::CallableDictionary(_)
+            | Self::CallableDropDictionary(_)
+            | Self::ElidedLifetime(_) => false,
+        }
+    }
+}
+
 impl PolyVarKind {
     #[must_use]
     pub const fn ty_kind(&self) -> TyKind {
@@ -45,6 +59,8 @@ pub enum PolyVarOrigin {
     /// A source-addressable type/effect variable or explicitly declared
     /// dictionary.
     Source,
+    /// A nameless source dictionary, as `given (core.Drop[t])`.
+    Anonymous,
     /// The fresh callable type for the value parameter at the given index.
     CallableType(usize),
     /// The hidden `core.Def` dictionary for that parameter's fresh callable
@@ -138,12 +154,25 @@ impl PolyVar {
         self
     }
 
+    /// Replaces the default [`PolyVarOrigin::Source`] origin.
+    #[must_use]
+    pub const fn with_origin(mut self, origin: PolyVarOrigin) -> Self {
+        self.origin = origin;
+        self
+    }
+
     /// Returns the variance written on the parameter, if any.
     #[must_use]
     pub const fn declared_variance(&self) -> Option<Variance> { self.declared_variance }
 
     #[must_use]
-    pub const fn is_source(&self) -> bool { matches!(self.origin, PolyVarOrigin::Source) }
+    pub const fn is_source(&self) -> bool { self.origin.is_source() }
+
+    #[must_use]
+    pub const fn origin(&self) -> PolyVarOrigin { self.origin }
+
+    #[must_use]
+    pub const fn is_given(&self) -> bool { matches!(self.kind, PolyVarKind::Instance(_)) }
 
     #[must_use]
     pub const fn name(&self) -> &Interned<str> { &self.name }
@@ -166,12 +195,31 @@ impl PolyVar {
 pub type PolyVarID = ID<PolyVar>;
 pub type GlobalPolyVarID = MemberID<PolyVarID>;
 
+/// The result of [`PolyVarMap::insert`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InsertedPolyVar {
+    id: PolyVarID,
+    collided_with: Option<PolyVarID>,
+}
+
+impl InsertedPolyVar {
+    #[must_use]
+    pub const fn id(&self) -> PolyVarID { self.id }
+
+    /// The earlier variable declaring the same source name, if any.
+    #[must_use]
+    pub const fn collided_with(&self) -> Option<PolyVarID> { self.collided_with }
+}
+
 /// The polymorphic variables owned by a symbol, in the order arguments and
 /// substitutions rely on.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default, Identifiable)]
 pub struct PolyVarMap {
-    poly_vars: OrderedArena<PolyVar>,
+    poly_vars: VecArena<PolyVar>,
     poly_var_ids_by_name: FxHashMap<Interned<str>, PolyVarID>,
+
+    /// Position of the first given; every given follows the type parameters.
+    given_start: usize,
 }
 
 impl PolyVarMap {
@@ -179,10 +227,10 @@ impl PolyVarMap {
     pub fn new() -> Self { Self::default() }
 
     #[must_use]
-    pub fn len(&self) -> usize { self.poly_vars.len() }
+    pub const fn len(&self) -> usize { self.poly_vars.len() }
 
     #[must_use]
-    pub fn is_empty(&self) -> bool { self.poly_vars.is_empty() }
+    pub const fn is_empty(&self) -> bool { self.poly_vars.is_empty() }
 
     #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
@@ -209,6 +257,12 @@ impl PolyVarMap {
         self.poly_vars.get(id).and_then(PolyVar::trait_ref)
     }
 
+    #[must_use]
+    pub const fn given_len(&self) -> usize { self.len() - self.given_start }
+
+    #[must_use]
+    pub const fn type_prameters_len(&self) -> usize { self.given_start }
+
     /// Returns the arguments `subst` gives every variable of this map in
     /// declaration order, or `None` if `subst` leaves any out.
     #[must_use]
@@ -225,15 +279,16 @@ impl PolyVarMap {
     }
 
     /// Returns the type, effect and lifetime variables, which type arguments
-    /// instantiate, in order. They precede the dictionaries.
-    pub fn type_parameters(&self) -> impl Iterator<Item = (PolyVarID, &PolyVar)> {
-        self.iter().take_while(|(_, poly_var)| poly_var.kind() != TyKind::Instance)
+    /// instantiate, in order.
+    #[must_use]
+    pub fn type_parameters(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
+        self.iter().take(self.given_start)
     }
 
-    /// Returns the instances, which given arguments instantiate, in order.
-    /// They follow the type parameters.
-    pub fn instances(&self) -> impl Iterator<Item = (PolyVarID, &PolyVar)> {
-        self.iter().skip_while(|(_, poly_var)| poly_var.kind() != TyKind::Instance)
+    /// Returns the givens, which given arguments instantiate, in order.
+    #[must_use]
+    pub fn givens(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
+        self.iter().skip(self.given_start)
     }
 
     /// Returns the kind of the type parameter at `index`; see
@@ -243,36 +298,58 @@ impl PolyVarMap {
         self.type_parameters().nth(index).map(|(_, poly_var)| poly_var.kind())
     }
 
-    /// Inserts a nameless source variable (e.g. `given (core.Drop[t])`) that is
-    /// still supplied positionally but never found by name.
-    pub fn insert_anonymous(&mut self, variable: PolyVar) -> PolyVarID {
-        assert!(matches!(variable.origin, PolyVarOrigin::Source));
-        self.poly_vars.insert(variable)
-    }
-
-    /// Generated binders deliberately bypass the source-name index.
-    pub fn insert_generated(&mut self, mut variable: PolyVar, origin: PolyVarOrigin) -> PolyVarID {
-        assert!(!matches!(origin, PolyVarOrigin::Source));
-        assert!(self.find_generated(&origin).is_none());
-        variable.origin = origin;
-        self.poly_vars.insert(variable)
-    }
-
     #[must_use]
     pub fn find_generated(&self, origin: &PolyVarOrigin) -> Option<PolyVarID> {
         self.iter().find_map(|(id, variable)| (&variable.origin == origin).then_some(id))
     }
 
-    #[allow(clippy::result_large_err)]
-    pub fn insert(&mut self, poly_var: PolyVar) -> Result<PolyVarID, (PolyVar, PolyVarID)> {
-        match self.poly_var_ids_by_name.entry(poly_var.name.clone()) {
-            Entry::Occupied(en) => Err((poly_var, *en.get())),
-            Entry::Vacant(vacant_entry) => {
-                let id = self.poly_vars.insert(poly_var);
-                vacant_entry.insert(id);
-                Ok(id)
+    #[must_use]
+    pub fn find_elided(&self, elided_span: RelativeSpan) -> Option<PolyVarID> {
+        self.find_generated(&PolyVarOrigin::ElidedLifetime(elided_span))
+    }
+
+    /// Appends `poly_var`. A colliding source name keeps resolving to the
+    /// variable declared first.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a type parameter follows a given, or a generated origin
+    /// repeats.
+    pub fn insert(&mut self, poly_var: PolyVar) -> InsertedPolyVar {
+        if !poly_var.is_given() {
+            assert_eq!(self.given_start, self.len(), "type parameters must precede givens");
+        }
+
+        let mut collided_with = None;
+        let mut indexed_name = None;
+        match poly_var.origin {
+            PolyVarOrigin::Source => {
+                collided_with = self.find_by_name(&poly_var.name);
+                if collided_with.is_none() {
+                    indexed_name = Some(poly_var.name.clone());
+                }
+            }
+            PolyVarOrigin::Anonymous => {}
+            PolyVarOrigin::CallableType(_)
+            | PolyVarOrigin::CallableDictionary(_)
+            | PolyVarOrigin::CallableDropDictionary(_)
+            | PolyVarOrigin::ElidedLifetime(_) => {
+                assert!(
+                    self.find_generated(&poly_var.origin).is_none(),
+                    "a generated origin is inserted once"
+                );
             }
         }
+
+        if !poly_var.is_given() {
+            self.given_start += 1;
+        }
+        let id = self.poly_vars.insert(poly_var);
+        if let Some(name) = indexed_name {
+            self.poly_var_ids_by_name.insert(name, id);
+        }
+
+        InsertedPolyVar { id, collided_with }
     }
 
     #[must_use]
@@ -383,7 +460,7 @@ impl PolyVarStack {
     /// declaration requires the given argument to implement.
     pub fn instances(&self) -> impl Iterator<Item = (GlobalPolyVarID, &TraitRef)> {
         self.poly_var_maps.iter().flat_map(|(symbol_id, poly_var_map)| {
-            poly_var_map.instances().filter_map(move |(poly_var_id, poly_var)| {
+            poly_var_map.givens().filter_map(move |(poly_var_id, poly_var)| {
                 Some((GlobalPolyVarID::new(*symbol_id, poly_var_id), poly_var.trait_ref()?))
             })
         })

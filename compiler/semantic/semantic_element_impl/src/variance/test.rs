@@ -111,7 +111,7 @@ impl Declarations {
             if let Some(declared) = declared {
                 poly_var = poly_var.with_declared_variance(declared);
             }
-            poly_vars.insert(poly_var).unwrap()
+            poly_vars.insert(poly_var).id()
         });
         self.poly_vars.insert(PolyVarKey { symbol_id }, self.tracked.intern(poly_vars));
         let params =

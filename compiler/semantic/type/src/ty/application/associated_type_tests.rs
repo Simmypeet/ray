@@ -35,12 +35,12 @@ async fn fixture(local_argument: bool) -> (TrackedEngine, Fixture) {
         source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
     };
     let mut instance_vars = PolyVarMap::new();
-    let a = instance_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).unwrap();
+    let a = instance_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).id();
     let mut trait_vars = PolyVarMap::new();
     let mut member_vars = PolyVarMap::new();
     let local_vars = local_argument.then(|| {
-        let x = trait_vars.insert(PolyVar::new_type(engine.intern_unsized("x"), span)).unwrap();
-        let b = member_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).unwrap();
+        let x = trait_vars.insert(PolyVar::new_type(engine.intern_unsized("x"), span)).id();
+        let b = member_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).id();
         (GlobalPolyVarID::new(trait_member, x), GlobalPolyVarID::new(member_id, b))
     });
     let mut members = Member::default();

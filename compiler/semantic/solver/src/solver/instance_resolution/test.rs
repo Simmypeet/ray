@@ -62,11 +62,11 @@ async fn nominal_drop_fixture(
     // given Drop[s]. A concrete type such as int32 would resolve to the
     // built-in no-op Drop before lexical lookup, so the site must be opaque.
     let mut wrapper_params = PolyVarMap::new();
-    let t = wrapper_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).unwrap();
+    let t = wrapper_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).id();
     let requirement = engine.intern(Ty::PolyVar(GlobalPolyVarID::new(wrapper, t)));
     let wrapper_params = engine.intern(wrapper_params);
     let mut site_params = PolyVarMap::new();
-    let s = site_params.insert(PolyVar::new_type(engine.intern_unsized("s"), span())).unwrap();
+    let s = site_params.insert(PolyVar::new_type(engine.intern_unsized("s"), span())).id();
     let site_ty = Ty::new_poly_var(GlobalPolyVarID::new(site, s), &tracked);
     let given = site_params
         .insert(PolyVar::new_instance(
@@ -74,7 +74,7 @@ async fn nominal_drop_fixture(
             TraitRef::new(drop_trait, Args::new([site_ty.clone()], &tracked)),
             span(),
         ))
-        .unwrap();
+        .id();
     let site_params = engine.intern(site_params);
     let mut scope = PolyVarStack::new();
     scope.push(site, site_params.clone());
@@ -93,7 +93,7 @@ async fn nominal_drop_fixture(
 
     let explicit_data = matches!(plan_kind, FixturePlan::Explicit).then(|| {
         let mut parameters = PolyVarMap::new();
-        let a = parameters.insert(PolyVar::new_type(engine.intern_unsized("a"), span())).unwrap();
+        let a = parameters.insert(PolyVar::new_type(engine.intern_unsized("a"), span())).id();
         let a_ty = engine.intern(Ty::PolyVar(GlobalPolyVarID::new(explicit, a)));
         let _ = parameters.insert(PolyVar::new_instance(
             engine.intern_unsized("aDrop"),

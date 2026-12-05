@@ -8,6 +8,7 @@ use rayc_parser::{
     expect::{self, Fragment},
     parser::{ParserExt, ast},
 };
+use rayc_source_file::SourceElement;
 
 use crate::{Identifier, Keyword, Punctuation, given::GivenArguments, r#type::Type};
 
@@ -30,16 +31,51 @@ abstract_tree::abstract_tree! {
 }
 
 impl PathSegment {
-    /// Returns whether this segment explicitly supplies type arguments.
+    /// Returns the name of this segment with its arguments.
+    #[must_use]
+    pub fn name_with_arguments(&self) -> Option<NameWithArguments> {
+        Some(NameWithArguments::new(self.identifier()?, self.arguments()))
+    }
+}
+
+/// A name and the arguments written after it: a path segment, or a method
+/// name, which has no segment of its own when written as `x.f()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameWithArguments {
+    identifier: Identifier,
+    arguments: Option<PathArguments>,
+}
+
+impl NameWithArguments {
+    #[must_use]
+    pub const fn new(identifier: Identifier, arguments: Option<PathArguments>) -> Self {
+        Self { identifier, arguments }
+    }
+
+    #[must_use]
+    pub const fn identifier(&self) -> &Identifier { &self.identifier }
+
+    #[must_use]
+    pub const fn arguments(&self) -> Option<&PathArguments> { self.arguments.as_ref() }
+
+    /// Returns the span of the name and its arguments.
+    #[must_use]
+    pub fn span(&self) -> RelativeSpan {
+        self.arguments
+            .as_ref()
+            .map_or(self.identifier.span, |arguments| self.identifier.span.join(&arguments.span()))
+    }
+
+    /// Returns whether this explicitly supplies type arguments.
     #[must_use]
     pub fn has_explicit_type_arguments(&self) -> bool {
-        self.arguments().is_some_and(|arguments| arguments.type_arguments().next().is_some())
+        self.arguments.as_ref().is_some_and(|arguments| arguments.type_arguments().next().is_some())
     }
 
     /// Returns the explicitly supplied given arguments.
     #[must_use]
     pub fn supplied_given_arguments(&self) -> Option<GivenArguments> {
-        self.arguments().and_then(|arguments| arguments.given_arguments())
+        self.arguments.as_ref().and_then(PathArguments::given_arguments)
     }
 }
 

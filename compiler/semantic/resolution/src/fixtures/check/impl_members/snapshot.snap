@@ -1,0 +1,83 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ trait Hasher[k]:
+ 2 │     def hash(value: k) -> int32
+ 3 │
+ 4 │ inst Triple for Hasher[int32]:
+ 5 │     def hash(value: int32) -> int32:
+ 6 │         return value * 3
+ 7 │
+ 8 │ inst Double for Hasher[int32]:
+ 9 │     def hash(value: int32) -> int32:
+10 │         return value * 2
+11 │
+12 │ marker Fancy
+13 │
+14 │ struct Point:
+15 │     x: int32
+16 │
+17 │ impl !Fancy for Point
+18 │
+19 │ struct Map[k] given (h: Hasher[k]):
+20 │     key: k
+21 │
+22 │ impl[k] given (h: Hasher[k]) Map[k; given h]:
+23 │     def new(key: k) -> Map[k; given h]:
+24 │         return Map { key = key }
+25 │
+26 │     # OK: the implementation's given is in scope by name.
+27 │     def bucket(&self, key: k) -> int32:
+28 │         return h.hash(key)
+29 │
+30 │     # OK: and implicitly.
+31 │     def implicit(&self, key: k) -> int32:
+32 │         return Hasher.hash(key)
+33 │
+34 │ struct Wrap[t]:
+35 │     value: t
+36 │
+37 │ impl[t] Wrap[t] where (t: Fancy):
+38 │     def unwrap(self) -> t:
+39 │         return self.value
+40 │
+41 │ # OK: the type's given decides the instance, though two exist.
+42 │ def found() -> int32:
+43 │     let map = Map[int32; given Double].new(2)
+44 │     return map.bucket(1) + Map[int32; given Triple].new(2).implicit(1)
+45 │
+46 │ # ERROR: the implementation's where clause is checked at each use.
+47 │ def unwrapped() -> Point:
+48 │     return Wrap { value = Point { x = 1 } }.unwrap()
+   │                                             ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Point` does not satisfy marker `main.Fancy`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/impl_members/main.ray:48:45
+   ┆    │
+   ┆ 48 │     return Wrap { value = Point { x = 1 } }.unwrap()
+   ┆    ╰╴                                            ━━━━━━ required by the where clause of `main.Wrap`
+   ┆ [note]: `Point` is excluded by this negative implementation
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/impl_members/main.ray:17:1
+   ┆    │
+   ┆ 17 │ impl !Fancy for Point
+   ┆    ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+49 │
+50 │ # ERROR: so is it through the type.
+51 │ def qualified() -> Point:
+52 │     return Wrap.unwrap(Wrap { value = Point { x = 1 } })
+   │                 ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Point` does not satisfy marker `main.Fancy`
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/impl_members/main.ray:52:17
+   ┆    │
+   ┆ 52 │     return Wrap.unwrap(Wrap { value = Point { x = 1 } })
+   ┆    ╰╴                ━━━━━━ required by the where clause of `main.Wrap`
+   ┆ [note]: `Point` is excluded by this negative implementation
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/impl_members/main.ray:17:1
+   ┆    │
+   ┆ 17 │ impl !Fancy for Point
+   ┆    ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+53 │
+54 │ def main() -> int32:
+55 │     return 0

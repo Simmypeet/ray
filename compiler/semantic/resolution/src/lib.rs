@@ -26,6 +26,7 @@ pub mod lifetime;
 pub mod path;
 pub mod prefix;
 pub use inference::GenInferWithSpan;
+pub mod environment;
 pub mod resolver;
 pub mod ty;
 

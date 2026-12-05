@@ -169,7 +169,7 @@ impl<'a> Correspondence<'a> {
     /// Pairs the instances in declaration order.
     fn pair_instances(&mut self) {
         for ((expected, _), (actual, _)) in
-            self.trait_poly_vars.instances().zip(self.instance_poly_vars.instances())
+            self.trait_poly_vars.givens().zip(self.instance_poly_vars.givens())
         {
             self.pairs.insert(expected, actual);
             self.paired_instance_poly_vars.insert(actual);
@@ -507,14 +507,14 @@ fn check_poly_var_counts(
         return false;
     }
 
-    let expected = trait_poly_vars.instances().count();
-    let actual = instance_poly_vars.instances().count();
+    let expected = trait_poly_vars.givens().count();
+    let actual = instance_poly_vars.givens().count();
     if expected != actual {
         // Callable parameters bring hidden dictionaries, which the diagnostic
         // explains.
         let callable = trait_poly_vars
-            .instances()
-            .chain(instance_poly_vars.instances())
+            .givens()
+            .chain(instance_poly_vars.givens())
             .any(|(_, poly_var)| !poly_var.is_source());
         compatibility.report(Mismatch::GivenParameterCount { expected, actual, callable });
         return false;

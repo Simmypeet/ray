@@ -1,10 +1,10 @@
-//! Private resolution state and primitive resolution capabilities.
+//! The mutable state of resolution and where its reports go.
 
 use std::fmt;
 
 use bon::Builder;
 use qbice::storage::intern::Interned;
-use rayc_handler::Handler;
+use rayc_handler::Handler2;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::import::get_imports;
@@ -13,18 +13,13 @@ use rayc_symbol::{
     GlobalSymbolID, get_target_root_module_id,
     member::get_member_by_name,
     parent::{get_closest_module_id, get_parent_global},
-    symbol_kind::{SymbolKind, get_symbol_kind},
+    symbol_kind::SymbolKind,
 };
 use rayc_syntax::path::{Path, PathRoot};
 use rayc_target::TargetID;
 use rayc_type::{
-    poly_var::{GlobalPolyVarID, PolyVarMap, PolyVarStack, get_poly_var_map},
-    subst::{Subst, Substitutable},
     trait_ref::TraitRef,
-    ty::{
-        InferenceConstraint, Mutability, Primitive, Ty, TyKind, args::Args,
-        effect_row::EffectLabel, lifetime::Lifetime,
-    },
+    ty::{InferenceConstraint, Ty, TyKind, lifetime::Lifetime},
     where_clause::AgreementPredicate,
 };
 
@@ -32,21 +27,16 @@ use crate::{
     Diagnostic, DuplicateGivenArgument, ExpectedEffect, ExpectedInstance, ExpectedMarker,
     ExpectedTrait, ExplicitTypeArgumentsNotAllowed, GenInferWithSpan, GivenArgumentNotFound,
     MissingGivenArgument, PathSegmentNotFound, PositionalGivenArgumentAfterNamed,
-    TypeArgumentArityMismatch, TypeInferenceNotAllowed, TypeKindMismatch,
+    TypeArgumentArityMismatch, TypeInferenceNotAllowed, TypeKindMismatch, environment::Environment,
     lifetime::LifetimeElision,
 };
 
-/// Resolves syntax relative to a symbol and its polymorphic environment.
+/// The mutable state of resolving syntax in an [`Environment`], and where
+/// its diagnostics and obligations go.
 #[derive(Builder)]
 pub struct Resolver<'a> {
-    engine: &'a TrackedEngine,
-    poly_var_stack: Option<&'a PolyVarStack>,
-
-    building_poly_var_map: Option<&'a PolyVarMap>,
-
-    site: GlobalSymbolID,
-    handler: &'a dyn Handler<Diagnostic>,
-    obligation_handler: &'a dyn Handler<crate::Obligation>,
+    handler: &'a mut (dyn Handler2<Diagnostic> + Send + Sync),
+    obligation_handler: &'a mut (dyn Handler2<crate::Obligation> + Send + Sync),
     infer_gen: Option<&'a mut dyn GenInferWithSpan>,
 
     #[builder(default)]
@@ -57,9 +47,6 @@ impl fmt::Debug for Resolver<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Resolver")
-            .field("poly_vars", &self.poly_var_stack)
-            .field("building_poly_va_map", &self.poly_var_stack)
-            .field("site", &self.site)
             .field("has_infer_gen", &self.infer_gen.is_some())
             .field("lifetime_elision", &self.lifetime_elision)
             .finish_non_exhaustive()
@@ -67,67 +54,52 @@ impl fmt::Debug for Resolver<'_> {
 }
 
 impl Resolver<'_> {
-    pub(crate) async fn self_instance(&self) -> Option<rayc_type::ty::self_instance::SelfInstance> {
-        use rayc_symbol::parent::get_parent_global;
-        let parent = self.engine.get_parent_global(self.site).await?;
-        (self.engine.get_symbol_kind(parent).await == SymbolKind::Trait)
-            .then_some(rayc_type::ty::self_instance::SelfInstance::new(parent))
-    }
-
-    pub(crate) fn report_invalid_this_path(&self, span: RelativeSpan) {
+    pub(crate) fn report_invalid_this_path(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::InvalidThisPath(crate::InvalidThisPath::new(span)));
     }
 
-    pub(crate) fn report_super_path_in_root_module(&self, span: RelativeSpan) {
+    pub(crate) fn report_super_path_in_root_module(&mut self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::SuperPathInRootModule(crate::SuperPathInRootModule::new(span)));
     }
 
-    pub(crate) async fn find_module_path_root(&self, root: &PathRoot) -> Option<GlobalSymbolID> {
-        find_module_path_root(self.engine, self.site, root).await
-    }
-
-    pub(crate) fn report_named_trait_type_projection(&self, span: RelativeSpan) {
+    pub(crate) fn report_named_trait_type_projection(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::NamedTraitTypeProjection(
             crate::NamedTraitTypeProjection::new(span),
         ));
     }
 
-    pub(crate) fn report_missing_trait_type_declaration(&self, span: RelativeSpan) {
+    pub(crate) fn report_missing_trait_type_declaration(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::MissingTraitTypeDeclaration(
             crate::MissingTraitTypeDeclaration::new(span),
         ));
     }
 
-    pub(crate) fn report_expected_value_type(&self, span: RelativeSpan) {
+    pub(crate) fn report_expected_value_type(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::ExpectedValueType(crate::ExpectedValueType::new(span)));
     }
 
-    pub fn report_requires_new_effect_system(&self, span: RelativeSpan) {
+    pub fn report_requires_new_effect_system(&mut self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::RequiresNewEffectSystem(crate::RequiresNewEffectSystem { span }));
     }
 
-    pub(crate) fn report_opaque_effect_row_not_last(&self, span: RelativeSpan) {
+    pub(crate) fn report_opaque_effect_row_not_last(&mut self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::OpaqueEffectRowNotLast(crate::OpaqueEffectRowNotLast { span }));
     }
 
-    pub fn report_unsupported_callable_type(&self, span: RelativeSpan) {
+    pub fn report_unsupported_callable_type(&mut self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::UnsupportedCallableType(crate::UnsupportedCallableType { span }));
     }
 
-    pub(crate) fn report_too_many_given_arguments(&self, span: RelativeSpan, expected: usize) {
+    pub(crate) fn report_too_many_given_arguments(&mut self, span: RelativeSpan, expected: usize) {
         self.handler.receive(Diagnostic::TooManyGivenArguments(crate::TooManyGivenArguments {
             span,
             expected,
         }));
     }
-
-    pub(crate) const fn engine(&self) -> &TrackedEngine { self.engine }
-
-    pub(crate) const fn site(&self) -> GlobalSymbolID { self.site }
 
     pub(crate) const fn lifetime_elision(&self) -> &LifetimeElision { &self.lifetime_elision }
 
@@ -141,10 +113,10 @@ impl Resolver<'_> {
     /// only the case inside a function body.
     pub(crate) const fn infers(&self) -> bool { self.infer_gen.is_some() }
 
-    pub(crate) fn report(&self, diagnostic: Diagnostic) { self.handler.receive(diagnostic); }
+    pub(crate) fn report(&mut self, diagnostic: Diagnostic) { self.handler.receive(diagnostic); }
 
     pub(crate) fn require_instance_trait_ref(
-        &self,
+        &mut self,
         instance: Interned<Ty>,
         expected: TraitRef,
         span: RelativeSpan,
@@ -159,7 +131,7 @@ impl Resolver<'_> {
         ));
     }
 
-    pub(crate) fn require_wf_check(&self, check: crate::WfCheck) {
+    pub(crate) fn require_wf_check(&mut self, check: crate::WfCheck) {
         self.obligation_handler.receive(crate::Obligation::WfCheck(check));
     }
 
@@ -167,7 +139,7 @@ impl Resolver<'_> {
     ///
     /// Erased lifetimes, as in function bodies, are checked on the IR instead.
     pub(crate) fn require_reference_wf(
-        &self,
+        &mut self,
         pointee: Interned<Ty>,
         lifetime: Interned<Ty>,
         span: RelativeSpan,
@@ -175,89 +147,26 @@ impl Resolver<'_> {
         if *lifetime == Ty::Lifetime(Lifetime::Erased) {
             return;
         }
+
         self.obligation_handler.receive(crate::Obligation::ReferenceWf(crate::ReferenceWf::new(
             pointee, lifetime, span,
         )));
     }
 
     /// Requires that the entries a written `+` joins agree.
-    pub(crate) fn require_agreement(&self, predicate: AgreementPredicate, span: RelativeSpan) {
+    pub(crate) fn require_agreement(&mut self, predicate: AgreementPredicate, span: RelativeSpan) {
         self.obligation_handler
             .receive(crate::Obligation::Agreement(crate::AgreementCheck::new(predicate, span)));
     }
 
-    pub(crate) fn new_primitive_type(&self, primitive: Primitive) -> Interned<Ty> {
-        Ty::new_primitive(primitive, self.engine)
-    }
-
-    pub(crate) fn new_error_type(&self, kind: TyKind) -> Interned<Ty> {
-        Ty::new_error(kind, self.engine)
-    }
-
-    pub(crate) fn new_pointer_type(
-        &self,
-        pointee: Interned<Ty>,
-        mutability: Mutability,
-    ) -> Interned<Ty> {
-        Ty::new_pointer(pointee, mutability, self.engine)
-    }
-
-    pub(crate) fn new_tuple_type(&self, elements: Vec<Interned<Ty>>) -> Interned<Ty> {
-        Ty::new_tuple(self.engine.intern_unsized(elements), self.engine)
-    }
-
-    pub(crate) fn new_effect_label(
-        &self,
-        effect_id: GlobalSymbolID,
-        args: Args,
-    ) -> Interned<EffectLabel> {
-        self.engine.intern(EffectLabel::new(effect_id, args))
-    }
-
-    pub(crate) fn new_args(&self, args: impl IntoIterator<Item = Interned<Ty>>) -> Args {
-        Args::new(args, self.engine)
-    }
-
-    pub(crate) fn new_instance_type(&self, symbol_id: GlobalSymbolID, args: Args) -> Interned<Ty> {
-        Ty::new_instance(symbol_id, args, self.engine)
-    }
-
-    pub(crate) fn new_struct_type(&self, symbol_id: GlobalSymbolID, args: Args) -> Interned<Ty> {
-        Ty::new_struct(symbol_id, args, self.engine)
-    }
-
-    pub(crate) fn new_enum_type(&self, symbol_id: GlobalSymbolID, args: Args) -> Interned<Ty> {
-        Ty::new_enum(symbol_id, args, self.engine)
-    }
-
-    pub(crate) fn new_poly_var_type_from_id(&self, id: GlobalPolyVarID) -> Interned<Ty> {
-        Ty::new_poly_var(id, self.engine)
-    }
-
-    pub(crate) fn search_poly_var(&self, name: &str) -> Option<GlobalPolyVarID> {
-        self.building_poly_var_map
-            .and_then(|x| x.find_by_name(name).map(|x| GlobalPolyVarID::new(self.site, x)))
-            .or_else(|| self.poly_var_stack.and_then(|x| x.find_by_name(name)))
-    }
-
-    pub(crate) async fn poly_var_trait_ref(&self, id: GlobalPolyVarID) -> Option<TraitRef> {
-        if let Some(building_poly_var_map) = self.building_poly_var_map
-            && id.parent_id() == self.site
-        {
-            return building_poly_var_map.trait_ref_of(id.id()).cloned();
-        }
-
-        let poly_var_map = self.engine.get_poly_var_map(id.parent_id()).await;
-        poly_var_map.trait_ref_of(id.id()).cloned()
-    }
-
     pub(crate) fn new_inference_type(
         &mut self,
+        env: &Environment<'_>,
         kind: TyKind,
         span: RelativeSpan,
     ) -> Option<Interned<Ty>> {
         let infer_gen = self.infer_gen.as_deref_mut()?;
-        Some(self.engine.intern(Ty::Inference(infer_gen.gen_infer(
+        Some(env.engine().intern(Ty::Inference(infer_gen.gen_infer(
             kind,
             InferenceConstraint::Any,
             span,
@@ -266,107 +175,69 @@ impl Resolver<'_> {
 
     pub(crate) fn new_instance_inference_type(
         &mut self,
+        env: &Environment<'_>,
         expected_trait_ref: &TraitRef,
         span: RelativeSpan,
     ) -> Option<Interned<Ty>> {
         let infer_gen = self.infer_gen.as_deref_mut()?;
         Some(
-            self.engine
+            env.engine()
                 .intern(Ty::Inference(infer_gen.gen_instance_infer(expected_trait_ref, span))),
         )
     }
 
-    pub(crate) async fn apply_subst_to_trait_ref(
-        &self,
-        trait_ref: &TraitRef,
-        subst: &Subst,
-    ) -> TraitRef {
-        trait_ref.apply_subst_or_clone(subst, self.engine).await
-    }
-
-    pub(crate) async fn compose_subst(&self, subst: &mut Subst, new_subst: &Subst) {
-        subst.compose(new_subst, self.engine).await;
-    }
-
-    pub(crate) async fn type_kind(&self, ty: &Interned<Ty>) -> TyKind {
-        if let Ty::PolyVar(id) = &**ty
-            && let Some(kind) = self.poly_var_stack.and_then(|x| x.kind_of(*id))
-        {
-            return kind;
-        }
-
-        if let Ty::PolyVar(id) = &**ty
-            && let Some(building_poly_var_map) = self.building_poly_var_map
-            && id.parent_id() == self.site
-        {
-            return building_poly_var_map.kind_of(id.id());
-        }
-
-        ty.kind_of(self.engine).await
-    }
-
-    pub(crate) async fn symbol_kind(&self, symbol_id: GlobalSymbolID) -> SymbolKind {
-        self.engine.get_symbol_kind(symbol_id).await
-    }
-
-    pub(crate) async fn argument_parameters(
-        &self,
-        symbol_id: GlobalSymbolID,
-    ) -> Option<Interned<PolyVarMap>> {
-        if symbol_id == self.site
-            && let Some(parameters) = self.building_poly_var_map
-        {
-            return Some(self.engine.intern(parameters.clone()));
-        }
-        let symbol_kind = self.engine.get_symbol_kind(symbol_id).await;
-        if symbol_kind.has_poly_var_map() {
-            Some(self.engine.get_poly_var_map(symbol_id).await)
-        } else {
-            None
+    pub(crate) fn require_impl_self_type(
+        &mut self,
+        ty: Interned<Ty>,
+        impl_self_ty: Interned<Ty>,
+        span: RelativeSpan,
+    ) {
+        if let Some(infer_gen) = self.infer_gen.as_deref_mut() {
+            infer_gen.require_impl_self_type(ty, impl_self_ty, span);
         }
     }
 
-    pub(crate) async fn find_path_symbol(
-        &self,
-        previous: Option<GlobalSymbolID>,
-        name: &str,
-    ) -> Option<GlobalSymbolID> {
-        find_path_symbol(self.engine, self.site, previous, name).await
-    }
-
-    pub(crate) fn report_expected_effect(&self, span: RelativeSpan, actual: SymbolKind) {
+    pub(crate) fn report_expected_effect(&mut self, span: RelativeSpan, actual: SymbolKind) {
         self.handler.receive(Diagnostic::ExpectedEffect(ExpectedEffect::new(span, actual)));
     }
 
-    pub(crate) fn report_expected_trait(&self, span: RelativeSpan, actual: SymbolKind) {
+    pub(crate) fn report_expected_trait(&mut self, span: RelativeSpan, actual: SymbolKind) {
         self.handler.receive(Diagnostic::ExpectedTrait(ExpectedTrait::new(span, actual)));
     }
 
-    pub(crate) fn report_expected_marker(&self, span: RelativeSpan, actual: SymbolKind) {
+    pub(crate) fn report_expected_marker(&mut self, span: RelativeSpan, actual: SymbolKind) {
         self.handler.receive(Diagnostic::ExpectedMarker(ExpectedMarker::new(span, actual)));
     }
 
-    pub(crate) fn report_expected_instance(&self, span: RelativeSpan, actual: SymbolKind) {
+    pub(crate) fn report_expected_instance(&mut self, span: RelativeSpan, actual: SymbolKind) {
         self.handler.receive(Diagnostic::ExpectedInstance(ExpectedInstance::new(span, actual)));
     }
 
-    pub(crate) fn report_positional_given_argument_after_named(&self, span: RelativeSpan) {
+    pub(crate) fn report_positional_given_argument_after_named(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::PositionalGivenArgumentAfterNamed(
             PositionalGivenArgumentAfterNamed { span },
         ));
     }
 
-    pub(crate) fn report_given_argument_not_found(&self, name: Interned<str>, span: RelativeSpan) {
+    pub(crate) fn report_given_argument_not_found(
+        &mut self,
+        name: Interned<str>,
+        span: RelativeSpan,
+    ) {
         self.handler
             .receive(Diagnostic::GivenArgumentNotFound(GivenArgumentNotFound { name, span }));
     }
 
-    pub(crate) fn report_missing_given_argument(&self, name: Interned<str>, span: RelativeSpan) {
+    pub(crate) fn report_missing_given_argument(
+        &mut self,
+        name: Interned<str>,
+        span: RelativeSpan,
+    ) {
         self.handler.receive(Diagnostic::MissingGivenArgument(MissingGivenArgument { name, span }));
     }
 
     pub(crate) fn report_duplicate_given_argument(
-        &self,
+        &mut self,
         name: Interned<str>,
         original_span: RelativeSpan,
         duplicate_span: RelativeSpan,
@@ -378,13 +249,17 @@ impl Resolver<'_> {
         }));
     }
 
-    pub(crate) fn report_inaccessible_symbol(&self, symbol_id: GlobalSymbolID, span: RelativeSpan) {
+    pub(crate) fn report_inaccessible_symbol(
+        &mut self,
+        symbol_id: GlobalSymbolID,
+        span: RelativeSpan,
+    ) {
         self.handler.receive(Diagnostic::InaccessibleSymbol(crate::InaccessibleSymbol::new(
             symbol_id, span,
         )));
     }
 
-    pub(crate) fn report_path_segment_not_found(&self, identifier: rayc_syntax::Identifier) {
+    pub(crate) fn report_path_segment_not_found(&mut self, identifier: rayc_syntax::Identifier) {
         self.handler.receive(Diagnostic::PathSegmentNotFound(PathSegmentNotFound::new(
             identifier.kind.0,
             identifier.span,
@@ -392,7 +267,7 @@ impl Resolver<'_> {
     }
 
     pub(crate) fn report_type_inference_not_allowed(
-        &self,
+        &mut self,
         identifier: &rayc_syntax::Identifier,
         expected: usize,
     ) {
@@ -403,14 +278,14 @@ impl Resolver<'_> {
         )));
     }
 
-    pub(crate) fn report_explicit_type_arguments_not_allowed(&self, span: RelativeSpan) {
+    pub(crate) fn report_explicit_type_arguments_not_allowed(&mut self, span: RelativeSpan) {
         self.handler.receive(Diagnostic::ExplicitTypeArgumentsNotAllowed(
             ExplicitTypeArgumentsNotAllowed::new(span),
         ));
     }
 
     pub(crate) fn report_type_argument_arity_mismatch(
-        &self,
+        &mut self,
         span: RelativeSpan,
         expected: usize,
         actual: usize,
@@ -421,7 +296,7 @@ impl Resolver<'_> {
     }
 
     pub(crate) fn report_type_kind_mismatch(
-        &self,
+        &mut self,
         span: RelativeSpan,
         expected: TyKind,
         actual: TyKind,
@@ -498,7 +373,7 @@ pub(crate) async fn find_super_module(
 ///
 /// This is shared by the resolver and by polymorphic-variable discovery, which
 /// runs before a resolver can be built for the signature being discovered.
-pub(crate) async fn find_path_symbol(
+pub async fn find_path_symbol(
     engine: &TrackedEngine,
     site: GlobalSymbolID,
     previous: Option<GlobalSymbolID>,

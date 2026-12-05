@@ -1,11 +1,11 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{
     discovery::{GivenTraits, discover_parameter_poly_vars},
+    environment::Environment,
     lifetime::LifetimeElision,
     resolver::Resolver,
 };
@@ -189,12 +189,13 @@ async fn entry_type(
     engine: &TrackedEngine,
     symbol_id: GlobalSymbolID,
     symbol_kind: SymbolKind,
+    env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     entry: &ParameterEntry,
 ) -> Interned<Ty> {
     match entry {
         ParameterEntry::Parameter(parameter) => match parameter.r#type() {
-            Some(ParameterType::Type(ty)) => resolver.resolve_type(&ty).await,
+            Some(ParameterType::Type(ty)) => resolver.resolve_type(env, &ty).await,
             Some(ParameterType::CallableSugar(callable)) => {
                 // Only ordinary definitions can own callable binders.
                 resolver.report_unsupported_callable_type(callable.span());
@@ -210,7 +211,7 @@ async fn entry_type(
                 .await
                 .expect("an impl def should have its implementation as parent");
             let self_ty = engine.get_implementation(impl_id).await.self_ty().clone();
-            resolver.resolve_self_parameter_type(parameter, self_ty).await
+            resolver.resolve_self_parameter_type(env, parameter, self_ty).await
         }
         ParameterEntry::SelfParameter(_) | ParameterEntry::Ellipsis(_) => {
             Ty::new_star_error(engine)
@@ -225,15 +226,17 @@ impl Build for Key {
         let syntax = engine.get_parameter_list_syntax(symbol_id).await;
         let symbol_kind = engine.get_symbol_kind(symbol_id).await;
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
 
-        let mut resolver = Resolver::builder()
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .lifetime_elision(parameter_lifetime_elision(symbol_kind))
             .build();
         let mut parameters = ParameterMap::new();
@@ -250,7 +253,7 @@ impl Build for Key {
                         .unwrap();
                     Ty::new_poly_var(GlobalPolyVarID::new(symbol_id, id), engine)
                 } else {
-                    entry_type(engine, symbol_id, symbol_kind, &mut resolver, &entry).await
+                    entry_type(engine, symbol_id, symbol_kind, &env, &mut resolver, &entry).await
                 };
                 parameters.push(Parameter::builder().span(entry.span()).ty(ty).build());
             }
@@ -262,7 +265,7 @@ impl Build for Key {
             && let Some(diagnostic) =
                 check_self_parameter(engine, symbol_id, symbol_kind, receiver.ty(), span).await
         {
-            diagnostics.receive(diagnostic);
+            diagnostics.push(diagnostic);
         }
 
         if symbol_kind == SymbolKind::ExternDef {
@@ -278,9 +281,10 @@ impl Build for Key {
             .is_empty()
                 && let Some(span) = engine.get_span(symbol_id).await
             {
-                diagnostics.receive(Diagnostic::InvalidExternSignature(
-                    InvalidExternSignature::new(InvalidExternSignatureKind::Polymorphic, span),
-                ));
+                diagnostics.push(Diagnostic::InvalidExternSignature(InvalidExternSignature::new(
+                    InvalidExternSignatureKind::Polymorphic,
+                    span,
+                )));
             }
 
             if let Some(syntax) = syntax.as_ref() {
@@ -298,7 +302,7 @@ impl Build for Key {
                     };
 
                     if let Some(kind) = kind {
-                        diagnostics.receive(Diagnostic::InvalidExternSignature(
+                        diagnostics.push(Diagnostic::InvalidExternSignature(
                             InvalidExternSignature::new(kind, entry.type_span()),
                         ));
                     }
@@ -306,12 +310,7 @@ impl Build for Key {
             }
         }
 
-        Output::new_with(
-            engine.intern(parameters),
-            diagnostics.into_vec(),
-            obligations.into_vec(),
-            engine,
-        )
+        Output::new_with(engine.intern(parameters), diagnostics, obligations, engine)
     }
 }
 

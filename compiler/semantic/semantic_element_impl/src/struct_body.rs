@@ -1,10 +1,9 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_semantic_element::struct_body::{Field, Key, StructBody};
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -85,14 +84,16 @@ impl Build for Key {
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
         let syntax = engine.get_struct_body_syntax(symbol_id).await;
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
         let mut body = StructBody::new();
 
@@ -105,6 +106,7 @@ impl Build for Key {
             None => Accessibility::Scoped(module_id),
         };
 
+        let mut duplicates = Vec::new();
         if let Some(syntax) = syntax {
             for field_syntax in syntax.fields() {
                 // A `pass` stands for no field, as in an empty struct body.
@@ -115,7 +117,7 @@ impl Build for Key {
                     continue;
                 };
                 let ty = if let Some(ty) = field_syntax.r#type() {
-                    resolver.resolve_type(&ty).await
+                    resolver.resolve_type(&env, &ty).await
                 } else {
                     Ty::new_star_error(engine)
                 };
@@ -127,7 +129,7 @@ impl Build for Key {
                     .build();
 
                 if let Err((duplicate, original_id)) = body.insert(field) {
-                    diagnostics.receive(Diagnostic::DuplicateField(DuplicateField {
+                    duplicates.push(Diagnostic::DuplicateField(DuplicateField {
                         name: duplicate.name().clone(),
                         original_span: body[original_id].span(),
                         duplicate_span: duplicate.span(),
@@ -136,12 +138,8 @@ impl Build for Key {
             }
         }
 
-        Output::new_with(
-            engine.intern(body),
-            diagnostics.into_vec(),
-            obligations.into_vec(),
-            engine,
-        )
+        diagnostics.extend(duplicates);
+        Output::new_with(engine.intern(body), diagnostics, obligations, engine)
     }
 }
 

@@ -71,7 +71,7 @@ async fn engine_with_effect_poly_var() -> (TrackedEngine, GlobalPolyVarID) {
             end: location,
             source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
         }))
-        .unwrap();
+        .id();
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         rayc_type::poly_var::Key { symbol_id: parent_id },
         engine.intern(poly_vars),
@@ -556,12 +556,9 @@ async fn engine_with_lifetime_effect(variance: Variance) -> (TrackedEngine, Glob
         source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
     };
     let mut poly_vars = PolyVarMap::new();
-    poly_vars
-        .insert(
-            PolyVar::new_lifetime(engine.intern_unsized("'a"), span)
-                .with_declared_variance(variance),
-        )
-        .unwrap();
+    poly_vars.insert(
+        PolyVar::new_lifetime(engine.intern_unsized("'a"), span).with_declared_variance(variance),
+    );
     let variances = engine.intern(VarianceMap::new(&poly_vars));
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         VarianceKey { symbol_id: effect_id },

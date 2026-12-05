@@ -1,10 +1,9 @@
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
-use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
     GlobalSymbolID,
@@ -403,7 +402,7 @@ async fn check_trait_members(
     symbol_id: GlobalSymbolID,
     trait_ref: &TraitRef,
     trait_span: RelativeSpan,
-    diagnostics: &Storage<Diagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) {
     let instance_span =
         engine.get_span(symbol_id).await.expect("an instance symbol should have a source span");
@@ -426,7 +425,7 @@ async fn check_trait_members(
         // outside of that member's scope.
         let accessibility = engine.get_accessibility(trait_def_id).await;
         if !accessibility.is_accessible_from(symbol_id, engine).await {
-            diagnostics.receive(Diagnostic::InaccessibleTraitMember(InaccessibleTraitMember {
+            diagnostics.push(Diagnostic::InaccessibleTraitMember(InaccessibleTraitMember {
                 name: name.clone(),
                 trait_span,
                 trait_member_span: trait_def_span,
@@ -435,7 +434,7 @@ async fn check_trait_members(
         }
 
         if engine.get_member_by_name(symbol_id, &name).await.is_none() {
-            diagnostics.receive(Diagnostic::MissingDefinition(MissingDefinition {
+            diagnostics.push(Diagnostic::MissingDefinition(MissingDefinition {
                 name,
                 instance_span,
                 trait_def_span,
@@ -448,22 +447,24 @@ impl Build for InstanceTraitRefKey {
     type Diagnostic = Diagnostic;
 
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
         let Some(syntax) = engine.get_instance_trait_syntax(symbol_id).await else {
-            return Output::new_with(None, diagnostics.into_vec(), obligations.into_vec(), engine);
+            return Output::new_with(None, diagnostics, obligations, engine);
         };
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
 
-        let mut resolver = Resolver::builder()
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
             .build();
-        let Ok(trait_ref) = resolver.resolve_trait_path(&syntax).await else {
-            return Output::new_with(None, diagnostics.into_vec(), obligations.into_vec(), engine);
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
+            .build();
+        let Ok(trait_ref) = resolver.resolve_trait_path(&env, &syntax).await else {
+            return Output::new_with(None, diagnostics, obligations, engine);
         };
 
         // Drop instances may only be declared for struct types. Structural
@@ -487,13 +488,8 @@ impl Build for InstanceTraitRefKey {
                     )),
                 };
             if let Some(diagnostic) = diagnostic {
-                diagnostics.receive(diagnostic);
-                return Output::new_with(
-                    None,
-                    diagnostics.into_vec(),
-                    obligations.into_vec(),
-                    engine,
-                );
+                diagnostics.push(diagnostic);
+                return Output::new_with(None, diagnostics, obligations, engine);
             }
 
             // A struct's Drop instance belongs to the target defining it, so
@@ -501,15 +497,10 @@ impl Build for InstanceTraitRefKey {
             if let Some(struct_) = implementor.as_struct_view()
                 && struct_.symbol_id().target_id != symbol_id.target_id
             {
-                diagnostics.receive(Diagnostic::ForeignNominalDropImplementation(
+                diagnostics.push(Diagnostic::ForeignNominalDropImplementation(
                     ForeignNominalDropImplementation { span: syntax.span() },
                 ));
-                return Output::new_with(
-                    None,
-                    diagnostics.into_vec(),
-                    obligations.into_vec(),
-                    engine,
-                );
+                return Output::new_with(None, diagnostics, obligations, engine);
             }
 
             // A linear struct has no Drop instance by definition; its values
@@ -517,25 +508,18 @@ impl Build for InstanceTraitRefKey {
             if let Some(struct_) = implementor.as_struct_view()
                 && engine.is_linear_type(struct_.symbol_id()).await
             {
-                diagnostics.receive(Diagnostic::LinearDropImplementation(
-                    LinearDropImplementation {
-                        span: syntax.span(),
-                        struct_name: engine.get_name(struct_.symbol_id()).await,
-                        struct_span: engine.get_span(struct_.symbol_id()).await,
-                    },
-                ));
-                return Output::new_with(
-                    None,
-                    diagnostics.into_vec(),
-                    obligations.into_vec(),
-                    engine,
-                );
+                diagnostics.push(Diagnostic::LinearDropImplementation(LinearDropImplementation {
+                    span: syntax.span(),
+                    struct_name: engine.get_name(struct_.symbol_id()).await,
+                    struct_span: engine.get_span(struct_.symbol_id()).await,
+                }));
+                return Output::new_with(None, diagnostics, obligations, engine);
             }
         }
 
-        check_trait_members(engine, symbol_id, &trait_ref, syntax.span(), &diagnostics).await;
+        check_trait_members(engine, symbol_id, &trait_ref, syntax.span(), &mut diagnostics).await;
 
-        Output::new_with(Some(trait_ref), diagnostics.into_vec(), obligations.into_vec(), engine)
+        Output::new_with(Some(trait_ref), diagnostics, obligations, engine)
     }
 }
 

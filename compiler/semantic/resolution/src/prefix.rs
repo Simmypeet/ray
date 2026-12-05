@@ -24,7 +24,10 @@ use rayc_type::{
     ty::TyKind,
 };
 
-use crate::resolver::{find_path_symbol, find_super_module, find_target_root};
+use crate::{
+    path::find_inherent_member,
+    resolver::{find_path_symbol, find_super_module, find_target_root},
+};
 
 /// What a path starts with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,9 +93,16 @@ impl PathPrefix {
             PrefixRoot::Name(name) => find_first_segment(engine, site, name).await?,
         };
 
-        // each segment names a member of the symbol before it
+        // each segment names a member of the symbol before it, or of a type's
+        // implementations
         for name in &self.segments {
-            parent = find_path_symbol(engine, site, Some(parent), name).await?;
+            parent = match find_path_symbol(engine, site, Some(parent), name).await {
+                Some(member) => member,
+                None if engine.get_symbol_kind(parent).await.is_adt() => {
+                    find_inherent_member(engine, parent, name).await?
+                }
+                None => return None,
+            };
         }
 
         Some(parent)

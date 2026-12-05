@@ -11,16 +11,14 @@ use rayc_syntax::{
     r#type::{Lifetime as LifetimeSyntax, LifetimeName, Reference},
 };
 use rayc_type::{
-    poly_var::{GlobalPolyVarID, PolyVarOrigin, get_poly_var_map},
+    poly_var::{GlobalPolyVarID, get_poly_var_map},
     ty::{Ty, TyKind, lifetime::Lifetime},
 };
 
-use crate::{Diagnostic, resolver::Resolver};
+use crate::{Diagnostic, environment::Environment, resolver::Resolver};
 
 /// How a resolver treats an elided lifetime: a reference written without a
 /// lifetime, or the placeholder lifetime `'_`.
-///
-/// This follows Rust's elision rules for function signatures.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum LifetimeElision {
     /// Elision is not allowed, as in struct fields, where clauses, instance
@@ -33,20 +31,15 @@ pub enum LifetimeElision {
     Erased,
 
     /// Each elided lifetime is the fresh lifetime parameter of the site that
-    /// was introduced for it (see [`PolyVarOrigin::ElidedLifetime`]). This is
-    /// used in the parameter types of a plain `def` and an `impl` method.
+    /// was introduced for it (see [`PolyVarOrigin::ElidedLifetime`]).
     FreshParameter,
 
     /// Every elided lifetime is the one lifetime the parameters mention. This
-    /// is used in return types. It is `None` when the parameters mention no
-    /// lifetime or more than one, which makes elision an error. This is used
-    /// in the return type of a plain `def`.
+    /// is used in return types.
     Output(Option<Interned<Ty>>),
 
-    /// Elision is not allowed because it would need a higher-ranked lifetime,
-    /// as in the callable type of a `def(...)` parameter. Ray has no
-    /// higher-ranked lifetimes yet, and rejecting elision here keeps it from
-    /// silently choosing a weaker meaning.
+    /// A higher-ranked lifetime as in the callable type of a `def(...)`
+    /// parameter.
     HigherRanked,
 }
 
@@ -167,41 +160,49 @@ pub fn lifetime_parameter_name(identifier: &str) -> String { format!("'{identifi
 
 impl Resolver<'_> {
     /// Resolves a written lifetime.
-    pub async fn resolve_lifetime(&mut self, syntax: &LifetimeSyntax) -> Interned<Ty> {
+    pub async fn resolve_lifetime(
+        &mut self,
+        env: &Environment<'_>,
+        syntax: &LifetimeSyntax,
+    ) -> Interned<Ty> {
         match syntax.name() {
-            Some(LifetimeName::Static(_)) => Ty::new_lifetime(Lifetime::Static, self.engine()),
+            Some(LifetimeName::Static(_)) => Ty::new_lifetime(Lifetime::Static, env.engine()),
             Some(LifetimeName::Identifier(_)) if syntax.is_placeholder() => {
-                self.elided_lifetime(syntax.span()).await
+                self.elided_lifetime(env, syntax.span()).await
             }
             Some(LifetimeName::Identifier(identifier)) => {
                 let name = lifetime_parameter_name(&identifier.kind.0);
-                if let Some(id) = self.search_poly_var(&name) {
-                    let ty = self.new_poly_var_type_from_id(id);
-                    if self.type_kind(&ty).await == TyKind::Lifetime {
+                if let Some(id) = env.search_poly_var(&name) {
+                    let ty = env.new_poly_var_type_from_id(id);
+                    if env.type_kind(&ty).await == TyKind::Lifetime {
                         return ty;
                     }
                 }
 
                 self.report(Diagnostic::LifetimeNotFound(LifetimeNotFound {
-                    name: self.engine().intern_unsized(name),
+                    name: env.engine().intern_unsized(name),
                     span: syntax.span(),
                 }));
-                Ty::new_error(TyKind::Lifetime, self.engine())
+                Ty::new_error(TyKind::Lifetime, env.engine())
             }
-            None => Ty::new_error(TyKind::Lifetime, self.engine()),
+            None => Ty::new_error(TyKind::Lifetime, env.engine()),
         }
     }
 
     /// Resolves the lifetime elided at `span`, according to this resolver's
     /// [`LifetimeElision`].
-    pub(crate) async fn elided_lifetime(&mut self, span: RelativeSpan) -> Interned<Ty> {
+    pub(crate) async fn elided_lifetime(
+        &mut self,
+        env: &Environment<'_>,
+        span: RelativeSpan,
+    ) -> Interned<Ty> {
         let context = match self.lifetime_elision() {
-            LifetimeElision::Erased => return Ty::new_lifetime(Lifetime::Erased, self.engine()),
+            LifetimeElision::Erased => return Ty::new_lifetime(Lifetime::Erased, env.engine()),
             LifetimeElision::Output(Some(lifetime)) => return lifetime.clone(),
             LifetimeElision::FreshParameter => {
-                let poly_vars = self.engine().get_poly_var_map(self.site()).await;
-                if let Some(id) = poly_vars.find_generated(&PolyVarOrigin::ElidedLifetime(span)) {
-                    return self.new_poly_var_type_from_id(GlobalPolyVarID::new(self.site(), id));
+                let poly_vars = env.engine().get_poly_var_map(env.site()).await;
+                if let Some(id) = poly_vars.find_elided(span) {
+                    return env.new_poly_var_type_from_id(GlobalPolyVarID::new(env.site(), id));
                 }
 
                 // Only parameter types introduce lifetimes for elision.
@@ -213,6 +214,6 @@ impl Resolver<'_> {
         };
 
         self.report(Diagnostic::MissingLifetime(MissingLifetime { context, span }));
-        Ty::new_error(TyKind::Lifetime, self.engine())
+        Ty::new_error(TyKind::Lifetime, env.engine())
     }
 }

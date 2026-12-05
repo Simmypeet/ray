@@ -105,9 +105,9 @@ async fn mutually_recursive_plans_share_external_requirement() {
     let b = target.make_global(SymbolID::from_u128(2));
     let drop_trait = target.make_global(SymbolID::from_u128(3));
     let mut a_params = PolyVarMap::new();
-    let a_param = a_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).unwrap();
+    let a_param = a_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).id();
     let mut b_params = PolyVarMap::new();
-    let b_param = b_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).unwrap();
+    let b_param = b_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).id();
 
     let mut engine = Arc::new(engine);
     let tracked = engine.clone().tracked().await;
@@ -288,20 +288,18 @@ async fn recursive_field_applies_generated_dictionary_to_explicit_wrapper() {
     let tracked = engine.clone().tracked().await;
 
     let mut node_params = PolyVarMap::new();
-    let t = node_params.insert(PolyVar::new_type(tracked.intern_unsized("t"), span())).unwrap();
+    let t = node_params.insert(PolyVar::new_type(tracked.intern_unsized("t"), span())).id();
     let mut option_params = PolyVarMap::new();
-    option_params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span())).unwrap();
+    option_params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span()));
     let mut instance_params = PolyVarMap::new();
     let instance_a =
-        instance_params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span())).unwrap();
+        instance_params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span())).id();
     let instance_a_ty = tracked.intern(Ty::PolyVar(GlobalPolyVarID::new(option_drop, instance_a)));
-    instance_params
-        .insert(PolyVar::new_instance(
-            tracked.intern_unsized("aDrop"),
-            TraitRef::new(drop_trait, Args::new([instance_a_ty.clone()], &tracked)),
-            span(),
-        ))
-        .unwrap();
+    instance_params.insert(PolyVar::new_instance(
+        tracked.intern_unsized("aDrop"),
+        TraitRef::new(drop_trait, Args::new([instance_a_ty.clone()], &tracked)),
+        span(),
+    ));
     let option_of_a = Ty::new_struct(option, Args::new([instance_a_ty], &tracked), &tracked);
     let explicit_head = TraitRef::new(drop_trait, Args::new([option_of_a], &tracked));
     let node_t = tracked.intern(Ty::PolyVar(GlobalPolyVarID::new(node, t)));
@@ -402,15 +400,13 @@ async fn concrete_associated_argument_does_not_become_external_requirement() {
     let tracked = engine.clone().tracked().await;
     let int_ty = Ty::new_primitive(Primitive::Integer(Integer::Int32), &tracked);
     let mut params = PolyVarMap::new();
-    let a = params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span())).unwrap();
+    let a = params.insert(PolyVar::new_type(tracked.intern_unsized("a"), span())).id();
     let a_ty = tracked.intern(Ty::PolyVar(GlobalPolyVarID::new(option_drop, a)));
-    params
-        .insert(PolyVar::new_instance(
-            tracked.intern_unsized("aDrop"),
-            TraitRef::new(drop_trait, Args::new([a_ty.clone()], &tracked)),
-            span(),
-        ))
-        .unwrap();
+    params.insert(PolyVar::new_instance(
+        tracked.intern_unsized("aDrop"),
+        TraitRef::new(drop_trait, Args::new([a_ty.clone()], &tracked)),
+        span(),
+    ));
     let head = TraitRef::new(
         drop_trait,
         Args::new([Ty::new_struct(option, Args::new([a_ty], &tracked), &tracked)], &tracked),
@@ -548,7 +544,7 @@ async fn enum_plan_drops_each_variant_payload() {
     let pair = target.make_global(SymbolID::from_u128(4));
     let none = target.make_global(SymbolID::from_u128(5));
     let mut params = PolyVarMap::new();
-    let param = params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).unwrap();
+    let param = params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).id();
 
     let mut engine = Arc::new(engine);
     let tracked = engine.clone().tracked().await;

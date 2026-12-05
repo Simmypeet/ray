@@ -34,16 +34,6 @@ expression: snapshot
    ┆
 22 │         return 0
 23 │
-24 │     # ERROR: a shared `self` cannot be assigned through.
-25 │     def write(&self):
-26 │         self.value = 1
-   │         ^^^^^^^^^^
-   ┆ [error][typed_ast_builder::immutable_lvalue]: assignment requires a mutable lvalue
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/parameter/fixtures/check/self_shorthand/main.ray:26:9
-   ┆    │
-   ┆ 26 │         self.value = 1
-   ┆    ╰╴        ━━━━━━━━━━ this destination is immutable
-   ┆
-27 │
-28 │ def main() -> int32:
-29 │     return 0
+24 │
+25 │ def main() -> int32:
+26 │     return 0

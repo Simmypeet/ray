@@ -1,6 +1,5 @@
-use rayc_handler::Storage;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::resolver::Resolver;
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_symbol::{
     symbol_kind::{SymbolKind, get_symbol_kind},
     syntax::get_type_definition_syntax,
@@ -24,14 +23,16 @@ impl Build for Key {
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
         let syntax = engine.get_type_definition_syntax(symbol_id).await;
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<rayc_resolution::Diagnostic>::new();
+        let mut obligations = Vec::new();
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .build();
 
         // The trait declaration fixes the result kind independently of the
@@ -46,11 +47,11 @@ impl Build for Key {
             TyKind::Star
         };
         let definition = if let Some(syntax) = syntax {
-            resolver.resolve_type_term(&syntax, expected).await
+            resolver.resolve_type_term(&env, &syntax, expected).await
         } else {
             Ty::new_error(expected, engine)
         };
-        Output::new_with(definition, diagnostics.into_vec(), obligations.into_vec(), engine)
+        Output::new_with(definition, diagnostics, obligations, engine)
     }
 }
 

@@ -3,9 +3,8 @@ use std::collections::BTreeSet;
 use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::Report;
-use rayc_handler::{Handler, Storage};
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::{lifetime::LifetimeElision, resolver::Resolver};
+use rayc_resolution::{environment::Environment, lifetime::LifetimeElision, resolver::Resolver};
 use rayc_semantic_element::parameter::get_parameter_map;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -108,20 +107,22 @@ impl Build for ReturnTypeKey {
         let symbol_kind = engine.get_symbol_kind(symbol_id).await;
         let poly_vars = engine.get_enclosing_poly_var_maps(symbol_id).await;
 
-        let diagnostics = Storage::new();
-        let obligations = Storage::new();
-        let mut resolver = Resolver::builder()
+        let mut diagnostics = Vec::<Diagnostic>::new();
+        let mut obligations = Vec::new();
+        let env = Environment::builder()
             .engine(engine)
             .poly_var_stack(&poly_vars)
             .site(symbol_id)
-            .handler(&diagnostics)
-            .obligation_handler(&obligations)
+            .build();
+        let mut resolver = Resolver::builder()
+            .handler(&mut diagnostics)
+            .obligation_handler(&mut obligations)
             .lifetime_elision(return_lifetime_elision(engine, symbol_id, symbol_kind).await)
             .build();
 
         let return_type = if let Some(syntax) = syntax.as_ref() {
             if let Some(syntax) = syntax.r#type() {
-                resolver.resolve_type(&syntax).await
+                resolver.resolve_type(&env, &syntax).await
             } else {
                 Ty::new_star_error(engine)
             }
@@ -134,13 +135,13 @@ impl Build for ReturnTypeKey {
             && !return_type.is_c_abi_value_type()
             && let Some(syntax) = syntax.as_ref()
         {
-            diagnostics.receive(Diagnostic::InvalidExternSignature(InvalidExternSignature::new(
+            diagnostics.push(Diagnostic::InvalidExternSignature(InvalidExternSignature::new(
                 InvalidExternSignatureKind::UnsupportedReturn,
                 syntax.r#type().map_or_else(|| syntax.span(), |ty| ty.span()),
             )));
         }
 
-        Output::new_with(return_type, diagnostics.into_vec(), obligations.into_vec(), engine)
+        Output::new_with(return_type, diagnostics, obligations, engine)
     }
 }
 

@@ -10,6 +10,7 @@ rust-version.workspace = true
 rayc_target.path = "../../base/target"
 bon.workspace = true
 qbice.workspace = true
+itertools.workspace = true
 rayc_diagnostic.path = "../../base/diagnostic"
 rayc_handler.path = "../../base/handler"
 rayc_hash.path = "../../base/hash"

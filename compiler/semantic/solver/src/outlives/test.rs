@@ -51,7 +51,7 @@ impl Fixture {
         // Declare the site's variables.
         let mut poly_vars = PolyVarMap::new();
         let mut insert = |poly_var| {
-            let id = poly_vars.insert(poly_var).unwrap();
+            let id = poly_vars.insert(poly_var).id();
             engine.intern(Ty::PolyVar(GlobalPolyVarID::new(symbol_id, id)))
         };
         let lt_a = insert(PolyVar::new_lifetime(engine.intern_unsized("'a"), span));

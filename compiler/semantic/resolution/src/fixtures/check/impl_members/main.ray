@@ -1,0 +1,55 @@
+trait Hasher[k]:
+    def hash(value: k) -> int32
+
+inst Triple for Hasher[int32]:
+    def hash(value: int32) -> int32:
+        return value * 3
+
+inst Double for Hasher[int32]:
+    def hash(value: int32) -> int32:
+        return value * 2
+
+marker Fancy
+
+struct Point:
+    x: int32
+
+impl !Fancy for Point
+
+struct Map[k] given (h: Hasher[k]):
+    key: k
+
+impl[k] given (h: Hasher[k]) Map[k; given h]:
+    def new(key: k) -> Map[k; given h]:
+        return Map { key = key }
+
+    # OK: the implementation's given is in scope by name.
+    def bucket(&self, key: k) -> int32:
+        return h.hash(key)
+
+    # OK: and implicitly.
+    def implicit(&self, key: k) -> int32:
+        return Hasher.hash(key)
+
+struct Wrap[t]:
+    value: t
+
+impl[t] Wrap[t] where (t: Fancy):
+    def unwrap(self) -> t:
+        return self.value
+
+# OK: the type's given decides the instance, though two exist.
+def found() -> int32:
+    let map = Map[int32; given Double].new(2)
+    return map.bucket(1) + Map[int32; given Triple].new(2).implicit(1)
+
+# ERROR: the implementation's where clause is checked at each use.
+def unwrapped() -> Point:
+    return Wrap { value = Point { x = 1 } }.unwrap()
+
+# ERROR: so is it through the type.
+def qualified() -> Point:
+    return Wrap.unwrap(Wrap { value = Point { x = 1 } })
+
+def main() -> int32:
+    return 0

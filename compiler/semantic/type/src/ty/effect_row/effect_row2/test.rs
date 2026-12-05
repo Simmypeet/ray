@@ -52,10 +52,10 @@ pub(super) async fn fixture() -> (TrackedEngine, Fixture) {
         source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
     };
     let mut poly_vars = PolyVarMap::new();
-    let a = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).unwrap();
-    let b = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).unwrap();
-    let r = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("r"), span)).unwrap();
-    let s = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("s"), span)).unwrap();
+    let a = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).id();
+    let b = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).id();
+    let r = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("r"), span)).id();
+    let s = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("s"), span)).id();
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         crate::poly_var::Key { symbol_id: owner },
         engine.intern(poly_vars),
