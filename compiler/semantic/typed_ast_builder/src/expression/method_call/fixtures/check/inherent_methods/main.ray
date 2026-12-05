@@ -1,0 +1,66 @@
+struct Counter:
+    value: int32
+
+impl Counter:
+    def new() -> Counter:
+        return Counter { value = 0 }
+
+    def get(&self) -> int32:
+        return self.value
+
+    def bump(&mut self):
+        self.value = self.value + 1
+
+    def into(self) -> int32:
+        return self.value
+
+struct Wrapper[a]:
+    value: a
+
+impl Wrapper[int32]:
+    # OK: `self` may also be written with its type.
+    def plusOne(self: &Wrapper[int32]) -> int32:
+        return self.value + 1
+
+module inner:
+    pub struct Hidden:
+        pub value: int32
+
+    impl Hidden:
+        def secret(&self) -> int32:
+            return self.value
+
+# OK: the receiver is borrowed as `self` asks, through any number of
+# references or from a temporary, and calls chain.
+def receivers(reference: &&Counter) -> int32:
+    let mut counter = Counter.new()
+    counter.bump()
+    Counter.new().bump()
+    return counter.get() + reference.get() + Counter.new().get() + Counter.new().into()
+
+# OK: a method is also a function of its type, taking `self` first.
+def qualified(counter: &Counter) -> int32:
+    return Counter.get(counter)
+
+# ERROR: `bump` borrows its receiver mutably, through a shared reference.
+def sharedBump(counter: &Counter):
+    counter.bump()
+
+# ERROR: the receiver is not counted as an argument.
+def wrongCount(counter: &Counter) -> int32:
+    return counter.get(1)
+
+# ERROR: an associated function takes no receiver.
+def notMethod(counter: Counter) -> Counter:
+    return counter.new()
+
+# ERROR: the implementation is only for `Wrapper[int32]`.
+def wrongArguments(wrapper: &Wrapper[bool]) -> int32:
+    return wrapper.plusOne()
+
+# ERROR: `secret` is private to `inner`.
+def private(hidden: &inner.Hidden) -> int32:
+    return hidden.secret()
+
+def main() -> int32:
+    return 0

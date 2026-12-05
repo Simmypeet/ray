@@ -1,0 +1,117 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Counter:
+ 2 │     value: int32
+ 3 │
+ 4 │ impl Counter:
+ 5 │     def new() -> Counter:
+ 6 │         return Counter { value = 0 }
+ 7 │
+ 8 │     def get(&self) -> int32:
+ 9 │         return self.value
+10 │
+11 │     def bump(&mut self):
+12 │         self.value = self.value + 1
+13 │
+14 │     def into(self) -> int32:
+15 │         return self.value
+16 │
+17 │ struct Wrapper[a]:
+18 │     value: a
+19 │
+20 │ impl Wrapper[int32]:
+21 │     # OK: `self` may also be written with its type.
+22 │     def plusOne(self: &Wrapper[int32]) -> int32:
+23 │         return self.value + 1
+24 │
+25 │ module inner:
+26 │     pub struct Hidden:
+27 │         pub value: int32
+28 │
+29 │     impl Hidden:
+30 │         def secret(&self) -> int32:
+31 │             return self.value
+32 │
+33 │ # OK: the receiver is borrowed as `self` asks, through any number of
+34 │ # references or from a temporary, and calls chain.
+35 │ def receivers(reference: &&Counter) -> int32:
+36 │     let mut counter = Counter.new()
+37 │     counter.bump()
+38 │     Counter.new().bump()
+39 │     return counter.get() + reference.get() + Counter.new().get() + Counter.new().into()
+40 │
+41 │ # OK: a method is also a function of its type, taking `self` first.
+42 │ def qualified(counter: &Counter) -> int32:
+43 │     return Counter.get(counter)
+44 │
+45 │ # ERROR: `bump` borrows its receiver mutably, through a shared reference.
+46 │ def sharedBump(counter: &Counter):
+47 │     counter.bump()
+   │     ^^^^^^^
+   ┆ [error][typed_ast_builder::immutable_lvalue]: mutable reference-of operation requires a mutable lvalue
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:47:5
+   ┆    │
+   ┆ 47 │     counter.bump()
+   ┆    ╰╴    ━━━━━━━ this destination is immutable
+   ┆
+48 │
+49 │ # ERROR: the receiver is not counted as an argument.
+50 │ def wrongCount(counter: &Counter) -> int32:
+51 │     return counter.get(1)
+   │            ^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::mismatched_argument_count]: method `main.Counter.get` expects 0 arguments, but 1 were provided
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:51:12
+   ┆    │
+   ┆ 51 │     return counter.get(1)
+   ┆    ╰╴           ━━━━━━━━━━━━━━
+   ┆
+52 │
+53 │ # ERROR: an associated function takes no receiver.
+54 │ def notMethod(counter: Counter) -> Counter:
+55 │     return counter.new()
+   │                    ^^^
+   ┆ [error][typed_ast_builder::no_such_method]: no method named `new` for type `Counter`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:55:20
+   ┆    │
+   ┆ 55 │     return counter.new()
+   ┆    │                    ━━━ method not found
+   ┆    │
+   ┆    ╰ help: `new` is an associated function; call it through the type, without a receiver
+   ┆
+56 │
+57 │ # ERROR: the implementation is only for `Wrapper[int32]`.
+58 │ def wrongArguments(wrapper: &Wrapper[bool]) -> int32:
+59 │     return wrapper.plusOne()
+   │            ^^^^^^^^^^^^^^^
+   │                    ^^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `&Wrapper[int32]`, but found `&Wrapper[bool]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:59:12
+   ┆    │
+   ┆ 59 │     return wrapper.plusOne()
+   ┆    ╰╴           ━━━━━━━━━━━━━━━
+   ┆
+   ┆ [error][typed_ast_builder::residual_subtype]: the method does not apply to this type: expected `Wrapper[int32]`, but found `Wrapper[bool]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:59:20
+   ┆    │
+   ┆ 59 │     return wrapper.plusOne()
+   ┆    ╰╴                   ━━━━━━━
+   ┆
+60 │
+61 │ # ERROR: `secret` is private to `inner`.
+62 │ def private(hidden: &inner.Hidden) -> int32:
+63 │     return hidden.secret()
+   │                   ^^^^^^
+   ┆ [error][typed_ast_builder::inaccessible_method]: method `secret` is private
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/inherent_methods/main.ray:63:19
+   ┆    │
+   ┆ 30 │         def secret(&self) -> int32:
+   ┆    │             ────── the method is declared here
+   ┆    ‡
+   ┆ 63 │     return hidden.secret()
+   ┆    ╰╴                  ━━━━━━
+   ┆
+64 │
+65 │ def main() -> int32:
+66 │     return 0

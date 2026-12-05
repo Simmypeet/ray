@@ -29,9 +29,9 @@ expression: snapshot
 25 │     let y = reference.*.point.y
 26 │     return x + first + y
 27 │
-28 │ # OK: a path rooted at a local calls the closure it names.
+28 │ # OK: a closure in a field is called through parentheses.
 29 │ def callField(holder: Callbacks[f]) given (d: core.Def[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
-30 │     return holder.callback(1)
+30 │     return (holder.callback)(1)
 31 │
 32 │ # OK: a local shadows an enum of the same name.
 33 │ def shadow(Maybe: Point) -> int32:

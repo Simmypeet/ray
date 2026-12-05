@@ -1,0 +1,32 @@
+marker Shiny
+
+struct Counter:
+    value: int32
+
+impl !Shiny for Counter
+
+impl Counter:
+    def new() -> Counter:
+        return Counter { value = 0 }
+
+    def map[b](&self, f: def(int32) -> b) -> b:
+        return f(self.value)
+
+    def polish[t](&self) -> int32 where (t: Shiny):
+        return 0
+
+# OK: type arguments of a method, on any receiver.
+def generic(counter: &Counter) -> bool:
+    let first = counter.map[bool]((value) -> value == 0)
+    return first and Counter.new().map[bool]((value) -> value == 1)
+
+# ERROR: `map` takes one type argument.
+def tooManyArguments() -> bool:
+    return Counter.new().map[bool, int32]((value) -> value == 0)
+
+# ERROR: a method's own where clause is checked at each call.
+def unpolished(counter: &Counter) -> int32:
+    return counter.polish[Counter]()
+
+def main() -> int32:
+    return 0

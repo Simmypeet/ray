@@ -1,0 +1,59 @@
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+struct Callbacks[f]:
+    callback: f
+    other: f
+
+impl[f] Callbacks[f]:
+    def other(&self) -> int32:
+        return 0
+
+struct Steps:
+    count: int32
+
+impl Steps:
+    def step(&self) -> int32 \ Yield[int32]:
+        Yield.yield(self.count)
+        return self.count
+
+    def stepAs[t](&self) -> int32 \ Yield[int32]:
+        Yield.yield(self.count)
+        return self.count
+
+def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+    co.Return = int32,
+    co.Effect = Yield[int32],
+):
+    let held = k
+
+def make() -> Steps:
+    return Steps { count = 1 }
+
+# ERROR: a field is not called as a method, even without a method of its
+# name.
+def callField(holder: Callbacks[f]) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+    return holder.callback(1)
+
+# OK: a method of the same name as a field wins; `(holder.other)(1)`
+# calls the field.
+def methodWins(holder: Callbacks[f]) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+    return holder.other() + (holder.other)(1)
+
+# OK: a coroutine of a method call.
+def suspended(steps: &Steps):
+    generator(coro steps.step())
+
+# OK: a coroutine of a method call with type arguments, on any receiver.
+def suspendedGeneric(steps: &Steps):
+    generator(coro steps.stepAs[bool]())
+    let owned = make()
+    generator(coro owned.&.stepAs[bool]())
+
+# ERROR: the coroutine borrows a temporary dropped at the end of the
+# statement.
+def temporary():
+    generator(coro make().step())
+
+def main() -> int32:
+    return 0

@@ -1,0 +1,71 @@
+marker Shiny
+
+struct Point:
+    x: int32
+
+impl !Shiny for Point
+
+impl Point:
+    def get(&self) -> int32:
+        return self.x
+
+# OK: an extension method declared in the calling module, on a primitive.
+def twice(self: int32) -> int32:
+    return self * 2
+
+# OK: a receiver that is a type variable extends every type.
+def identity(self: t) -> t:
+    return self
+
+def polished(self: &t) -> int32 where (t: Shiny):
+    return 0
+
+# ERROR: `self` must not be a reference to a reference.
+def deep(self: &&int32) -> int32:
+    return 0
+
+module geometry:
+    pub def scaled(self: &super.Point, factor: int32) -> int32:
+        return self.x * factor
+
+    pub def get(self: &super.Point) -> int32:
+        return 0
+
+module imported:
+    from super.geometry import scaled
+    from super.geometry import get as zero
+
+    # OK: an imported extension method, and one renamed by its import.
+    def use(point: &super.Point) -> int32:
+        return point.scaled(2) + point.zero() + point.get()
+
+module clashing:
+    from super.geometry import get
+
+    # ERROR: `get` is both the inherent method and the imported one.
+    def use(point: &super.Point) -> int32:
+        return point.get()
+
+# OK: primitive and generic receivers.
+def primitives(value: int32) -> bool:
+    let flag = true
+    return value.twice() == 2 and flag.identity()
+
+# ERROR: an extension method's where clause is checked at each call.
+def unpolished(point: &Point) -> int32:
+    return point.polished()
+
+# ERROR: `scaled` is not declared in or imported into this module.
+def notImported(point: &Point) -> int32:
+    return point.scaled(2)
+
+# ERROR: no method of `Point` is named `missing`.
+def missing(point: &Point) -> int32:
+    return point.missing()
+
+# ERROR: the type of a literal is not known yet.
+def literal() -> int32:
+    return 5.twice()
+
+def main() -> int32:
+    return 0

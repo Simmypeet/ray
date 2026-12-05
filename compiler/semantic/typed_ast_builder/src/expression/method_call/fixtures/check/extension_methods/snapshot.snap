@@ -1,0 +1,134 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ marker Shiny
+ 2 │
+ 3 │ struct Point:
+ 4 │     x: int32
+ 5 │
+ 6 │ impl !Shiny for Point
+ 7 │
+ 8 │ impl Point:
+ 9 │     def get(&self) -> int32:
+10 │         return self.x
+11 │
+12 │ # OK: an extension method declared in the calling module, on a primitive.
+13 │ def twice(self: int32) -> int32:
+14 │     return self * 2
+15 │
+16 │ # OK: a receiver that is a type variable extends every type.
+17 │ def identity(self: t) -> t:
+18 │     return self
+19 │
+20 │ def polished(self: &t) -> int32 where (t: Shiny):
+21 │     return 0
+22 │
+23 │ # ERROR: `self` must not be a reference to a reference.
+24 │ def deep(self: &&int32) -> int32:
+   │          ^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::invalid_extension_receiver]: invalid `self` parameter
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:24:10
+   ┆    │
+   ┆ 24 │ def deep(self: &&int32) -> int32:
+   ┆    ╰╴         ━━━━━━━━━━━━━ `self` must be `t`, `&t` or `&mut t`, where `t` is not a reference
+   ┆
+25 │     return 0
+26 │
+27 │ module geometry:
+28 │     pub def scaled(self: &super.Point, factor: int32) -> int32:
+29 │         return self.x * factor
+30 │
+31 │     pub def get(self: &super.Point) -> int32:
+32 │         return 0
+33 │
+34 │ module imported:
+35 │     from super.geometry import scaled
+36 │     from super.geometry import get as zero
+37 │
+38 │     # OK: an imported extension method, and one renamed by its import.
+39 │     def use(point: &super.Point) -> int32:
+40 │         return point.scaled(2) + point.zero() + point.get()
+41 │
+42 │ module clashing:
+43 │     from super.geometry import get
+44 │
+45 │     # ERROR: `get` is both the inherent method and the imported one.
+46 │     def use(point: &super.Point) -> int32:
+47 │         return point.get()
+   │                      ^^^
+   ┆ [error][typed_ast_builder::ambiguous_method_call]: the method call `get` is ambiguous
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:47:22
+   ┆    │
+   ┆  9 │     def get(&self) -> int32:
+   ┆    │         ─── a candidate is declared here
+   ┆    ‡
+   ┆ 31 │     pub def get(self: &super.Point) -> int32:
+   ┆    │             ─── a candidate is declared here
+   ┆    ‡
+   ┆ 47 │         return point.get()
+   ┆    │                      ━━━
+   ┆    │
+   ┆    ╰ help: import one of them under another name with `as` and call that name
+   ┆
+48 │
+49 │ # OK: primitive and generic receivers.
+50 │ def primitives(value: int32) -> bool:
+51 │     let flag = true
+52 │     return value.twice() == 2 and flag.identity()
+53 │
+54 │ # ERROR: an extension method's where clause is checked at each call.
+55 │ def unpolished(point: &Point) -> int32:
+56 │     return point.polished()
+   │                  ^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: `Point` does not satisfy marker `main.Shiny`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:56:18
+   ┆    │
+   ┆ 56 │     return point.polished()
+   ┆    ╰╴                 ━━━━━━━━ required by the where clause of `main.polished`
+   ┆ [note]: `Point` is excluded by this negative implementation
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:6:1
+   ┆   │
+   ┆ 6 │ impl !Shiny for Point
+   ┆   ╰╴━━━━━━━━━━━━━━━━━━━━━
+   ┆
+57 │
+58 │ # ERROR: `scaled` is not declared in or imported into this module.
+59 │ def notImported(point: &Point) -> int32:
+60 │     return point.scaled(2)
+   │                  ^^^^^^
+   ┆ [error][typed_ast_builder::no_such_method]: no method named `scaled` for type `Point`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:60:18
+   ┆    │
+   ┆ 60 │     return point.scaled(2)
+   ┆    │                  ━━━━━━ method not found
+   ┆    │
+   ┆    ╰ help: an extension method is only found when its name is declared in or imported into this module
+   ┆
+61 │
+62 │ # ERROR: no method of `Point` is named `missing`.
+63 │ def missing(point: &Point) -> int32:
+64 │     return point.missing()
+   │                  ^^^^^^^
+   ┆ [error][typed_ast_builder::no_such_method]: no method named `missing` for type `Point`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:64:18
+   ┆    │
+   ┆ 64 │     return point.missing()
+   ┆    │                  ━━━━━━━ method not found
+   ┆    │
+   ┆    ╰ help: an extension method is only found when its name is declared in or imported into this module
+   ┆
+65 │
+66 │ # TODO: Unfortunately the type of a literal is not known yet. We'll get around to this
+67 │ def literal() -> int32:
+68 │     return 5.twice()
+   │            ^
+   ┆ [error][typed_ast_builder::type_must_be_known_at_this_point]: type must be known at this point
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/method_call/fixtures/check/extension_methods/main.ray:68:12
+   ┆    │
+   ┆ 68 │     return 5.twice()
+   ┆    ╰╴           ━ consider annotating the explicit type for this expression
+   ┆
+69 │
+70 │ def main() -> int32:
+71 │     return 0
