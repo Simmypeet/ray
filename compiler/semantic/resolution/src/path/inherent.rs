@@ -10,7 +10,7 @@ use rayc_type::{
 };
 
 use super::{PathResolution, substitution};
-use crate::{environment::Environment, resolver::Resolver};
+use crate::{WfCheck, environment::Environment, resolver::Resolver};
 
 /// A definition of an inherent implementation, used as a member of a type.
 #[derive(Debug, Clone)]
@@ -69,8 +69,13 @@ impl Resolver<'_> {
         self.require_impl_self_type(self_ty, impl_self_ty, name.identifier().span);
 
         let args = self.resolve_arguments(env, symbol_id, name, inherited).await;
+        let member = ImplMember { impl_id, impl_args, symbol_id, args };
 
-        ImplMember { impl_id, impl_args, symbol_id, args }
+        let subst = member.substitution(env.engine()).await;
+        self.require_wf_check(WfCheck::new(impl_id, subst.clone(), name.span()));
+        self.require_wf_check(WfCheck::new(symbol_id, subst, name.span()));
+
+        member
     }
 }
 

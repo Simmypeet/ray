@@ -12,6 +12,7 @@ use rayc_symbol::{
     accessibility::Accessibility,
     name::{get_name, get_qualified_name},
     source_map::to_absolute_span,
+    span::get_span,
     symbol_kind::get_symbol_kind,
 };
 use rayc_type::{
@@ -229,6 +230,10 @@ pub struct MismatchedArgumentCount {
     expected: usize,
     found: usize,
     span: RelativeSpan,
+
+    /// The counts leave out the receiver of a method call.
+    #[builder(default)]
+    method: bool,
 }
 
 impl Explain for MismatchedArgumentCount {
@@ -239,8 +244,11 @@ impl Explain for MismatchedArgumentCount {
 
         Explanation::builder()
             .message(format!(
-                "function `{}` expects {} arguments, but {} were provided",
-                qual_name, self.expected, self.found
+                "{} `{}` expects {} arguments, but {} were provided",
+                if self.method { "method" } else { "function" },
+                qual_name,
+                self.expected,
+                self.found
             ))
             .primary_highlight(Highlight::builder().span(abs_span).build())
             .build()
@@ -780,7 +788,8 @@ impl TypeAnnotationSubject {
                 let poly_var = &poly_var_map[poly_var_id.id()];
                 let owner = engine.get_qualified_name(poly_var_id.parent_id()).await;
 
-                // A generated callable type has no name the program can refer to.
+                // A generated callable type has no name the program can refer
+                // to.
                 if poly_var.is_source() {
                     format!("the type parameter `{}` of `{owner}`", &**poly_var.name())
                 } else {
@@ -946,6 +955,23 @@ impl Explain for RawPointerDerefOutsideUnsafe {
     }
 }
 
+impl MethodNameUse {
+    fn help(self, name: &str) -> String {
+        match self {
+            Self::AssociatedFunction => format!(
+                "`{name}` is an associated function; call it through the type, without a receiver"
+            ),
+            Self::Field => format!(
+                "`{name}` is a field; to call it, put its access in parentheses: \
+                 `(value.{name})(...)`"
+            ),
+            Self::Nothing => "an extension method is only found when its name is declared in or \
+                              imported into this module"
+                .to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum LvalueOperation {
     Assignment,
@@ -954,6 +980,11 @@ pub enum LvalueOperation {
 }
 
 impl LvalueOperation {
+    #[must_use]
+    pub const fn is_mutable(&self) -> bool {
+        matches!(self, Self::MutableReference | Self::Assignment)
+    }
+
     const fn description(self) -> &'static str {
         match self {
             Self::Assignment => "assignment",
@@ -1146,6 +1177,113 @@ impl Explain for UnknownStructField {
                     .message("unknown struct field")
                     .build(),
             )
+            .build()
+    }
+}
+
+/// A method call whose name names no method of the receiver's type.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct NoSuchMethod {
+    ty: Interned<Ty>,
+    name: Interned<str>,
+    span: RelativeSpan,
+    named: MethodNameUse,
+}
+
+/// What the name of a method call names instead of a method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum MethodNameUse {
+    /// An associated function, which takes no `self`.
+    AssociatedFunction,
+    Field,
+    Nothing,
+}
+
+impl Explain for NoSuchMethod {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message(format!(
+                "no method named `{}` for type `{}`",
+                &*self.name,
+                self.ty.display(engine).await
+            ))
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message("method not found")
+                    .build(),
+            )
+            .help_message(self.named.help(&self.name))
+            .build()
+    }
+}
+
+/// A method call whose only method is not accessible from the call.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct InaccessibleMethod {
+    method_id: GlobalSymbolID,
+    span: RelativeSpan,
+}
+
+impl Explain for InaccessibleMethod {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let name = engine.get_name(self.method_id).await;
+        let mut related = Vec::new();
+        if let Some(span) = engine.get_span(self.method_id).await {
+            related.push(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&span).await)
+                    .message("the method is declared here")
+                    .build(),
+            );
+        }
+
+        Explanation::builder()
+            .message(format!("method `{}` is private", &*name))
+            .primary_highlight(
+                Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
+            )
+            .related(related)
+            .build()
+    }
+}
+
+/// A method call whose name names more than one method of the receiver's
+/// type.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct AmbiguousMethodCall {
+    name: Interned<str>,
+    span: RelativeSpan,
+    candidates: Vec<GlobalSymbolID>,
+}
+
+impl Explain for AmbiguousMethodCall {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let mut related = Vec::new();
+        for candidate in &self.candidates {
+            if let Some(span) = engine.get_span(*candidate).await {
+                related.push(
+                    Highlight::builder()
+                        .span(engine.to_absolute_span(&span).await)
+                        .message("a candidate is declared here")
+                        .build(),
+                );
+            }
+        }
+
+        Explanation::builder()
+            .message(format!("the method call `{}` is ambiguous", &*self.name))
+            .primary_highlight(
+                Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
+            )
+            .related(related)
+            .help_message("import one of them under another name with `as` and call that name")
             .build()
     }
 }
@@ -1532,6 +1670,9 @@ pub enum Diagnostic {
     StructInitialization(StructInitializationDiagnostic),
     UnknownStructField(UnknownStructField),
     InaccessibleStructField(InaccessibleStructField),
+    NoSuchMethod(NoSuchMethod),
+    InaccessibleMethod(InaccessibleMethod),
+    AmbiguousMethodCall(AmbiguousMethodCall),
     BreakOutsideLoop(BreakOutsideLoop),
     ContinueOutsideLoop(ContinueOutsideLoop),
     ResidualSubtype(ResidualSubtype),

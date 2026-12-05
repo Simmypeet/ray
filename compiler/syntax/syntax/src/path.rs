@@ -38,8 +38,6 @@ impl PathSegment {
     }
 }
 
-/// A name and the arguments written after it: a path segment, or a method
-/// name, which has no segment of its own when written as `x.f()`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameWithArguments {
     identifier: Identifier,
@@ -47,8 +45,7 @@ pub struct NameWithArguments {
 }
 
 impl NameWithArguments {
-    #[must_use]
-    pub const fn new(identifier: Identifier, arguments: Option<PathArguments>) -> Self {
+    const fn new(identifier: Identifier, arguments: Option<PathArguments>) -> Self {
         Self { identifier, arguments }
     }
 

@@ -37,10 +37,13 @@ pub(super) enum Invocation {
     Coroutine { span: RelativeSpan },
 }
 
-enum ResolvedCallTarget<'a> {
+pub(super) enum ResolvedCallTarget<'a> {
     Direct {
         function_id: GlobalSymbolID,
         symbol_kind: SymbolKind,
+
+        /// The call is a method call, whose first argument is the receiver.
+        method: bool,
     },
     UnresolvedInstanceAssociated {
         /// The dictionary the call dispatches through.
@@ -58,6 +61,13 @@ enum ResolvedCallTarget<'a> {
 }
 
 impl ResolvedCallTarget<'_> {
+    const fn is_method(&self) -> bool {
+        match self {
+            Self::Direct { method, .. } => *method,
+            Self::UnresolvedInstanceAssociated { .. } | Self::EffectOperation { .. } => false,
+        }
+    }
+
     const fn function_id(&self) -> GlobalSymbolID {
         match self {
             Self::Direct { function_id, .. } => *function_id,
@@ -217,6 +227,7 @@ impl TAstBuilder {
                 ResolvedCallTarget::Direct {
                     function_id: def.symbol_id(),
                     symbol_kind: SymbolKind::Def,
+                    method: false,
                 },
                 def.substitution(self.engine()).await,
             ),
@@ -224,6 +235,7 @@ impl TAstBuilder {
                 ResolvedCallTarget::Direct {
                     function_id: def.symbol_id(),
                     symbol_kind: SymbolKind::ExternDef,
+                    method: false,
                 },
                 Subst::new_empty(),
             ),
@@ -263,6 +275,7 @@ impl TAstBuilder {
                     ResolvedCallTarget::Direct {
                         function_id: member.symbol_id(),
                         symbol_kind: SymbolKind::ImplDef,
+                        method: false,
                     },
                     subst,
                 )
@@ -274,6 +287,7 @@ impl TAstBuilder {
                     ResolvedCallTarget::Direct {
                         function_id: def.symbol_id(),
                         symbol_kind: SymbolKind::InstanceDef,
+                        method: false,
                     },
                     def.substitution(self.engine()).await,
                 )
@@ -317,9 +331,15 @@ impl TAstBuilder {
             return self.push_error_expression(syn.span());
         };
 
-        // A path rooted at a local calls the value it names: `f(x)` or
-        // `p.callback(x)`.
+        // A path rooted at a local calls a method of the value it names,
+        // `p.f(x)`, or calls the value itself, `f(x)`.
         if path.root_name().is_some_and(|root| self.lookup_name_binding(&root.kind.0).is_some()) {
+            if let Some(bound) =
+                self.build_local_path_method_call(&path, &call, invocation, syn.span()).await
+            {
+                return bound;
+            }
+
             return match invocation {
                 Invocation::Call => {
                     let callee = self
@@ -371,7 +391,7 @@ impl TAstBuilder {
     /// instantiates the type parameters of the called symbol alone.
     ///
     /// `call_span` is the call and `span` is the whole `coro`.
-    async fn build_resolved_coro(
+    pub(super) async fn build_resolved_coro(
         &mut self,
         target: ResolvedCallTarget<'_>,
         mut arguments: Vec<TypedExprID>,
@@ -400,7 +420,7 @@ impl TAstBuilder {
 
     /// Builds the call of `target` with `arguments`, where `call_subst`
     /// instantiates the type parameters of the called symbol alone.
-    async fn build_resolved_direct_call(
+    pub(super) async fn build_resolved_direct_call(
         &mut self,
         target: ResolvedCallTarget<'_>,
         mut arguments: Vec<TypedExprID>,
@@ -476,11 +496,14 @@ impl TAstBuilder {
 
         // Variadic calls must still provide all fixed parameters.
         if (!is_variadic && expected != found) || (is_variadic && found < expected) {
+            // the receiver of a method call is not written as an argument
+            let receiver = usize::from(target.is_method());
             self.push_diagnostic(Diagnostic::MismatchedArgumentCount(
                 MismatchedArgumentCount::builder()
                     .calling_symbol(target.function_id())
-                    .expected(expected)
-                    .found(found)
+                    .expected(expected - receiver)
+                    .found(found - receiver)
+                    .method(target.is_method())
                     .span(span)
                     .build(),
             ));

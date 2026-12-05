@@ -89,7 +89,7 @@ impl TAstBuilder {
     ///
     /// If it fails, returns the dereferenced receiver, to keep as the child
     /// of the error expression standing for the access.
-    async fn build_path_field_access(
+    pub(super) async fn build_path_field_access(
         &mut self,
         bound: TypedExprID,
         continuation: &PathContinuation,

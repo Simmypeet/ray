@@ -17,7 +17,7 @@ use rayc_type::{
 use rayc_typed_ast::{
     TypedAst,
     capture_plan::CapturePlan,
-    member_access::MemberAccess,
+    member_access::{MemberAccess, MethodName},
     name_binding::{NameBindingGroupID, NameBindingID},
     statement::Statement,
     typed_closure::{ClosureParameterID, TypedClosureParameter},
@@ -378,6 +378,11 @@ impl TAstBuilder {
             span,
             TypedFunctionLocalID::new(self.building_function, receiver),
         ));
+    }
+
+    /// Records that the method call named at `span` calls `method_id`.
+    pub fn record_method_name(&mut self, span: RelativeSpan, method_id: GlobalSymbolID) {
+        self.function_map.insert_method_name(MethodName::new(span, method_id));
     }
 
     pub fn push_statement(&mut self, statement: Statement) {

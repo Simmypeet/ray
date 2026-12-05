@@ -112,7 +112,7 @@ impl TAstBuilder {
                 let ty = self.type_of_expression(left);
                 right = self.coerce(right, &ty).await;
                 self.push_variable_assignment_constraint(&ty, right).await;
-                self.require_lvalue(left, true, LvalueOperation::Assignment);
+                self.require_lvalue(left, LvalueOperation::Assignment);
                 Ty::new_unit(self.engine())
             }
             BinaryOp::Equal | BinaryOp::NotEqual => {

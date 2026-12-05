@@ -20,8 +20,6 @@ impl Bind<CoroSyntax> for TAstBuilder {
             return self.push_error_expression(span);
         };
 
-        // The call of a path is the only operand a coroutine can be created
-        // from so far. It is bound as a coroutine, not as a call.
         let last_postfix = operand.postfixes().last();
         if last_postfix.is_none()
             && let Some(Leaf::DirectCall(call)) = operand.leaf()
@@ -29,20 +27,19 @@ impl Bind<CoroSyntax> for TAstBuilder {
             return self.build_path_direct_call(&call, Invocation::Coroutine { span }).await;
         }
 
-        // Anything else is an error. The operand is not bound: binding a call
-        // would introduce its effect, which a `coro` does not perform.
+        if let Some(PostfixOperator::MethodCall(method_call)) = &last_postfix {
+            let receiver_count = operand.postfixes().count() - 1;
+            let receiver = Box::pin(self.bind_postfix_prefix(&operand, receiver_count)).await;
+            let invocation = Invocation::Coroutine { span };
+            return self.build_postfix_method_call(receiver, method_call, invocation).await;
+        }
+
         let is_call = matches!(last_postfix, Some(PostfixOperator::Call(_)));
         self.reject_coro_operand(operand.span(), is_call, [], span)
     }
 }
 
 impl TAstBuilder {
-    /// Reports the operand at `operand_span` of the `coro` at `span`, which
-    /// no coroutine can be created from, and returns the `coro` as an errored
-    /// expression that keeps `children`.
-    ///
-    /// `is_call` tells whether the operand is a call whose callee is not
-    /// supported yet, rather than no call at all.
     pub(super) fn reject_coro_operand(
         &mut self,
         operand_span: RelativeSpan,
@@ -56,28 +53,17 @@ impl TAstBuilder {
             Diagnostic::CoroOperandNotCall(CoroOperandNotCall::new(operand_span))
         });
 
-        // The error was reported, so the expression has the error type
-        // instead of a type that nothing would ever determine.
         let children = children.into_iter().map(Into::into).collect();
         let ty = Ty::new_error(TyKind::Star, self.engine());
         self.insert_expression(Errored::new(children), span, ty)
     }
 
-    /// Builds `coro f(arguments)`, where `coroutine_ty` is the type of the
-    /// coroutine of the call, and the arguments were already checked against
-    /// the parameters of its callee.
-    ///
-    /// Evaluating it runs none of the callee, so it introduces no effect: the
-    /// expression only performs what its arguments perform.
     pub(super) async fn build_coro(
         &mut self,
         coroutine_ty: Interned<Ty>,
         arguments: Vec<TypedExprID>,
         span: RelativeSpan,
     ) -> TypedExprID {
-        // The coroutine is pinned to hidden storage, and the continuation
-        // only refers to it. Type inference ignores lifetimes, so the
-        // lifetime of that borrow is left for the borrow checker.
         let storage_ty = Ty::new_reference(
             Ty::new_lifetime(Lifetime::Erased, self.engine()),
             coroutine_ty.clone(),

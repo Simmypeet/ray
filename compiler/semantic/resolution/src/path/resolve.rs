@@ -186,23 +186,28 @@ impl Resolver<'_> {
 
         let symbol_kind = env.symbol_kind(symbol_id).await;
 
-        let resolution = if symbol_kind == SymbolKind::ImplDef {
+        if symbol_kind == SymbolKind::ImplDef {
             let self_ty = previous
                 .as_ref()
                 .and_then(|previous| env.adt_type(previous))
                 .expect("ImplDef can only be accsed if have the `previous` is some ADT");
             let member = self.resolve_impl_member(env, self_ty, symbol_id, &name).await;
-
-            PathResolution::ImplMember(member)
+            Ok(PathResolution::ImplMember(member))
         } else {
             let args = self.resolve_arguments(env, symbol_id, &name, inherited).await;
-            self.resolve_member(env, previous, symbol_kind, symbol_id, args).await?
-        };
-
-        self.emit_predicate_obligations(env, &resolution, symbol_kind, symbol_id, segment.span())
+            let resolution =
+                self.resolve_member(env, previous, symbol_kind, symbol_id, args).await?;
+            self.emit_predicate_obligations(
+                env,
+                &resolution,
+                symbol_kind,
+                symbol_id,
+                segment.span(),
+            )
             .await;
 
-        Ok(resolution)
+            Ok(resolution)
+        }
     }
 
     /// Returns the scope the segment after `previous` is looked up in.
@@ -267,7 +272,8 @@ impl Resolver<'_> {
     }
 
     /// Instantiates the definition `symbol_id` for a use at `name`, with the
-    /// type arguments it supplies and the rest inferred.
+    /// type arguments it supplies and the rest inferred, and requires its
+    /// where clause.
     pub async fn instantiate_def(
         &mut self,
         env: &Environment<'_>,
@@ -275,11 +281,15 @@ impl Resolver<'_> {
         name: &NameWithArguments,
     ) -> Def {
         let args = self.resolve_arguments(env, symbol_id, name, Subst::new_empty()).await;
+        let def = Def::new(symbol_id, args);
 
-        Def::new(symbol_id, args)
+        let subst = def.substitution(env.engine()).await;
+        self.require_wf_check(WfCheck::new(symbol_id, subst, name.span()));
+
+        def
     }
 
-    pub async fn emit_predicate_obligations(
+    async fn emit_predicate_obligations(
         &mut self,
         env: &Environment<'_>,
         resolution: &PathResolution,
@@ -295,11 +305,6 @@ impl Resolver<'_> {
         // own instantiated contract without recursively querying the
         // clause being built.
         let subst = resolution.substitution(env.engine()).await;
-
-        // an inherent member also requires its implementation's clause
-        if let PathResolution::ImplMember(member) = resolution {
-            self.require_wf_check(WfCheck::new(member.impl_id(), subst.clone(), span));
-        }
         self.require_wf_check(WfCheck::new(symbol_id, subst, span));
     }
 

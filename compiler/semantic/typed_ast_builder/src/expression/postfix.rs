@@ -28,6 +28,7 @@ use crate::{
         InaccessibleStructField, LvalueOperation, OutOfBoundsTupleIndex,
         RawPointerDerefOutsideUnsafe, TypeMustBeKnownAtThisPoint, UnknownStructField,
     },
+    expression::call::Invocation,
     tast_builder::TAstBuilder,
 };
 
@@ -57,6 +58,10 @@ impl TAstBuilder {
         for postfix in syn.postfixes().take(operator_count) {
             let val = match postfix {
                 PostfixOperator::Call(call) => Ok(self.build_closure_call(bound, &call).await),
+                PostfixOperator::MethodCall(method_call) => Ok(Box::pin(
+                    self.build_postfix_method_call(bound, &method_call, Invocation::Call),
+                )
+                .await),
                 PostfixOperator::Dot(dot) => self.build_dot_postfix(bound, &dot).await,
             };
 
@@ -246,13 +251,36 @@ impl TAstBuilder {
     }
 
     fn build_ref_of(&mut self, bound: TypedExprID, ref_of: &RefOfSyntax) -> TypedExprID {
-        let span = self.span_of_expression(bound);
-        let ty = self.type_of_expression(bound);
         let mutability = if ref_of.mut_keyword().is_some() {
             Mutability::Mutable
         } else {
             Mutability::Immutable
         };
+        self.build_borrow(bound, mutability, ref_of.span(), false)
+    }
+
+    /// Borrows the receiver `bound` of a method call, which may be a
+    /// temporary, where `span` is the method's name.
+    pub(super) fn build_auto_ref(
+        &mut self,
+        bound: TypedExprID,
+        mutability: Mutability,
+        span: RelativeSpan,
+    ) -> TypedExprID {
+        self.build_borrow(bound, mutability, span, true)
+    }
+
+    /// Borrows `bound`, where `span` is the borrowing operator.
+    fn build_borrow(
+        &mut self,
+        bound: TypedExprID,
+        mutability: Mutability,
+        span: RelativeSpan,
+        temporary_allowed: bool,
+    ) -> TypedExprID {
+        let operator_span = span;
+        let span = self.span_of_expression(bound);
+        let ty = self.type_of_expression(bound);
 
         // Type inference ignores lifetimes, so the borrow's lifetime is left
         // for the borrow checker.
@@ -263,19 +291,21 @@ impl TAstBuilder {
             self.engine(),
         );
 
-        self.require_lvalue(
-            bound,
-            mutability == Mutability::Mutable,
-            if mutability == Mutability::Mutable {
-                LvalueOperation::MutableReference
-            } else {
-                LvalueOperation::Reference
-            },
-        );
+        let operation = if mutability == Mutability::Mutable {
+            LvalueOperation::MutableReference
+        } else {
+            LvalueOperation::Reference
+        };
+
+        if temporary_allowed {
+            self.require_lvalue_or_temporary(bound, operation);
+        } else {
+            self.require_lvalue(bound, operation);
+        }
 
         self.insert_expression(
             TypedExprKind::RefOf(RefOf::new(bound, mutability)),
-            span.join(&ref_of.span()),
+            span.join(&operator_span),
             reference_ty,
         )
     }

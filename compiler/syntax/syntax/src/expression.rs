@@ -8,7 +8,10 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Numeric, Punctuation, String as StringToken,
-    irrefutable_pattern::IrrefutablePattern, path::Path, statement::Block, r#type::Arrow,
+    irrefutable_pattern::IrrefutablePattern,
+    path::{Path, PathSegment},
+    statement::Block,
+    r#type::Arrow,
 };
 
 abstract_tree::abstract_tree! {
@@ -496,7 +499,30 @@ abstract_tree::abstract_tree! {
     )]
     pub enum PostfixOperator {
         Call(Call = ast::<Call>()),
+        // tried before `Dot`, which would take the name as a field
+        MethodCall(MethodCall = ast::<MethodCall>()),
         Dot(DotPostfix = ast::<DotPostfix>())
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    /// `.name[arguments](arguments)`, which calls a method of the receiver.
+    pub struct MethodCall {
+        pub dot: Punctuation = '.',
+        pub segment: PathSegment = ast::<PathSegment>(),
+        pub call: Call = ast::<Call>()
     }
 }
 

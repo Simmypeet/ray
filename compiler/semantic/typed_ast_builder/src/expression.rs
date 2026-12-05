@@ -12,6 +12,7 @@ pub mod identifier;
 pub mod if_else;
 pub mod leaf;
 pub mod literal;
+pub mod method_call;
 pub mod r#move;
 pub mod parenthesized;
 pub mod path;

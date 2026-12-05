@@ -26,21 +26,32 @@ impl LvalueRequirements {
 #[derive(Debug, Clone, Copy)]
 struct LvalueRequirement {
     expression: TypedFunctionLocalID<TypedExprID>,
-    mutable: bool,
     operation: LvalueOperation,
+
+    /// An rvalue is stored in a temporary instead of being rejected.
+    temporary_allowed: bool,
 }
 
 impl TAstBuilder {
-    pub fn require_lvalue(
+    pub fn require_lvalue(&mut self, expression: TypedExprID, operation: LvalueOperation) {
+        self.lvalue_requirements.push(LvalueRequirement {
+            expression: TypedFunctionLocalID::new(self.current_typed_function_id(), expression),
+            operation,
+            temporary_allowed: false,
+        });
+    }
+
+    /// Requires `expression` to be a place, mutable if `mutable`, unless it
+    /// is an rvalue, which is borrowed from a temporary.
+    pub fn require_lvalue_or_temporary(
         &mut self,
         expression: TypedExprID,
-        mutable: bool,
         operation: LvalueOperation,
     ) {
         self.lvalue_requirements.push(LvalueRequirement {
             expression: TypedFunctionLocalID::new(self.current_typed_function_id(), expression),
-            mutable,
             operation,
+            temporary_allowed: true,
         });
     }
 
@@ -51,7 +62,7 @@ impl TAstBuilder {
                 requirement.expression.local_id(),
             ) {
                 LvalueClassification::Lvalue(root) => {
-                    if requirement.mutable
+                    if requirement.operation.is_mutable()
                         && self
                             .lvalue_root_is_mutable(requirement.expression.function_id(), root)
                             .await
@@ -65,6 +76,7 @@ impl TAstBuilder {
                         ));
                     }
                 }
+                LvalueClassification::NotLvalue if requirement.temporary_allowed => {}
                 LvalueClassification::NotLvalue => {
                     self.push_diagnostic(Diagnostic::ExpectedLvalue(
                         ExpectedLvalue::builder()
