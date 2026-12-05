@@ -17,7 +17,10 @@ impl<'a> Lower<TypedExprWithID<&'a RefOf>> for Builder {
         let span = typed_expression.span();
         let ty = typed_expression.ty().clone();
         let reference = expression.node();
-        let address = self.lower_lvalue_by_id(context, reference.pointee()).await;
+        // only the receiver of a method call may borrow an rvalue, which
+        // lives in a temporary
+        let lowered = self.lower_by_id(context, reference.pointee()).await;
+        let address = self.lower_to_address_or_temporary(context, reference.pointee(), lowered);
         LoweredExpression::RValue(self.emit_expression(IRExpr::new(
             IRExprKind::RefOf(IrRefOf::new(address)),
             span,
