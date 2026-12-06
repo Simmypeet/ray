@@ -63,7 +63,7 @@ def notImported(point: &Point) -> int32:
 def missing(point: &Point) -> int32:
     return point.missing()
 
-# ERROR: the type of a literal is not known yet.
+# TODO: Unfortunately the type of a literal is not known yet. We'll get around to this
 def literal() -> int32:
     return 5.twice()
 
