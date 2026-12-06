@@ -778,3 +778,166 @@ async fn fold_splices_a_row_into_an_untouched_family() {
 
     assert_entries(&result, [(Base::Label(g), vec![]), (atom(s), vec![])]);
 }
+
+// input: {E[&'static int32], r \ {E[&'_ int32]}}
+// premise: E[&'static int32] is in the row unguarded
+// output: {E[&'static int32], r}; the guard is absorbed up to lifetimes
+#[tokio::test]
+async fn present_label_is_absorbed_from_atom_guard() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_static = LabelOrType::Label(label(1, [int32_ref(Lifetime::Static, &engine)], &engine));
+
+    let result = row(
+        [
+            (e_static.clone(), vec![]),
+            (LabelOrType::Type(r.clone()), vec![label(
+                1,
+                [int32_ref(Lifetime::Erased, &engine)],
+                &engine,
+            )]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(result, row([(e_static, vec![]), (LabelOrType::Type(r), vec![])], &engine).await);
+}
+
+// input: {E, r \ {E, F}}
+// premise: only E is in the row
+// output: {E, r \ {F}}; the absent F stays excluded
+#[tokio::test]
+async fn only_present_labels_are_absorbed() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e = label(1, [], &engine);
+    let f_ = label(2, [], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Label(e.clone()), vec![]),
+            (LabelOrType::Type(r.clone()), vec![e.clone(), f_.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [(Base::Label(e), vec![]), (atom(r), vec![f_])]);
+}
+
+// input: {E[a], r \ {E[int32]}}
+// premise: a may or may not be int32
+// output: the row is unchanged
+#[tokio::test]
+async fn label_that_may_differ_is_not_absorbed() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_a = label(1, [poly(f.a, &engine)], &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Label(e_a.clone()), vec![]),
+            (LabelOrType::Type(r.clone()), vec![e_int.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [(Base::Label(e_a), vec![]), (atom(r), vec![e_int])]);
+}
+
+// input: {E[a] \ {E[int32]}, r \ {E[a]}}
+// premise: E[a] vanishes if a := int32
+// output: the row is unchanged; a guarded label isn't absorbed
+#[tokio::test]
+async fn guarded_label_is_not_absorbed() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_a = label(1, [poly(f.a, &engine)], &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Label(e_a.clone()), vec![e_int.clone()]),
+            (LabelOrType::Type(r.clone()), vec![e_a.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [(Base::Label(e_a.clone()), vec![e_int]), (atom(r), vec![e_a])]);
+}
+
+// input: {E[int32], E[a] \ {E[int32]}, r \ {E[a]}}
+// premise: E[int32] is present, so E[a] \ {E[int32]} becomes unguarded
+// output: {E[int32], E[a], r}; the unguarded E[a] is absorbed in turn
+#[tokio::test]
+async fn absorbing_repeats_for_labels_it_unguards() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_a = label(1, [poly(f.a, &engine)], &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Label(e_int.clone()), vec![]),
+            (LabelOrType::Label(e_a.clone()), vec![e_int.clone()]),
+            (LabelOrType::Type(r.clone()), vec![e_a.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [
+        (Base::Label(e_int), vec![]),
+        (Base::Label(e_a), vec![]),
+        (atom(r), vec![]),
+    ]);
+}
+
+// input: {E[int32], r \ {E[int32]}, r \ {E[a]}}
+// premise: the guards may coincide, so they aren't joined before absorbing
+// output: {E[int32], r}; the absorbed guard subsumes the other
+#[tokio::test]
+async fn absorbed_guard_subsumes_the_rest_of_its_family() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+
+    let result = row(
+        [
+            (LabelOrType::Label(e_int.clone()), vec![]),
+            (LabelOrType::Type(r.clone()), vec![e_int.clone()]),
+            (LabelOrType::Type(r.clone()), vec![label(1, [poly(f.a, &engine)], &engine)]),
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_entries(&result, [(Base::Label(e_int), vec![]), (atom(r), vec![])]);
+}
+
+// input: {E[a], r \ {E[int32]}}
+// premise: a := int32, which leaves the family of r untouched by the fold
+// output: {E[int32], r}; the untouched guard is absorbed too
+#[tokio::test]
+async fn fold_absorbs_into_an_untouched_family() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e_int = label(1, [int32(&engine)], &engine);
+    let generic = row(
+        [
+            (LabelOrType::Label(label(1, [poly(f.a, &engine)], &engine)), vec![]),
+            (LabelOrType::Type(r.clone()), vec![e_int.clone()]),
+        ],
+        &engine,
+    )
+    .await;
+
+    let result =
+        folded(&generic, Folding::Subst(&Subst::new_singleton(f.a, int32(&engine))), &engine).await;
+
+    assert_entries(&result, [(Base::Label(e_int), vec![]), (atom(r), vec![])]);
+}

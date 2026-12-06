@@ -108,23 +108,28 @@ async fn guarded_atom_is_covered_by_the_unguarded_atom() {
     assert!(!covers(&r, &r_minus_e, &engine).await);
 }
 
-// input: r <= {E} + (r - E)
-// premise: {}
-// output: r is covered by capturing E; the rows cover each other
+// input: r - Yield[int32] <= (Yield[a] - Yield[int32]) + (r - Yield[a])
+// premise: the guarded Yield[a] isn't absorbed into r's guard
+// output: r is covered by capturing Yield[a]
 #[tokio::test]
 async fn label_fills_the_hole_its_guard_leaves() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
-    let e = label(E, [], &engine);
+    let yield_a = yield_of(poly(f.a, &engine), &engine);
+    let yield_int = yield_of(int32(&engine), &engine);
+    let wanted = minus(r.clone(), [yield_int.clone()], &engine).await;
     let greater = sum(
-        [closed(e.clone(), &engine).await, minus(r.clone(), [e.clone()], &engine).await],
+        [
+            row([(LabelOrType::Label(yield_a.clone()), vec![yield_int])], &engine).await,
+            minus(r.clone(), [yield_a.clone()], &engine).await,
+        ],
         &engine,
     )
     .await;
 
-    let found = find_cover(&r, &greater, &engine).await;
+    let found = find_cover(&wanted, &greater, &engine).await;
 
-    assert_eq!(found, Some(Cover { matched: vec![atom(r)], captured: vec![e] }));
+    assert_eq!(found, Some(Cover { matched: vec![atom(r)], captured: vec![yield_a] }));
 }
 
 // input: {E} + r <=> {E} + (r - E)
@@ -226,29 +231,31 @@ async fn entries_that_may_leave_out_the_same_label_do_not_cover() {
     assert!(!covers(&r, &greater, &engine).await);
 }
 
-// input: r in {Yield[a], Yield[int32]} + (r - Yield[a]) + (r - Yield[int32])
-// premise: {}
+// input: r - Yield[int32] in (Yield[a] - Yield[int32]) +
+//        (Yield[b] - Yield[int32]) + (r - Yield[a] - Yield[b])
+// premise: the guarded labels aren't absorbed into r's guard
 // output: both labels are captured, and what is left matches r
 #[tokio::test]
 async fn labels_take_their_part_first() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
     let yield_a = yield_of(poly(f.a, &engine), &engine);
+    let yield_b = yield_of(poly(f.b, &engine), &engine);
     let yield_int = yield_of(int32(&engine), &engine);
-    let greater = sum(
+    let wanted = minus(r.clone(), [yield_int.clone()], &engine).await;
+    let greater = row(
         [
-            closed(yield_a.clone(), &engine).await,
-            closed(yield_int.clone(), &engine).await,
-            minus(r.clone(), [yield_a.clone()], &engine).await,
-            minus(r.clone(), [yield_int.clone()], &engine).await,
+            (LabelOrType::Label(yield_a.clone()), vec![yield_int.clone()]),
+            (LabelOrType::Label(yield_b.clone()), vec![yield_int]),
+            (LabelOrType::Type(r.clone()), vec![yield_a.clone(), yield_b.clone()]),
         ],
         &engine,
     )
     .await;
 
-    let found = find_cover(&r, &greater, &engine).await;
+    let found = find_cover(&wanted, &greater, &engine).await;
 
-    assert_eq!(found, Some(Cover { matched: vec![atom(r)], captured: vec![yield_int, yield_a] }));
+    assert_eq!(found, Some(Cover { matched: vec![atom(r)], captured: vec![yield_a, yield_b] }));
 }
 
 // input: r in {Yield[a]} + r
@@ -267,18 +274,21 @@ async fn entry_with_all_of_the_atom_captures_nothing() {
     assert_eq!(found, Some(Cover { matched: vec![atom(r)], captured: vec![] }));
 }
 
-// input: r in {E} + (r - E), with fixed part {E} and with nothing fixed
+// input: r - Yield[int32] in (Yield[a] - Yield[int32]) + (r - Yield[a]), with
+//        fixed part Yield[a] - Yield[int32] and with nothing fixed
 // premise: only fixed labels take their part
-// output: covered with {E} fixed; not covered with nothing fixed
+// output: covered with the label fixed; not covered with nothing fixed
 #[tokio::test]
 async fn only_fixed_labels_take_their_part() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
-    let e = label(E, [], &engine);
-    let fixed_row = closed(e.clone(), &engine).await;
-    let greater_row = sum([fixed_row.clone(), minus(r.clone(), [e], &engine).await], &engine).await;
+    let yield_a = yield_of(poly(f.a, &engine), &engine);
+    let yield_int = yield_of(int32(&engine), &engine);
+    let wanted_row = minus(r.clone(), [yield_int.clone()], &engine).await;
+    let fixed_row = row([(LabelOrType::Label(yield_a.clone()), vec![yield_int])], &engine).await;
+    let greater_row = sum([fixed_row.clone(), minus(r, [yield_a], &engine).await], &engine).await;
     let [wanted]: [EntryView<'_>; 1] =
-        EffectRow2::view_of(&r).collect::<Vec<_>>().try_into().unwrap();
+        EffectRow2::view_of(&wanted_row).collect::<Vec<_>>().try_into().unwrap();
     let fixed = EffectRow2::view_of(&fixed_row);
     let greater = EffectRow2::view_of(&greater_row);
 
