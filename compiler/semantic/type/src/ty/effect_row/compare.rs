@@ -17,7 +17,7 @@ pub enum LabelComparison {
     WaitForInference = 2,
 
     /// Two labels have the same shape (up to lifetime erasure).
-    Same = 3,
+    SameShape = 3,
 }
 
 impl EffectLabel {
@@ -34,7 +34,7 @@ impl EffectLabel {
             return LabelComparison::Apart;
         }
 
-        let mut comparison = LabelComparison::Same;
+        let mut comparison = LabelComparison::SameShape;
         let mut pairs = Vec::new();
 
         // initialize the pairs of arguments to compare

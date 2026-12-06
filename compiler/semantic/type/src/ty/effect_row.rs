@@ -19,7 +19,8 @@ pub mod compare;
 mod effect_row2;
 
 pub use effect_row2::{
-    AtomState, Base, EffectAtom, EffectRow2, ErasedBase, Family, Guard, LabelOrType, Matching,
+    AtomState, EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, Guard, LabelOrType,
+    Matching,
     agree::{AgreementFact, AgreementFacts},
 };
 

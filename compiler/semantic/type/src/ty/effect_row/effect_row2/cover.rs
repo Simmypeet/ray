@@ -9,7 +9,7 @@ use crate::{
     ty::{
         Ty,
         effect_row::{
-            Base, EffectLabel, EffectRow2, ErasedLabel, compare::LabelComparison,
+            EffectLabel, EffectRow2, ErasedLabel, Generator, compare::LabelComparison,
             effect_row2::EntryView,
         },
     },
@@ -18,21 +18,21 @@ use crate::{
 /// What in the greater row provides a wanted entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, StableHash)]
 pub struct Cover {
-    /// Entries with the same base, to be related to the wanted one.
-    matched: Vec<Base>,
+    /// Entries with the same generator, to be related to the wanted one.
+    matched: Vec<Generator>,
 
     /// Labels whose handlers may receive a part of the wanted entry.
     captured: Vec<EffectLabel>,
 }
 
 impl Cover {
-    pub fn matched(&self) -> impl Iterator<Item = &Base> { self.matched.iter() }
+    pub fn matched(&self) -> impl Iterator<Item = &Generator> { self.matched.iter() }
 
     pub fn captured(&self) -> impl Iterator<Item = &EffectLabel> { self.captured.iter() }
 }
 
 impl EffectRow2 {
-    /// Whether `greater` has every instance of `lesser`, under any
+    /// Whether `greater` has every label `lesser` may have, under any
     /// substitution.
     pub async fn covers(
         lesser: &Interned<Ty>,
@@ -50,7 +50,7 @@ impl EffectRow2 {
         true
     }
 
-    /// Whether both rows have the same instances, under any substitution.
+    /// Whether both rows may have the same labels, under any substitution.
     pub async fn covers_each_other(
         left: &Interned<Ty>,
         right: &Interned<Ty>,
@@ -90,8 +90,8 @@ impl<'a> EntryView<'a> {
         self.labels_first(&FxHashSet::default(), fixed, engine).await
     }
 
-    /// `seen` are the points being provided further up, which aren't tried
-    /// again: two guarded labels can wait for each other.
+    /// `seen` are the label shapes being provided further up, which aren't
+    /// tried again: two guarded labels can wait for each other.
     async fn cover_with_seen<'f, 'g>(
         &self,
         seen: &FxHashSet<ErasedLabel>,
@@ -113,29 +113,29 @@ impl<'a> EntryView<'a> {
         Some(Cover { matched, captured })
     }
 
-    /// The bases of the entries of `greater` with the same base that leave out
-    /// nothing this entry may have.
+    /// The generators of the entries of `greater` with the same generator that
+    /// leave out nothing this entry may have.
     async fn outright<'g>(
         &self,
         greater: impl Iterator<Item = EntryView<'g>>,
         engine: &TrackedEngine,
-    ) -> Vec<Base> {
+    ) -> Vec<Generator> {
         let mut matched = Vec::new();
 
         'entries: for entry in greater {
-            if matched.contains(&*entry.base)
-                || !entry.base.has_same_shape(&self.base, engine).await
+            if matched.contains(&*entry.generator)
+                || !entry.generator.has_same_shape(&self.generator, engine).await
             {
                 continue;
             }
 
-            for excluded in entry.guard.iter() {
-                if self.may_have(excluded, engine).await {
+            for exclusion in entry.guard.iter() {
+                if self.may_have(exclusion, engine).await {
                     continue 'entries;
                 }
             }
 
-            matched.push(entry.base.into_owned());
+            matched.push(entry.generator.into_owned());
         }
 
         matched
@@ -149,43 +149,43 @@ impl<'a> EntryView<'a> {
         fixed: impl Iterator<Item = EntryView<'f>> + Clone,
         engine: &TrackedEngine,
     ) -> (Vec<EffectLabel>, EntryView<'a>) {
-        let own = self.base.erased_label(engine).await;
+        let own = self.generator.erased_label(engine).await;
 
-        let mut points = BTreeSet::new();
+        let mut shapes = BTreeSet::new();
         for entry in fixed.clone() {
-            points.extend(entry.base.erased_label(engine).await);
+            shapes.extend(entry.generator.erased_label(engine).await);
         }
 
         let mut captured = Vec::new();
         let mut provided = Vec::new();
 
-        for point in points {
-            // a label of this entry's own instance covers all of it, not a part
-            if own.as_ref() == Some(&point)
-                || seen.contains(&point)
-                || !self.may_have(&point, engine).await
+        for shape in shapes {
+            // a label of this entry's own shape covers all of it, not a part
+            if own.as_ref() == Some(&shape)
+                || seen.contains(&shape)
+                || !self.may_have(&shape, engine).await
             {
                 continue;
             }
 
-            let mut point_seen = seen.clone();
-            point_seen.extend(own.iter().cloned());
-            point_seen.insert(point.clone());
+            let mut shape_seen = seen.clone();
+            shape_seen.extend(own.iter().cloned());
+            shape_seen.insert(shape.clone());
 
             let wanted = EntryView {
-                base: Cow::Owned(Base::Label(point.clone().into_inner())),
+                generator: Cow::Owned(Generator::Label(shape.clone().into_inner())),
                 guard: self.guard.clone(),
             };
 
             let found =
-                Box::pin(wanted.cover_with_seen(&point_seen, fixed.clone(), fixed.clone(), engine))
+                Box::pin(wanted.cover_with_seen(&shape_seen, fixed.clone(), fixed.clone(), engine))
                     .await;
 
             if let Some(found) = found {
                 let labels = found
                     .matched
                     .into_iter()
-                    .map(|base| base.into_label().expect("a label matches only labels"))
+                    .map(|generator| generator.into_label().expect("a label matches only labels"))
                     .chain(found.captured);
 
                 for label in labels {
@@ -194,7 +194,7 @@ impl<'a> EntryView<'a> {
                     }
                 }
 
-                provided.push(point);
+                provided.push(shape);
             }
         }
 
@@ -203,7 +203,7 @@ impl<'a> EntryView<'a> {
             guard.to_mut().extend(provided);
         }
 
-        (captured, EntryView { base: self.base.clone(), guard })
+        (captured, EntryView { generator: self.generator.clone(), guard })
     }
 
     async fn may_have(&self, erased_label: &ErasedLabel, engine: &TrackedEngine) -> bool {
@@ -213,19 +213,19 @@ impl<'a> EntryView<'a> {
             return false;
         }
 
-        match &*self.base {
-            Base::Label(effect_label) => {
+        match &*self.generator {
+            Generator::Label(effect_label) => {
                 effect_label.compare(erased_label, engine).await != LabelComparison::Apart
             }
 
             // atom is opaque, so we have to overapproximate and say it may
             // have any label.
-            Base::Atom(_) => true,
+            Generator::Atom(_) => true,
         }
     }
 }
 
-impl Base {
+impl Generator {
     async fn erased_label(&self, engine: &TrackedEngine) -> Option<ErasedLabel> {
         match self {
             Self::Label(label) => Some(label.erase_lifetime(engine).await),

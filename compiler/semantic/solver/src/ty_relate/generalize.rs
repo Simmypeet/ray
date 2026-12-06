@@ -83,7 +83,7 @@ impl Solver {
 
                 Ty::EffectRow2(row) => {
                     let mut entries = Vec::new();
-                    for (base, guard) in row.terms() {
+                    for (base, guard) in row.entries() {
                         let entry = match base.clone().into_label_or_type() {
                             LabelOrType::Label(label) => LabelOrType::Label(
                                 (*self

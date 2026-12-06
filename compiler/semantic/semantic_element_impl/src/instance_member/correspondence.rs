@@ -21,7 +21,7 @@ use rayc_type::{
     ty::{
         Ty,
         args::Args,
-        effect_row::{Base, EffectLabel, EffectRow2},
+        effect_row::{EffectLabel, EffectRow2, Generator},
         self_instance::SelfInstance,
     },
 };
@@ -265,18 +265,15 @@ impl<'a> Correspondence<'a> {
         }
     }
 
-    /// Pairs the terms that still have an unpaired variable, where that is
-    /// unambiguous: a label of an effect, or an atom, that each row has once.
     fn pair_effect_rows2(&mut self, expected: &EffectRow2, actual: &EffectRow2) {
-        // by effect, with the atoms under `None`
         let mut groups = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
-        for (base, _) in expected.terms() {
+        for (base, _) in expected.entries() {
             if self.has_unpaired(base, self.trait_member_id) {
                 let effect = base.as_label().map(EffectLabel::effect_symbol_id);
                 groups.entry(effect).or_default().0.push(base);
             }
         }
-        for (base, _) in actual.terms() {
+        for (base, _) in actual.entries() {
             if self.has_unpaired(base, self.instance_member_id) {
                 let effect = base.as_label().map(EffectLabel::effect_symbol_id);
                 groups.entry(effect).or_default().1.push(base);
@@ -285,23 +282,23 @@ impl<'a> Correspondence<'a> {
 
         for (expected, actual) in groups.into_values() {
             if let ([expected], [actual]) = (&*expected, &*actual) {
-                self.pair_bases(expected, actual);
+                self.pair_generators(expected, actual);
             }
         }
     }
 
-    /// Pairs two terms of the same group: labels of one effect, or atoms.
-    fn pair_bases(&mut self, expected: &Base, actual: &Base) {
+    fn pair_generators(&mut self, expected: &Generator, actual: &Generator) {
         match (expected, actual) {
-            (Base::Label(expected), Base::Label(actual)) => {
+            (Generator::Label(expected), Generator::Label(actual)) => {
                 for (expected, actual) in expected.structural_match(actual).into_iter().flatten() {
                     self.pair_types(expected, actual);
                 }
             }
-            (Base::Atom(expected), Base::Atom(actual)) => {
+            (Generator::Atom(expected), Generator::Atom(actual)) => {
                 self.pair_types(expected.as_ty(), actual.as_ty());
             }
-            (Base::Label(_), Base::Atom(_)) | (Base::Atom(_), Base::Label(_)) => {
+            (Generator::Label(_), Generator::Atom(_))
+            | (Generator::Atom(_), Generator::Label(_)) => {
                 unreachable!("a group holds only labels or only atoms")
             }
         }
@@ -309,7 +306,7 @@ impl<'a> Correspondence<'a> {
 
     /// Whether `base` mentions a variable of `member_id` that isn't paired
     /// yet.
-    fn has_unpaired(&self, base: &Base, member_id: GlobalSymbolID) -> bool {
+    fn has_unpaired(&self, base: &Generator, member_id: GlobalSymbolID) -> bool {
         base.iter().flat_map(Ty::recursive_iter).filter_map(Ty::as_poly_var).any(|poly_var| {
             poly_var.parent_id() == member_id
                 && if member_id == self.trait_member_id {

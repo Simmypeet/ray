@@ -1,5 +1,6 @@
 ---
 source: compiler/e2e/test/check/mod.rs
+assertion_line: 389
 expression: snapshot
 ---
  1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
@@ -17,7 +18,7 @@ expression: snapshot
 13 │     tagged: Tagged[State[s] + e]
 14 │
 15 │
-16 │ # OK: the guard removes the `State` that could disagree
+16 │ # OK: a guard doesn't count, so this infers `State[s] ~ e` too
 17 │ struct Guarded[e: Effect, s]:
 18 │     tagged: Tagged[State[s] + (e - State[s])]
    │                                  ^^^^^^^^^^
@@ -88,8 +89,20 @@ expression: snapshot
 49 │     return ()
 50 │
 51 │
-52 │ def main() -> int32:
-53 │     return 0
+52 │ # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
+53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+   │                                             ^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:53:45
+   ┆    │
+   ┆ 53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+   ┆    ╰╴                                            ━━━━━━━━━━
+   ┆
+54 │     return ()
+55 │
+56 │
+57 │ def main() -> int32:
+58 │     return 0
 
 ══════ EFFECT_ROW2_INTENDED ══════
  1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
@@ -107,7 +120,7 @@ expression: snapshot
 13 │     tagged: Tagged[State[s] + e]
 14 │
 15 │
-16 │ # OK: the guard removes the `State` that could disagree
+16 │ # OK: a guard doesn't count, so this infers `State[s] ~ e` too
 17 │ struct Guarded[e: Effect, s]:
 18 │     tagged: Tagged[State[s] + (e - State[s])]
 19 │
@@ -150,5 +163,17 @@ expression: snapshot
 49 │     return ()
 50 │
 51 │
-52 │ def main() -> int32:
-53 │     return 0
+52 │ # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
+53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+   │                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Declared` is not satisfied
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:53:24
+   ┆    │
+   ┆ 53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+   ┆    ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ `State[s]` must agree with `e - State[s]`
+   ┆
+54 │     return ()
+55 │
+56 │
+57 │ def main() -> int32:
+58 │     return 0

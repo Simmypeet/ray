@@ -24,13 +24,13 @@ async fn closed(label: EffectLabel, engine: &TrackedEngine) -> Interned<Ty> {
     row([(LabelOrType::Label(label), vec![])], engine).await
 }
 
-/// The row `ty - excluded`.
+/// The row `ty - exclusions`.
 async fn minus(
     ty: Interned<Ty>,
-    excluded: impl IntoIterator<Item = EffectLabel>,
+    exclusions: impl IntoIterator<Item = EffectLabel>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
-    row([(LabelOrType::Type(ty), excluded.into_iter().collect())], engine).await
+    row([(LabelOrType::Type(ty), exclusions.into_iter().collect())], engine).await
 }
 
 /// The row `left + right`.

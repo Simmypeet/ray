@@ -13,7 +13,7 @@ struct Open[e: Effect, s]:
     tagged: Tagged[State[s] + e]
 
 
-# OK: the guard removes the `State` that could disagree
+# OK: a guard doesn't count, so this infers `State[s] ~ e` too
 struct Guarded[e: Effect, s]:
     tagged: Tagged[State[s] + (e - State[s])]
 
@@ -46,6 +46,11 @@ def unstated(declared: *Declared[e, f]) -> ():
 
 # OK: the where clause states it
 def stated(declared: *Declared[e, f]) -> () where (e ~ f):
+    return ()
+
+
+# ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
+def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
     return ()
 
 

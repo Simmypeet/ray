@@ -13,7 +13,7 @@ use crate::{
     ty::{
         InferenceConstraint, Mutability, Ty, TyKind, application,
         application::View as ApplicationView,
-        effect_row::{Base, EffectRow2},
+        effect_row::{EffectRow2, Generator},
         lifetime::Lifetime,
     },
 };
@@ -94,7 +94,7 @@ impl Ty {
                 }
 
                 Self::EffectRow2(row) => {
-                    let labels = row.terms().flat_map(|(base, guard)| {
+                    let labels = row.entries().flat_map(|(base, guard)| {
                         base.as_label().into_iter().chain(guard.iter().map(|label| &**label))
                     });
                     for label in labels {
@@ -359,7 +359,7 @@ impl TyDisplay<'_> {
     /// Writes the unguarded labels, then the other terms, all joined by `+`.
     fn fmt_effect_row2(&self, row: &EffectRow2, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (labels, others): (Vec<_>, Vec<_>) =
-            row.terms().partition(|(base, guard)| guard.is_empty() && base.as_label().is_some());
+            row.entries().partition(|(base, guard)| guard.is_empty() && base.as_label().is_some());
         let terms = labels.len() + others.len();
         if terms == 0 {
             return f.write_str("{}");
@@ -396,12 +396,12 @@ impl TyDisplay<'_> {
         Ok(())
     }
 
-    fn fmt_row_base(&self, base: &Base, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_row_base(&self, base: &Generator, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match base {
-            Base::Label(label) => {
+            Generator::Label(label) => {
                 self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)
             }
-            Base::Atom(atom) => self.fmt_ty(atom.as_ty(), f),
+            Generator::Atom(atom) => self.fmt_ty(atom.as_ty(), f),
         }
     }
 

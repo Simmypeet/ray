@@ -47,7 +47,7 @@ use rayc_type::{
     signature::get_return_type,
     ty::{
         Ty,
-        effect_row::{Base, EffectLabel},
+        effect_row::{EffectLabel, Generator},
     },
     variance::{Variance, VarianceKey, VarianceMap, get_variance},
 };
@@ -358,13 +358,13 @@ impl<'a> UseCollector<'a> {
                 Ty::EffectRow2(row) => {
                     for (_, family) in row.families() {
                         match family.representative() {
-                            Base::Label(label) => {
+                            Generator::Label(label) => {
                                 self.push_label(label, variance, &mut pending).await;
                             }
-                            Base::Atom(atom) => pending.push((atom.as_ty().clone(), variance)),
+                            Generator::Atom(atom) => pending.push((atom.as_ty().clone(), variance)),
                         }
 
-                        let guarded = family.guards().flat_map(|guard| guard.labels().iter());
+                        let guarded = family.guards().flat_map(|guard| guard.exclusions().iter());
                         pending.extend(guarded.flat_map(|label| {
                             label
                                 .arguments()

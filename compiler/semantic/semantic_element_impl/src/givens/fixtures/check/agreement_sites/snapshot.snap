@@ -1,5 +1,6 @@
 ---
 source: compiler/e2e/test/check/mod.rs
+assertion_line: 389
 expression: snapshot
 ---
  1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
@@ -95,7 +96,7 @@ expression: snapshot
 45 │     return ()
 46 │
 47 │
-48 │ # OK: the unguarded fact covers the guarded one before it, which is dropped
+48 │ # OK: a guard doesn't count, so both facts are `e ~ f`
 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
    │                                                                          ^^^^^^^^^^^^^^^^^^
    │                                                                                              ^^^^^
@@ -200,7 +201,7 @@ expression: snapshot
 45 │     return ()
 46 │
 47 │
-48 │ # OK: the unguarded fact covers the guarded one before it, which is dropped
+48 │ # OK: a guard doesn't count, so both facts are `e ~ f`
 49 │ def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
 50 │     return ()
 51 │

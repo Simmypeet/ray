@@ -45,7 +45,7 @@ def same_shape_stated['a, 'b, e: Effect](joined: *Joined[State[&'b int32], e]) -
     return ()
 
 
-# OK: the unguarded fact covers the guarded one before it, which is dropped
+# OK: a guard doesn't count, so both facts are `e ~ f`
 def general[e: Effect, f: Effect, t](joined: *Joined[e, f]) -> () where ((e - State[t]) ~ f, e ~ f):
     return ()
 
