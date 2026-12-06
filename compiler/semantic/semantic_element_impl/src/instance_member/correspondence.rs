@@ -267,16 +267,16 @@ impl<'a> Correspondence<'a> {
 
     fn pair_effect_rows2(&mut self, expected: &EffectRow2, actual: &EffectRow2) {
         let mut groups = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
-        for (base, _) in expected.entries() {
-            if self.has_unpaired(base, self.trait_member_id) {
-                let effect = base.as_label().map(EffectLabel::effect_symbol_id);
-                groups.entry(effect).or_default().0.push(base);
+        for (generator, _) in expected.entries() {
+            if self.has_unpaired(generator, self.trait_member_id) {
+                let effect = generator.as_label().map(EffectLabel::effect_symbol_id);
+                groups.entry(effect).or_default().0.push(generator);
             }
         }
-        for (base, _) in actual.entries() {
-            if self.has_unpaired(base, self.instance_member_id) {
-                let effect = base.as_label().map(EffectLabel::effect_symbol_id);
-                groups.entry(effect).or_default().1.push(base);
+        for (generator, _) in actual.entries() {
+            if self.has_unpaired(generator, self.instance_member_id) {
+                let effect = generator.as_label().map(EffectLabel::effect_symbol_id);
+                groups.entry(effect).or_default().1.push(generator);
             }
         }
 
@@ -304,10 +304,10 @@ impl<'a> Correspondence<'a> {
         }
     }
 
-    /// Whether `base` mentions a variable of `member_id` that isn't paired
+    /// Whether `generator` mentions a variable of `member_id` that isn't paired
     /// yet.
-    fn has_unpaired(&self, base: &Generator, member_id: GlobalSymbolID) -> bool {
-        base.iter().flat_map(Ty::recursive_iter).filter_map(Ty::as_poly_var).any(|poly_var| {
+    fn has_unpaired(&self, generator: &Generator, member_id: GlobalSymbolID) -> bool {
+        generator.iter().flat_map(Ty::recursive_iter).filter_map(Ty::as_poly_var).any(|poly_var| {
             poly_var.parent_id() == member_id
                 && if member_id == self.trait_member_id {
                     !self.pairs.contains_key(&poly_var.id())

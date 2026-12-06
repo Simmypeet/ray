@@ -3,7 +3,7 @@
 //!
 //! # Terminology
 //!
-//! Thesse are the terminology used in the new effect system. We'll use the
+//! This is the vocabulary of the new effect system. We'll use the
 //! row `(e - {Yield[t], IO}) + (e - {Yield[u]})` as an example.
 //!
 //! - **label**: A label is an effect symbol with its arguments supplied. In the
@@ -13,17 +13,17 @@
 //!   substituted with a concrete effect row can we know what it has.
 //! - **entry**: a single row can contain multiple **entries**. In the above
 //!   example, there are two entries: `(e - {Yield[t], IO})` and `(e -
-//!   {Yield[u]})`. Each entry consists of a (**generator** - **guuard**).
+//!   {Yield[u]})`. Each entry consists of a (**generator** - **guard**).
 //! - **generator**: is a part of an **entry** that represents what it has. It's
 //!   defined as an enum that can either be a **label** or an **atom**.
-//! - **guard**: is a set of **exlusion**s. It represents what an **entry**
+//! - **guard**: is a set of **exclusion**s. It represents what an **entry**
 //!   doesn't have. In the above example, the first entry has a guard of
 //!   `{Yield[t], IO}` and the second entry has a guard of `{Yield[u]}`.
 //! - **exclusion**: is an individual lifetime-erased label in a **guard**.
 //! - **shape**: when we erase the lifetimes of a **generator** or a **label**,
 //!   we get its **shape**.
 //!
-//! However, the our system currently doesn't represent an effect row as a
+//! However, our system currently doesn't represent an effect row as a
 //! flat list of **entries**. Let's use a new example to illustrate this.
 //! Consider the effect row:
 //!
@@ -36,7 +36,7 @@
 //!   **family**.
 //! - **representative**: in a single **family** there is a single
 //!   **representative** **generator** picked from one of the **entries**. That
-//!   particular **reprsentative** stands for all the **generator** of each
+//!   particular **representative** stands for the **generator** of each
 //!   **entry**.
 
 use std::{

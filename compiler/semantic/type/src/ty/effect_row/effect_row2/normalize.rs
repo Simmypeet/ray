@@ -353,13 +353,13 @@ impl EffectRow2 {
 
         let common = Self::common_guard(&guards);
 
-        // - In a single family, there may be several guards, each with several
-        //   excluded labels.
-        // - Like: `[[a, b, ...], [c, d, ...], [e, f,...], ...]` (common guard
-        //   labels are excluded)
-        // - We'd like to see that, if we pick one label from each guard, is
-        //   there a combination of labels picked from each guard, that are all
-        //   compatible with each other (i.e. not apart).
+        // - In a single family, there may be several guards, each with several excluded
+        //   labels.
+        // - Like: `[[a, b, ...], [c, d, ...], [e, f,...], ...]` (common guard labels
+        //   are excluded)
+        // - We'd like to see that, if we pick one label from each guard, is there a
+        //   combination of labels picked from each guard, that are all compatible with
+        //   each other (i.e. not apart).
         // - If so, that family `may_coincide`, and we cannot join it.
 
         // this scenario should show why we need this elaborate `may_coincide`

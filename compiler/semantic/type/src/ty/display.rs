@@ -94,8 +94,8 @@ impl Ty {
                 }
 
                 Self::EffectRow2(row) => {
-                    let labels = row.entries().flat_map(|(base, guard)| {
-                        base.as_label().into_iter().chain(guard.iter().map(|label| &**label))
+                    let labels = row.entries().flat_map(|(generator, guard)| {
+                        generator.as_label().into_iter().chain(guard.iter().map(|label| &**label))
                     });
                     for label in labels {
                         Self::collect_symbol_display_context(
@@ -356,33 +356,36 @@ impl TyDisplay<'_> {
         f.write_char(']')
     }
 
-    /// Writes the unguarded labels, then the other terms, all joined by `+`.
+    /// Writes the unguarded labels, then the other entries, all joined by `+`.
     fn fmt_effect_row2(&self, row: &EffectRow2, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (labels, others): (Vec<_>, Vec<_>) =
-            row.entries().partition(|(base, guard)| guard.is_empty() && base.as_label().is_some());
-        let terms = labels.len() + others.len();
-        if terms == 0 {
+        let (labels, others): (Vec<_>, Vec<_>) = row
+            .entries()
+            .partition(|(generator, guard)| guard.is_empty() && generator.as_label().is_some());
+        let entries = labels.len() + others.len();
+        if entries == 0 {
             return f.write_str("{}");
         }
 
-        for (index, label) in labels.iter().filter_map(|(base, _)| base.as_label()).enumerate() {
+        for (index, label) in
+            labels.iter().filter_map(|(generator, _)| generator.as_label()).enumerate()
+        {
             if index > 0 {
                 f.write_str(" + ")?;
             }
             self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
         }
 
-        for (index, (base, guard)) in others.iter().enumerate() {
+        for (index, (generator, guard)) in others.iter().enumerate() {
             if index > 0 || !labels.is_empty() {
                 f.write_str(" + ")?;
             }
 
-            let parenthesize = terms > 1 && !guard.is_empty();
+            let parenthesize = entries > 1 && !guard.is_empty();
             if parenthesize {
                 f.write_char('(')?;
             }
 
-            self.fmt_row_base(base, f)?;
+            self.fmt_generator(generator, f)?;
             for label in *guard {
                 f.write_str(" - ")?;
                 self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
@@ -396,8 +399,8 @@ impl TyDisplay<'_> {
         Ok(())
     }
 
-    fn fmt_row_base(&self, base: &Generator, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match base {
+    fn fmt_generator(&self, generator: &Generator, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match generator {
             Generator::Label(label) => {
                 self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)
             }

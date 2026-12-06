@@ -82,9 +82,9 @@ impl Solver {
                 }
 
                 Ty::EffectRow2(row) => {
-                    let mut entries = Vec::new();
-                    for (base, guard) in row.entries() {
-                        let entry = match base.clone().into_label_or_type() {
+                    let mut terms = Vec::new();
+                    for (generator, guard) in row.entries() {
+                        let term = match generator.clone().into_label_or_type() {
                             LabelOrType::Label(label) => LabelOrType::Label(
                                 (*self
                                     .generalize_effect_label(
@@ -100,10 +100,10 @@ impl Solver {
                             }
                         };
                         // guards are lifetime-erased already
-                        entries.push((entry, guard.iter().cloned().collect()));
+                        terms.push((term, guard.iter().cloned().collect()));
                     }
 
-                    Ok(EffectRow2::new_effect_row(entries, self.engine()).await)
+                    Ok(EffectRow2::new_effect_row(terms, self.engine()).await)
                 }
             }
         })

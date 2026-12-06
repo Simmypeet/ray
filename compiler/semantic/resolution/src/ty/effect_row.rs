@@ -33,21 +33,21 @@ pub(super) enum RowPath {
 struct RowTerm {
     span: RelativeSpan,
     path: RowPath,
-    excluded: Vec<ErasedLabel>,
+    exclusions: Vec<ErasedLabel>,
 }
 
 impl RowTerm {
     const fn new(span: RelativeSpan, path: RowPath) -> Self {
-        Self { span, path, excluded: Vec::new() }
+        Self { span, path, exclusions: Vec::new() }
     }
 
-    /// The entry `EffectRow2` normalizes this term from.
-    fn into_entry(self) -> (LabelOrType, Vec<ErasedLabel>) {
-        let entry = match self.path {
+    /// This term with its exclusions, as `EffectRow2::new_effect_row` takes it.
+    fn into_term(self) -> (LabelOrType, Vec<ErasedLabel>) {
+        let term = match self.path {
             RowPath::Label(label) => LabelOrType::Label((*label).clone()),
             RowPath::Row(ty) => LabelOrType::Type(ty),
         };
-        (entry, self.excluded)
+        (term, self.exclusions)
     }
 }
 
@@ -90,8 +90,8 @@ impl Environment<'_> {
             return row.clone();
         }
 
-        let entry = terms[index].clone().into_entry();
-        let row = EffectRow2::new_effect_row([entry], self.engine()).await;
+        let term = terms[index].clone().into_term();
+        let row = EffectRow2::new_effect_row([term], self.engine()).await;
         rows[index] = Some(row.clone());
         row
     }
@@ -119,8 +119,8 @@ impl Resolver<'_> {
         match kind {
             TyKind::EffectRow2 => {
                 self.require_agreements(env, &terms, joins).await;
-                let entries = terms.into_iter().map(RowTerm::into_entry);
-                EffectRow2::new_effect_row(entries, env.engine()).await
+                let terms = terms.into_iter().map(RowTerm::into_term);
+                EffectRow2::new_effect_row(terms, env.engine()).await
             }
             TyKind::EffectRow => self.new_legacy_effect_row(env, terms),
             TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
@@ -162,7 +162,7 @@ impl Resolver<'_> {
                     let Some(label) = self.resolve_effect_label(env, &path).await else { continue };
                     let label = (*label).erase_lifetime(env.engine()).await;
                     for term in &mut terms[start..] {
-                        term.excluded.push(label.clone());
+                        term.exclusions.push(label.clone());
                     }
                 }
             }

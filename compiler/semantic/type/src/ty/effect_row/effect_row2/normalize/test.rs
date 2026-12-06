@@ -436,7 +436,7 @@ async fn guarded_label_is_not_absorbed() {
 }
 
 // input: {E[int32], E[a] \ {E[int32]}, r \ {E[a]}}
-// premise: E[int32] is present, so E[a] \ {E[int32]} becomes unguarded
+// premise: E[int32] is unguarded, so E[a] \ {E[int32]} becomes unguarded
 // output: {E[int32], E[a], r}; the unguarded E[a] is absorbed in turn
 #[tokio::test]
 async fn absorbing_repeats_for_labels_it_unguards() {

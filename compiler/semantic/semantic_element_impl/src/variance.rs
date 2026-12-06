@@ -354,7 +354,7 @@ impl<'a> UseCollector<'a> {
                     pending.extend(row.tail().map(|tail| (tail.clone(), variance)));
                 }
 
-                // A guard names one instance, so its arguments are invariant.
+                // An exclusion names one exact label, so its arguments are invariant.
                 Ty::EffectRow2(row) => {
                     for (_, family) in row.families() {
                         match family.representative() {
@@ -364,8 +364,9 @@ impl<'a> UseCollector<'a> {
                             Generator::Atom(atom) => pending.push((atom.as_ty().clone(), variance)),
                         }
 
-                        let guarded = family.guards().flat_map(|guard| guard.exclusions().iter());
-                        pending.extend(guarded.flat_map(|label| {
+                        let exclusions =
+                            family.guards().flat_map(|guard| guard.exclusions().iter());
+                        pending.extend(exclusions.flat_map(|label| {
                             label
                                 .arguments()
                                 .interned_iter()
