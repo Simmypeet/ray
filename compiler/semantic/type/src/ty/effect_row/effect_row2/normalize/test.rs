@@ -2,9 +2,15 @@ use crate::{
     refined::LifetimeErasable,
     ty::{
         Ty, TyKind,
-        effect_row::effect_row2::{
-            Generator, LabelOrType,
-            test::{assert_entries, atom, entries_of, fixture, int32, int32_ref, label, poly, row},
+        effect_row::{
+            EffectRow2,
+            effect_row2::{
+                Generator, LabelOrType,
+                test::{
+                    assert_entries, atom, entries_of, erased, fixture, int32, int32_ref, label,
+                    poly, row,
+                },
+            },
         },
         inference::Inference,
         lifetime::Lifetime,
@@ -482,4 +488,44 @@ async fn absorbed_guard_subsumes_the_rest_of_its_family() {
     .await;
 
     assert_entries(&result, [(Generator::Label(e_int), vec![]), (atom(r), vec![])]);
+}
+
+// input: (r \ {E}) extended by {E}, and (r \ {Yield[a]}) extended by
+//        (r \ {F})
+// premise: absorb and join reach across the old and the new entries
+// output: the rows built from all the terms at once, {E, r} and {r}
+#[tokio::test]
+async fn extending_equals_building_at_once() {
+    let (engine, f) = fixture().await;
+    let r = || LabelOrType::Type(poly(f.r, &engine));
+    let e = label(1, [], &engine);
+    let f_ = label(2, [], &engine);
+    let yield_a = label(5, [poly(f.a, &engine)], &engine);
+    let cases = [
+        (vec![(r(), vec![e.clone()])], vec![(LabelOrType::Label(e), vec![])]),
+        (vec![(r(), vec![yield_a])], vec![(r(), vec![f_])]),
+    ];
+
+    for (before, added) in cases {
+        let base = row(before.clone(), &engine).await;
+        let extended =
+            EffectRow2::extend(&base, erased(added.clone(), &engine).await, &engine).await;
+
+        assert_eq!(extended, row(before.into_iter().chain(added), &engine).await);
+    }
+}
+
+// input: r extended by {E}, and r extended by nothing
+// premise: r is a lone atom, not a row
+// output: {E, r}; r itself
+#[tokio::test]
+async fn extending_a_lone_atom() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let e = LabelOrType::Label(label(1, [], &engine));
+
+    let extended = EffectRow2::extend(&r, [(e.clone(), vec![])], &engine).await;
+
+    assert_eq!(extended, row([(e, vec![]), (LabelOrType::Type(r.clone()), vec![])], &engine).await);
+    assert_eq!(EffectRow2::extend(&r, [], &engine).await, r);
 }

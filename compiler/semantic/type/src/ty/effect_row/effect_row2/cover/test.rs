@@ -1,20 +1,27 @@
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
 use super::Coverage;
-use crate::ty::{
-    Ty, TyKind,
-    effect_row::{
-        EffectLabel, EffectRow2, Generator,
-        effect_row2::{
-            LabelOrType,
-            test::{atom, fixture, int32, int32_ref, label, poly, row},
+use crate::{
+    refined::Refined,
+    ty::{
+        Ty, TyKind,
+        effect_row::{
+            EffectLabel, EffectRow2, Generator,
+            effect_row2::{
+                Family, Guard, LabelOrType,
+                normalize::key_of,
+                test::{atom, fixture, int32, int32_ref, label, poly, row},
+            },
         },
+        inference::Inference,
+        lifetime::Lifetime,
     },
-    inference::Inference,
-    lifetime::Lifetime,
 };
 
 const E: u128 = 1;
@@ -63,6 +70,29 @@ async fn coverage<'g>(
 /// Coverage by the family whose representative is `generator`.
 fn covered_by(generator: Generator) -> Coverage<'static> {
     Coverage::Covered(Cow::Owned(generator))
+}
+
+/// The row `(ty - guard) + ...` as one family, which the smart constructor
+/// would join.
+async fn unjoined(
+    ty: Interned<Ty>,
+    guards: impl IntoIterator<Item = Vec<EffectLabel>>,
+    engine: &TrackedEngine,
+) -> Interned<Ty> {
+    let generator = atom(ty);
+    let key = key_of(&generator, engine).await;
+
+    let mut family = Family { representative: generator, guards: BTreeSet::new() };
+    for guard in guards {
+        let mut exclusions = BTreeSet::new();
+        for label in guard {
+            exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
+        }
+        family.guards.insert(Guard { exclusions: engine.intern(exclusions) });
+    }
+
+    let families = BTreeMap::from([(key, engine.intern(family))]);
+    engine.intern(Ty::EffectRow2(EffectRow2 { families: engine.intern(families) }))
 }
 
 /// A fresh inference variable of `kind`.
@@ -416,4 +446,83 @@ async fn fill_asks_for_more_than_the_hole_needs() {
     .await;
 
     assert_eq!(coverage(&wanted, &greater, &engine).await, Coverage::NotCovered);
+}
+
+// input: r <= (r - E) + (r - F), unjoined
+// premise: no label is left out by both entries
+// output: covered by r
+#[tokio::test]
+async fn entries_of_a_family_cover_together() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let greater =
+        unjoined(r.clone(), [vec![label(E, [], &engine)], vec![label(F, [], &engine)]], &engine)
+            .await;
+
+    assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
+}
+
+// input: r - Yield[a] <= (r - Yield[a] - E) + (r - Yield[b] - F)
+// premise: Yield[a] and Yield[b] may coincide, so the smart constructor
+//          doesn't join
+// output: covered by r; E is in the second entry, the rest in the first
+#[tokio::test]
+async fn wanted_guard_lets_unjoined_entries_cover_together() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let yield_a = yield_of(poly(f.a, &engine), &engine);
+    let yield_b = yield_of(poly(f.b, &engine), &engine);
+    let wanted = minus(r.clone(), [yield_a.clone()], &engine).await;
+    let greater = sum(
+        [
+            minus(r.clone(), [yield_a, label(E, [], &engine)], &engine).await,
+            minus(r.clone(), [yield_b, label(F, [], &engine)], &engine).await,
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(atom(r)));
+}
+
+// input: r <= (r - Yield[a]) + (r - Yield[int32]) + (r - Yield[&int32]),
+//        unjoined
+// premise: Yield[a] may meet either, but Yield[int32] and Yield[&int32] are
+//          apart
+// output: covered by r
+#[tokio::test]
+async fn exclusions_that_cannot_all_coincide_leave_nothing_out() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let greater = unjoined(
+        r.clone(),
+        [
+            vec![yield_of(poly(f.a, &engine), &engine)],
+            vec![yield_of(int32(&engine), &engine)],
+            vec![yield_of(int32_ref(Lifetime::Static, &engine), &engine)],
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
+}
+
+// input: r <= (r - Yield[?t]) + (r - Yield[int32])
+// premise: ?t := int32 leaves out Yield[int32]; any other ?t covers
+// output: uncertain
+#[tokio::test]
+async fn exclusions_that_may_coincide_through_inference_are_uncertain() {
+    let (engine, f) = fixture().await;
+    let r = poly(f.r, &engine);
+    let greater = sum(
+        [
+            minus(r.clone(), [yield_of(inference(TyKind::Star, &engine), &engine)], &engine).await,
+            minus(r.clone(), [yield_of(int32(&engine), &engine)], &engine).await,
+        ],
+        &engine,
+    )
+    .await;
+
+    assert_eq!(coverage(&r, &greater, &engine).await, Coverage::Uncertain);
 }

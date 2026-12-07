@@ -7,6 +7,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ref-cast.workspace = true
 qbice.workspace = true
 rayc_arena.path = "../../base/arena"
 rayc_hash.path = "../../base/hash"

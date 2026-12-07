@@ -4,6 +4,7 @@ use std::{marker::PhantomData, ops::Deref};
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
+use ref_cast::RefCast;
 
 use crate::{
     fold::{TyFoldable, TyFolder},
@@ -14,7 +15,10 @@ use crate::{
 /// A `T` with the [`Properties`] `P` it is known to have.
 ///
 /// Only the operation that establishes a property builds its witness.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable)]
+#[derive(
+    Debug, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable, RefCast,
+)]
+#[repr(transparent)]
 pub struct Refined<T, P = Unrefined>(T, PhantomData<P>);
 
 /// A type with the properties `P`.

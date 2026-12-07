@@ -15,13 +15,14 @@ use crate::{
     variance::{Variance, VarianceMap, get_variance},
 };
 
-pub mod compare;
 mod effect_row2;
 
 pub use effect_row2::{
-    AtomState, EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, Guard, LabelOrType,
-    Matching,
+    AtomState, EffectAtom, EffectRow2, EntryView, ErasedGenerator, Family, Generator, Guard,
+    LabelOrType, Matching,
     agree::{AgreementFact, AgreementFacts},
+    compare::Comparison,
+    cover::Coverage,
 };
 
 #[derive(

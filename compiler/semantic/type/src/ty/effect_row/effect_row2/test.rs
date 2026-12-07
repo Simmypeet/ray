@@ -11,7 +11,10 @@ use crate::{
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     refined::Refined,
     ty::{
-        Integer, Mutability, Primitive, Ty, args::Args, effect_row::EffectLabel, lifetime::Lifetime,
+        Integer, Mutability, Primitive, Ty,
+        args::Args,
+        effect_row::{EffectLabel, ErasedLabel},
+        lifetime::Lifetime,
     },
 };
 
@@ -101,6 +104,14 @@ pub(super) async fn row(
     terms: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
+    EffectRow2::new_effect_row(erased(terms, engine).await, engine).await
+}
+
+/// Terms with their exclusions' lifetimes erased.
+pub(super) async fn erased(
+    terms: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
+    engine: &TrackedEngine,
+) -> Vec<(LabelOrType, Vec<ErasedLabel>)> {
     let mut erased = Vec::new();
     for (term, exclusions) in terms {
         let mut erased_exclusions = Vec::with_capacity(exclusions.len());
@@ -110,7 +121,7 @@ pub(super) async fn row(
         erased.push((term, erased_exclusions));
     }
 
-    EffectRow2::new_effect_row(erased, engine).await
+    erased
 }
 
 /// Normalizes `(generator, exclusions)` pairs into a multiset representation,

@@ -46,6 +46,7 @@ use std::{
 
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
+use ref_cast::RefCast;
 
 use crate::{
     refined::{LifetimeErased, MaybeConcrete, Refined},
@@ -58,6 +59,7 @@ use crate::{
 };
 
 pub mod agree;
+pub mod compare;
 pub mod cover;
 mod fold;
 mod normalize;
@@ -65,8 +67,20 @@ mod normalize;
 /// A generator we can't look inside: a row variable, an inference variable,
 /// or a projection. It may hold several labels or none.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    RefCast,
 )]
+#[repr(transparent)]
 pub struct EffectAtom(Interned<Ty>);
 
 impl EffectAtom {
@@ -354,6 +368,23 @@ pub struct EntryView<'a> {
     guard: Cow<'a, BTreeSet<ErasedLabel>>,
 }
 
+impl EntryView<'_> {
+    #[must_use]
+    pub fn exclusions(&self) -> impl IntoIterator<Item = &ErasedLabel> { self.guard.iter() }
+
+    #[must_use]
+    pub fn generator(&self) -> &Generator { &self.generator }
+
+    pub fn add_exclusion_without_deciding(&mut self, label: ErasedLabel) {
+        self.guard.to_mut().insert(label);
+    }
+}
+
+pub enum LoneAtomOrEffectRow<'a> {
+    LoneAtom(Generator),
+    EffectRow(&'a EffectRow2),
+}
+
 impl EffectRow2 {
     pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> + Clone {
         self.families.values().flat_map(|fam| {
@@ -391,6 +422,18 @@ impl EffectRow2 {
             Ty::EffectRow2(row) => (Some(row), None),
             Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => {
                 (None, Some(Generator::Atom(EffectAtom(ty.clone()))))
+            }
+            Ty::EffectRow(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => {
+                panic!("must be an effect row or an atom, found {ty:?}")
+            }
+        }
+    }
+
+    fn lone_atom_or_row(ty: &Interned<Ty>) -> LoneAtomOrEffectRow<'_> {
+        match &**ty {
+            Ty::EffectRow2(row) => LoneAtomOrEffectRow::EffectRow(row),
+            Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => {
+                LoneAtomOrEffectRow::LoneAtom(Generator::Atom(EffectAtom(ty.clone())))
             }
             Ty::EffectRow(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => {
                 panic!("must be an effect row or an atom, found {ty:?}")

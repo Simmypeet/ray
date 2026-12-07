@@ -5,7 +5,7 @@ use crate::{
     constraint::outlives::OutlivesConstraints,
     ty::{
         Ty,
-        effect_row::{EffectRow2, Generator, compare::LabelComparison},
+        effect_row::{Comparison, EffectRow2, Generator},
     },
     variance::Variance,
     where_clause::{AgreementPredicate, OutlivesPredicate},
@@ -30,13 +30,13 @@ impl Generator {
     pub async fn agreement(&self, other: &Self, engine: &TrackedEngine) -> Verdict {
         match (self, other) {
             (Self::Label(left), Self::Label(right)) => match left.compare(right, engine).await {
-                LabelComparison::SameShape => Verdict::Equal(
+                Comparison::SameShape => Verdict::Equal(
                     self.equate(other, engine)
                         .await
                         .expect("labels of one shape differ only in lifetimes"),
                 ),
-                LabelComparison::Apart => Verdict::Holds,
-                LabelComparison::Blocked | LabelComparison::WaitForInference => {
+                Comparison::Apart => Verdict::Holds,
+                Comparison::Blocked | Comparison::WaitForInference => {
                     if left.is_plain() || right.is_plain() {
                         Verdict::Holds
                     } else {

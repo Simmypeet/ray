@@ -11,7 +11,7 @@ use crate::{
     ty::{
         Ty,
         application::View,
-        effect_row::{ErasedLabel, compare::LabelComparison},
+        effect_row::{Comparison, ErasedLabel},
     },
 };
 
@@ -128,6 +128,35 @@ impl EffectRow2 {
         terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
         engine: &TrackedEngine,
     ) -> Interned<Ty> {
+        let drafts = Self::drafts_of(terms, engine).await;
+        Self::finish(BTreeMap::new(), drafts, engine).await
+    }
+
+    /// The row `row + terms`, normalizing again only the families `terms`
+    /// touch.
+    pub async fn extend(
+        row: &Interned<Ty>,
+        terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
+        engine: &TrackedEngine,
+    ) -> Interned<Ty> {
+        let mut drafts = Self::drafts_of(terms, engine).await;
+        if drafts.is_empty() {
+            return row.clone();
+        }
+
+        let (row, atom) = Self::row_or_atom(row);
+        let families = row.map(|row| (*row.families).clone()).unwrap_or_default();
+        if let Some(atom) = atom {
+            Self::add_entry(&mut drafts, atom, &BTreeSet::new(), Vec::new(), engine).await;
+        }
+
+        Self::finish(families, drafts, engine).await
+    }
+
+    async fn drafts_of(
+        terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
+        engine: &TrackedEngine,
+    ) -> BTreeMap<ErasedGenerator, Draft> {
         let mut drafts = BTreeMap::new();
         let no_labels = BTreeSet::new();
 
@@ -135,7 +164,7 @@ impl EffectRow2 {
             Self::add_term(&mut drafts, term, &no_labels, exclusions, engine).await;
         }
 
-        Self::finish(BTreeMap::new(), drafts, engine).await
+        drafts
     }
 
     /// Adds the term `(term - decided - exclusions)`, splicing `term` if it's
@@ -276,13 +305,13 @@ impl EffectRow2 {
             if let Generator::Label(own) = generator {
                 match own.compare(&label, engine).await {
                     // this guard doesn't do anything
-                    LabelComparison::Apart => continue,
+                    Comparison::Apart => continue,
 
                     // the label is excluded by itself, the entry is empty
-                    LabelComparison::SameShape => return None,
+                    Comparison::SameShape => return None,
 
                     // have to keep the excluded label
-                    LabelComparison::Blocked | LabelComparison::WaitForInference => {}
+                    Comparison::Blocked | Comparison::WaitForInference => {}
                 }
             }
 
@@ -400,7 +429,7 @@ impl EffectRow2 {
 
         'candidates: for &candidate in candidates {
             for &other in picked.iter() {
-                if candidate.compare(other, engine).await == LabelComparison::Apart {
+                if candidate.compare(other, engine).await == Comparison::Apart {
                     continue 'candidates;
                 }
             }
