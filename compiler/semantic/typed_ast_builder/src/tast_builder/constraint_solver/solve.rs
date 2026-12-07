@@ -300,6 +300,15 @@ impl TAstBuilder {
         cause_id: CauseID,
         queued: &mut Vec<PendingConstraint>,
     ) {
+        // rows that still hold inference variables are never unified
+        if let Some(flows) = FlowConstraint::of_row_equation(&ty_relate, &self.engine).await {
+            queued.extend(
+                flows
+                    .map(|flow| PendingConstraint { constraint: Constraint::Flow(flow), cause_id }),
+            );
+            return;
+        }
+
         let step = self.constraint_solver.solver.entail_ty_relate(&ty_relate).await;
         self.apply_relate_step(step, Constraint::TyRelate(ty_relate), cause_id, queued).await;
     }
