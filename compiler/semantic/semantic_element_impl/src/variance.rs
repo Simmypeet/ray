@@ -47,7 +47,7 @@ use rayc_type::{
     signature::get_return_type,
     ty::{
         Ty,
-        effect_row::{EffectLabel, Generator},
+        effect_row::{EffectLabel, Generator, Guard},
     },
     variance::{Variance, VarianceKey, VarianceMap, get_variance},
 };
@@ -364,8 +364,7 @@ impl<'a> UseCollector<'a> {
                             Generator::Atom(atom) => pending.push((atom.as_ty().clone(), variance)),
                         }
 
-                        let exclusions =
-                            family.guards().flat_map(|guard| guard.exclusions().iter());
+                        let exclusions = family.guards().flat_map(Guard::exclusions);
                         pending.extend(exclusions.flat_map(|label| {
                             label
                                 .arguments()

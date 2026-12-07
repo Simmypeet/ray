@@ -6,15 +6,12 @@ use rayc_qbice::{Engine, InMemoryFactory, PrecomputedExecutor, TrackedEngine};
 use rayc_symbol::{GlobalSymbolID, SymbolID};
 use rayc_target::TargetID;
 
-use super::{EffectAtom, EffectRow2, Generator, LabelOrType};
+use super::{EffectAtom, EffectRow2, Generator, Guard, LabelOrType};
 use crate::{
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     refined::Refined,
     ty::{
-        Integer, Mutability, Primitive, Ty,
-        args::Args,
-        effect_row::{EffectLabel, ErasedLabel},
-        lifetime::Lifetime,
+        Integer, Mutability, Primitive, Ty, args::Args, effect_row::EffectLabel, lifetime::Lifetime,
     },
 };
 
@@ -111,12 +108,12 @@ pub(super) async fn row(
 pub(super) async fn erased(
     terms: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
     engine: &TrackedEngine,
-) -> Vec<(LabelOrType, Vec<ErasedLabel>)> {
+) -> Vec<(LabelOrType, Guard)> {
     let mut erased = Vec::new();
     for (term, exclusions) in terms {
-        let mut erased_exclusions = Vec::with_capacity(exclusions.len());
+        let mut erased_exclusions = Guard::new();
         for label in exclusions {
-            erased_exclusions.push(Refined::new(label).erase_lifetimes(engine).await);
+            erased_exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
         }
         erased.push((term, erased_exclusions));
     }
@@ -147,7 +144,7 @@ pub(super) fn entries_of(ty: &Interned<Ty>) -> Vec<(Generator, Vec<EffectLabel>)
         panic!("expected an effect row, found {ty:?}");
     };
     normalized(row.entries().map(|(generator, labels)| {
-        (generator.clone(), labels.iter().map(|l| (**l).clone()).collect())
+        (generator.clone(), labels.exclusions().map(|l| (**l).clone()).collect())
     }))
 }
 

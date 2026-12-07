@@ -62,7 +62,10 @@ pub mod agree;
 pub mod compare;
 pub mod cover;
 mod fold;
+mod guard;
 mod normalize;
+
+pub use guard::Guard;
 
 /// A generator we can't look inside: a row variable, an inference variable,
 /// or a projection. It may hold several labels or none.
@@ -234,7 +237,7 @@ pub struct Family {
     representative: Generator,
 
     /// One guard per entry.
-    guards: BTreeSet<Guard>,
+    guards: BTreeSet<Interned<Guard>>,
 }
 
 impl Family {
@@ -242,20 +245,9 @@ impl Family {
     pub const fn representative(&self) -> &Generator { &self.representative }
 
     #[must_use]
-    pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> { self.guards.iter() }
-}
-
-/// The exclusions of an entry: the label shapes it leaves out.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
-)]
-pub struct Guard {
-    exclusions: Interned<BTreeSet<ErasedLabel>>,
-}
-
-impl Guard {
-    #[must_use]
-    pub fn exclusions(&self) -> &BTreeSet<ErasedLabel> { &self.exclusions }
+    pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> {
+        self.guards.iter().map(|guard| &**guard)
+    }
 }
 
 impl EffectRow2 {
@@ -288,9 +280,9 @@ impl EffectRow2 {
     }
 
     /// The entries of the row as `(representative, guard)` pairs.
-    pub fn entries(&self) -> impl Iterator<Item = (&Generator, &BTreeSet<ErasedLabel>)> {
+    pub fn entries(&self) -> impl Iterator<Item = (&Generator, &Guard)> {
         self.families.values().flat_map(|family| {
-            family.guards.iter().map(move |guard| (&family.representative, guard.exclusions()))
+            family.guards.iter().map(move |guard| (&family.representative, &**guard))
         })
     }
 
@@ -300,7 +292,7 @@ impl EffectRow2 {
                 family
                     .guards
                     .iter()
-                    .flat_map(|guard| guard.exclusions.iter())
+                    .flat_map(|guard| guard.exclusions())
                     .flat_map(|label| label.arguments().interned_iter()),
             )
         })
@@ -312,7 +304,7 @@ impl EffectRow2 {
                 family
                     .guards
                     .iter()
-                    .flat_map(|guard| guard.exclusions.iter())
+                    .flat_map(|guard| guard.exclusions())
                     .flat_map(|label| label.arguments().iter()),
             )
         })
@@ -365,19 +357,42 @@ pub enum AtomState {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryView<'a> {
     generator: Cow<'a, Generator>,
-    guard: Cow<'a, BTreeSet<ErasedLabel>>,
+    guard: Cow<'a, Guard>,
 }
 
 impl EntryView<'_> {
     #[must_use]
-    pub fn exclusions(&self) -> impl IntoIterator<Item = &ErasedLabel> { self.guard.iter() }
+    pub fn exclusions(&self) -> impl IntoIterator<Item = &ErasedLabel> { self.guard.exclusions() }
 
     #[must_use]
     pub fn generator(&self) -> &Generator { &self.generator }
 
+    #[must_use]
+    pub fn has_exclusion_in_guard(&self, label: &ErasedLabel) -> bool { self.guard.contains(label) }
+
     pub fn add_exclusion_without_deciding(&mut self, label: ErasedLabel) {
         self.guard.to_mut().insert(label);
     }
+
+    #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.generator.interned_iter().any(|x| x.contains_non_lifetime_inference())
+            || self
+                .guard
+                .exclusions()
+                .any(|x| x.arguments().interned_iter().any(|y| y.contains_non_lifetime_inference()))
+    }
+
+    #[must_use]
+    pub fn into_owned_entry_view(self) -> EntryView<'static> {
+        EntryView {
+            generator: Cow::Owned(self.generator.into_owned()),
+            guard: Cow::Owned(self.guard.into_owned()),
+        }
+    }
+
+    #[must_use]
+    pub fn into_guard(self) -> Guard { self.guard.into_owned() }
 }
 
 pub enum LoneAtomOrEffectRow<'a> {
@@ -390,7 +405,7 @@ impl EffectRow2 {
         self.families.values().flat_map(|fam| {
             fam.guards.iter().map(move |guard| EntryView {
                 generator: Cow::Borrowed(&fam.representative),
-                guard: Cow::Borrowed(&guard.exclusions),
+                guard: Cow::Borrowed(guard),
             })
         })
     }
@@ -399,10 +414,12 @@ impl EffectRow2 {
     pub fn view_of(ty: &Interned<Ty>) -> impl Iterator<Item = EntryView<'_>> + Clone {
         let (row, atom) = Self::row_or_atom(ty);
 
-        row.into_iter().flat_map(Self::view).chain(atom.map(|atom| EntryView {
-            generator: Cow::Owned(atom),
-            guard: Cow::Owned(BTreeSet::new()),
-        }))
+        row.into_iter().flat_map(Self::view).chain(
+            atom.map(|atom| EntryView {
+                generator: Cow::Owned(atom),
+                guard: Cow::Owned(Guard::new()),
+            }),
+        )
     }
 
     /// The generators of the row `ty`, one per family; `ty` may be a lone

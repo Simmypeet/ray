@@ -95,7 +95,10 @@ impl Ty {
 
                 Self::EffectRow2(row) => {
                     let labels = row.entries().flat_map(|(generator, guard)| {
-                        generator.as_label().into_iter().chain(guard.iter().map(|label| &**label))
+                        generator
+                            .as_label()
+                            .into_iter()
+                            .chain(guard.exclusions().map(|label| &**label))
                     });
                     for label in labels {
                         Self::collect_symbol_display_context(
@@ -386,7 +389,7 @@ impl TyDisplay<'_> {
             }
 
             self.fmt_generator(generator, f)?;
-            for label in *guard {
+            for label in guard.exclusions() {
                 f.write_str(" - ")?;
                 self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
             }

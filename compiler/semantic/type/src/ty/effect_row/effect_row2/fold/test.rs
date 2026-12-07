@@ -47,7 +47,7 @@ async fn folded(ty: &Interned<Ty>, folding: Folding<'_>, engine: &TrackedEngine)
         };
 
         let mut exclusions = Vec::new();
-        for label in labels {
+        for label in labels.exclusions() {
             exclusions.push(folding.apply(&**label, engine).await);
         }
 

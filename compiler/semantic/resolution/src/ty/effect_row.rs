@@ -14,7 +14,7 @@ use rayc_type::{
     refined::LifetimeErasable,
     ty::{
         Ty, TyKind,
-        effect_row::{EffectLabel, EffectRow2, ErasedLabel, LabelOrType},
+        effect_row::{EffectLabel, EffectRow2, Guard, LabelOrType},
     },
     where_clause::AgreementPredicate,
 };
@@ -33,16 +33,16 @@ pub(super) enum RowPath {
 struct RowTerm {
     span: RelativeSpan,
     path: RowPath,
-    exclusions: Vec<ErasedLabel>,
+    exclusions: Guard,
 }
 
 impl RowTerm {
     const fn new(span: RelativeSpan, path: RowPath) -> Self {
-        Self { span, path, exclusions: Vec::new() }
+        Self { span, path, exclusions: Guard::new() }
     }
 
     /// This term with its exclusions, as `EffectRow2::new_effect_row` takes it.
-    fn into_term(self) -> (LabelOrType, Vec<ErasedLabel>) {
+    fn into_term(self) -> (LabelOrType, Guard) {
         let term = match self.path {
             RowPath::Label(label) => LabelOrType::Label((*label).clone()),
             RowPath::Row(ty) => LabelOrType::Type(ty),
@@ -65,7 +65,7 @@ impl RowPath {
             (Self::Row(ty), _) => ty,
             (Self::Label(label), TyKind::EffectRow2) => {
                 EffectRow2::new_effect_row(
-                    [(LabelOrType::Label((*label).clone()), Vec::new())],
+                    [(LabelOrType::Label((*label).clone()), Guard::new())],
                     engine,
                 )
                 .await
@@ -162,7 +162,7 @@ impl Resolver<'_> {
                     let Some(label) = self.resolve_effect_label(env, &path).await else { continue };
                     let label = (*label).erase_lifetime(env.engine()).await;
                     for term in &mut terms[start..] {
-                        term.exclusions.push(label.clone());
+                        term.exclusions.insert(label.clone());
                     }
                 }
             }

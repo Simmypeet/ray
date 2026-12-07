@@ -100,7 +100,7 @@ impl Solver {
                             }
                         };
                         // guards are lifetime-erased already
-                        terms.push((term, guard.iter().cloned().collect()));
+                        terms.push((term, guard.clone()));
                     }
 
                     Ok(EffectRow2::new_effect_row(terms, self.engine()).await)

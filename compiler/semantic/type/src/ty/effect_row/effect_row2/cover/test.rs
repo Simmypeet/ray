@@ -93,11 +93,11 @@ async fn raw(
 
         let mut family = Family { representative: generator, guards: BTreeSet::new() };
         for guard in guards {
-            let mut exclusions = BTreeSet::new();
+            let mut exclusions = Guard::new();
             for label in guard {
                 exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
             }
-            family.guards.insert(Guard { exclusions: engine.intern(exclusions) });
+            family.guards.insert(engine.intern(exclusions));
         }
 
         built.insert(key, engine.intern(family));

@@ -19,6 +19,7 @@ use crate::tast_builder::constraint_solver::{
 
 mod constraints;
 mod diagnostics;
+mod flow_solver;
 mod inference_generator;
 mod provenance;
 mod resolution_inference;

@@ -127,6 +127,11 @@ impl EffectLabel {
     }
 
     #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.args.interned_iter().any(|arg| arg.contains_non_lifetime_inference())
+    }
+
+    #[must_use]
     pub fn structural_match<'a>(
         &'a self,
         other: &'a Self,

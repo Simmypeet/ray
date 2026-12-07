@@ -5,7 +5,7 @@ use crate::{
         effect_row::{
             EffectRow2,
             effect_row2::{
-                Generator, LabelOrType,
+                Generator, Guard, LabelOrType,
                 test::{
                     assert_entries, atom, entries_of, erased, fixture, int32, int32_ref, label,
                     poly, row,
@@ -524,7 +524,7 @@ async fn extending_a_lone_atom() {
     let r = poly(f.r, &engine);
     let e = LabelOrType::Label(label(1, [], &engine));
 
-    let extended = EffectRow2::extend(&r, [(e.clone(), vec![])], &engine).await;
+    let extended = EffectRow2::extend(&r, [(e.clone(), Guard::new())], &engine).await;
 
     assert_eq!(extended, row([(e, vec![]), (LabelOrType::Type(r.clone()), vec![])], &engine).await);
     assert_eq!(EffectRow2::extend(&r, [], &engine).await, r);

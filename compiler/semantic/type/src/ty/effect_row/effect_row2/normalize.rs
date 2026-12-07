@@ -18,30 +18,25 @@ use crate::{
 impl Family {
     fn new(
         representative: Generator,
-        guards: BTreeSet<BTreeSet<ErasedLabel>>,
+        guards: BTreeSet<Guard>,
         engine: &TrackedEngine,
     ) -> Interned<Self> {
-        let guards =
-            guards.into_iter().map(|exclusions| Guard { exclusions: engine.intern(exclusions) });
-        engine.intern(Self { representative, guards: guards.collect() })
-    }
-
-    fn guard_sets(&self) -> impl Iterator<Item = &BTreeSet<ErasedLabel>> {
-        self.guards.iter().map(|guard| &*guard.exclusions)
+        let guards = guards.into_iter().map(|guard| engine.intern(guard)).collect();
+        engine.intern(Self { representative, guards })
     }
 }
 
 /// A family while the row is being built.
 pub(super) struct Draft {
     representative: Generator,
-    guards: BTreeSet<BTreeSet<ErasedLabel>>,
+    guards: BTreeSet<Guard>,
 }
 
 impl Draft {
     fn thaw(family: &Family) -> Self {
         Self {
             representative: family.representative.clone(),
-            guards: family.guard_sets().cloned().collect(),
+            guards: family.guards().cloned().collect(),
         }
     }
 
@@ -52,7 +47,7 @@ impl Draft {
             self.representative = family.representative.clone();
         }
 
-        self.guards.extend(family.guard_sets().cloned());
+        self.guards.extend(family.guards().cloned());
     }
 
     async fn normalize(&mut self, engine: &TrackedEngine) {
@@ -60,7 +55,7 @@ impl Draft {
     }
 
     /// Drops the exclusions in `unguarded` from every guard.
-    fn absorb(&mut self, unguarded: &BTreeSet<ErasedLabel>) {
+    fn absorb(&mut self, unguarded: &Guard) {
         self.guards = std::mem::take(&mut self.guards)
             .into_iter()
             .map(|mut guard| {
@@ -85,7 +80,7 @@ impl Slot {
         }
     }
 
-    fn guard_sets(&self) -> impl Iterator<Item = &BTreeSet<ErasedLabel>> {
+    fn guards(&self) -> impl Iterator<Item = &Guard> {
         let (frozen, drafting) = match self {
             Self::Frozen(family) => (Some(family), None),
             Self::Drafting(draft) => (None, Some(draft)),
@@ -93,15 +88,15 @@ impl Slot {
 
         frozen
             .into_iter()
-            .flat_map(|family| family.guard_sets())
+            .flat_map(|family| family.guards())
             .chain(drafting.into_iter().flat_map(|draft| draft.guards.iter()))
     }
 
     /// Whether some entry of the family excludes nothing.
-    fn has_unguarded_entry(&self) -> bool { self.guard_sets().any(BTreeSet::is_empty) }
+    fn has_unguarded_entry(&self) -> bool { self.guards().any(Guard::is_empty) }
 
-    fn excludes_any(&self, labels: &BTreeSet<ErasedLabel>) -> bool {
-        self.guard_sets().any(|guard| !guard.is_disjoint(labels))
+    fn excludes_any(&self, labels: &Guard) -> bool {
+        self.guards().any(|guard| !guard.is_disjoint(labels))
     }
 
     fn thaw(&mut self) -> &mut Draft {
@@ -125,7 +120,7 @@ impl Slot {
 impl EffectRow2 {
     /// A smart constructor.
     pub async fn new_effect_row(
-        terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
+        terms: impl IntoIterator<Item = (LabelOrType, Guard)>,
         engine: &TrackedEngine,
     ) -> Interned<Ty> {
         let drafts = Self::drafts_of(terms, engine).await;
@@ -136,7 +131,7 @@ impl EffectRow2 {
     /// touch.
     pub async fn extend(
         row: &Interned<Ty>,
-        terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
+        terms: impl IntoIterator<Item = (LabelOrType, Guard)>,
         engine: &TrackedEngine,
     ) -> Interned<Ty> {
         let mut drafts = Self::drafts_of(terms, engine).await;
@@ -147,18 +142,18 @@ impl EffectRow2 {
         let (row, atom) = Self::row_or_atom(row);
         let families = row.map(|row| (*row.families).clone()).unwrap_or_default();
         if let Some(atom) = atom {
-            Self::add_entry(&mut drafts, atom, &BTreeSet::new(), Vec::new(), engine).await;
+            Self::add_entry(&mut drafts, atom, &Guard::new(), Guard::new(), engine).await;
         }
 
         Self::finish(families, drafts, engine).await
     }
 
     async fn drafts_of(
-        terms: impl IntoIterator<Item = (LabelOrType, Vec<ErasedLabel>)>,
+        terms: impl IntoIterator<Item = (LabelOrType, Guard)>,
         engine: &TrackedEngine,
     ) -> BTreeMap<ErasedGenerator, Draft> {
         let mut drafts = BTreeMap::new();
-        let no_labels = BTreeSet::new();
+        let no_labels = Guard::new();
 
         for (term, exclusions) in terms {
             Self::add_term(&mut drafts, term, &no_labels, exclusions, engine).await;
@@ -172,8 +167,8 @@ impl EffectRow2 {
     pub(super) async fn add_term(
         drafts: &mut BTreeMap<ErasedGenerator, Draft>,
         term: LabelOrType,
-        decided: &BTreeSet<ErasedLabel>,
-        exclusions: Vec<ErasedLabel>,
+        decided: &Guard,
+        exclusions: Guard,
         engine: &TrackedEngine,
     ) {
         match term {
@@ -187,15 +182,15 @@ impl EffectRow2 {
                         for guard in &family.guards {
                             // decided against the outer term, not this family
                             let exclusions = decided
-                                .iter()
-                                .chain(exclusions.iter())
+                                .exclusions()
+                                .chain(exclusions.exclusions())
                                 .cloned()
-                                .collect::<Vec<_>>();
+                                .collect::<Guard>();
 
                             Self::add_entry(
                                 drafts,
                                 family.representative.clone(),
-                                &guard.exclusions,
+                                guard,
                                 exclusions,
                                 engine,
                             )
@@ -260,8 +255,8 @@ impl EffectRow2 {
     async fn add_entry(
         drafts: &mut BTreeMap<ErasedGenerator, Draft>,
         generator: Generator,
-        decided: &BTreeSet<ErasedLabel>,
-        exclusions: Vec<ErasedLabel>,
+        decided: &Guard,
+        exclusions: Guard,
         engine: &TrackedEngine,
     ) {
         let Some(guard) = Self::decide_guard(&generator, decided, exclusions, engine).await else {
@@ -290,10 +285,10 @@ impl EffectRow2 {
     /// empty.
     async fn decide_guard(
         generator: &Generator,
-        decided: &BTreeSet<ErasedLabel>,
-        exclusions: Vec<ErasedLabel>,
+        decided: &Guard,
+        exclusions: Guard,
         engine: &TrackedEngine,
-    ) -> Option<BTreeSet<ErasedLabel>> {
+    ) -> Option<Guard> {
         let mut guard = decided.clone();
 
         for label in exclusions {
@@ -322,7 +317,7 @@ impl EffectRow2 {
     }
 
     /// Drops every guard that contains another guard: `(a - K) + a = a`.
-    fn prune(guards: &BTreeSet<BTreeSet<ErasedLabel>>) -> BTreeSet<BTreeSet<ErasedLabel>> {
+    fn prune(guards: &BTreeSet<Guard>) -> BTreeSet<Guard> {
         guards
             .iter()
             .filter(|guard| !guards.iter().any(|other| other != *guard && other.is_subset(guard)))
@@ -335,7 +330,7 @@ impl EffectRow2 {
         slots: &mut BTreeMap<ErasedGenerator, Slot>,
         engine: &TrackedEngine,
     ) {
-        let mut unguarded = BTreeSet::new();
+        let mut unguarded = Guard::new();
 
         // absorbing may unguard a label, which is then absorbed in turn
         loop {
@@ -372,10 +367,7 @@ impl EffectRow2 {
 
     /// Joins a family's guards into their common exclusions, when that is
     /// exact.
-    async fn join(
-        guards: BTreeSet<BTreeSet<ErasedLabel>>,
-        engine: &TrackedEngine,
-    ) -> BTreeSet<BTreeSet<ErasedLabel>> {
+    async fn join(guards: BTreeSet<Guard>, engine: &TrackedEngine) -> BTreeSet<Guard> {
         if guards.len() < 2 {
             return guards;
         }
@@ -447,13 +439,13 @@ impl EffectRow2 {
     }
 
     /// The exclusions every guard has.
-    fn common_guard(guards: &BTreeSet<BTreeSet<ErasedLabel>>) -> BTreeSet<ErasedLabel> {
+    fn common_guard(guards: &BTreeSet<Guard>) -> Guard {
         let Some(shortest) = guards.iter().min_by_key(|guard| guard.len()) else {
-            return BTreeSet::new();
+            return Guard::new();
         };
 
         shortest
-            .iter()
+            .exclusions()
             .filter(|label| guards.iter().all(|guard| guard.contains(label)))
             .cloned()
             .collect()
@@ -470,7 +462,7 @@ impl EffectRow2 {
             return None;
         };
 
-        let mut guards = slot.guard_sets();
+        let mut guards = slot.guards();
         match (guards.next(), guards.next()) {
             (Some(guard), None) if guard.is_empty() => Some(atom),
             _ => None,

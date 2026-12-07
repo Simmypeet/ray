@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
 use super::{
-    EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, LabelOrType, normalize::key_of,
+    EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, Guard, LabelOrType,
+    normalize::key_of,
 };
 use crate::{
     fold::{TyFoldable, TyFolder},
@@ -43,8 +44,8 @@ enum FamilyFold {
 /// A guard after a fold: exclusions it left alone stay decided, the ones it
 /// changed are decided again.
 struct FoldedGuard {
-    decided: BTreeSet<ErasedLabel>,
-    changed: Vec<ErasedLabel>,
+    decided: Guard,
+    changed: Guard,
 }
 
 impl EffectRow2 {
@@ -99,12 +100,12 @@ impl EffectRow2 {
         let mut labels_changed = false;
         let mut guards = Vec::with_capacity(family.guards.len());
         for guard in &family.guards {
-            let mut new_guard = FoldedGuard { decided: BTreeSet::new(), changed: Vec::new() };
+            let mut new_guard = FoldedGuard { decided: Guard::new(), changed: Guard::new() };
 
-            for label in guard.exclusions.iter() {
+            for label in guard.exclusions() {
                 match label.fold_with(folder, engine).await {
                     Some(new_label) => {
-                        new_guard.changed.push(erase_label(new_label, engine).await);
+                        new_guard.changed.insert(erase_label(new_label, engine).await);
                     }
                     None => {
                         new_guard.decided.insert(label.clone());
@@ -137,7 +138,7 @@ impl EffectRow2 {
             let guards = guards
                 .into_iter()
                 .map(|guard| FoldedGuard {
-                    decided: BTreeSet::new(),
+                    decided: Guard::new(),
                     changed: guard.decided.into_iter().chain(guard.changed).collect(),
                 })
                 .collect();

@@ -5,7 +5,7 @@ use crate::{
     constraint::outlives::OutlivesConstraints,
     ty::{
         Ty,
-        effect_row::{Comparison, EffectRow2, Generator},
+        effect_row::{Comparison, EffectRow2, Generator, Guard},
     },
     variance::Variance,
     where_clause::{AgreementPredicate, OutlivesPredicate},
@@ -105,7 +105,7 @@ impl Generator {
 
     /// The row of this generator alone.
     async fn into_row(self, engine: &TrackedEngine) -> Interned<Ty> {
-        EffectRow2::new_effect_row([(self.into_label_or_type(), Vec::new())], engine).await
+        EffectRow2::new_effect_row([(self.into_label_or_type(), Guard::new())], engine).await
     }
 }
 

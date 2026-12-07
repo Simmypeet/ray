@@ -13,7 +13,7 @@ use crate::{
         application::{Application, Constant, View as ApplicationView},
         args::Args,
         effect_row,
-        effect_row::{EffectRow, EffectRow2, LabelOrType},
+        effect_row::{EffectRow, EffectRow2, Guard, LabelOrType},
         lifetime::Lifetime,
     },
 };
@@ -506,8 +506,8 @@ impl Ty {
             TyKind::EffectRow2 => {
                 let labels = labels
                     .into_iter()
-                    .map(|label| (LabelOrType::Label((*label).clone()), Vec::new()));
-                let tail = tail.map(|tail| (LabelOrType::Type(tail), Vec::new()));
+                    .map(|label| (LabelOrType::Label((*label).clone()), Guard::new()));
+                let tail = tail.map(|tail| (LabelOrType::Type(tail), Guard::new()));
                 EffectRow2::new_effect_row(labels.chain(tail), engine).await
             }
             TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
