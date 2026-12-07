@@ -88,8 +88,7 @@ pub struct TAstBuilder {
 
     diagnostics: Vec<Diagnostic>,
 
-    /// With `EffectRow2`, bodies aren't checked for effects until the flow
-    /// solver comes.
+    /// TODO(EffectRow2): temporary gate
     effect_row_kind: TyKind,
 
     engine: TrackedEngine,
@@ -98,8 +97,9 @@ pub struct TAstBuilder {
 impl TAstBuilder {
     pub(crate) const fn current_def_id(&self) -> GlobalSymbolID { self.current_def_id }
 
-    /// Whether the body's effects are checked.
-    pub(crate) fn checks_effects(&self) -> bool { self.effect_row_kind == TyKind::EffectRow }
+    /// Whether the body's effects go to the flow solver, rather than to row
+    /// unification.
+    pub(crate) fn uses_flows(&self) -> bool { self.effect_row_kind == TyKind::EffectRow2 }
 
     /// Creates the effect row `labels + tail`.
     pub(crate) async fn new_row(

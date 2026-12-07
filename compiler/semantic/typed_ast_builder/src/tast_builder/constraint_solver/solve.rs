@@ -152,6 +152,9 @@ impl TAstBuilder {
                     )
                     .await;
                 }
+                Constraint::Flow(flow) => {
+                    self.constraint_solver.flow_solver.add(flow, pending_constraint.cause_id);
+                }
             }
         }
     }

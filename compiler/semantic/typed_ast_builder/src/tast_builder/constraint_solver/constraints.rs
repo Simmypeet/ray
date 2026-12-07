@@ -17,6 +17,7 @@ use rayc_typed_ast::{typed_expr::TypedExprID, typed_function::TypedFunctionID};
 use crate::tast_builder::{
     TAstBuilder,
     constraint_solver::{
+        flow_solver::FlowConstraint,
         provenance::{
             EffectUnificationOrigin, EffectUnificationSource, SubtypeConstraintOrigin,
             SubtypeSource,
@@ -190,29 +191,56 @@ impl TAstBuilder {
         expression_id: TypedExprID,
         introduced_effect: &Interned<Ty>,
     ) {
-        if !self.checks_effects() {
-            return;
+        let span = self.span_of_expression(expression_id);
+        let source = EffectUnificationSource::EffectIntroduction {
+            original_effect: introduced_effect.clone(),
+        };
+        if self.uses_flows() {
+            let ambient = self.ambient_effect();
+            self.push_flow(introduced_effect.clone(), Vec::new(), ambient, span, source);
+        } else {
+            // The row only has to be a part of the ambient effect, which the
+            // solver sees to once it knows that the row is closed; see
+            // `TAstBuilder::prepare_row_binding` and
+            // `TAstBuilder::entail_opened_effect_row`.
+            self.push_effect_unification_constraint(
+                introduced_effect.clone(),
+                self.ambient_effect(),
+                span,
+                source,
+            )
+            .await;
         }
+    }
 
-        // The row only has to be a part of the ambient effect, which the
-        // solver sees to once it knows that the row is closed; see
-        // `TAstBuilder::prepare_row_binding` and
-        // `TAstBuilder::entail_opened_effect_row`.
-        self.push_effect_unification_constraint(
-            introduced_effect.clone(),
-            self.ambient_effect(),
-            self.span_of_expression(expression_id),
-            EffectUnificationSource::EffectIntroduction {
-                original_effect: introduced_effect.clone(),
-            },
-        )
-        .await;
+    /// Requires `lesser`, performed under `handlers` at `span`, to be a part
+    /// of `greater`.
+    fn push_flow(
+        &mut self,
+        lesser: Interned<Ty>,
+        handlers: Vec<Interned<EffectLabel>>,
+        greater: Interned<Ty>,
+        span: RelativeSpan,
+        source: EffectUnificationSource,
+    ) {
+        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+            EffectUnificationOrigin::builder()
+                .lesser(lesser.clone())
+                .greater(greater.clone())
+                .source(source)
+                .span(span)
+                .build(),
+        );
+
+        let flow = FlowConstraint::new(lesser, handlers, greater);
+        self.constraint_solver.flow_solver.add(flow, cause_id);
     }
 
     /// Bounds the ambient effect from below by the empty row, so that it
     /// defaults to `{}` when nothing is introduced into it.
     pub(crate) async fn push_empty_effect_lower_bound(&mut self, span: RelativeSpan) {
-        if !self.checks_effects() {
+        // a row variable closes to `{}` when nothing flows into it
+        if self.uses_flows() {
             return;
         }
 
@@ -236,9 +264,18 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> Interned<Ty> {
         let residual_effect = self.new_effect_inference();
-        if !self.checks_effects() {
+        if self.uses_flows() {
+            self.flow_run_with_effect(
+                body_function,
+                operation_handlers,
+                handled_effect,
+                residual_effect.clone(),
+                span,
+            );
             return residual_effect;
         }
+
+        // TODO(EffectRow2): this below will be removed in the future
 
         let original_body_effect = self.function_map.effect_of(body_function).clone();
 
@@ -283,6 +320,52 @@ impl TAstBuilder {
         residual_effect
     }
 
+    /// The body performs past `handled`, and the handlers as they are, into
+    /// `residual`, which the ambient effect has.
+    fn flow_run_with_effect(
+        &mut self,
+        body_function: TypedFunctionID,
+        operation_handlers: impl IntoIterator<Item = TypedFunctionID>,
+        handled_effect: Interned<EffectLabel>,
+        residual: Interned<Ty>,
+        span: RelativeSpan,
+    ) {
+        let body = self.function_map.effect_of(body_function).clone();
+        let sharing = EffectUnificationSource::EffectSharing;
+        self.push_flow(body, vec![handled_effect], residual.clone(), span, sharing.clone());
+
+        for operation_handler in operation_handlers {
+            let handler = self.function_map.effect_of(operation_handler).clone();
+            self.push_flow(handler, Vec::new(), residual.clone(), span, sharing.clone());
+        }
+
+        let ambient = self.ambient_effect();
+        let source =
+            EffectUnificationSource::EffectIntroduction { original_effect: residual.clone() };
+        self.push_flow(residual, Vec::new(), ambient, span, source);
+    }
+
+    /// Returns what the clauses of a `handle` at `span`, which handle
+    /// `handled`, leave of `coroutine_effect` to be performed.
+    pub(crate) fn forward_unhandled_effects(
+        &mut self,
+        coroutine_effect: Interned<Ty>,
+        handled: Vec<Interned<EffectLabel>>,
+        span: RelativeSpan,
+    ) -> Interned<Ty> {
+        // rows unify the labels out one by one instead
+        if !self.uses_flows() {
+            return coroutine_effect;
+        }
+
+        // TODO(EffectRow2): this below will be removed in the future
+
+        let forwarded = self.new_effect_inference();
+        let source = EffectUnificationSource::EffectSharing;
+        self.push_flow(coroutine_effect, handled, forwarded.clone(), span, source);
+        forwarded
+    }
+
     /// Requires `handled` to be visible in `coroutine_effect`, the effect of
     /// the coroutine that the `handle` clauses at `span` are written for, and
     /// returns the effects that are left: `coroutine_effect ~ {handled |
@@ -298,10 +381,15 @@ impl TAstBuilder {
         handled: Interned<EffectLabel>,
         span: RelativeSpan,
     ) -> Interned<Ty> {
-        let rest = self.new_effect_inference();
-        if !self.checks_effects() {
-            return rest;
+        // the clauses' labels are taken out at once, see
+        // `forward_unhandled_effects`
+        if self.uses_flows() {
+            return coroutine_effect;
         }
+
+        // TODO(EffectRow2): this below will be removed in the future
+
+        let rest = self.new_effect_inference();
 
         let handled_row = Ty::new_effect_row([handled.clone()], Some(rest.clone()), self.engine());
 
@@ -341,7 +429,8 @@ impl TAstBuilder {
         handled: Interned<EffectLabel>,
         span: RelativeSpan,
     ) {
-        if !self.checks_effects() {
+        if self.uses_flows() {
+            self.push_same_handled_label_constraint(first, handled, span).await;
             return;
         }
 
@@ -365,6 +454,44 @@ impl TAstBuilder {
                 .build(),
         )
         .await;
+    }
+
+    /// Relates the arguments of `first` and `handled`, two labels of one
+    /// effect, as types.
+    async fn push_same_handled_label_constraint(
+        &mut self,
+        first: Interned<EffectLabel>,
+        handled: Interned<EffectLabel>,
+        span: RelativeSpan,
+    ) {
+        let first_row = self.new_row([first.clone()], None).await;
+        let handled_row = self.new_row([handled.clone()], None).await;
+
+        let source = EffectUnificationSource::HandledEffect { handled: handled_row.clone() };
+        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+            EffectUnificationOrigin::builder()
+                .lesser(first_row)
+                .greater(handled_row)
+                .source(source)
+                .span(span)
+                .build(),
+        );
+
+        let constraints = first
+            .arguments()
+            .interned_iter()
+            .zip(handled.arguments().interned_iter())
+            .map(|(first, handled)| {
+                PendingConstraint::builder()
+                    .constraint(Constraint::TyRelate(TyRelate::new_invariant(
+                        first.clone(),
+                        handled.clone(),
+                    )))
+                    .cause_id(cause_id)
+                    .build()
+            })
+            .collect();
+        self.push_constraints(constraints).await;
     }
 
     fn effect_unification_constraint(

@@ -160,6 +160,8 @@ impl Bind<HandleSyntax> for TAstBuilder {
             }
         }
         let BoundClauses { effects, return_clause, forwarded_effect } = clauses;
+        let handled_labels =
+            effects.values().map(|effect| effect.label.clone()).collect::<Vec<_>>();
 
         let mut handled_effects = FxHashMap::default();
         for (effect_id, effect) in effects {
@@ -193,6 +195,8 @@ impl Bind<HandleSyntax> for TAstBuilder {
                 .await;
         }
 
+        let forwarded_effect =
+            self.forward_unhandled_effects(forwarded_effect, handled_labels, span);
         let handle = Handle::new(
             coroutine.continuation,
             coroutine.value,
