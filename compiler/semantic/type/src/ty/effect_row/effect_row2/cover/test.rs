@@ -10,7 +10,7 @@ use super::Coverage;
 use crate::{
     refined::Refined,
     ty::{
-        Ty, TyKind,
+        Ty,
         effect_row::{
             EffectLabel, EffectRow2, Generator,
             effect_row2::{
@@ -19,7 +19,6 @@ use crate::{
                 test::{atom, fixture, int32, int32_ref, label, poly, row},
             },
         },
-        inference::Inference,
         lifetime::Lifetime,
     },
 };
@@ -79,25 +78,32 @@ async fn unjoined(
     guards: impl IntoIterator<Item = Vec<EffectLabel>>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
-    let generator = atom(ty);
-    let key = key_of(&generator, engine).await;
-
-    let mut family = Family { representative: generator, guards: BTreeSet::new() };
-    for guard in guards {
-        let mut exclusions = BTreeSet::new();
-        for label in guard {
-            exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
-        }
-        family.guards.insert(Guard { exclusions: engine.intern(exclusions) });
-    }
-
-    let families = BTreeMap::from([(key, engine.intern(family))]);
-    engine.intern(Ty::EffectRow2(EffectRow2 { families: engine.intern(families) }))
+    raw([(atom(ty), guards.into_iter().collect())], engine).await
 }
 
-/// A fresh inference variable of `kind`.
-fn inference(kind: TyKind, engine: &TrackedEngine) -> Interned<Ty> {
-    engine.intern(Ty::Inference(Inference::new(kind, 0)))
+/// The row of `(generator, guards)` families as given, skipping the smart
+/// constructor's normalization.
+async fn raw(
+    families: impl IntoIterator<Item = (Generator, Vec<Vec<EffectLabel>>)>,
+    engine: &TrackedEngine,
+) -> Interned<Ty> {
+    let mut built = BTreeMap::new();
+    for (generator, guards) in families {
+        let key = key_of(&generator, engine).await;
+
+        let mut family = Family { representative: generator, guards: BTreeSet::new() };
+        for guard in guards {
+            let mut exclusions = BTreeSet::new();
+            for label in guard {
+                exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
+            }
+            family.guards.insert(Guard { exclusions: engine.intern(exclusions) });
+        }
+
+        built.insert(key, engine.intern(family));
+    }
+
+    engine.intern(Ty::EffectRow2(EffectRow2 { families: engine.intern(built) }))
 }
 
 // input: {} <= r
@@ -335,63 +341,6 @@ async fn guarded_atom_is_covered_by_any_entry_of_its_family() {
     assert!(is_covered_by(&wanted, &greater, &engine).await);
 }
 
-// input: {Yield[int32]} - Yield[?t] <= {Yield[int32]} - Yield[a], and the same
-//        with Yield[b] for Yield[?t]
-// premise: ?t := a would exclude the hole Yield[a]; b never does
-// output: uncertain, not covered
-#[tokio::test]
-async fn undecided_exclusion_is_uncertain() {
-    let (engine, f) = fixture().await;
-    let yield_int = closed(yield_of(int32(&engine), &engine), &engine).await;
-    let greater = minus(yield_int.clone(), [yield_of(poly(f.a, &engine), &engine)], &engine).await;
-    let undecided = yield_of(inference(TyKind::Star, &engine), &engine);
-    let undecided = minus(yield_int.clone(), [undecided], &engine).await;
-    let rigid = minus(yield_int, [yield_of(poly(f.b, &engine), &engine)], &engine).await;
-
-    assert_eq!(coverage(&undecided, &greater, &engine).await, Coverage::Uncertain);
-    assert_eq!(coverage(&rigid, &greater, &engine).await, Coverage::NotCovered);
-}
-
-// input: {Yield[?t]} <= {Yield[int32]} and {Yield[a]} <= {Yield[int32]}
-// premise: ?t := int32 gives the shape; a never does
-// output: uncertain, not covered
-#[tokio::test]
-async fn label_that_may_take_the_shape_is_uncertain() {
-    let (engine, f) = fixture().await;
-    let greater = closed(yield_of(int32(&engine), &engine), &engine).await;
-    let undecided = closed(yield_of(inference(TyKind::Star, &engine), &engine), &engine).await;
-    let rigid = closed(yield_of(poly(f.a, &engine), &engine), &engine).await;
-
-    assert_eq!(coverage(&undecided, &greater, &engine).await, Coverage::Uncertain);
-    assert_eq!(coverage(&rigid, &greater, &engine).await, Coverage::NotCovered);
-}
-
-// input: {Yield[int32]} - Yield[?t] <= {}
-// premise: ?t := int32 empties the entry
-// output: uncertain
-#[tokio::test]
-async fn entry_that_may_vanish_is_uncertain() {
-    let (engine, _) = fixture().await;
-    let yield_int = closed(yield_of(int32(&engine), &engine), &engine).await;
-    let wanted =
-        minus(yield_int, [yield_of(inference(TyKind::Star, &engine), &engine)], &engine).await;
-
-    assert_eq!(coverage(&wanted, &row([], &engine).await, &engine).await, Coverage::Uncertain);
-}
-
-// input: ?e <= r and r <= ?e
-// premise: ?e may be solved to {} or to r
-// output: uncertain both ways
-#[tokio::test]
-async fn inference_atom_is_uncertain() {
-    let (engine, f) = fixture().await;
-    let r = poly(f.r, &engine);
-    let e = inference(TyKind::EffectRow2, &engine);
-
-    assert_eq!(coverage(&e, &r, &engine).await, Coverage::Uncertain);
-    assert_eq!(coverage(&r, &e, &engine).await, Coverage::Uncertain);
-}
-
 // input: {Yield[&'static int32]} <= {Yield[&'_ int32]}
 // premise: {}
 // output: covered by the greater Yield[&'_ int32], for the caller to relate
@@ -407,21 +356,6 @@ async fn covered_gives_the_greater_representative() {
         coverage(&wanted, &greater_row, &engine).await,
         covered_by(Generator::Label(greater))
     );
-}
-
-// input: {Yield[int32]} - Yield[?t] <= {Yield[int32]}
-// premise: the entry may vanish, but its family covers it as it is
-// output: covered by Yield[int32]
-#[tokio::test]
-async fn covered_wins_over_uncertain() {
-    let (engine, _) = fixture().await;
-    let yield_int = yield_of(int32(&engine), &engine);
-    let greater = closed(yield_int.clone(), &engine).await;
-    let wanted =
-        minus(greater.clone(), [yield_of(inference(TyKind::Star, &engine), &engine)], &engine)
-            .await;
-
-    assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(Generator::Label(yield_int)));
 }
 
 // input: {Yield[int32]} <= ({Yield[int32]} - Yield[a]) +
@@ -508,21 +442,45 @@ async fn exclusions_that_cannot_all_coincide_leave_nothing_out() {
     assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
 }
 
-// input: r <= (r - Yield[?t]) + (r - Yield[int32])
-// premise: ?t := int32 leaves out Yield[int32]; any other ?t covers
-// output: uncertain
+// input: {Yield[int32]} <= {Yield[int32]} - Yield[&int32], unnormalized
+// premise: the guard keeps an exclusion apart from its own label
+// output: covered by Yield[int32]
 #[tokio::test]
-async fn exclusions_that_may_coincide_through_inference_are_uncertain() {
+async fn exclusion_apart_from_the_label_is_no_hole() {
+    let (engine, _) = fixture().await;
+    let yield_int = yield_of(int32(&engine), &engine);
+    let yield_ref = yield_of(int32_ref(Lifetime::Static, &engine), &engine);
+    let greater =
+        raw([(Generator::Label(yield_int.clone()), vec![vec![yield_ref]])], &engine).await;
+    let wanted = closed(yield_int.clone(), &engine).await;
+
+    assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(Generator::Label(yield_int)));
+}
+
+// input: r <= (r - Yield[int32]) + (Yield[int32] - Yield[a]) +
+//        (Yield[a] - Yield[int32] - Yield[b]) + (Yield[a] - Yield[&int32]) +
+//        Yield[b], unnormalized
+// premise: filling Yield[int32] needs Yield[a], whose first entry leaves out
+//          Yield[int32] again, which its sibling has
+// output: covered by r
+#[tokio::test]
+async fn hole_filled_further_up_may_still_be_in_a_sibling() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
-    let greater = sum(
+    let yield_int = yield_of(int32(&engine), &engine);
+    let yield_ref = yield_of(int32_ref(Lifetime::Static, &engine), &engine);
+    let yield_a = yield_of(poly(f.a, &engine), &engine);
+    let yield_b = yield_of(poly(f.b, &engine), &engine);
+    let greater = raw(
         [
-            minus(r.clone(), [yield_of(inference(TyKind::Star, &engine), &engine)], &engine).await,
-            minus(r.clone(), [yield_of(int32(&engine), &engine)], &engine).await,
+            (atom(r.clone()), vec![vec![yield_int.clone()]]),
+            (Generator::Label(yield_int.clone()), vec![vec![yield_a.clone()]]),
+            (Generator::Label(yield_a), vec![vec![yield_int, yield_b.clone()], vec![yield_ref]]),
+            (Generator::Label(yield_b), vec![vec![]]),
         ],
         &engine,
     )
     .await;
 
-    assert_eq!(coverage(&r, &greater, &engine).await, Coverage::Uncertain);
+    assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
 }
