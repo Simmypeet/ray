@@ -2,52 +2,43 @@ use bon::Builder;
 use derive_more::From;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
-use rayc_hash::{FxHashMap, FxHashSet};
+use rayc_hash::FxHashSet;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{PredicateObligation, TraitRefCheck};
 use rayc_solver::{Solver, ty_relate::DerivationRule};
 use rayc_type::{
     constraint::ty_relate::TyRelate,
+    fold::{TyFoldable, TyFolder, fold_pair},
     subst::{Subst, Substitutable},
-    ty::{Ty, TyKind, inference::Inference},
+    ty::{Ty, inference::Inference},
 };
 
-use crate::tast_builder::{
-    TAstBuilder,
-    constraint_solver::{ConstraintSolver, solve::PendingConstraint},
+use crate::{
+    diagnostic::{EffectUnificationSite, IncompatibleEffectRows, ResidualSubtype},
+    tast_builder::{
+        TAstBuilder,
+        constraint_solver::{ConstraintSolver, solve::PendingConstraint},
+    },
 };
 
-/// A struct that tracks the **provenance** of constraints and substitutions in
-/// the constraint solver.
-///
-/// The "provenance" describes the **reasons** why a constraint or substitution
-/// exists and how it was derived and evolved over time. The primary purpose of
-/// this information is to provide **diagnostic explanations** for why a
-/// constraint was generated and why it failed to be solved.
-///
-/// We track the provenance by using [`Cause`]s, which are nodes in a directed
-/// acyclic graph (DAG) that represent the derivation history of constraints and
-/// substitutions. Each [`Cause`] can be either a **root cause** (the original
-/// source of a constraint) or a **derived cause** (a constraint that was
-/// derived from one or more parent causes). The DAG structure allows us to
-/// trace back the history of a constraint and understand how it came to be in
-/// its current state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provenance {
     causes: Arena<Cause>,
-
-    // IMPORTANT INVARIANT: Every inference variable in the substitution must have a corresponding
-    // cause in `subst_causes`.
-    subst: Subst, /* Yes, the subst belongs here. Since `subst_causes` couples the substitution
-                   * with the causes of its inferences, it makes sense to keep them together in
-                   * the same struct. */
-    subst_causes: FxHashMap<Inference, CauseID>,
+    subst: Subst,
+    bound: Vec<Inference>,
 }
 
 impl Provenance {
     pub fn new() -> Self {
-        Self { causes: Arena::new(), subst: Subst::default(), subst_causes: FxHashMap::default() }
+        Self { causes: Arena::new(), subst: Subst::default(), bound: Vec::new() }
+    }
+
+    /// Takes the inferences bound since the last call.
+    pub(super) fn take_bound(&mut self) -> Vec<Inference> { std::mem::take(&mut self.bound) }
+
+    pub(super) fn is_bound(&self, inference: Inference) -> bool {
+        self.subst.get(&inference).is_some()
     }
 }
 
@@ -88,6 +79,9 @@ pub struct SubtypeConstraintOrigin {
     span: RelativeSpan,
 }
 
+// REVIEW: Let's rename into something else. Like Effect flow?
+// In the legacy effect row, it is indeed unification but in the new effect row
+// it becomes the question of "flow".
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]
 pub struct EffectUnificationOrigin {
     lesser: Interned<Ty>,
@@ -131,7 +125,6 @@ pub struct RootCause {
 pub enum StepRule {
     InstanceResolved { parent_cause_id: CauseID },
     Derivation(DerivationStep),
-    AppliedSubstitution(AppliedSubstitutionStep),
 }
 
 /// The original constraint was simplified into smaller sets but euivalent
@@ -140,16 +133,6 @@ pub enum StepRule {
 pub struct DerivationStep {
     derivation_rule: DerivationRule,
     parent_cause_id: CauseID,
-}
-
-/// The constraint was applied with a substitution
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct AppliedSubstitutionStep {
-    /// The original constraint that was rewritten by the substitution.
-    original_cause_id: CauseID,
-
-    /// The causes of the bindings in the substitution that were applied to the
-    binding_cause_ids: Vec<CauseID>,
 }
 
 /// The constraints were generated from an existing constraint.
@@ -163,44 +146,112 @@ pub struct DerivedCause {
 pub enum Cause {
     Root(RootCause),
     Derived(DerivedCause),
-    /// A substitution chosen for an inference that no constraint determined,
-    /// such as a numeric literal's `int32` or an unconstrained effect row.
-    Default,
 }
 
 pub type CauseID = ID<Cause>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ResolvedEffectUnification {
-    pub(super) lesser: Interned<Ty>,
-    pub(super) greater: Interned<Ty>,
-    pub(super) source: EffectUnificationSource,
-    pub(super) span: RelativeSpan,
-    pub(super) related_sites: Vec<ResolvedEffectUnificationSite>,
-    pub(super) root_ids: FxHashSet<CauseID>,
+impl TyFoldable for RootCauseOrigin {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        match self {
+            Self::TraitRefCheck(check) => {
+                check.fold_with(folder, engine).await.map(Self::TraitRefCheck)
+            }
+            Self::PredicateObligation(predicate) => {
+                predicate.fold_with(folder, engine).await.map(Self::PredicateObligation)
+            }
+            Self::InstanceResolve { trait_ref, span } => trait_ref
+                .fold_with(folder, engine)
+                .await
+                .map(|trait_ref| Self::InstanceResolve { trait_ref, span: *span }),
+            Self::Subtype(origin) => origin.fold_with(folder, engine).await.map(Self::Subtype),
+            Self::EffectUnification(origin) => {
+                origin.fold_with(folder, engine).await.map(Self::EffectUnification)
+            }
+        }
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ResolvedEffectUnificationSite {
-    pub(super) effect_row: Interned<Ty>,
-    pub(super) source: EffectUnificationSource,
-    pub(super) span: RelativeSpan,
+impl TyFoldable for SubtypeConstraintOrigin {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        self.original_subtype.fold_with(folder, engine).await.map(|original_subtype| Self {
+            original_subtype,
+            source: self.source,
+            span: self.span,
+        })
+    }
 }
 
-pub(super) enum ResolvedRootCause {
-    TraitRefCheck(TraitRefCheck),
-    PredicateObligation(PredicateObligation),
-    InstanceResolve { trait_ref: rayc_type::trait_ref::TraitRef, span: RelativeSpan },
-    Subtype { source: SubtypeSource, span: RelativeSpan, subtype: TyRelate },
-    EffectUnification(ResolvedEffectUnification),
+impl TyFoldable for EffectUnificationOrigin {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        let rows = fold_pair(&self.lesser, &self.greater, folder, engine).await;
+        let source = self.source.fold_with(folder, engine).await;
+        if rows.is_none() && source.is_none() {
+            return None;
+        }
+
+        let (lesser, greater) = rows.unwrap_or_else(|| (self.lesser.clone(), self.greater.clone()));
+        Some(Self {
+            lesser,
+            greater,
+            source: source.unwrap_or_else(|| self.source.clone()),
+            span: self.span,
+        })
+    }
+}
+
+impl TyFoldable for EffectUnificationSource {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        match self {
+            Self::EffectSharing => None,
+            Self::EffectIntroduction { original_effect } => original_effect
+                .fold_with(folder, engine)
+                .await
+                .map(|original_effect| Self::EffectIntroduction { original_effect }),
+            Self::HandledEffect { handled } => handled
+                .fold_with(folder, engine)
+                .await
+                .map(|handled| Self::HandledEffect { handled }),
+        }
+    }
+}
+
+impl SubtypeConstraintOrigin {
+    pub(super) fn into_residual_subtype(self) -> ResidualSubtype {
+        ResidualSubtype::builder()
+            .source(self.source)
+            .span(self.span)
+            .subype(self.original_subtype)
+            .build()
+    }
+}
+
+impl EffectUnificationOrigin {
+    pub(super) fn into_incompatible_effect_rows(
+        self,
+        related_sites: Vec<EffectUnificationSite>,
+    ) -> IncompatibleEffectRows {
+        IncompatibleEffectRows::builder()
+            .primary_span(self.span)
+            .lesser(self.lesser)
+            .greater(self.greater)
+            .source(self.source)
+            .related_sites(related_sites)
+            .build()
+    }
+
+    /// The row this origin brings in at its own site, if any.
+    const fn introduced_row(&self) -> Option<&Interned<Ty>> {
+        match &self.source {
+            EffectUnificationSource::EffectIntroduction { original_effect } => {
+                Some(original_effect)
+            }
+            EffectUnificationSource::HandledEffect { handled } => Some(handled),
+            EffectUnificationSource::EffectSharing => None,
+        }
+    }
 }
 
 impl EffectUnificationSource {
-    /// Returns whether the source only requires the effects of something to be
-    /// a part of those of what contains it.
-    ///
-    /// A handled effect has to be visible in the coroutine's row, so it is not
-    /// one.
     pub(super) const fn relates_part_of_effect(&self) -> bool {
         match self {
             Self::EffectSharing | Self::EffectIntroduction { .. } => true,
@@ -228,29 +279,15 @@ impl Provenance {
         }))
     }
 
-    pub async fn apply_subst_with_causes(
-        &mut self,
+    /// `pending_constraint` under the substitution, if it changes; a rewrite
+    /// keeps the cause, as it doesn't change why the constraint exists.
+    pub async fn apply_subst(
+        &self,
         pending_constraint: &PendingConstraint,
         engine: &TrackedEngine,
     ) -> Option<PendingConstraint> {
         let constraint = pending_constraint.constraint().apply_subst(&self.subst, engine).await?;
-
-        let mut binding_cause_ids = pending_constraint
-            .interned_recursive_iter()
-            .filter_map(|x| x.as_inference())
-            .filter(|x| self.subst.has_inference_variable(x))
-            .map(|x| self.subst_causes.get(x).copied().unwrap())
-            .collect::<Vec<_>>();
-
-        // remove duplicates
-        binding_cause_ids.sort();
-        binding_cause_ids.dedup();
-
-        let cause_id =
-            self.insert_derived_cause(StepRule::AppliedSubstitution(AppliedSubstitutionStep {
-                original_cause_id: pending_constraint.cause_id(),
-                binding_cause_ids,
-            }));
+        let cause_id = pending_constraint.cause_id();
 
         Some(PendingConstraint::builder().constraint(constraint).cause_id(cause_id).build())
     }
@@ -259,44 +296,8 @@ impl Provenance {
         self.causes.insert(Cause::Derived(DerivedCause { rule }))
     }
 
-    pub async fn compose_subst(
-        &mut self,
-        subst: &Subst,
-        binding_cause: CauseID,
-        engine: &TrackedEngine,
-    ) {
-        for (existing_inference, existing_codo) in self.subst.inference_mappings() {
-            // if the codomain of the existing inference will be mapped by the
-            // new substitution, then the cause of the existing
-            // inference must be updated to reflect that it is now
-            // derived from both the existing cause and the new
-            // binding cause.
-            if existing_codo
-                .recursive_iter()
-                .filter_map(|x| x.as_inference())
-                .any(|x| subst.has_inference_variable(x))
-            {
-                let existing_cause_id =
-                    self.subst_causes.get(&existing_inference).copied().unwrap();
-
-                let new_cause_id = self.causes.insert(Cause::Derived(DerivedCause {
-                    rule: StepRule::AppliedSubstitution(AppliedSubstitutionStep {
-                        original_cause_id: existing_cause_id,
-                        binding_cause_ids: vec![binding_cause],
-                    }),
-                }));
-
-                self.subst_causes.insert(existing_inference, new_cause_id);
-            }
-        }
-
-        // register new inferences in the substitution with the cause of the
-        // binding that created them
-        for (new_inference, _) in subst.inference_mappings() {
-            self.subst_causes.entry(new_inference).or_insert(binding_cause);
-        }
-
-        // compose the substitutions, as usual
+    pub async fn compose_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
+        self.bound.extend(subst.inference_mappings().map(|(inference, _)| inference));
         self.subst.compose(subst, engine).await;
     }
 
@@ -307,223 +308,122 @@ impl Provenance {
                 Cause::Derived(derived_cause) => match &derived_cause.rule {
                     StepRule::InstanceResolved { parent_cause_id } => cause_id = *parent_cause_id,
                     StepRule::Derivation(step) => cause_id = step.parent_cause_id,
-                    StepRule::AppliedSubstitution(step) => {
-                        cause_id = step.original_cause_id;
-                    }
                 },
-                Cause::Default => {
-                    unreachable!("a default cannot be a constraint's primary cause")
-                }
             }
         }
     }
 
-    pub(super) fn instance_resolution_span(&self, cause_id: CauseID) -> RelativeSpan {
-        let root_cause_id = self.primary_root_cause_id(cause_id);
-        let Cause::Root(root) = &self.causes[root_cause_id] else {
-            unreachable!("the primary cause of instance resolution must be a root cause")
+    /// The origin of the root cause `cause_id` comes from.
+    fn primary_root_origin(&self, cause_id: CauseID) -> &RootCauseOrigin {
+        let Cause::Root(root) = &self.causes[self.primary_root_cause_id(cause_id)] else {
+            unreachable!("the primary root cause ID must identify a root cause")
         };
-        let RootCauseOrigin::InstanceResolve { span, .. } = &root.origin else {
+
+        &root.origin
+    }
+
+    /// Where the root cause of `cause_id` is written.
+    pub(super) fn root_span(&self, cause_id: CauseID) -> RelativeSpan {
+        match self.primary_root_origin(cause_id) {
+            RootCauseOrigin::TraitRefCheck(check) => check.span(),
+            RootCauseOrigin::PredicateObligation(predicate) => predicate.span(),
+            RootCauseOrigin::InstanceResolve { span, .. } => *span,
+            RootCauseOrigin::Subtype(origin) => origin.span,
+            RootCauseOrigin::EffectUnification(origin) => origin.span,
+        }
+    }
+
+    pub(super) fn instance_resolution_span(&self, cause_id: CauseID) -> RelativeSpan {
+        let RootCauseOrigin::InstanceResolve { span, .. } = self.primary_root_origin(cause_id)
+        else {
             unreachable!("an instance-resolution constraint must originate from instance search")
         };
         *span
     }
 
-    /// Traverses the cause graph to collect all the root causes that (including
-    /// binding causes)
-    fn collect_root_cause_ids(&self, cause_id: CauseID, roots: &mut FxHashSet<CauseID>) {
-        match &self.causes[cause_id] {
-            Cause::Root(_root) => {
-                roots.insert(cause_id);
-            }
-            Cause::Derived(derived_cause) => match &derived_cause.rule {
-                StepRule::InstanceResolved { parent_cause_id } => {
-                    self.collect_root_cause_ids(*parent_cause_id, roots);
-                }
-                StepRule::Derivation(step) => {
-                    self.collect_root_cause_ids(step.parent_cause_id, roots);
-                }
-                StepRule::AppliedSubstitution(step) => {
-                    self.collect_root_cause_ids(step.original_cause_id, roots);
-                    for binding_cause_id in &step.binding_cause_ids {
-                        self.collect_root_cause_ids(*binding_cause_id, roots);
-                    }
-                }
-            },
-            Cause::Default => {}
-        }
-    }
-
-    pub(super) fn root_cause_ids(&self, cause_id: CauseID) -> FxHashSet<CauseID> {
-        let mut root_ids = FxHashSet::default();
-        self.collect_root_cause_ids(cause_id, &mut root_ids);
-        root_ids
-    }
-
-    async fn effect_unification_sites(
+    /// Where the effects `carried_by` brought to the failure of
+    /// `primary_root_id` were introduced.
+    pub(super) async fn effect_sites(
         &self,
-        root_ids: &FxHashSet<CauseID>,
         primary_root_id: CauseID,
-        primary_span: RelativeSpan,
+        carried_by: impl IntoIterator<Item = CauseID>,
         solver: &Solver,
-    ) -> Vec<ResolvedEffectUnificationSite> {
+    ) -> Vec<EffectUnificationSite> {
+        let primary_span = self.root_span(primary_root_id);
         let mut sites = Vec::new();
 
-        for root_id in root_ids {
-            if *root_id == primary_root_id {
-                continue;
-            }
-
-            let Cause::Root(root) = &self.causes[*root_id] else {
-                continue;
-            };
-            let RootCauseOrigin::EffectUnification(origin) = &root.origin else {
+        for cause_id in carried_by {
+            let RootCauseOrigin::EffectUnification(origin) = self.primary_root_origin(cause_id)
+            else {
                 continue;
             };
             if origin.span == primary_span {
                 continue;
             }
 
-            match &origin.source {
-                EffectUnificationSource::EffectIntroduction { original_effect } => {
-                    sites.push(ResolvedEffectUnificationSite {
-                        effect_row: self.latest_type(original_effect, solver).await,
-                        source: self.latest_effect_source(&origin.source, solver).await,
-                        span: origin.span,
-                    });
-                }
-                EffectUnificationSource::HandledEffect { handled } => {
-                    sites.push(ResolvedEffectUnificationSite {
-                        effect_row: self.latest_type(handled, solver).await,
-                        source: self.latest_effect_source(&origin.source, solver).await,
-                        span: origin.span,
-                    });
-                }
-                EffectUnificationSource::EffectSharing => {}
-            }
+            let origin = self.latest(origin, solver).await;
+            let Some(effect_row) = origin.introduced_row().cloned() else {
+                continue;
+            };
+            sites.push((origin.span, origin.source, effect_row));
         }
 
-        sites.sort_by(|first, second| {
-            (&first.span, &first.source, &first.effect_row).cmp(&(
-                &second.span,
-                &second.source,
-                &second.effect_row,
-            ))
-        });
+        sites.sort();
         sites.dedup();
         sites
+            .into_iter()
+            .map(|(span, source, effect_row)| {
+                EffectUnificationSite::builder()
+                    .effect_row(effect_row)
+                    .source(source)
+                    .span(span)
+                    .build()
+            })
+            .collect()
     }
 
-    async fn latest_type(&self, ty: &Interned<Ty>, solver: &Solver) -> Interned<Ty> {
-        let ty = ty.apply_subst_or_clone(&self.subst, solver.engine()).await;
-        solver.normalize(&ty).await
+    /// `value` under the substitution so far, normalized.
+    pub(super) async fn latest<T>(&self, value: &T, solver: &Solver) -> T
+    where
+        T: Substitutable + Clone + PartialEq + Send + Sync,
+    {
+        let value = value.apply_subst_or_clone(&self.subst, solver.engine()).await;
+        solver.normalize(&value).await
     }
 
-    async fn latest_effect_source(
-        &self,
-        source: &EffectUnificationSource,
-        solver: &Solver,
-    ) -> EffectUnificationSource {
-        match source {
-            EffectUnificationSource::EffectIntroduction { original_effect } => {
-                EffectUnificationSource::EffectIntroduction {
-                    original_effect: self.latest_type(original_effect, solver).await,
-                }
-            }
-            EffectUnificationSource::EffectSharing => EffectUnificationSource::EffectSharing,
-            EffectUnificationSource::HandledEffect { handled } => {
-                EffectUnificationSource::HandledEffect {
-                    handled: self.latest_type(handled, solver).await,
-                }
-            }
-        }
-    }
-
-    pub(super) async fn resolved_root_cause(
+    /// The root cause of `primary_root_id`, with its types up to date.
+    pub(super) async fn latest_root_origin(
         &self,
         primary_root_id: CauseID,
-        root_ids: &FxHashSet<CauseID>,
         solver: &Solver,
-    ) -> ResolvedRootCause {
-        let engine = solver.engine();
-        let Cause::Root(root) = &self.causes[primary_root_id] else {
-            unreachable!("the primary root cause ID must identify a root cause")
-        };
-
-        match &root.origin {
-            RootCauseOrigin::TraitRefCheck(check) => ResolvedRootCause::TraitRefCheck(
-                check.apply_subst_or_clone(&self.subst, engine).await,
-            ),
-            RootCauseOrigin::PredicateObligation(predicate) => {
-                ResolvedRootCause::PredicateObligation(
-                    predicate.apply_subst_or_clone(&self.subst, engine).await,
-                )
-            }
-            RootCauseOrigin::InstanceResolve { trait_ref, span } => {
-                ResolvedRootCause::InstanceResolve {
-                    trait_ref: solver
-                        .normalize(&trait_ref.apply_subst_or_clone(&self.subst, engine).await)
-                        .await,
-                    span: *span,
-                }
-            }
-            RootCauseOrigin::Subtype(origin) => ResolvedRootCause::Subtype {
-                source: origin.source,
-                span: origin.span,
-                // Display both sides after reduction with the enclosing givens, while
-                // preserving the original constraint and span in the provenance graph.
-                subtype: TyRelate::new(
-                    self.latest_type(origin.original_subtype.lesser(), solver).await,
-                    self.latest_type(origin.original_subtype.greater(), solver).await,
-                    origin.original_subtype.variance(),
-                ),
-            },
-            RootCauseOrigin::EffectUnification(origin) => {
-                ResolvedRootCause::EffectUnification(ResolvedEffectUnification {
-                    lesser: self.latest_type(&origin.lesser, solver).await,
-                    greater: self.latest_type(&origin.greater, solver).await,
-                    source: self.latest_effect_source(&origin.source, solver).await,
-                    span: origin.span,
-                    related_sites: self
-                        .effect_unification_sites(root_ids, primary_root_id, origin.span, solver)
-                        .await,
-                    root_ids: root_ids.clone(),
-                })
-            }
-        }
+    ) -> RootCauseOrigin {
+        self.latest(self.primary_root_origin(primary_root_id), solver).await
     }
 
+    /// Returns whether any inference was defaulted.
     pub(super) async fn default_unbound_inferences(
         &mut self,
         inferences: impl IntoIterator<Item = Inference>,
         default: &Interned<Ty>,
         solver: &Solver,
-    ) {
+    ) -> bool {
         let engine = solver.engine();
-        // A constrained inference can be unified with another inference through
-        // a fresh variable. Follow those aliases so the unresolved
-        // representative receives the default rather than only
-        // considering the original variable.
+
         let mut defaults = Subst::default();
         for inference in inferences {
             // can we do this without interning?
-            let latest = self.latest_type(&engine.intern(Ty::Inference(inference)), solver).await;
+            let latest = self.latest(&engine.intern(Ty::Inference(inference)), solver).await;
 
             if let Ty::Inference(infer) = &*latest {
                 defaults.insert(*infer, default.clone());
             }
         }
 
-        self.insert_defaults(&defaults, engine).await;
+        let defaulted = !defaults.is_empty();
+        self.compose_subst(&defaults, engine).await;
+        defaulted
     }
 
-    /// Binds every effect row in `effect_rows` that is still unbound, other
-    /// than `excluded`, to the empty row. Returns whether any row was
-    /// defaulted.
-    ///
-    /// `effect_rows` must contain every effect row of the definition, so that
-    /// open tails such as the `?t` of an effect bound to `Identity + ?t` are
-    /// defaulted directly rather than found through other bindings.
     pub(super) async fn default_unbound_effect_rows(
         &mut self,
         effect_rows: impl IntoIterator<Item = Inference>,
@@ -531,27 +431,20 @@ impl Provenance {
         engine: &TrackedEngine,
     ) -> bool {
         let empty = Ty::new_effect_row([], None, engine);
-        let empty2 = Ty::new_row_of_kind(TyKind::EffectRow2, [], None, engine).await;
 
-        // The substitution is idempotent, so a row is unbound exactly when it
-        // is not in its domain. A row aliased to another one is bound, and
-        // receives the default through that row.
         let mut defaults = Subst::default();
         for effect_row in effect_rows {
             if self.subst.get(&effect_row).is_some() {
                 continue;
             }
 
-            // `EffectRow2` rows aren't checked, so no diagnostic needs them open
-            if effect_row.kind() == TyKind::EffectRow2 {
-                defaults.insert(effect_row, empty2.clone());
-            } else if !excluded.contains(&effect_row) {
+            if !excluded.contains(&effect_row) {
                 defaults.insert(effect_row, empty.clone());
             }
         }
 
         let defaulted = defaults.inference_mappings().next().is_some();
-        self.insert_defaults(&defaults, engine).await;
+        self.compose_subst(&defaults, engine).await;
         defaulted
     }
 
@@ -567,31 +460,10 @@ impl Provenance {
             let latest = pending.constraint().apply_subst(&self.subst, engine).await;
             let constraint = latest.as_ref().unwrap_or_else(|| pending.constraint());
 
-            // if it's a pair of inference variables waiting to be unified but
-            // blocked because of lifetime generalization, we'll not
-            // inlude them in the exclusion set. This is because the
-            // empty effect row need no lifetime generalization.
-            if constraint.waiting_variable_pair().is_some() {
-                continue;
-            }
-
             inferences
                 .extend(constraint.interned_recursive_iter().filter_map(|ty| ty.as_inference()));
         }
         inferences
-    }
-
-    async fn insert_defaults(&mut self, defaults: &Subst, engine: &TrackedEngine) {
-        // Defaults are not attributable to a source constraint, but provenance
-        // still needs an entry for every substituted inference when
-        // retrying residuals.
-        if defaults.inference_mappings().next().is_some() {
-            let default_cause = self.causes.insert(Cause::Default);
-            for (inference, _) in defaults.inference_mappings() {
-                self.subst_causes.entry(inference).or_insert(default_cause);
-            }
-        }
-        self.subst.compose(defaults, engine).await;
     }
 
     pub(super) fn into_subst(self) -> Subst { self.subst }
@@ -601,13 +473,8 @@ impl Provenance {
         &self,
         cause_id: CauseID,
     ) -> &PredicateObligation {
-        let root_cause_id = self.primary_root_cause_id(cause_id);
-
-        let Cause::Root(root) = &self.causes[root_cause_id] else {
-            unreachable!("the primary cause of a predicate obligation must be a root cause")
-        };
-
-        let RootCauseOrigin::PredicateObligation(predicate) = &root.origin else {
+        let RootCauseOrigin::PredicateObligation(predicate) = self.primary_root_origin(cause_id)
+        else {
             panic!("the primary cause of a predicate obligation must be a predicate obligation")
         };
 
@@ -617,7 +484,7 @@ impl Provenance {
 
 impl ConstraintSolver {
     pub async fn latest_type(&self, ty: &Interned<Ty>) -> Interned<Ty> {
-        self.provenance.latest_type(ty, &self.solver).await
+        self.provenance.latest(ty, &self.solver).await
     }
 }
 

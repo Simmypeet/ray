@@ -44,21 +44,15 @@ pub enum Constraint {
 }
 
 impl Constraint {
-    /// Returns the invariant version of this constraint when it is a
-    /// non-invariant relation between two inference variables, which waits
-    /// for one of them to be bound.
-    pub(super) fn waiting_variable_pair(&self) -> Option<TyRelate> {
+    /// Whether retrying this constraint may bind a variable it mentions. A
+    /// goal waiting on a variable never binds it.
+    pub(super) const fn may_bind_when_retried(&self) -> bool {
         match self {
-            Self::TyRelate(relate) | Self::FunctionRowRelate(relate) => {
-                let is_variable_pair = relate.lesser().as_inference().is_some()
-                    && relate.greater().as_inference().is_some();
-                (is_variable_pair && relate.variance() != Variance::Invariant).then(|| {
-                    TyRelate::new_invariant(relate.lesser().clone(), relate.greater().clone())
-                })
-            }
-            Self::InstanceTraitRef(_) | Self::MarkerPredicate(_) | Self::InstanceResolve { .. } => {
-                None
-            }
+            Self::InstanceResolve { .. }
+            | Self::TyRelate(_)
+            | Self::FunctionRowRelate(_)
+            | Self::InstanceTraitRef(_) => true,
+            Self::MarkerPredicate(_) => false,
         }
     }
 
