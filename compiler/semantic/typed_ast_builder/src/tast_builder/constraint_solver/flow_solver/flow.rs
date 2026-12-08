@@ -1,169 +1,308 @@
+use qbice::storage::intern::Interned;
+use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::Solver;
-use rayc_type::ty::{
-    effect_row::{Comparison, Coverage, EffectRow2, EntryView, ErasedLabel, Generator, Guard},
-    inference::Inference,
+use rayc_type::{
+    refined::LifetimeErasable,
+    ty::{
+        Ty, TyKind,
+        effect_row::{
+            Comparison, Coverage, EffectLabel, EffectRow2, EntryView, ErasedLabel, Generator,
+        },
+        inference::Inference,
+    },
 };
 
-use crate::tast_builder::constraint_solver::flow_solver::{Flow, FlowingRow};
+use crate::tast_builder::constraint_solver::{
+    flow_solver::{FlowConstraint, LowStore, Term, WaitingFlow, row::FlowRow},
+    provenance::{CauseID, Provenance},
+};
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Decision<'a> {
-    NotAllowed,
-    Settled,
-    Append(EntryView<'a>, Inference),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FlowStatus {
+    /// Holds for now; looks again when a row it reads grows.
+    Hold,
+
+    /// Can't decide an entry yet, so its greater row may still grow.
+    Wait,
+
+    /// Decided for good.
+    Done,
 }
 
-pub enum FlowStatus {
-    Stuck,
-    Hold,
+/// What happens to one entry of the lesser row.
+enum Decision {
+    Settled,
+    Unsettled,
+
+    /// The entry goes to the low of the greater row's variable.
+    Place(Inference, EntryView<'static>),
+
+    /// The greater row can't have the entry.
+    NotAllowed,
+}
+
+pub(super) struct StepOutcome {
+    pub(super) growths: Vec<(Inference, EntryView<'static>)>,
+
+    /// The entries with nowhere to go.
+    pub(super) not_allowed: Vec<Generator>,
+}
+
+/// The labels a flow takes its lesser row past, innermost first.
+#[derive(Debug)]
+struct Handlers {
+    labels: Vec<Interned<EffectLabel>>,
+    erased: Vec<ErasedLabel>,
+}
+
+impl Handlers {
+    /// `labels` under the latest substitution.
+    async fn new(
+        labels: &[Interned<EffectLabel>],
+        provenance: &Provenance,
+        solver: &Solver,
+    ) -> Self {
+        let mut latest = Vec::with_capacity(labels.len());
+        let mut erased = Vec::with_capacity(labels.len());
+        for label in labels {
+            let label = provenance.latest(label, solver).await;
+            erased.push((*label).erase_lifetime(solver.engine()).await);
+            latest.push(label);
+        }
+
+        Self { labels: latest, erased }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Flow {
+    cause_id: CauseID,
+    lesser: FlowRow,
+    greater: FlowRow,
+    handlers: Handlers,
+
+    /// Entries of the lesser row whose decision stands.
+    settled: FxHashSet<EntryView<'static>>,
+
+    status: FlowStatus,
+
+    /// A substitution may have changed the rows as written.
+    stale: bool,
 }
 
 impl Flow {
-    pub(super) async fn flow(
+    /// `constraint` under the latest substitution, with the lows so far.
+    pub(super) async fn new(
+        constraint: FlowConstraint,
+        cause_id: CauseID,
+        provenance: &Provenance,
+        solver: &Solver,
+        lows: &LowStore,
+    ) -> Self {
+        let FlowConstraint { lesser, handlers, greater } = constraint;
+        Self {
+            cause_id,
+            lesser: FlowRow::new(&lesser, provenance, solver, lows).await,
+            greater: FlowRow::new(&greater, provenance, solver, lows).await,
+            handlers: Handlers::new(&handlers, provenance, solver).await,
+            settled: FxHashSet::default(),
+
+            // nothing is decided before its first step
+            status: FlowStatus::Wait,
+            stale: false,
+        }
+    }
+
+    pub(super) const fn cause_id(&self) -> CauseID { self.cause_id }
+
+    pub(super) const fn status(&self) -> FlowStatus { self.status }
+
+    pub(super) const fn is_stale(&self) -> bool { self.stale }
+
+    pub(super) fn mark_stale(&mut self) {
+        if self.status != FlowStatus::Done {
+            self.stale = true;
+        }
+    }
+
+    /// Takes the flow out of solving, as it's reported.
+    pub(super) fn retire(&mut self) -> WaitingFlow {
+        self.status = FlowStatus::Done;
+        WaitingFlow {
+            cause_id: self.cause_id,
+            lesser: self.lesser.present().clone(),
+            handlers: self.handlers.labels.clone(),
+            greater: self.greater.current().clone(),
+        }
+    }
+
+    /// The row variables of the lesser row.
+    pub(super) fn sources(&self) -> impl Iterator<Item = Inference> + '_ { self.lesser.variables() }
+
+    /// The row variables of the greater row.
+    pub(super) fn sinks(&self) -> impl Iterator<Item = Inference> + '_ { self.greater.variables() }
+
+    pub(super) fn buffer(&mut self, var: Inference, terms: &[Term]) -> bool {
+        let lesser = self.lesser.buffer(var, terms);
+        let greater = self.greater.buffer(var, terms);
+        lesser || greater
+    }
+
+    /// Rebuilds the rows and handlers under the latest substitution.
+    pub(super) async fn refresh(
         &mut self,
-        solver: &mut Solver,
-    ) -> (FlowStatus, Vec<(EntryView<'static>, Inference)>) {
-        self.lesser.flush(solver).await;
-        self.greater.flush(solver).await;
+        provenance: &Provenance,
+        solver: &Solver,
+        lows: &LowStore,
+    ) {
+        self.lesser = FlowRow::new(self.lesser.current(), provenance, solver, lows).await;
+        self.greater = FlowRow::new(self.greater.current(), provenance, solver, lows).await;
+        self.handlers = Handlers::new(&self.handlers.labels, provenance, solver).await;
+        self.stale = false;
+    }
 
-        // in our first version, we'll simply skip any flow if the greater
-        // contains any inference variable for simplicity.
-        if !self.greater.is_stable()
-            || self.handles.iter().any(|x| x.contains_non_lifetime_inference())
-        {
-            return (FlowStatus::Stuck, Vec::new());
-        }
-
-        let mut found_stuck = false;
-        let mut add = Vec::new();
-
-        for entry in EffectRow2::view_of(self.lesser.present()) {
-            if entry.contains_non_lifetime_inference() {
-                found_stuck = true;
-                continue;
-            }
-
-            // this entry has already been settled, so we don't need to flow it
-            // again.
-            if self.settled.contains(&entry) || self.not_allowed.contains(&entry) {
-                continue;
-            }
-
-            match Self::flow_through_handler(
-                entry.clone(),
-                &self.handles,
-                &self.greater,
-                solver.engine(),
+    /// The inference variables the flow mentions, lifetimes aside.
+    pub(super) fn inference_variables(&self) -> impl Iterator<Item = Inference> + '_ {
+        Ty::interned_recursive_iter(self.lesser.current())
+            .chain(Ty::interned_recursive_iter(self.greater.current()))
+            .chain(
+                self.handlers
+                    .labels
+                    .iter()
+                    .flat_map(|label| label.arguments().interned_iter())
+                    .flat_map(Ty::interned_recursive_iter),
             )
-            .await
-            {
-                Decision::NotAllowed => {
-                    self.not_allowed.insert(entry.into_owned_entry_view());
-                }
-
-                Decision::Settled => {
-                    self.settled.insert(entry.into_owned_entry_view());
-                }
-
-                Decision::Append(entry_view, inference) => {
-                    add.push((entry_view.into_owned_entry_view(), inference));
-                }
-            }
-        }
-
-        (if found_stuck { FlowStatus::Stuck } else { FlowStatus::Hold }, add)
+            .filter_map(|ty| ty.as_inference().copied())
+            .filter(|inference| inference.kind() != TyKind::Lifetime)
     }
 
-    async fn flow_through_handler<'a>(
-        mut lesser_entry: EntryView<'a>,
-        handlers: &[ErasedLabel],
-        greater: &FlowingRow,
-        engine: &TrackedEngine,
-    ) -> Decision<'a> {
-        'next_exlusion: for flow_exclusion in handlers {
-            for lesser_exclusion in lesser_entry.exclusions() {
-                match flow_exclusion.compare(lesser_exclusion, engine).await {
-                    Comparison::Apart | Comparison::Blocked => {}
+    pub(super) async fn step(&mut self, engine: &TrackedEngine) -> StepOutcome {
+        self.lesser.flush(engine).await;
+        self.greater.flush(engine).await;
 
-                    Comparison::SameShape => continue 'next_exlusion,
+        let mut outcome = StepOutcome { growths: Vec::new(), not_allowed: Vec::new() };
 
-                    // inference can change the outcome, wait fo it
-                    Comparison::WaitForInference => panic!("flexible term isn't allowed here"),
-                }
-            }
+        // the first version decides nothing until the greater row and the
+        // handlers are known
+        let handlers_undecided =
+            self.handlers.erased.iter().any(|handler| handler.contains_non_lifetime_inference());
 
-            match lesser_entry.generator() {
-                Generator::Label(effect_label) => {
-                    match effect_label.compare(flow_exclusion, engine).await {
-                        // don't bother adding the exclusion
-                        Comparison::Apart => {}
-                        Comparison::Blocked => {
-                            lesser_entry.add_exclusion_without_deciding(flow_exclusion.clone());
-                        }
-                        Comparison::SameShape => return Decision::Settled,
-                        Comparison::WaitForInference => panic!("flexible term isn't allowed here"),
-                    }
-                }
-
-                Generator::Atom(_) => {
-                    lesser_entry.add_exclusion_without_deciding(flow_exclusion.clone());
-                }
-            }
+        if handlers_undecided || self.greater.is_undecided() {
+            self.status = FlowStatus::Wait;
+            return outcome;
         }
 
-        Self::flow_into_greater_after_handlers(lesser_entry, greater, engine).await
-    }
+        let entries = EffectRow2::view_of(self.lesser.present())
+            .filter(|entry| !self.settled.contains(entry))
+            .map(EntryView::into_owned_entry_view)
+            .collect::<Vec<_>>();
 
-    async fn flow_into_greater_after_handlers<'a>(
-        lesser_entry: EntryView<'a>,
-        greater: &FlowingRow,
-        engine: &TrackedEngine,
-    ) -> Decision<'a> {
-        let coverage = lesser_entry.is_covered_by(greater.present(), engine).await;
-
-        match coverage {
-            // once settled, the greater row can only grow
-            Coverage::Covered(_) => Decision::Settled,
-
-            Coverage::NotCovered => match greater.sole_infer_variable() {
-                Some((v, guard)) => {
-                    if Self::guard_may_be_in(&guard, &lesser_entry, engine).await {
-                        Decision::NotAllowed
-                    } else {
-                        Decision::Append(lesser_entry, v)
-                    }
-                }
-
-                None => Decision::NotAllowed,
-            },
-        }
-    }
-
-    async fn guard_may_be_in(
-        guard: &Guard,
-        lesser_entry: &EntryView<'_>,
-        engine: &TrackedEngine,
-    ) -> bool {
-        for exclusion in guard.exclusions() {
-            if lesser_entry.has_exclusion_in_guard(exclusion) {
+        let mut unsettled = false;
+        for entry in entries {
+            if entry.contains_non_lifetime_inference() {
+                unsettled = true;
                 continue;
             }
 
-            match lesser_entry.generator() {
-                Generator::Label(label) => match label.compare(exclusion, engine).await {
-                    Comparison::Apart => {}
+            match self.through_handlers(entry.clone(), engine).await {
+                Decision::Settled => {}
+                Decision::Unsettled => {
+                    unsettled = true;
+                    continue;
+                }
+                Decision::Place(var, rest) => outcome.growths.push((var, rest)),
+                Decision::NotAllowed => {
+                    // a row with an error was reported where the error is
+                    if !entry.contains_error() {
+                        outcome.not_allowed.push(entry.generator().clone());
+                    }
+                }
+            }
 
-                    // may have
-                    Comparison::Blocked | Comparison::SameShape => return true,
+            self.settled.insert(entry);
+        }
 
-                    Comparison::WaitForInference => panic!("flexible term isn't allowed here"),
-                },
+        let flowing =
+            self.lesser.variables().next().is_some() || self.greater.variables().next().is_some();
 
-                Generator::Atom(_) => return true,
+        self.status = if unsettled {
+            FlowStatus::Wait
+        } else if flowing {
+            FlowStatus::Hold
+        } else {
+            FlowStatus::Done
+        };
+
+        outcome
+    }
+
+    /// Takes `entry` past the handlers, then into the greater row.
+    async fn through_handlers(
+        &self,
+        mut entry: EntryView<'static>,
+        engine: &TrackedEngine,
+    ) -> Decision {
+        for handler in &self.handlers.erased {
+            if entry.has_exclusion_in_guard(handler) {
+                continue;
+            }
+
+            if let Generator::Label(label) = entry.generator() {
+                match label.compare(handler, engine).await {
+                    Comparison::SameShape => return Decision::Settled,
+                    Comparison::Apart => continue,
+                    Comparison::Blocked => {}
+                    Comparison::WaitForInference => return Decision::Unsettled,
+                }
+            }
+
+            // the handler takes its part, the rest goes on
+            entry.add_exclusion_without_deciding(handler.clone());
+        }
+
+        match entry.is_covered_by(self.greater.present(), engine).await {
+            Coverage::Covered(_) => Decision::Settled,
+            Coverage::NotCovered => self.place(entry, engine).await,
+        }
+    }
+
+    /// Puts `entry`, which the greater row doesn't cover, into its row
+    /// variable.
+    async fn place(&self, rest: EntryView<'static>, engine: &TrackedEngine) -> Decision {
+        let mut variables = self.greater.variables();
+        let var = match (variables.next(), variables.next()) {
+            (None, _) => return Decision::NotAllowed,
+            (Some(var), None) => var,
+
+            // either variable could take it: no least row
+            (Some(_), Some(_)) => return Decision::Unsettled,
+        };
+
+        // `var - guard` can't hold what its guard excludes
+        for guard in self.greater.guards_of(var) {
+            let mut fits = true;
+            for excluded in guard.exclusions() {
+                fits &= !may_have(&rest, excluded, engine).await;
+            }
+
+            if fits {
+                return Decision::Place(var, rest);
             }
         }
 
-        false
+        Decision::NotAllowed
+    }
+}
+
+/// Whether `entry` may have `label`.
+async fn may_have(entry: &EntryView<'_>, label: &ErasedLabel, engine: &TrackedEngine) -> bool {
+    if entry.has_exclusion_in_guard(label) {
+        return false;
+    }
+
+    match entry.generator() {
+        Generator::Label(own) => own.compare(label, engine).await != Comparison::Apart,
+        Generator::Atom(_) => true,
     }
 }
