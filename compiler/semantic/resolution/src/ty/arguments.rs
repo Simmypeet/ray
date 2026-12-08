@@ -96,7 +96,7 @@ impl Resolver<'_> {
         for kind in expected {
             expected_len += 1;
 
-            let ty = self.new_inference_type(env, kind, identifier.span()).unwrap_or_else(|| {
+            let ty = self.new_inference_type(kind, identifier.span()).unwrap_or_else(|| {
                 errored = true;
                 env.new_error_type(kind)
             });

@@ -9,13 +9,14 @@ use rayc_type::{
 
 /// Generates inference variables while resolving source syntax.
 pub trait GenInferWithSpan: Send + Sync {
-    /// Generates an ordinary inference variable at the supplied source span.
+    /// Generates the type an omitted argument at the supplied source span is
+    /// inferred as.
     fn gen_infer(
         &mut self,
         kind: TyKind,
         constraint: InferenceConstraint,
         span: RelativeSpan,
-    ) -> Inference;
+    ) -> Interned<Ty>;
 
     /// Generates a dictionary inference for an omitted given argument.
     fn gen_instance_infer(
@@ -34,7 +35,7 @@ pub trait GenInferWithSpan: Send + Sync {
     );
 
     /// Generates an unconstrained effect-row inference at the supplied span.
-    fn gen_effect_row_infer(&mut self, span: RelativeSpan) -> Inference {
+    fn gen_effect_row_infer(&mut self, span: RelativeSpan) -> Interned<Ty> {
         self.gen_infer(TyKind::EffectRow, InferenceConstraint::Any, span)
     }
 }

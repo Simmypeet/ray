@@ -56,6 +56,11 @@ impl Guard {
     pub fn insert(&mut self, label: ErasedLabel) -> bool { self.0.insert(label) }
 
     pub fn retain(&mut self, keep: impl FnMut(&ErasedLabel) -> bool) { self.0.retain(keep); }
+
+    #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.0.iter().any(|label| label.contains_non_lifetime_inference())
+    }
 }
 
 impl FromIterator<ErasedLabel> for Guard {

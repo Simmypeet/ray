@@ -217,6 +217,14 @@ impl LabelOrType {
             Self::Type(_) => None,
         }
     }
+
+    #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        match self {
+            Self::Label(label) => label.contains_non_lifetime_inference(),
+            Self::Type(ty) => ty.contains_non_lifetime_inference(),
+        }
+    }
 }
 
 /// A normalized effect row, with its entries grouped into [`Family`]s.

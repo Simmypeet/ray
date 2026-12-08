@@ -333,6 +333,9 @@ impl TraitRefCheck {
     pub const fn constraint(&self) -> &InstanceTraitRef { &self.constraint }
 
     #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
+
+    #[must_use]
     pub fn into_constraint(self) -> InstanceTraitRef { self.constraint }
 }
 

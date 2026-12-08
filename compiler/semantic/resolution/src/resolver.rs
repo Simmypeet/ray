@@ -161,16 +161,11 @@ impl Resolver<'_> {
 
     pub(crate) fn new_inference_type(
         &mut self,
-        env: &Environment<'_>,
         kind: TyKind,
         span: RelativeSpan,
     ) -> Option<Interned<Ty>> {
         let infer_gen = self.infer_gen.as_deref_mut()?;
-        Some(env.engine().intern(Ty::Inference(infer_gen.gen_infer(
-            kind,
-            InferenceConstraint::Any,
-            span,
-        ))))
+        Some(infer_gen.gen_infer(kind, InferenceConstraint::Any, span))
     }
 
     pub(crate) fn new_instance_inference_type(
