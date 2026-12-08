@@ -233,7 +233,7 @@ impl TAstBuilder {
         );
 
         let flow = FlowConstraint::new(lesser, handlers, greater);
-        self.constraint_solver.flow_solver.add(flow, cause_id);
+        self.constraint_solver.flow_solver.add_flow(flow, cause_id);
     }
 
     /// Bounds the ambient effect from below by the empty row, so that it

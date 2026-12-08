@@ -12,6 +12,7 @@ use rayc_type::{
 use rayc_typed_ast::capture_plan::CopyOracle;
 
 use crate::tast_builder::constraint_solver::{
+    flow_solver::FlowSolver,
     inference_generator::RecordingInferenceGenerator,
     provenance::{CauseID, Provenance},
     solve::ConstraintSet,
@@ -39,6 +40,8 @@ pub struct ConstraintSolver {
     /// Whether the constraints reached the fixed point that defaulting effect
     /// rows starts from, after which no closed row is opened to be bound.
     effect_rows_settled: bool,
+
+    flow_solver: FlowSolver,
 }
 
 /// Answers `Copy` queries under the substitution solved so far.
@@ -67,6 +70,7 @@ impl ConstraintSolver {
             provenance: Provenance::new(),
             constraint_set: ConstraintSet::new(),
             effect_rows_settled: false,
+            flow_solver: FlowSolver::default(),
             solver: Solver::builder()
                 .engine(engine)
                 .site(site)

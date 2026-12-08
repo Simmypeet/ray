@@ -15,16 +15,10 @@ use crate::diagnostic::{Diagnostic, TypeAnnotationRequired, TypeAnnotationSubjec
 
 /// Reports every type that the constraints left undetermined, once the
 /// solved substitution has been applied to `function_map`.
-///
-/// Each undetermined type is reported once, at the first site that mentions
-/// it. Instantiation sites are visited first, since they name the type
-/// parameter that is left undetermined, e.g. `a` in `def make[a]() -> int32`.
-/// Name bindings follow, such as a closure parameter that no call determines,
-/// and the remaining expressions are visited last.
 pub(super) async fn type_annotation_required_diagnostics(
     function_map: &TypedFunctionMap,
     engine: &TrackedEngine,
-) -> Vec<Diagnostic> {
+) -> (Vec<Diagnostic>, FxHashSet<Inference>) {
     let mut reported = FxHashSet::default();
     let mut diagnostics = Vec::new();
 
@@ -82,7 +76,7 @@ pub(super) async fn type_annotation_required_diagnostics(
         }
     }
 
-    diagnostics
+    (diagnostics, reported)
 }
 
 /// The substitution instantiating the type parameters of the symbol that
