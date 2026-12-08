@@ -183,7 +183,6 @@ impl Flow {
         }
     }
 
-    /// The inference variables the flow mentions, lifetimes aside.
     pub(super) fn inference_variables(&self) -> impl Iterator<Item = Inference> + '_ {
         Ty::interned_recursive_iter(self.lesser.current())
             .chain(Ty::interned_recursive_iter(self.greater.current()))
@@ -195,7 +194,7 @@ impl Flow {
                     .flat_map(Ty::interned_recursive_iter),
             )
             .filter_map(|ty| ty.as_inference().copied())
-            .filter(|inference| inference.kind() != TyKind::Lifetime)
+            .filter(|inf| inf.kind() != TyKind::Lifetime)
     }
 
     pub(super) async fn step(&mut self, engine: &TrackedEngine) -> StepOutcome {
