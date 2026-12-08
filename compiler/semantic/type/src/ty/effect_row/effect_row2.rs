@@ -132,6 +132,12 @@ pub enum Generator {
 }
 
 impl Generator {
+    #[must_use]
+    pub fn as_inference_variable(&self) -> Option<Inference> {
+        let Self::Atom(atom) = self else { return None };
+        atom.as_ty().as_inference().copied()
+    }
+
     pub fn interned_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
         let (label, atom) = match self {
             Self::Label(label) => (Some(label), None),
@@ -362,6 +368,12 @@ pub struct EntryView<'a> {
 
 impl EntryView<'_> {
     #[must_use]
+    pub fn contains_error(&self) -> bool {
+        self.generator().iter().any(Ty::contains_error)
+            || self.guard.exclusions().any(|x| x.contains_error())
+    }
+
+    #[must_use]
     pub fn exclusions(&self) -> impl IntoIterator<Item = &ErasedLabel> { self.guard.exclusions() }
 
     #[must_use]
@@ -393,6 +405,12 @@ impl EntryView<'_> {
 
     #[must_use]
     pub fn into_guard(self) -> Guard { self.guard.into_owned() }
+
+    /// This entry as a term of [`EffectRow2::new_effect_row`].
+    #[must_use]
+    pub fn into_term(self) -> (LabelOrType, Guard) {
+        (self.generator.into_owned().into_label_or_type(), self.guard.into_owned())
+    }
 }
 
 pub enum LoneAtomOrEffectRow<'a> {

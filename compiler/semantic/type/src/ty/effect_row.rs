@@ -59,6 +59,9 @@ impl EffectLabel {
         Self { effect_symbol_id, args }
     }
 
+    #[must_use]
+    pub fn contains_error(&self) -> bool { self.args.contains_error() }
+
     /// Returns the label of the effect `effect_symbol_id` instantiated with
     /// `substitution`.
     pub async fn instantiated(

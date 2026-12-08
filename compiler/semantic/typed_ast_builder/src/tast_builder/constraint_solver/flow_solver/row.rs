@@ -4,7 +4,7 @@ use rayc_qbice::TrackedEngine;
 use rayc_solver::Solver;
 use rayc_type::ty::{
     Ty,
-    effect_row::{EffectRow2, EntryView, ErasedLabel, Generator, Guard},
+    effect_row::{EffectRow2, EntryView, Guard},
     inference::Inference,
 };
 
@@ -104,22 +104,6 @@ impl FlowRow {
                 entry.contains_non_lifetime_inference()
             }
         })
-    }
-
-    /// The labels `present` has outright, with no guard.
-    pub(super) async fn outright_labels(&self, engine: &TrackedEngine) -> Vec<ErasedLabel> {
-        let mut labels = Vec::new();
-        for entry in EffectRow2::view_of(&self.present) {
-            if let Generator::Label(label) = entry.generator()
-                && entry.exclusions().into_iter().next().is_none()
-            {
-                labels.push(
-                    rayc_type::refined::LifetimeErasable::erase_lifetime(label, engine).await,
-                );
-            }
-        }
-
-        labels
     }
 }
 
