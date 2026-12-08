@@ -7,6 +7,7 @@ use rayc_type::{
     ty::{
         InferenceConstraint, Ty, TyKind,
         inference::{GenInfer, Inference},
+        lifetime::Lifetime,
     },
     variance::Variance,
 };
@@ -41,8 +42,14 @@ impl GenInferWithSpan for ResolutionInference<'_> {
         kind: TyKind,
         constraint: InferenceConstraint,
         _span: RelativeSpan,
-    ) -> Inference {
-        self.solver.gen_infer(kind, constraint)
+    ) -> Interned<Ty> {
+        // the borrow checker re-infers lifetimes
+        if kind == TyKind::Lifetime {
+            return Ty::new_lifetime(Lifetime::Erased, self.solver.solver.engine());
+        }
+
+        let inference = self.solver.gen_infer(kind, constraint);
+        self.solver.solver.engine().intern(Ty::Inference(inference))
     }
 
     fn gen_instance_infer(
