@@ -11,7 +11,7 @@ use rayc_type::{
 use super::{
     DerivationRule, DerivedConstraint, Error, Step, TyRelatingSide, VariableKind, can_bind,
 };
-use crate::solver::{Solver, TyRelatingEnvironment};
+use crate::solver::{LifetimeMode, Solver, TyRelatingEnvironment};
 
 impl Solver {
     /// Binds a polymorphic variable directly, which only (invariant) top-level
@@ -111,17 +111,19 @@ impl Solver {
 
         // Bind the variable, generalizing `ty` first in a non-invariant
         // relation. Generalization also runs the occurs check.
-        let generalized = match variance {
-            Variance::Invariant => {
+        let generalized = match (self.lifetime_mode(), variance) {
+            (LifetimeMode::Erased, _) => return self.bind_lifetime_erased(var, ty).await,
+            (LifetimeMode::Tracked, Variance::Invariant) => {
                 if ty.has_inference_variable(&var) {
                     return Err(Error::OccursCheckFailed);
                 }
 
                 return Ok(Step::Subst(Subst::new_singleton(var, ty.clone())));
             }
-            Variance::Covariant | Variance::Contravariant | Variance::Bivariant => {
-                self.generalize(var, ty, variance).await?
-            }
+            (
+                LifetimeMode::Tracked,
+                Variance::Covariant | Variance::Contravariant | Variance::Bivariant,
+            ) => self.generalize(var, ty, variance).await?,
         };
 
         let subst = Subst::new_singleton(var, generalized.clone());
@@ -134,8 +136,15 @@ impl Solver {
         })
     }
 
-    /// Unifies two inference variables, which outside invariance waits until
-    /// one is bound unless neither can carry lifetimes.
+    async fn bind_lifetime_erased(&self, var: Inference, ty: &Interned<Ty>) -> Result<Step, Error> {
+        if ty.has_inference_variable(&var) {
+            return Err(Error::OccursCheckFailed);
+        }
+
+        let erased = Ty::erase_lifetimes(ty, self.engine()).await;
+        Ok(Step::Subst(Subst::new_singleton(var, erased)))
+    }
+
     fn bind_infer_vars(
         &mut self,
         var: Inference,
@@ -147,11 +156,12 @@ impl Solver {
             InferenceConstraint::Numeric | InferenceConstraint::EqualityComparable => true,
             InferenceConstraint::Any => false,
         };
-        let may_unify = match variance {
-            Variance::Invariant => true,
-            Variance::Covariant | Variance::Contravariant | Variance::Bivariant => {
-                is_lifetime_free(var) || is_lifetime_free(other)
-            }
+        let may_unify = match (self.lifetime_mode(), variance) {
+            (LifetimeMode::Erased, _) | (LifetimeMode::Tracked, Variance::Invariant) => true,
+            (
+                LifetimeMode::Tracked,
+                Variance::Covariant | Variance::Contravariant | Variance::Bivariant,
+            ) => is_lifetime_free(var) || is_lifetime_free(other),
         };
         if !may_unify {
             return Ok(Step::NoProgress);

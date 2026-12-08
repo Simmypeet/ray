@@ -12,7 +12,7 @@ use rayc_type::{
     variance::Variance,
 };
 
-use crate::solver::{Solver, TyRelatingEnvironment};
+use crate::solver::{LifetimeMode, Solver, TyRelatingEnvironment};
 
 mod binding;
 mod effect_row;
@@ -253,11 +253,14 @@ impl Solver {
         // Relating two lifetimes never binds anything: it only produces
         // outlives constraints, even under invariance.
         if self.is_outlives_relation(relate, relate_env).await {
-            let outlives = OutlivesConstraints::from_relation(
-                relate.lesser(),
-                relate.greater(),
-                relate.variance(),
-            );
+            let outlives = match self.lifetime_mode() {
+                LifetimeMode::Tracked => OutlivesConstraints::from_relation(
+                    relate.lesser(),
+                    relate.greater(),
+                    relate.variance(),
+                ),
+                LifetimeMode::Erased => OutlivesConstraints::new(),
+            };
             return Ok(Entailment::with_outlives(Step::Derived(Vec::new()), outlives));
         }
 

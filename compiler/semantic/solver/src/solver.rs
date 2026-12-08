@@ -60,6 +60,17 @@ impl TyRelatingEnvironment {
     }
 }
 
+/// How relations treat lifetimes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum LifetimeMode {
+    /// Lifetimes relate by outlives constraints, and bindings generalize.
+    #[default]
+    Tracked,
+
+    /// Lifetimes are ignored, as the borrow checker re-infers them later.
+    Erased,
+}
+
 /// The result of solving a set of relations: the substitution that solves
 /// them, and the outlives constraints they require.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +100,7 @@ pub struct Solver {
     instance_resolution: InstanceResolutionState,
     marker_entailment: MarkerEntailmentState,
     givens: Interned<Givens>,
+    lifetime_mode: LifetimeMode,
 
     /// The outlives facts visible at `site`; see [`OutlivesEnvironment`].
     outlives_environment: Interned<OutlivesEnvironment>,
@@ -344,6 +356,9 @@ impl Solver {
     #[must_use]
     pub const fn engine(&self) -> &TrackedEngine { &self.engine }
 
+    #[must_use]
+    pub(crate) const fn lifetime_mode(&self) -> LifetimeMode { self.lifetime_mode }
+
     pub const fn site(&self) -> GlobalSymbolID { self.site }
 
     /// Returns the outlives facts visible at this solver's site.
@@ -438,6 +453,7 @@ impl Solver {
         givens: Option<Interned<[PredicateKind]>>,
         #[builder(default = CoroutineSavedLocalsVisibility::Visible)]
         coroutine_visiblity: CoroutineSavedLocalsVisibility,
+        #[builder(default)] lifetime_mode: LifetimeMode,
     ) -> Self {
         let (givens, outlives_environment) = match givens {
             Some(givens) => {
@@ -455,6 +471,7 @@ impl Solver {
             instance_resolution: InstanceResolutionState::new(limits),
             marker_entailment: MarkerEntailmentState::new(coroutine_visiblity),
             givens,
+            lifetime_mode,
             outlives_environment,
             engine,
         }
