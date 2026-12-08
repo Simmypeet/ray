@@ -19,15 +19,17 @@ use crate::tast_builder::constraint_solver::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FlowStatus {
-    /// Holds for now; looks again when a row it reads grows.
-    Hold,
-
-    /// Can't decide an entry yet, so its greater row may still grow.
-    Wait,
+enum FlowStatus {
+    Active(Active),
 
     /// Decided for good.
     Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Active {
+    holds: bool,
+    stale: bool,
 }
 
 /// What happens to one entry of the lesser row.
@@ -86,9 +88,6 @@ pub(super) struct Flow {
     settled: FxHashSet<EntryView<'static>>,
 
     status: FlowStatus,
-
-    /// A substitution may have changed the rows as written.
-    stale: bool,
 }
 
 impl Flow {
@@ -109,26 +108,44 @@ impl Flow {
             settled: FxHashSet::default(),
 
             // nothing is decided before its first step
-            status: FlowStatus::Wait,
-            stale: false,
+            status: FlowStatus::Active(Active { holds: false, stale: false }),
         }
     }
 
     pub(super) const fn cause_id(&self) -> CauseID { self.cause_id }
 
-    pub(super) const fn status(&self) -> FlowStatus { self.status }
+    pub(super) const fn is_waiting(&self) -> bool {
+        match self.status {
+            FlowStatus::Active(active) => !active.holds,
+            FlowStatus::Done => false,
+        }
+    }
 
-    pub(super) const fn is_stale(&self) -> bool { self.stale }
+    pub(super) const fn is_active(&self) -> bool {
+        match self.status {
+            FlowStatus::Active(_) => true,
+            FlowStatus::Done => false,
+        }
+    }
 
-    pub(super) fn mark_stale(&mut self) {
-        if self.status != FlowStatus::Done {
-            self.stale = true;
+    pub(super) const fn is_stale(&self) -> bool {
+        match self.status {
+            FlowStatus::Active(active) => active.stale,
+            FlowStatus::Done => false,
+        }
+    }
+
+    pub(super) const fn mark_stale(&mut self) {
+        match &mut self.status {
+            FlowStatus::Active(active) => active.stale = true,
+            FlowStatus::Done => {}
         }
     }
 
     /// Takes the flow out of solving, as it's reported.
     pub(super) fn retire(&mut self) -> WaitingFlow {
         self.status = FlowStatus::Done;
+
         WaitingFlow {
             cause_id: self.cause_id,
             lesser: self.lesser.present().clone(),
@@ -159,7 +176,11 @@ impl Flow {
         self.lesser = FlowRow::new(self.lesser.current(), provenance, solver, lows).await;
         self.greater = FlowRow::new(self.greater.current(), provenance, solver, lows).await;
         self.handlers = Handlers::new(&self.handlers.labels, provenance, solver).await;
-        self.stale = false;
+
+        match &mut self.status {
+            FlowStatus::Active(active) => active.stale = false,
+            FlowStatus::Done => {}
+        }
     }
 
     /// The inference variables the flow mentions, lifetimes aside.
@@ -178,6 +199,8 @@ impl Flow {
     }
 
     pub(super) async fn step(&mut self, engine: &TrackedEngine) -> StepOutcome {
+        assert!(!self.is_stale(), "must refresh before stepping a stale flow");
+
         self.lesser.flush(engine).await;
         self.greater.flush(engine).await;
 
@@ -189,7 +212,7 @@ impl Flow {
             self.handlers.erased.iter().any(|handler| handler.contains_non_lifetime_inference());
 
         if handlers_undecided || self.greater.is_undecided() {
-            self.status = FlowStatus::Wait;
+            self.status = FlowStatus::Active(Active { holds: false, stale: false });
             return outcome;
         }
 
@@ -227,9 +250,9 @@ impl Flow {
             self.lesser.variables().next().is_some() || self.greater.variables().next().is_some();
 
         self.status = if unsettled {
-            FlowStatus::Wait
+            FlowStatus::Active(Active { holds: false, stale: false })
         } else if flowing {
-            FlowStatus::Hold
+            FlowStatus::Active(Active { holds: true, stale: false })
         } else {
             FlowStatus::Done
         };
