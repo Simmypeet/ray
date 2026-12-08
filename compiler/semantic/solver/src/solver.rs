@@ -7,7 +7,10 @@ use rayc_type::{
     rewrite::{Rewrite, RewriteObserver},
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
-    ty::{InferenceConstraint, Ty, TyKind, inference::Inference},
+    ty::{
+        InferenceConstraint, Ty, TyKind,
+        inference::{GenInfer, Inference},
+    },
     where_clause::{AgreementPredicate, AssociatedTypeEquality, Givens, PredicateKind, get_givens},
 };
 
@@ -104,6 +107,12 @@ pub struct Solver {
 
     /// The outlives facts visible at `site`; see [`OutlivesEnvironment`].
     outlives_environment: Interned<OutlivesEnvironment>,
+}
+
+impl GenInfer for Solver {
+    fn gen_infer(&mut self, kind: TyKind, constraint: InferenceConstraint) -> Inference {
+        self.inference_generator.generate(kind, constraint)
+    }
 }
 
 impl Solver {
@@ -365,6 +374,23 @@ impl Solver {
     #[must_use]
     pub const fn outlives_environment(&self) -> &Interned<OutlivesEnvironment> {
         &self.outlives_environment
+    }
+
+    pub async fn try_normalize<T>(&self, value: &T) -> Option<T>
+    where
+        T: Rewrite + Clone + PartialEq + Send,
+    {
+        struct CollectOutlives;
+
+        impl RewriteObserver for CollectOutlives {
+            type Rule = AssociatedTypeEquality;
+
+            fn on_matched(&mut self, _: &Self::Rule, _: OutlivesConstraints) {}
+        }
+
+        let mut obs = CollectOutlives;
+
+        value.try_rewrite_fixpoint(self.engine(), self.givens.equalities(), &mut obs).await
     }
 
     /// Reduces a value to normal form, dropping the outlives constraints; see

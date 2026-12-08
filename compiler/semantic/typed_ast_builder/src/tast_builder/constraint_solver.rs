@@ -1,19 +1,12 @@
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
-use rayc_symbol::{
-    GlobalSymbolID,
-    core_item::{CoreItem, get_core_item},
-};
-use rayc_type::{
-    ty::{InferenceConstraint, Ty, inference::Inference},
-    where_clause::MarkerPredicate,
-};
+use rayc_symbol::GlobalSymbolID;
+use rayc_type::ty::{InferenceConstraint, Ty};
 use rayc_typed_ast::capture_plan::CopyOracle;
 
 use crate::tast_builder::constraint_solver::{
     flow_solver::FlowSolver,
-    inference_generator::RecordingInferenceGenerator,
+    infer_context::InferContext,
     provenance::{CauseID, Provenance},
     solve::ConstraintSet,
 };
@@ -21,7 +14,7 @@ use crate::tast_builder::constraint_solver::{
 mod constraints;
 mod diagnostics;
 mod flow_solver;
-mod inference_generator;
+mod infer_context;
 mod provenance;
 mod resolution_inference;
 mod solve;
@@ -35,12 +28,11 @@ pub use solve::ConstraintError;
 pub struct ConstraintSolver {
     provenance: Provenance,
     constraint_set: ConstraintSet,
-    solver: Solver,
+    infer_ctx: InferContext,
 
     /// Whether the constraints reached the fixed point that defaulting effect
     /// rows starts from, after which no closed row is opened to be bound.
     effect_rows_settled: bool,
-
     flow_solver: FlowSolver,
 }
 
@@ -59,8 +51,7 @@ impl CopyOracle for ConstraintSolver {
             return true;
         }
 
-        let copy = self.solver.engine().get_core_item(CoreItem::Copy).await;
-        self.solver.entails_marker_predicate(MarkerPredicate::new(copy, ty)).await.holds()
+        self.is_type_copy(ty).await
     }
 }
 
@@ -71,39 +62,7 @@ impl ConstraintSolver {
             constraint_set: ConstraintSet::new(),
             effect_rows_settled: false,
             flow_solver: FlowSolver::default(),
-            solver: Solver::builder()
-                .engine(engine)
-                .site(site)
-                .inference_generator(Box::new(RecordingInferenceGenerator::default()))
-                .coroutine_visiblity(CoroutineSavedLocalsVisibility::Deferred)
-                .build()
-                .await,
+            infer_ctx: InferContext::new(engine, site).await,
         }
-    }
-
-    /// Takes every lifetime inference generated for this definition so far,
-    /// all of which the solver created while generalizing.
-    fn take_recorded_lifetime_inferences(&mut self) -> Vec<Inference> {
-        self.recorded_mut().take_lifetimes()
-    }
-
-    /// Takes every numeric literal inference generated for this definition so
-    /// far.
-    fn take_recorded_numeric_inferences(&mut self) -> Vec<Inference> {
-        self.recorded_mut().take_numerics()
-    }
-
-    /// Takes every effect row generated for this definition so far, including
-    /// those the solver created internally.
-    fn take_recorded_effect_row_inferences(&mut self) -> Vec<Inference> {
-        self.recorded_mut().take_effect_rows()
-    }
-
-    fn recorded_mut(&mut self) -> &mut RecordingInferenceGenerator {
-        self.solver
-            .inference_generator_mut()
-            .as_any_mut()
-            .downcast_mut::<RecordingInferenceGenerator>()
-            .expect("the constraint solver installs a recording inference generator")
     }
 }

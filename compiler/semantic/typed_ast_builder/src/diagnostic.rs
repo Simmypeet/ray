@@ -1594,6 +1594,54 @@ impl Explain for IncompatibleEffectRows {
     }
 }
 
+/// Effects that inference ended without knowing whether they're allowed.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct UndecidedEffect {
+    lesser: Interned<Ty>,
+
+    /// The labels handled on the way, as a row.
+    handlers: Interned<Ty>,
+
+    greater: Interned<Ty>,
+
+    /// Whether types are unknown, rather than which row the effects go to.
+    unknown_types: bool,
+
+    span: RelativeSpan,
+}
+
+impl Explain for UndecidedEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let lesser = self.lesser.display(engine).await;
+        let greater = self.greater.display(engine).await;
+
+        let message = if self.handlers.contains_non_lifetime_inference() {
+            let handlers = self.handlers.display(engine).await;
+            format!("cannot infer whether `{handlers}` handles effect `{lesser}`")
+        } else {
+            format!("cannot infer whether effect `{lesser}` is allowed in `{greater}`")
+        };
+
+        Explanation::builder()
+            .message(message)
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message("the effects here are not known well enough")
+                    .build(),
+            )
+            .help_message(if self.unknown_types {
+                "consider writing the type arguments of the effects explicitly"
+            } else {
+                "the effects could go to more than one effect row; consider writing the rows \
+                 explicitly"
+            })
+            .build()
+    }
+}
+
 /// An implicit given of a call or a path that no instance satisfies.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct UnsatisfiedGoal(ExplainedGoal);
@@ -1677,6 +1725,7 @@ pub enum Diagnostic {
     ContinueOutsideLoop(ContinueOutsideLoop),
     ResidualSubtype(ResidualSubtype),
     IncompatibleEffectRows(IncompatibleEffectRows),
+    UndecidedEffect(UndecidedEffect),
     EmbeddedNulString(EmbeddedNulString),
     NumericLiteralOutOfRange(NumericLiteralOutOfRange),
     NumericLiteralTooLarge(NumericLiteralTooLarge),

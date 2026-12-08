@@ -4,218 +4,213 @@ use rayc_solver::{
     explain::{ExplainedGoal, RequiredBy},
     solver::InstanceResolutionError,
 };
-use rayc_type::subst::Subst;
+use rayc_type::{
+    subst::Subst,
+    ty::{
+        Ty, TyKind,
+        effect_row::{EffectRow2, Guard, LabelOrType},
+        inference::Inference,
+    },
+};
 
-use super::{
-    CauseID, ConstraintSolver,
-    provenance::{ResolvedEffectUnification, ResolvedRootCause},
-    solve::{ConstraintError, PendingConstraint},
-};
+use super::{CauseID, ConstraintSolver, provenance::RootCauseOrigin, solve::ConstraintError};
 use crate::diagnostic::{
-    ConflictingInstance, Diagnostic, EffectUnificationSite, IncompatibleEffectRows,
-    ResidualSubtype, UnsatisfiedGoal, UnsatisfiedWhereClauseObligation,
+    ConflictingInstance, Diagnostic, UndecidedEffect, UnsatisfiedGoal,
+    UnsatisfiedWhereClauseObligation,
 };
+
+/// A failed constraint, or a flow with the flows that carried what it can't
+/// allow.
+struct Failure {
+    cause_id: CauseID,
+    carried_by: Vec<CauseID>,
+}
+
+/// What solving the constraints of a body found.
+#[derive(Debug)]
+pub struct SolvedConstraints {
+    pub diagnostics: Vec<Diagnostic>,
+    pub waiting_flows: Vec<WaitingFlowDiagnostic>,
+    pub deferred_markers: Vec<DeferredMarker>,
+    pub subst: Subst,
+}
+
+/// A flow left undecided, with the types it doesn't know.
+#[derive(Debug)]
+pub struct WaitingFlowDiagnostic {
+    pub diagnostic: UndecidedEffect,
+    pub undetermined: FxHashSet<Inference>,
+}
 
 impl ConstraintSolver {
-    fn incompatible_effect_diagnostic(effect_unification: ResolvedEffectUnification) -> Diagnostic {
-        let related_sites = effect_unification
-            .related_sites
-            .into_iter()
-            .map(|site| {
-                EffectUnificationSite::builder()
-                    .effect_row(site.effect_row)
-                    .source(site.source)
-                    .span(site.span)
-                    .build()
-            })
-            .collect();
+    /// Reports each root cause of `failures` once, effect rows first.
+    async fn failure_diagnostics(&mut self, failures: Vec<Failure>) -> Vec<Diagnostic> {
+        let mut reported = FxHashSet::default();
+        let mut effects = Vec::new();
+        let mut others = Vec::new();
 
-        Diagnostic::IncompatibleEffectRows(
-            IncompatibleEffectRows::builder()
-                .primary_span(effect_unification.span)
-                .lesser(effect_unification.lesser)
-                .greater(effect_unification.greater)
-                .source(effect_unification.source)
-                .related_sites(related_sites)
-                .build(),
-        )
-    }
-
-    fn connected_root_ids(
-        initial_root_ids: &FxHashSet<CauseID>,
-        failed_root_ids: &[FxHashSet<CauseID>],
-    ) -> FxHashSet<CauseID> {
-        let mut connected = initial_root_ids.clone();
-
-        // A failed constraint whose provenance overlaps this component can
-        // introduce more roots that overlap another failed constraint.
-        // Close the component transitively so diagnostic coverage does
-        // not depend on iteration order.
-        loop {
-            let previous_len = connected.len();
-            for root_ids in failed_root_ids {
-                if !connected.is_disjoint(root_ids) {
-                    connected.extend(root_ids.iter().copied());
-                }
-            }
-
-            if connected.len() == previous_len {
-                return connected;
-            }
-        }
-    }
-
-    async fn effect_unification_diagnostics(
-        &self,
-        failed_cause_ids: &[CauseID],
-        failed_root_ids: &[FxHashSet<CauseID>],
-        unreported_roots: &mut FxHashSet<CauseID>,
-        diags: &mut Vec<Diagnostic>,
-    ) {
-        for (cause_id, root_ids) in failed_cause_ids.iter().zip(failed_root_ids.iter()) {
-            let primary_root_id = self.provenance.primary_root_cause_id(*cause_id);
-            if !unreported_roots.contains(&primary_root_id) {
+        for failure in failures {
+            let primary_root_id = self.primary_root_cause_id(failure.cause_id);
+            if !reported.insert(primary_root_id) {
                 continue;
             }
 
-            let connected_root_ids = Self::connected_root_ids(root_ids, failed_root_ids);
-            let ResolvedRootCause::EffectUnification(effect_unification) = self
-                .provenance
-                .resolved_root_cause(primary_root_id, &connected_root_ids, &self.solver)
-                .await
+            let Some(diagnostic) =
+                self.root_cause_diagnostic(primary_root_id, failure.carried_by).await
             else {
                 continue;
             };
 
-            for root_id in &effect_unification.root_ids {
-                unreported_roots.remove(root_id);
+            if matches!(diagnostic, Diagnostic::IncompatibleEffectRows(_)) {
+                effects.push(diagnostic);
+            } else {
+                others.push(diagnostic);
             }
-            diags.push(Self::incompatible_effect_diagnostic(effect_unification));
+        }
+
+        effects.extend(others);
+        effects
+    }
+
+    async fn root_cause_diagnostic(
+        &mut self,
+        primary_root_id: CauseID,
+        carried_by: Vec<CauseID>,
+    ) -> Option<Diagnostic> {
+        match self.latest_root_origin(primary_root_id).await {
+            RootCauseOrigin::TraitRefCheck(check) => {
+                Some(Diagnostic::from(rayc_resolution::Diagnostic::TraitRefCheck(check)))
+            }
+            RootCauseOrigin::PredicateObligation(predicate) => {
+                // The final substitution is applied, so a marker goal is
+                // explained by the chain of premises that makes it fail.
+                let (predicate, symbol_id, span) = predicate.into_parts();
+                let unsatisfied =
+                    self.explain_unsatisfied_predicate(predicate, symbol_id, span).await;
+                Some(Diagnostic::UnsatisfiedWhereClauseObligation(
+                    UnsatisfiedWhereClauseObligation::new(unsatisfied),
+                ))
+            }
+            RootCauseOrigin::InstanceResolve { trait_ref, span } => {
+                // A goal left over when inference ends still has
+                // inference variables, so it is not ready.
+                let error = self
+                    .error_for_root_cause(primary_root_id)
+                    .cloned()
+                    .unwrap_or(ConstraintError::InstanceResolve(InstanceResolutionError::NotReady));
+
+                match error {
+                    ConstraintError::InstanceResolve(error) => {
+                        let failure = self.explain_instance(trait_ref, &error).await?;
+
+                        Some(Diagnostic::UnsatisfiedGoal(UnsatisfiedGoal::new(ExplainedGoal::new(
+                            span,
+                            RequiredBy::ImplicitInstance,
+                            failure,
+                        ))))
+                    }
+
+                    ConstraintError::TyRelate(error) => Some(
+                        ConflictingInstance::builder()
+                            .span(span)
+                            .trait_ref(trait_ref)
+                            .error(error)
+                            .build()
+                            .into(),
+                    ),
+                }
+            }
+
+            RootCauseOrigin::Subtype(origin) => {
+                Some(Diagnostic::ResidualSubtype(origin.into_residual_subtype()))
+            }
+
+            RootCauseOrigin::EffectUnification(origin) => {
+                let related_sites = self.effect_sites(primary_root_id, carried_by).await;
+
+                Some(Diagnostic::IncompatibleEffectRows(
+                    origin.into_incompatible_effect_rows(related_sites),
+                ))
+            }
         }
     }
 
-    async fn fallback_diagnostics(
-        &mut self,
-        failed_cause_ids: &[CauseID],
-        failed_root_ids: &[FxHashSet<CauseID>],
-        unreported_roots: &mut FxHashSet<CauseID>,
-        diags: &mut Vec<Diagnostic>,
-    ) {
-        for (cause_id, root_ids) in failed_cause_ids.iter().zip(failed_root_ids.iter()) {
-            let primary_root_id = self.provenance.primary_root_cause_id(*cause_id);
-            if !unreported_roots.remove(&primary_root_id) {
+    /// Reports the flows inference ended without deciding, each with the
+    /// types it doesn't know.
+    async fn waiting_flow_diagnostics(&mut self) -> Vec<WaitingFlowDiagnostic> {
+        let mut reported = FxHashSet::default();
+        let mut diagnostics = Vec::new();
+
+        for flow in self.flow_solver.take_waiting() {
+            if !reported.insert(self.primary_root_cause_id(flow.cause_id)) {
                 continue;
             }
 
-            match self.provenance.resolved_root_cause(primary_root_id, root_ids, &self.solver).await
-            {
-                ResolvedRootCause::TraitRefCheck(check) => {
-                    diags.push(Diagnostic::from(rayc_resolution::Diagnostic::TraitRefCheck(check)));
-                }
-                ResolvedRootCause::PredicateObligation(predicate) => {
-                    // The final substitution is applied, so a marker goal is
-                    // explained by the chain of premises that makes it fail.
-                    let (predicate, symbol_id, span) = predicate.into_parts();
-                    let unsatisfied =
-                        self.solver.explain_unsatisfied_predicate(predicate, symbol_id, span).await;
-                    diags.push(Diagnostic::UnsatisfiedWhereClauseObligation(
-                        UnsatisfiedWhereClauseObligation::new(unsatisfied),
-                    ));
-                }
-                ResolvedRootCause::InstanceResolve { trait_ref, span } => {
-                    // A goal left over when inference ends still has
-                    // inference variables, so it is not ready.
-                    let error = self.error_for_root_cause(primary_root_id).cloned().unwrap_or(
-                        ConstraintError::InstanceResolve(InstanceResolutionError::NotReady),
-                    );
+            // shown as they were when the flow stopped, before rows closed
+            let handlers = EffectRow2::new_effect_row(
+                flow.handlers
+                    .iter()
+                    .map(|label| (LabelOrType::Label((**label).clone()), Guard::new())),
+                self.engine(),
+            )
+            .await;
+            let rows = [&flow.lesser, &handlers, &flow.greater];
 
-                    match error {
-                        ConstraintError::InstanceResolve(error) => {
-                            // A requirement on the error type cannot be
-                            // resolved, but the error type only exists
-                            // because another diagnostic was already reported
-                            // where it came from. For example, a rejected
-                            // `coro` has the error type, and the statement
-                            // discarding it requires `Drop` of that type.
-                            // Reporting the requirement would only repeat the
-                            // first error.
-                            let Some(failure) =
-                                self.solver.explain_instance(trait_ref, &error).await
-                            else {
-                                continue;
-                            };
-
-                            diags.push(Diagnostic::UnsatisfiedGoal(UnsatisfiedGoal::new(
-                                ExplainedGoal::new(span, RequiredBy::ImplicitInstance, failure),
-                            )));
-                        }
-                        ConstraintError::TyRelate(error) => {
-                            diags.push(
-                                ConflictingInstance::builder()
-                                    .span(span)
-                                    .trait_ref(trait_ref)
-                                    .error(error)
-                                    .build()
-                                    .into(),
-                            );
-                        }
-                    }
-                }
-                ResolvedRootCause::Subtype { source, span, subtype } => {
-                    diags.push(Diagnostic::ResidualSubtype(
-                        ResidualSubtype::builder()
-                            .source(source)
-                            .span(span)
-                            .subype(subtype)
-                            .build(),
-                    ));
-                }
-                ResolvedRootCause::EffectUnification(effect_unification) => {
-                    diags.push(Self::incompatible_effect_diagnostic(effect_unification));
-                }
+            // the erroneous type was reported where it was written
+            if rows.iter().any(|row| row.contains_error()) {
+                continue;
             }
+
+            let mut undetermined = FxHashSet::default();
+            for row in rows {
+                let row = self.latest(row).await;
+                undetermined.extend(
+                    Ty::interned_recursive_iter(&row)
+                        .filter_map(|ty| ty.as_inference().copied())
+                        .filter(|inference| inference.kind() == TyKind::Star),
+                );
+            }
+
+            // otherwise only the rows it could go to are unknown
+            let unknown_types = rows
+                .into_iter()
+                .flat_map(Ty::interned_recursive_iter)
+                .filter_map(|ty| ty.as_inference())
+                .any(|inference| inference.kind() != TyKind::EffectRow2);
+
+            let diagnostic = UndecidedEffect::builder()
+                .lesser(flow.lesser)
+                .handlers(handlers)
+                .greater(flow.greater)
+                .unknown_types(unknown_types)
+                .span(self.root_span(flow.cause_id))
+                .build();
+            diagnostics.push(WaitingFlowDiagnostic { diagnostic, undetermined });
         }
+
+        diagnostics
     }
 
     #[must_use]
-    pub async fn finish_constraint_solver(
-        mut self,
-    ) -> (Vec<Diagnostic>, Vec<DeferredMarker>, Subst) {
-        let failed_cause_ids = self
+    pub async fn finish_constraint_solver(mut self) -> SolvedConstraints {
+        let failed = self
             .constraint_set
             .failed_pending_constraints()
-            .map(PendingConstraint::cause_id)
-            .collect::<Vec<_>>();
-        let failed_root_ids = failed_cause_ids
-            .iter()
-            .map(|cause_id| self.provenance.root_cause_ids(*cause_id))
-            .collect::<Vec<_>>();
-        let mut unreported_roots = failed_cause_ids
-            .iter()
-            .map(|cause_id| self.provenance.primary_root_cause_id(*cause_id))
-            .collect::<FxHashSet<_>>();
-        let mut diags = Vec::new();
+            .map(|pending| Failure { cause_id: pending.cause_id(), carried_by: Vec::new() });
+        let not_allowed = self.flow_solver.not_allowed().map(|flow| Failure {
+            cause_id: flow.cause_id(),
+            carried_by: flow.carried_by().collect(),
+        });
 
-        // Specialized effect diagnostics claim every failed primary root in
-        // their connected provenance component. The fallback pass then
-        // reports each root that has not already been explained by one
-        // of those diagnostics.
-        self.effect_unification_diagnostics(
-            &failed_cause_ids,
-            &failed_root_ids,
-            &mut unreported_roots,
-            &mut diags,
-        )
-        .await;
-        self.fallback_diagnostics(
-            &failed_cause_ids,
-            &failed_root_ids,
-            &mut unreported_roots,
-            &mut diags,
-        )
-        .await;
-        debug_assert!(unreported_roots.is_empty());
+        let failures = failed.chain(not_allowed).collect::<Vec<_>>();
+        let diags = self.failure_diagnostics(failures).await;
+        let waiting_flows = self.waiting_flow_diagnostics().await;
 
-        (diags, self.constraint_set.into_deferred_markers(), self.provenance.into_subst())
+        SolvedConstraints {
+            diagnostics: diags,
+            waiting_flows,
+            deferred_markers: self.constraint_set.into_deferred_markers(),
+            subst: self.infer_ctx.into_subst(),
+        }
     }
 }

@@ -45,11 +45,11 @@ impl GenInferWithSpan for ResolutionInference<'_> {
     ) -> Interned<Ty> {
         // the borrow checker re-infers lifetimes
         if kind == TyKind::Lifetime {
-            return Ty::new_lifetime(Lifetime::Erased, self.solver.solver.engine());
+            return Ty::new_lifetime(Lifetime::Erased, self.solver.engine());
         }
 
         let inference = self.solver.gen_infer(kind, constraint);
-        self.solver.solver.engine().intern(Ty::Inference(inference))
+        self.solver.engine().intern(Ty::Inference(inference))
     }
 
     fn gen_instance_infer(
@@ -58,16 +58,17 @@ impl GenInferWithSpan for ResolutionInference<'_> {
         span: RelativeSpan,
     ) -> Inference {
         let inference = self.solver.gen_infer(TyKind::Instance, InferenceConstraint::Any);
-        let cause_id = self.solver.provenance.insert_root_cause(RootCauseOrigin::InstanceResolve {
+        let cause_id = self.solver.insert_root_cause(RootCauseOrigin::InstanceResolve {
             trait_ref: expected_trait_ref.clone(),
             span,
         });
 
-        // The caller submits these obligations after releasing the resolver's borrow.
+        // The caller submits these obligations after releasing the resolver's
+        // borrow.
         self.constraints.push(
             PendingConstraint::builder()
                 .constraint(Constraint::InstanceResolve {
-                    instance: self.solver.solver.engine().intern(Ty::Inference(inference)),
+                    instance: self.solver.engine().intern(Ty::Inference(inference)),
                     trait_ref: expected_trait_ref.clone(),
                 })
                 .cause_id(cause_id)
@@ -83,7 +84,7 @@ impl GenInferWithSpan for ResolutionInference<'_> {
         span: RelativeSpan,
     ) {
         let subtype = TyRelate::new(ty, impl_self_ty, Variance::Covariant);
-        let cause_id = self.solver.provenance.insert_root_cause(
+        let cause_id = self.solver.insert_root_cause(
             SubtypeConstraintOrigin::builder()
                 .original_subtype(subtype.clone())
                 .source(SubtypeSource::ImplSelfType)

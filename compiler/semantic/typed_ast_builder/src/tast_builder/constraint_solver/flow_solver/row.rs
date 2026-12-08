@@ -1,7 +1,6 @@
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_type::ty::{
     Ty,
     effect_row::{EffectRow2, EntryView, Guard},
@@ -9,8 +8,8 @@ use rayc_type::ty::{
 };
 
 use crate::tast_builder::constraint_solver::{
+    InferContext,
     flow_solver::{LowStore, Term},
-    provenance::Provenance,
 };
 
 /// A row of effects under inference, with the `lows` so far
@@ -30,13 +29,8 @@ pub(super) struct FlowRow {
 
 impl FlowRow {
     /// `row` under the latest substitution, with the lows so far.
-    pub(super) async fn new(
-        row: &Interned<Ty>,
-        provenance: &Provenance,
-        solver: &Solver,
-        lows: &LowStore,
-    ) -> Self {
-        let current = provenance.latest(row, solver).await;
+    pub(super) async fn new(row: &Interned<Ty>, infer_ctx: &InferContext, lows: &LowStore) -> Self {
+        let current = infer_ctx.latest(row).await;
         let mut flexible = FxHashMap::<_, Vec<_>>::default();
         let mut terms = Vec::new();
 
@@ -53,7 +47,7 @@ impl FlowRow {
             flexible.entry(var).or_default().push(guard);
         }
 
-        let present = EffectRow2::new_effect_row(terms, solver.engine()).await;
+        let present = EffectRow2::new_effect_row(terms, infer_ctx.engine()).await;
         Self { current, present, pending: Vec::new(), flexible }
     }
 

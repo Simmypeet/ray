@@ -1,7 +1,6 @@
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::Solver;
 use rayc_type::{
     refined::LifetimeErasable,
     ty::{
@@ -14,8 +13,9 @@ use rayc_type::{
 };
 
 use crate::tast_builder::constraint_solver::{
+    InferContext,
     flow_solver::{FlowConstraint, LowStore, Term, WaitingFlow, row::FlowRow},
-    provenance::{CauseID, Provenance},
+    provenance::CauseID,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,16 +60,12 @@ struct Handlers {
 
 impl Handlers {
     /// `labels` under the latest substitution.
-    async fn new(
-        labels: &[Interned<EffectLabel>],
-        provenance: &Provenance,
-        solver: &Solver,
-    ) -> Self {
+    async fn new(labels: &[Interned<EffectLabel>], infer_ctx: &InferContext) -> Self {
         let mut latest = Vec::with_capacity(labels.len());
         let mut erased = Vec::with_capacity(labels.len());
         for label in labels {
-            let label = provenance.latest(label, solver).await;
-            erased.push((*label).erase_lifetime(solver.engine()).await);
+            let label = infer_ctx.latest(label).await;
+            erased.push((*label).erase_lifetime(infer_ctx.engine()).await);
             latest.push(label);
         }
 
@@ -95,16 +91,15 @@ impl Flow {
     pub(super) async fn new(
         constraint: FlowConstraint,
         cause_id: CauseID,
-        provenance: &Provenance,
-        solver: &Solver,
+        infer_ctx: &InferContext,
         lows: &LowStore,
     ) -> Self {
         let FlowConstraint { lesser, handlers, greater } = constraint;
         Self {
             cause_id,
-            lesser: FlowRow::new(&lesser, provenance, solver, lows).await,
-            greater: FlowRow::new(&greater, provenance, solver, lows).await,
-            handlers: Handlers::new(&handlers, provenance, solver).await,
+            lesser: FlowRow::new(&lesser, infer_ctx, lows).await,
+            greater: FlowRow::new(&greater, infer_ctx, lows).await,
+            handlers: Handlers::new(&handlers, infer_ctx).await,
             settled: FxHashSet::default(),
 
             // nothing is decided before its first step
@@ -167,15 +162,10 @@ impl Flow {
     }
 
     /// Rebuilds the rows and handlers under the latest substitution.
-    pub(super) async fn refresh(
-        &mut self,
-        provenance: &Provenance,
-        solver: &Solver,
-        lows: &LowStore,
-    ) {
-        self.lesser = FlowRow::new(self.lesser.current(), provenance, solver, lows).await;
-        self.greater = FlowRow::new(self.greater.current(), provenance, solver, lows).await;
-        self.handlers = Handlers::new(&self.handlers.labels, provenance, solver).await;
+    pub(super) async fn refresh(&mut self, infer_ctx: &InferContext, lows: &LowStore) {
+        self.lesser = FlowRow::new(self.lesser.current(), infer_ctx, lows).await;
+        self.greater = FlowRow::new(self.greater.current(), infer_ctx, lows).await;
+        self.handlers = Handlers::new(&self.handlers.labels, infer_ctx).await;
 
         match &mut self.status {
             FlowStatus::Active(active) => active.stale = false,

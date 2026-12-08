@@ -1,13 +1,13 @@
 use rayc_arena::{ID, VecArena};
 use rayc_hash::{FxHashMap, FxHashSet};
-use rayc_solver::Solver;
 use rayc_type::ty::inference::Inference;
 
 use crate::tast_builder::constraint_solver::{
+    InferContext,
     flow_solver::{
         Flow, FlowConstraint, LowStore, Term, WaitingFlow, flow_store::work_queue::WorkQueue,
     },
-    provenance::{CauseID, Provenance},
+    provenance::CauseID,
 };
 
 mod work_queue;
@@ -38,12 +38,11 @@ impl FlowStore {
 
     pub(super) async fn schedule_added_flows(
         &mut self,
-        provenance: &Provenance,
-        solver: &Solver,
+        infer_ctx: &InferContext,
         low_store: &LowStore,
     ) {
         for (constraint, cause_id) in std::mem::take(&mut self.new) {
-            let flow = Flow::new(constraint, cause_id, provenance, solver, low_store).await;
+            let flow = Flow::new(constraint, cause_id, infer_ctx, low_store).await;
             let id = self.flows.insert(flow);
             let flow = &self.flows[id];
 
@@ -68,8 +67,7 @@ impl FlowStore {
     async fn try_refresh_flow(
         &mut self,
         id: ID<Flow>,
-        provenance: &Provenance,
-        solver: &Solver,
+        infer_ctx: &InferContext,
         low_store: &LowStore,
     ) {
         let flow = &mut self.flows[id];
@@ -77,7 +75,7 @@ impl FlowStore {
             return;
         }
 
-        flow.refresh(provenance, solver, low_store).await;
+        flow.refresh(infer_ctx, low_store).await;
         Self::add_inference_variables(&mut self.by_variable, id, flow.inference_variables());
     }
 
@@ -92,12 +90,11 @@ impl FlowStore {
 
     pub(super) async fn pop_next_flow(
         &mut self,
-        provenance: &Provenance,
-        solver: &Solver,
+        infer_ctx: &InferContext,
         low_store: &LowStore,
     ) -> Option<ID<Flow>> {
         let id = self.queue.pop()?;
-        self.try_refresh_flow(id, provenance, solver, low_store).await;
+        self.try_refresh_flow(id, infer_ctx, low_store).await;
         Some(id)
     }
 

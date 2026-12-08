@@ -130,18 +130,15 @@ impl TAstBuilder {
         for ob in obligations {
             match ob {
                 Obligation::TraitRefCheck(trait_ref_check) => {
-                    let root_cause_id = self
-                        .constraint_solver
-                        .provenance
-                        .insert_root_cause(trait_ref_check.clone());
-
-                    self.push_constraint(
-                        PendingConstraint::builder()
-                            .constraint(trait_ref_check.into_constraint().into())
-                            .cause_id(root_cause_id)
-                            .build(),
-                    )
-                    .await;
+                    let root_cause_id = self.insert_root_cause(trait_ref_check.clone());
+                    self.constraint_solver
+                        .push_constraint(
+                            PendingConstraint::builder()
+                                .constraint(trait_ref_check.into_constraint().into())
+                                .cause_id(root_cause_id)
+                                .build(),
+                        )
+                        .await;
                 }
                 Obligation::WfCheck(check) => {
                     for predicate in check.predicate_obligations(&self.engine).await {
@@ -158,16 +155,16 @@ impl TAstBuilder {
                             PredicateConstraint::Outlives(_)
                             | PredicateConstraint::Agreement(_) => continue,
                         };
-                        let root_cause_id =
-                            self.constraint_solver.provenance.insert_root_cause(predicate.clone());
 
-                        self.push_constraint(
-                            PendingConstraint::builder()
-                                .constraint(constraint)
-                                .cause_id(root_cause_id)
-                                .build(),
-                        )
-                        .await;
+                        let root_cause_id = self.insert_root_cause(predicate.clone());
+                        self.constraint_solver
+                            .push_constraint(
+                                PendingConstraint::builder()
+                                    .constraint(constraint)
+                                    .cause_id(root_cause_id)
+                                    .build(),
+                            )
+                            .await;
                     }
                 }
                 // Type inference ignores lifetimes; the borrow checker
@@ -217,7 +214,7 @@ impl TAstBuilder {
         span: RelativeSpan,
         source: EffectUnificationSource,
     ) {
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             EffectUnificationOrigin::builder()
                 .lesser(lesser.clone())
                 .greater(greater.clone())
@@ -310,7 +307,7 @@ impl TAstBuilder {
             ));
         }
 
-        self.push_constraints(constraints).await;
+        self.constraint_solver.push_constraints(constraints).await;
         residual_effect
     }
 
@@ -391,7 +388,7 @@ impl TAstBuilder {
         let source = EffectUnificationSource::HandledEffect {
             handled: Ty::new_effect_row([handled], None, self.engine()),
         };
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             EffectUnificationOrigin::builder()
                 .lesser(coroutine_effect.clone())
                 .greater(handled_row.clone())
@@ -400,16 +397,17 @@ impl TAstBuilder {
                 .build(),
         );
 
-        self.push_constraint(
-            PendingConstraint::builder()
-                .constraint(Constraint::TyRelate(TyRelate::new_invariant(
-                    coroutine_effect,
-                    handled_row,
-                )))
-                .cause_id(cause_id)
-                .build(),
-        )
-        .await;
+        self.constraint_solver
+            .push_constraint(
+                PendingConstraint::builder()
+                    .constraint(Constraint::TyRelate(TyRelate::new_invariant(
+                        coroutine_effect,
+                        handled_row,
+                    )))
+                    .cause_id(cause_id)
+                    .build(),
+            )
+            .await;
 
         rest
     }
@@ -432,7 +430,7 @@ impl TAstBuilder {
         let handled_row = Ty::new_effect_row([handled], None, self.engine());
 
         let source = EffectUnificationSource::HandledEffect { handled: handled_row.clone() };
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             EffectUnificationOrigin::builder()
                 .lesser(first_row.clone())
                 .greater(handled_row.clone())
@@ -441,13 +439,17 @@ impl TAstBuilder {
                 .build(),
         );
 
-        self.push_constraint(
-            PendingConstraint::builder()
-                .constraint(Constraint::TyRelate(TyRelate::new_invariant(first_row, handled_row)))
-                .cause_id(cause_id)
-                .build(),
-        )
-        .await;
+        self.constraint_solver
+            .push_constraint(
+                PendingConstraint::builder()
+                    .constraint(Constraint::TyRelate(TyRelate::new_invariant(
+                        first_row,
+                        handled_row,
+                    )))
+                    .cause_id(cause_id)
+                    .build(),
+            )
+            .await;
     }
 
     /// Relates the arguments of `first` and `handled`, two labels of one
@@ -462,7 +464,7 @@ impl TAstBuilder {
         let handled_row = self.new_row([handled.clone()], None).await;
 
         let source = EffectUnificationSource::HandledEffect { handled: handled_row.clone() };
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             EffectUnificationOrigin::builder()
                 .lesser(first_row)
                 .greater(handled_row)
@@ -485,7 +487,7 @@ impl TAstBuilder {
                     .build()
             })
             .collect();
-        self.push_constraints(constraints).await;
+        self.constraint_solver.push_constraints(constraints).await;
     }
 
     fn effect_unification_constraint(
@@ -502,7 +504,7 @@ impl TAstBuilder {
             Constraint::TyRelate(relate)
         };
 
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             EffectUnificationOrigin::builder()
                 .lesser(lesser)
                 .greater(greater)
@@ -522,7 +524,7 @@ impl TAstBuilder {
         source: EffectUnificationSource,
     ) {
         let pending_constraint = self.effect_unification_constraint(lesser, greater, span, source);
-        self.push_constraint(pending_constraint).await;
+        self.constraint_solver.push_constraint(pending_constraint).await;
     }
 
     pub fn new_effect_inference(&mut self) -> Interned<Ty> {
@@ -732,7 +734,7 @@ impl TAstBuilder {
         // `actual_ty <: expected_ty`. We represent this as a `TyRelate`
         let subtype = TyRelate::new(actual_ty.clone(), expected_ty.clone(), Variance::Covariant);
 
-        let cause_id = self.constraint_solver.provenance.insert_root_cause(
+        let cause_id = self.insert_root_cause(
             SubtypeConstraintOrigin::builder()
                 .original_subtype(subtype.clone())
                 .source(source)
@@ -745,6 +747,6 @@ impl TAstBuilder {
             .cause_id(cause_id)
             .build();
 
-        self.push_constraint(pending_constraint).await;
+        self.constraint_solver.push_constraint(pending_constraint).await;
     }
 }

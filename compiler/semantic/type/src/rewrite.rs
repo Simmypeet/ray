@@ -26,6 +26,17 @@ pub trait Rewrite: TyFoldable + Sync {
         T::Rule: 's,
         Self: Clone + PartialEq;
 
+    #[allow(async_fn_in_trait)]
+    async fn try_rewrite_fixpoint<'s, T: RewriteObserver>(
+        &self,
+        engine: &TrackedEngine,
+        rules: impl Iterator<Item = &'s T::Rule> + Clone,
+        observer: &mut T,
+    ) -> Option<Self>
+    where
+        T::Rule: 's,
+        Self: Clone + PartialEq;
+
     /// Reduces the term by using the given [`AssociatedTypeEquality`] rules,
     /// ignoring any outlives constraints they emit.
     #[allow(async_fn_in_trait)]
@@ -70,6 +81,31 @@ impl<T: TyFoldable + Sync> Rewrite for T {
         }
 
         normalized
+    }
+
+    async fn try_rewrite_fixpoint<'s, U: RewriteObserver>(
+        &self,
+        engine: &TrackedEngine,
+        rules: impl Iterator<Item = &'s U::Rule> + Clone,
+        observer: &mut U,
+    ) -> Option<Self>
+    where
+        Self: Clone + PartialEq,
+        U::Rule: 's,
+    {
+        // Folds directly, since one more nested future overflows callers'
+        // `Send` checks.
+        let mut folder = RewriteFolder { rules, observer };
+        let mut rewritten = false;
+
+        let mut normalized = self.clone();
+        while let Some(reduced) = normalized.fold_with(&mut folder, engine).await {
+            assert!(reduced != normalized, "reduction must make progress");
+            normalized = reduced;
+            rewritten = true;
+        }
+
+        if rewritten { Some(normalized) } else { None }
     }
 
     async fn normalize_without_outlives(

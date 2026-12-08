@@ -485,28 +485,35 @@ impl TAstBuilder {
         self.finish_constraints().await;
         self.validate_numeric_literal_ranges().await;
 
-        let (constr_diags, deferred_markers, subst) =
-            self.constraint_solver.finish_constraint_solver().await;
+        let solved = self.constraint_solver.finish_constraint_solver().await;
 
-        self.diagnostics.extend(constr_diags);
+        self.diagnostics.extend(solved.diagnostics);
         let mut ast = TypedAst::builder().functions(self.function_map).captures(captures).build();
-        ast.apply_mut_subst(&subst, &self.engine).await;
+        ast.apply_mut_subst(&solved.subst, &self.engine).await;
+
+        let (annotations, undetermined) =
+            type_annotation::type_annotation_required_diagnostics(ast.functions(), &self.engine)
+                .await;
+
+        // A waiting flow on a type that needs an annotation is that same
+        // error.
+        let waiting_flows = solved
+            .waiting_flows
+            .into_iter()
+            .filter(|flow| flow.undetermined.is_disjoint(&undetermined))
+            .map(|flow| Diagnostic::UndecidedEffect(flow.diagnostic))
+            .collect::<Vec<_>>();
 
         // An undetermined type is often a consequence of another error, e.g. an
         // errored expression has a fresh type that nothing constrains. As rustc
         // does, only ask for an annotation when no other error explains it.
         if self.diagnostics.is_empty() {
-            self.diagnostics.extend(
-                type_annotation::type_annotation_required_diagnostics(
-                    ast.functions(),
-                    &self.engine,
-                )
-                .await,
-            );
+            self.diagnostics.extend(annotations);
         }
+        self.diagnostics.extend(waiting_flows);
 
         ast.set_no_error(self.diagnostics.is_empty());
-        ast.extend_deferred_markers(deferred_markers);
+        ast.extend_deferred_markers(solved.deferred_markers);
 
         (ast, self.diagnostics)
     }
