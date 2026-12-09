@@ -49,13 +49,6 @@ impl ConstraintSet {
             .map(|(_, pending)| pending)
             .chain(self.residual_constraints.iter())
     }
-
-    /// The constraints that may still bind a variable they mention.
-    fn binding_pending_constraints(&self) -> impl Iterator<Item = &PendingConstraint> {
-        self.residual_constraints
-            .iter()
-            .filter(|pending| pending.constraint().may_bind_when_retried())
-    }
 }
 
 #[derive(
@@ -446,31 +439,25 @@ impl ConstraintSolver {
         }
     }
 
-    /// Collects the inferences that `constraints` still mention after the
-    /// current substitution.
-    pub(super) async fn inferences_in<'a>(
-        &self,
-        constraints: impl IntoIterator<Item = &'a PendingConstraint>,
-    ) -> FxHashSet<Inference> {
+    async fn bindable_inferences(&self) -> FxHashSet<Inference> {
         let mut inferences = FxHashSet::default();
-        for pending in constraints {
+        for pending in &self.constraint_set.residual_constraints {
             let constraint = self.latest(pending.constraint()).await;
 
-            inferences
-                .extend(constraint.interned_recursive_iter().filter_map(|ty| ty.as_inference()));
+            inferences.extend(
+                constraint.bindable_recursive_iter().filter_map(|ty| ty.as_inference()).copied(),
+            );
         }
         inferences
     }
 
-    /// Saturates the flows, then closes the rows nothing can add to, until no
-    /// row closes.
     async fn solve_flows(&mut self) {
         loop {
             self.saturate_flows().await;
 
-            // a residual may still relate a row it mentions
+            // a residual may still bind a row
             let residual = self
-                .inferences_in(&self.constraint_set.residual_constraints)
+                .bindable_inferences()
                 .await
                 .into_iter()
                 .filter(|inference| inference.kind() == TyKind::EffectRow2)
@@ -491,8 +478,8 @@ impl ConstraintSolver {
     async fn close_remaining_rows(&mut self) {
         loop {
             self.flow_solver.retire_waiting();
-
             let closed = self.flow_solver.close_all(&self.infer_ctx).await;
+
             if closed.is_empty() {
                 return;
             }
@@ -524,9 +511,6 @@ impl ConstraintSolver {
         })
     }
 
-    /// Defaults every numeric literal that no constraint determined to
-    /// `int32`, then retries the residual constraints it may unblock. Returns
-    /// whether any literal was defaulted.
     async fn default_numerics(&mut self) -> bool {
         let numerics = self.take_recorded_numeric_inferences();
 
@@ -546,7 +530,7 @@ impl ConstraintSolver {
         self.effect_rows_settled = true;
 
         let effect_rows = self.take_recorded_effect_row_inferences();
-        let excluded = self.inferences_in(self.constraint_set.binding_pending_constraints()).await;
+        let excluded = self.bindable_inferences().await;
         let defaulted = self.default_unbound_effect_rows(effect_rows, &excluded).await;
 
         if !defaulted {

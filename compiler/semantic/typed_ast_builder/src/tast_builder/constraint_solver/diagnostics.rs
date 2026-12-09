@@ -163,9 +163,8 @@ impl ConstraintSolver {
 
             let mut undetermined = FxHashSet::default();
             for row in rows {
-                let row = self.latest(row).await;
                 undetermined.extend(
-                    Ty::interned_recursive_iter(&row)
+                    Ty::interned_recursive_iter(row)
                         .filter_map(|ty| ty.as_inference().copied())
                         .filter(|inference| inference.kind() == TyKind::Star),
                 );
@@ -203,6 +202,7 @@ impl ConstraintSolver {
         });
 
         let failures = failed.chain(not_allowed).collect::<Vec<_>>();
+
         let diags = self.failure_diagnostics(failures).await;
         let waiting_flows = self.waiting_flow_diagnostics().await;
 
