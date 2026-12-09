@@ -1,0 +1,14 @@
+eff Ping[t]:
+    def ping() -> ()
+
+trait Runner[f]:
+    type Eff: Effect
+
+inst AnyRunner[f] for Runner[f]:
+    type Eff = {}
+
+def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
+    return ()
+
+def main() -> ():
+    launch(() -> Ping.ping())
