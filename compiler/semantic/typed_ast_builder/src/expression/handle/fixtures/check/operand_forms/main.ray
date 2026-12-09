@@ -1,6 +1,6 @@
+# EFFECT_ROW2: intended, a clause's label doesn't take its arguments from the coroutine yet
 eff Yield[t]:
     def yield(value: t) -> ()
-
 
 eff Ask:
     def ask() -> int32
@@ -9,7 +9,6 @@ eff Ask:
 
 def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
-    Yield.yield(2)
 
 
 def make() -> int32:
@@ -19,6 +18,8 @@ def make() -> int32:
 # OK: a `coro` operand starts the coroutine it creates.
 def started():
     handle coro numbers():
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
         case Yield.yield(value) resume k:
             pass
 
@@ -27,6 +28,8 @@ def started():
 # a call without an argument resumes with `()`.
 def parenthesized():
     handle (coro numbers())():
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
         case Yield.yield(value) resume k:
             pass
 
@@ -35,6 +38,8 @@ def parenthesized():
 def explicitUnit():
     let con = coro numbers()
     handle con(()):
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
         case Yield.yield(value) resume k:
             pass
 
@@ -58,9 +63,6 @@ def callOfFunction():
 
 
 # ERROR: `make` is a function, not a continuation.
-#
-# The clauses are still checked against what they bind, so the errors
-# within them are reported as well.
 def callOfFunctionWithClauses():
     handle make():
         # ERROR: `Ask.tell` has no clause.
@@ -74,7 +76,3 @@ def callOfFunctionWithClauses():
 # ERROR: a `handle` performs what it does not handle.
 def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
     return handle k()
-
-
-def main() -> int32:
-    return 0

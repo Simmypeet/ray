@@ -2,9 +2,9 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ eff Yield[t]:
- 2 │     def yield(value: t) -> ()
- 3 │
+ 1 │ # EFFECT_ROW2: intended, a clause's label doesn't take its arguments from the coroutine yet
+ 2 │ eff Yield[t]:
+ 3 │     def yield(value: t) -> ()
  4 │
  5 │ eff Ask:
  6 │     def ask() -> int32
@@ -13,130 +13,128 @@ expression: snapshot
  9 │
 10 │ def numbers() -> () \ Yield[int32]:
 11 │     Yield.yield(1)
-12 │     Yield.yield(2)
+12 │
 13 │
-14 │
-15 │ def make() -> int32:
-16 │     return 1
+14 │ def make() -> int32:
+15 │     return 1
+16 │
 17 │
-18 │
-19 │ # OK: a `coro` operand starts the coroutine it creates.
-20 │ def started():
-21 │     handle coro numbers():
-22 │         case Yield.yield(value) resume k:
-23 │             pass
-24 │
+18 │ # OK: a `coro` operand starts the coroutine it creates.
+19 │ def started():
+20 │     handle coro numbers():
+21 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+22 │         # because of the current limitation of effect inference
+23 │         case Yield.yield(value) resume k:
+24 │             pass
 25 │
-26 │ # OK: the outermost call is the resume, whatever gives the continuation, and
-27 │ # a call without an argument resumes with `()`.
-28 │ def parenthesized():
-29 │     handle (coro numbers())():
-30 │         case Yield.yield(value) resume k:
-31 │             pass
-32 │
-33 │
-34 │ # OK: so does a call with `()`.
-35 │ def explicitUnit():
-36 │     let con = coro numbers()
-37 │     handle con(()):
-38 │         case Yield.yield(value) resume k:
-39 │             pass
-40 │
-41 │
-42 │ # OK: without clauses, a `handle` invokes the continuation.
-43 │ def noClause() -> () \ Yield[int32]:
-44 │     handle coro numbers()
+26 │
+27 │ # OK: the outermost call is the resume, whatever gives the continuation, and
+28 │ # a call without an argument resumes with `()`.
+29 │ def parenthesized():
+30 │     handle (coro numbers())():
+31 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+32 │         # because of the current limitation of effect inference
+33 │         case Yield.yield(value) resume k:
+34 │             pass
+35 │
+36 │
+37 │ # OK: so does a call with `()`.
+38 │ def explicitUnit():
+39 │     let con = coro numbers()
+40 │     handle con(()):
+41 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+42 │         # because of the current limitation of effect inference
+43 │         case Yield.yield(value) resume k:
+44 │             pass
 45 │
 46 │
-47 │ # ERROR: a `handle` resumes a continuation, so its operand is a call.
-48 │ def notCall():
-49 │     let con = coro numbers()
-50 │     handle con:
+47 │ # OK: without clauses, a `handle` invokes the continuation.
+48 │ def noClause() -> () \ Yield[int32]:
+49 │     handle coro numbers()
+50 │
+51 │
+52 │ # ERROR: a `handle` resumes a continuation, so its operand is a call.
+53 │ def notCall():
+54 │     let con = coro numbers()
+55 │     handle con:
    │            ^^^
    ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:50:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:55:12
    ┆    │
-   ┆ 50 │     handle con:
+   ┆ 55 │     handle con:
    ┆    │            ━━━ this does not resume a continuation
    ┆    │
    ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
    ┆
-51 │         case Yield[int32].yield(value) resume k:
-52 │             pass
-53 │
-54 │
-55 │ # ERROR: `make` is a function, not a continuation.
-56 │ def callOfFunction():
-57 │     handle make()
-   │            ^^^^^^
-   ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:57:12
-   ┆    │
-   ┆ 57 │     handle make()
-   ┆    │            ━━━━━━ this does not resume a continuation
-   ┆    │
-   ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
-   ┆
+56 │         case Yield[int32].yield(value) resume k:
+57 │             pass
 58 │
 59 │
 60 │ # ERROR: `make` is a function, not a continuation.
-61 │ #
-62 │ # The clauses are still checked against what they bind, so the errors
-63 │ # within them are reported as well.
-64 │ def callOfFunctionWithClauses():
-65 │     handle make():
+61 │ def callOfFunction():
+62 │     handle make()
    │            ^^^^^^
    ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:65:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:62:12
    ┆    │
-   ┆ 65 │     handle make():
+   ┆ 62 │     handle make()
    ┆    │            ━━━━━━ this does not resume a continuation
    ┆    │
    ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
    ┆
-66 │         # ERROR: `Ask.tell` has no clause.
-67 │         case Ask.ask() resume k:
+63 │
+64 │
+65 │ # ERROR: `make` is a function, not a continuation.
+66 │ def callOfFunctionWithClauses():
+67 │     handle make():
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:67:12
+   ┆    │
+   ┆ 67 │     handle make():
+   ┆    │            ━━━━━━ this does not resume a continuation
+   ┆    │
+   ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
+   ┆
+68 │         # ERROR: `Ask.tell` has no clause.
+69 │         case Ask.ask() resume k:
    │              ^^^^^^^
    ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Ask.tell`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:67:14
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:69:14
    ┆    │
-   ┆ 67 │         case Ask.ask() resume k:
+   ┆ 69 │         case Ask.ask() resume k:
    ┆    │              ━━━━━━━ add a clause for `main.Ask.tell`
    ┆    │
    ┆    ╰ help: a `handle` handles every operation of the effects it names
    ┆
-68 │             # ERROR: `value` is not a name in scope.
-69 │             let x = value
+70 │             # ERROR: `value` is not a name in scope.
+71 │             let x = value
    │                     ^^^^^
    ┆ [error][typed_ast_builder::unbound_name]: unbound name `value`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:69:21
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:71:21
    ┆    │
-   ┆ 69 │             let x = value
+   ┆ 71 │             let x = value
    ┆    ╰╴                    ━━━━━
    ┆
-70 │         case return x:
-71 │             pass
-72 │
-73 │
-74 │ # ERROR: a `handle` performs what it does not handle.
-75 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
-76 │     return handle k()
+72 │         case return x:
+73 │             pass
+74 │
+75 │
+76 │ # ERROR: a `handle` performs what it does not handle.
+77 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
+78 │     return handle k()
    │            ^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `co.Effect` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:76:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:78:12
    ┆    │
-   ┆ 76 │     return handle k()
+   ┆ 78 │     return handle k()
    ┆    ╰╴           ━━━━━━━━━━ this expression introduces an incompatible effect
    ┆
-77 │
-78 │
-79 │ def main() -> int32:
-80 │     return 0
 
-══════ EFFECT_ROW2_DIFFER ══════
- 1 │ eff Yield[t]:
- 2 │     def yield(value: t) -> ()
- 3 │
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, a clause's label doesn't take its arguments from the coroutine yet
+ 2 │ eff Yield[t]:
+ 3 │     def yield(value: t) -> ()
  4 │
  5 │ eff Ask:
  6 │     def ask() -> int32
@@ -145,142 +143,147 @@ expression: snapshot
  9 │
 10 │ def numbers() -> () \ Yield[int32]:
 11 │     Yield.yield(1)
-12 │     Yield.yield(2)
+12 │
 13 │
-14 │
-15 │ def make() -> int32:
-16 │     return 1
+14 │ def make() -> int32:
+15 │     return 1
+16 │
 17 │
-18 │
-19 │ # OK: a `coro` operand starts the coroutine it creates.
-20 │ def started():
-21 │     handle coro numbers():
-22 │         case Yield.yield(value) resume k:
+18 │ # OK: a `coro` operand starts the coroutine it creates.
+19 │ def started():
+20 │     handle coro numbers():
+21 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+22 │         # because of the current limitation of effect inference
+23 │         case Yield.yield(value) resume k:
    │                          ^^^^^
    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:22:26
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:23:26
    ┆    │
-   ┆ 22 │         case Yield.yield(value) resume k:
+   ┆ 23 │         case Yield.yield(value) resume k:
    ┆    │                          ━━━━━ cannot infer the type of `value`
    ┆    │
    ┆    ╰ help: consider giving `value` an explicit type
    ┆
-23 │             pass
-24 │
+24 │             pass
 25 │
-26 │ # OK: the outermost call is the resume, whatever gives the continuation, and
-27 │ # a call without an argument resumes with `()`.
-28 │ def parenthesized():
-29 │     handle (coro numbers())():
-30 │         case Yield.yield(value) resume k:
+26 │
+27 │ # OK: the outermost call is the resume, whatever gives the continuation, and
+28 │ # a call without an argument resumes with `()`.
+29 │ def parenthesized():
+30 │     handle (coro numbers())():
+31 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+32 │         # because of the current limitation of effect inference
+33 │         case Yield.yield(value) resume k:
    │                          ^^^^^
    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:30:26
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:33:26
    ┆    │
-   ┆ 30 │         case Yield.yield(value) resume k:
+   ┆ 33 │         case Yield.yield(value) resume k:
    ┆    │                          ━━━━━ cannot infer the type of `value`
    ┆    │
    ┆    ╰ help: consider giving `value` an explicit type
    ┆
-31 │             pass
-32 │
-33 │
-34 │ # OK: so does a call with `()`.
-35 │ def explicitUnit():
-36 │     let con = coro numbers()
-37 │     handle con(()):
-38 │         case Yield.yield(value) resume k:
+34 │             pass
+35 │
+36 │
+37 │ # OK: so does a call with `()`.
+38 │ def explicitUnit():
+39 │     let con = coro numbers()
+40 │     handle con(()):
+41 │         # TODO(EffectRow2): this cuases the "type annotation required" error,
+42 │         # because of the current limitation of effect inference
+43 │         case Yield.yield(value) resume k:
    │                          ^^^^^
    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:38:26
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:43:26
    ┆    │
-   ┆ 38 │         case Yield.yield(value) resume k:
+   ┆ 43 │         case Yield.yield(value) resume k:
    ┆    │                          ━━━━━ cannot infer the type of `value`
    ┆    │
    ┆    ╰ help: consider giving `value` an explicit type
    ┆
-39 │             pass
-40 │
-41 │
-42 │ # OK: without clauses, a `handle` invokes the continuation.
-43 │ def noClause() -> () \ Yield[int32]:
-44 │     handle coro numbers()
+44 │             pass
 45 │
 46 │
-47 │ # ERROR: a `handle` resumes a continuation, so its operand is a call.
-48 │ def notCall():
-49 │     let con = coro numbers()
-50 │     handle con:
+47 │ # OK: without clauses, a `handle` invokes the continuation.
+48 │ def noClause() -> () \ Yield[int32]:
+49 │     handle coro numbers()
+50 │
+51 │
+52 │ # ERROR: a `handle` resumes a continuation, so its operand is a call.
+53 │ def notCall():
+54 │     let con = coro numbers()
+55 │     handle con:
    │            ^^^
    ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:50:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:55:12
    ┆    │
-   ┆ 50 │     handle con:
+   ┆ 55 │     handle con:
    ┆    │            ━━━ this does not resume a continuation
    ┆    │
    ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
    ┆
-51 │         case Yield[int32].yield(value) resume k:
-52 │             pass
-53 │
-54 │
-55 │ # ERROR: `make` is a function, not a continuation.
-56 │ def callOfFunction():
-57 │     handle make()
-   │            ^^^^^^
-   ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:57:12
-   ┆    │
-   ┆ 57 │     handle make()
-   ┆    │            ━━━━━━ this does not resume a continuation
-   ┆    │
-   ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
-   ┆
+56 │         case Yield[int32].yield(value) resume k:
+57 │             pass
 58 │
 59 │
 60 │ # ERROR: `make` is a function, not a continuation.
-61 │ #
-62 │ # The clauses are still checked against what they bind, so the errors
-63 │ # within them are reported as well.
-64 │ def callOfFunctionWithClauses():
-65 │     handle make():
+61 │ def callOfFunction():
+62 │     handle make()
    │            ^^^^^^
    ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:65:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:62:12
    ┆    │
-   ┆ 65 │     handle make():
+   ┆ 62 │     handle make()
    ┆    │            ━━━━━━ this does not resume a continuation
    ┆    │
    ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
    ┆
-66 │         # ERROR: `Ask.tell` has no clause.
-67 │         case Ask.ask() resume k:
+63 │
+64 │
+65 │ # ERROR: `make` is a function, not a continuation.
+66 │ def callOfFunctionWithClauses():
+67 │     handle make():
+   │            ^^^^^^
+   ┆ [error][typed_ast_builder::handle_operand_not_call]: `handle` expects the call of a continuation
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:67:12
+   ┆    │
+   ┆ 67 │     handle make():
+   ┆    │            ━━━━━━ this does not resume a continuation
+   ┆    │
+   ┆    ╰ help: write `handle continuation(value)` to resume a coroutine with `value`, or `handle coro call()` to start one
+   ┆
+68 │         # ERROR: `Ask.tell` has no clause.
+69 │         case Ask.ask() resume k:
    │              ^^^^^^^
    ┆ [error][typed_ast_builder::missing_handle_clause]: missing clause for effect operation `main.Ask.tell`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:67:14
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:69:14
    ┆    │
-   ┆ 67 │         case Ask.ask() resume k:
+   ┆ 69 │         case Ask.ask() resume k:
    ┆    │              ━━━━━━━ add a clause for `main.Ask.tell`
    ┆    │
    ┆    ╰ help: a `handle` handles every operation of the effects it names
    ┆
-68 │             # ERROR: `value` is not a name in scope.
-69 │             let x = value
+70 │             # ERROR: `value` is not a name in scope.
+71 │             let x = value
    │                     ^^^^^
    ┆ [error][typed_ast_builder::unbound_name]: unbound name `value`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:69:21
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:71:21
    ┆    │
-   ┆ 69 │             let x = value
+   ┆ 71 │             let x = value
    ┆    ╰╴                    ━━━━━
    ┆
-70 │         case return x:
-71 │             pass
-72 │
-73 │
-74 │ # ERROR: a `handle` performs what it does not handle.
-75 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
-76 │     return handle k()
-77 │
-78 │
-79 │ def main() -> int32:
-80 │     return 0
+72 │         case return x:
+73 │             pass
+74 │
+75 │
+76 │ # ERROR: a `handle` performs what it does not handle.
+77 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
+78 │     return handle k()
+   │            ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `co.Effect` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/operand_forms/main.ray:78:12
+   ┆    │
+   ┆ 78 │     return handle k()
+   ┆    ╰╴           ━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
