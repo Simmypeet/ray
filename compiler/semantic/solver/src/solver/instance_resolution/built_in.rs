@@ -372,9 +372,6 @@ impl Solver {
         if let Some(resolution) = self.resolve_generated_adt_drop_instance(required).await {
             return Some(resolution);
         }
-        if let Some(resolution) = self.resolve_closure_drop_instance(required).await {
-            return Some(resolution);
-        }
         if let Some(resolution) = self.resolve_coroutine_drop_instance(required).await {
             return Some(resolution);
         }
@@ -392,7 +389,12 @@ impl Solver {
         if let Some(resolved) = self.resolve_closure_instance(required).await {
             return Some(Ok(resolved));
         }
-        self.resolve_coroutine_instance(required).await.map(Ok)
+        if let Some(resolved) = self.resolve_coroutine_instance(required).await {
+            return Some(Ok(resolved));
+        }
+
+        // Only the captures decide how a closure drops; each waits on its own.
+        self.resolve_closure_drop_instance(required).await
     }
 }
 

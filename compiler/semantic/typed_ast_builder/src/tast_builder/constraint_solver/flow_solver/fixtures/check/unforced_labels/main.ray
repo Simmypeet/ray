@@ -1,0 +1,26 @@
+# EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+def numbers() -> () \ Yield[int64]:
+    Yield[int64].yield(1)
+
+# ERROR: the literal defaults to `int32`, since `Yield[int64]` doesn't decide
+# the label's argument.
+def defaulted() -> () \ Yield[int64]:
+    Yield.yield(1)
+
+# ERROR: the clause's label doesn't take its argument from the coroutine.
+def handledLabel():
+    handle coro numbers():
+        case Yield.yield(value) resume k:
+            pass
+
+# OK: written arguments decide the label.
+def written():
+    handle coro numbers():
+        case Yield[int64].yield(value) resume k:
+            pass
+
+def main() -> ():
+    return ()

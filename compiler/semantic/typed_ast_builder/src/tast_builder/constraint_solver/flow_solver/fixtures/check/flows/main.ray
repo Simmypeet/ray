@@ -1,0 +1,66 @@
+# EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
+eff Log:
+    def log(value: int32) -> ()
+
+eff Net:
+    def send() -> ()
+
+def apply(callback: def() -> () \ e) -> () \ e:
+    callback()
+
+# OK: a closure performs in its own row, which calling it brings in.
+def callClosure() -> () \ Log:
+    let write = () -> Log.log(1)
+    write()
+
+# ERROR: the closure performs `Net`, which the row doesn't allow.
+def leakClosure() -> () \ Log:
+    let send = () -> Net.send()
+    send()
+
+# ERROR: each call brings the closure's `Net` in, so each is reported.
+def leakTwice() -> () \ Log:
+    let send = () -> Net.send()
+    send()
+    send()
+
+# OK: the callback's row is the row `apply` performs.
+def throughGeneric() -> () \ Log:
+    apply(() -> Log.log(1))
+
+# ERROR: the callback's `Log` comes out of `apply`.
+def leakGeneric() -> ():
+    apply(() -> Log.log(1))
+
+# OK: a closure that is never called performs nowhere.
+def neverCalled() -> ():
+    let send = () -> Net.send()
+    return ()
+
+# OK: `run` takes `Log` out of its body, and its handler performs `Net`.
+def handled() -> () \ Net:
+    run:
+        Log.log(1)
+    with Log:
+        def log(value):
+            Net.send()
+
+# ERROR: the handler's `Net` stays in the row.
+def leakHandler() -> ():
+    run:
+        Log.log(1)
+    with Log:
+        def log(value):
+            Net.send()
+
+# OK: a closure inside `run` performs what the `run` handles.
+def handledClosure() -> ():
+    run:
+        let write = () -> Log.log(1)
+        write()
+    with Log:
+        def log(value):
+            pass
+
+def main() -> ():
+    return ()

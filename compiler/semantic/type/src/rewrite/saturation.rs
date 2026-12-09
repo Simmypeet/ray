@@ -118,12 +118,8 @@ impl SaturatedEqualities {
                 continue;
             }
 
-            // Rows may be equal without equal parts, so only other types
-            // conflict.
             let Some(equality) = AssociatedTypeEquality::orient(&left, &right, engine).await else {
-                if !left.kind_of(engine).await.is_effect_row() {
-                    conflicts.push(AssociatedTypeEquality::new(left, right));
-                }
+                conflicts.push(AssociatedTypeEquality::new(left, right));
                 continue;
             };
 

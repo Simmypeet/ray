@@ -1,0 +1,203 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, opaque rows compose with `+` only in the new effect system
+ 2 │ eff Log:
+ 3 │     def log(value: int32) -> ()
+ 4 │
+ 5 │ eff Net:
+ 6 │     def send() -> ()
+ 7 │
+ 8 │ def both(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+   │                                                          ^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:8:58
+   ┆   │
+   ┆ 8 │ def both(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+   ┆   ╰╴                                                         ━
+   ┆
+ 9 │     a()
+   │     ^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `e` cannot be introduced into `f`
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:9:5
+   ┆   │
+   ┆ 9 │     a()
+   ┆   ╰╴    ━━━ this expression introduces an incompatible effect
+   ┆
+10 │     b()
+11 │
+12 │ def shared(a: def() -> () \ e, b: def() -> () \ e) -> () \ e:
+13 │     a()
+14 │     b()
+15 │
+16 │ def onlyLog(callback: def() -> () \ Log) -> () \ Log:
+17 │     callback()
+18 │
+19 │ # OK: `e` and `f` each take one closure's row, so `logs` stays `Log`.
+20 │ def separate() -> () \ Log + Net:
+21 │     let logs = () -> Log.log(1)
+22 │     let sends = () -> Net.send()
+23 │     both(logs, sends)
+24 │     onlyLog(logs)
+25 │
+26 │ # ERROR: one variable for both closures makes their rows equal, so `logs`
+27 │ # becomes `Log + Net`.
+28 │ def equated() -> () \ Log + Net:
+29 │     let logs = () -> Log.log(1)
+30 │     shared(logs, () -> Net.send())
+31 │     onlyLog(logs)
+   │     ^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.onlyLog` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:31:5
+   ┆    │
+   ┆ 31 │     onlyLog(logs)
+   ┆    ╰╴    ━━━━━━━ `Log + Net` must equal `Log`
+   ┆
+32 │
+33 │ # ERROR: `both` performs `Net`, from `f`, which the row doesn't allow.
+34 │ def leaks() -> () \ Log:
+35 │     both(() -> Log.log(1), () -> Net.send())
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:35:5
+   ┆    │
+   ┆ 35 │     both(() -> Log.log(1), () -> Net.send())
+   ┆    ╰╴    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+36 │
+37 │ # OK: a closure calling both performs `e + f`, with the rows kept apart.
+38 │ def nested(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+   │                                                            ^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:38:60
+   ┆    │
+   ┆ 38 │ def nested(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+   ┆    ╰╴                                                           ━
+   ┆
+39 │     let c = () -> both(a, b)
+40 │     c()
+41 │
+42 │ # ERROR: `f` is no part of `e`.
+43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e:
+44 │     both(a, b)
+   │     ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `f` cannot be introduced into `e`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:44:5
+   ┆    │
+   ┆ 44 │     both(a, b)
+   ┆    ╰╴    ━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+45 │
+46 │ def joined(a: def() -> () \ e + f) -> () \ e + f:
+   │                             ^
+   │                                            ^
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:46:29
+   ┆    │
+   ┆ 46 │ def joined(a: def() -> () \ e + f) -> () \ e + f:
+   ┆    ╰╴                            ━
+   ┆
+   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:46:44
+   ┆    │
+   ┆ 46 │ def joined(a: def() -> () \ e + f) -> () \ e + f:
+   ┆    ╰╴                                           ━
+   ┆
+47 │     a()
+48 │
+49 │ # ERROR: the closure's `Log` could go to `e` or to `f`, so no row is least.
+50 │ def ambiguous() -> () \ Log:
+51 │     joined(() -> Log.log(1))
+52 │
+53 │ def main() -> ():
+54 │     return ()
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, opaque rows compose with `+` only in the new effect system
+ 2 │ eff Log:
+ 3 │     def log(value: int32) -> ()
+ 4 │
+ 5 │ eff Net:
+ 6 │     def send() -> ()
+ 7 │
+ 8 │ def both(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+ 9 │     a()
+10 │     b()
+11 │
+12 │ def shared(a: def() -> () \ e, b: def() -> () \ e) -> () \ e:
+13 │     a()
+14 │     b()
+15 │
+16 │ def onlyLog(callback: def() -> () \ Log) -> () \ Log:
+17 │     callback()
+18 │
+19 │ # OK: `e` and `f` each take one closure's row, so `logs` stays `Log`.
+20 │ def separate() -> () \ Log + Net:
+21 │     let logs = () -> Log.log(1)
+22 │     let sends = () -> Net.send()
+23 │     both(logs, sends)
+24 │     onlyLog(logs)
+25 │
+26 │ # ERROR: one variable for both closures makes their rows equal, so `logs`
+27 │ # becomes `Log + Net`.
+28 │ def equated() -> () \ Log + Net:
+29 │     let logs = () -> Log.log(1)
+30 │     shared(logs, () -> Net.send())
+31 │     onlyLog(logs)
+   │     ^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.onlyLog` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:31:5
+   ┆    │
+   ┆ 31 │     onlyLog(logs)
+   ┆    ╰╴    ━━━━━━━ `Log + Net` must equal `Log`
+   ┆
+32 │
+33 │ # ERROR: `both` performs `Net`, from `f`, which the row doesn't allow.
+34 │ def leaks() -> () \ Log:
+35 │     both(() -> Log.log(1), () -> Net.send())
+   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Log + Net` cannot be introduced into `Log`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:35:5
+   ┆    │
+   ┆ 35 │     both(() -> Log.log(1), () -> Net.send())
+   ┆    │     ┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━┬─────────━
+   ┆    │     │                            │
+   ┆    │     │                            effect `Net` introduced here
+   ┆    ╰╴    this expression introduces an incompatible effect
+   ┆
+36 │
+37 │ # OK: a closure calling both performs `e + f`, with the rows kept apart.
+38 │ def nested(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+39 │     let c = () -> both(a, b)
+40 │     c()
+41 │
+42 │ # ERROR: `f` is no part of `e`.
+43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e:
+44 │     both(a, b)
+   │     ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `e + f` cannot be introduced into `e`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:44:5
+   ┆    │
+   ┆ 44 │     both(a, b)
+   ┆    ╰╴    ━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+45 │
+46 │ def joined(a: def() -> () \ e + f) -> () \ e + f:
+47 │     a()
+48 │
+49 │ # ERROR: the closure's `Log` could go to `e` or to `f`, so no row is least.
+50 │ def ambiguous() -> () \ Log:
+51 │     joined(() -> Log.log(1))
+   │     ^^^^^^
+   ┆ [error][typed_ast_builder::undecided_effect]: cannot infer whether effect `Log` is allowed in `{any} + {any}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:51:5
+   ┆    │
+   ┆ 51 │     joined(() -> Log.log(1))
+   ┆    │     ━━━━━━ the effects here are not known well enough
+   ┆    │
+   ┆    ╰ help: the effects could go to more than one effect row; consider writing the rows explicitly
+   ┆
+52 │
+53 │ def main() -> ():
+54 │     return ()
