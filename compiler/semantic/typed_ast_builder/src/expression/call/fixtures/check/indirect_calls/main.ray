@@ -1,3 +1,4 @@
+# EFFECT_ROW2: intended, an effect row that stays an unreduced projection is reported as undecided
 def global(value: int32) -> int32:
     return value
 
@@ -10,7 +11,18 @@ def invoke(callback: def(int32) -> int32, value: int32) -> int32:
 def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
     return (callback)(value)
 
-def invokeChained(callback: f) given (first: core.Def[f], second: core.Def[first.Return]) -> bool where (first.Args = (int32,), first.Effect = {}, second.Args = (int32,), second.Return = bool, second.Effect = {}):
+def invokeChained(
+    callback: f
+) given (
+    first: core.Def[f], 
+    second: core.Def[first.Return]
+) -> bool where (
+    first.Args = (int32,), 
+    first.Effect = {}, 
+    second.Args = (int32,), 
+    second.Return = bool, 
+    second.Effect = {}
+):
     return callback(1)(2)
 
 def invokeGlobal() -> int32:
@@ -42,4 +54,7 @@ def callback(value: int32) -> int32:
 
 # ERROR: the parameter shadows the function, and an `int32` is not callable.
 def shadowed(callback: int32) -> int32:
+    # TODO: It currently reports lots of errors, mainly it's about the 
+    # `no implicit instance found: ...` then chained by loads of "type mismatch" 
+    # and "undecided effect"
     return callback(1)
