@@ -1,5 +1,4 @@
-# A `def(...)` parameter requires the closure's `Def` dictionary to have
-# exactly its arguments, result and effect.
+# EFFECT_ROW2: intended, :-P
 eff E:
     def value() -> int32
 

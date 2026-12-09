@@ -1,3 +1,4 @@
+# EFFECT_ROW2: intended, :-P
 eff State[s]:
     def get() -> s
 
@@ -11,6 +12,9 @@ def requireBool(callback: def() \ State[bool]):
 
 def main() -> ():
     let mut var
+    # TODO(EffectRow2): this gives error message "`State[int32] + State[bool]` 
+    # must equal to `State[bool]`, which according to flow sovlver is correct. 
+    # However, it's not helpful to the user
     requireBool(() -> withPolyState(var))
     var = 32
     

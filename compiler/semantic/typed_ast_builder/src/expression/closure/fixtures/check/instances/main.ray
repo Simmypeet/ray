@@ -1,3 +1,4 @@
+# EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
 eff Read[]:
     def read() -> int32
 
