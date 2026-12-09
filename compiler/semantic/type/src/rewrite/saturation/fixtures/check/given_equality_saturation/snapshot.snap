@@ -2,44 +2,105 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ trait Container[]:
- 2 │     type Item
- 3 │     type Generic[a]
- 4 │
- 5 │ trait Effects[]:
- 6 │     type Row: Effect
- 7 │
- 8 │ eff Log:
- 9 │     def log()
-10 │
-11 │ # A given's left side reduces by another given.
-12 │ def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
-13 │     c.Item = int32,
-14 │     c.Generic[c.Item] = bool,
-15 │ ):
-16 │     return value
-17 │
-18 │ # Givens sharing a left side equate their right sides.
-19 │ def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
-20 │     c.Item = d.Item,
-21 │     c.Item = int32,
-22 │ ):
-23 │     let first: int32 = value
-24 │     return other
-25 │
-26 │ # Equal type constructors equate their arguments.
-27 │ def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
-28 │     c.Item = (int32, d.Item),
-29 │     c.Item = (int32, bool),
-30 │ ):
-31 │     return value
-32 │
-33 │ # Rows with the same labels equate their tails.
-34 │ def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
-35 │     c.Row = Log + e.Row,
-36 │     c.Row = Log + f.Row,
-37 │ ):
-38 │     callback()
-39 │
-40 │ def main() -> int32:
-41 │     return 0
+ 1 │ # EFFECT_ROW2: intended, rows are sets, so `Log + e = Log + f` is not usable as a rewrite and is reported
+ 2 │ trait Container[]:
+ 3 │     type Item
+ 4 │     type Generic[a]
+ 5 │
+ 6 │ trait Effects[]:
+ 7 │     type Row: Effect
+ 8 │
+ 9 │ eff Log:
+10 │     def log()
+11 │
+12 │ # A given's left side reduces by another given.
+13 │ def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
+14 │     c.Item = int32,
+15 │     c.Generic[c.Item] = bool,
+16 │ ):
+17 │     return value
+18 │
+19 │ # Givens sharing a left side equate their right sides.
+20 │ def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
+21 │     c.Item = d.Item,
+22 │     c.Item = int32,
+23 │ ):
+24 │     let first: int32 = value
+25 │     return other
+26 │
+27 │ # Equal type constructors equate their arguments.
+28 │ def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
+29 │     c.Item = (int32, d.Item),
+30 │     c.Item = (int32, bool),
+31 │ ):
+32 │     return value
+33 │
+34 │ # Rows with the same labels equate their tails.
+35 │ def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
+36 │     c.Row = Log + e.Row,
+37 │     c.Row = Log + f.Row,
+38 │ ):
+39 │     callback()
+40 │
+41 │ def main() -> int32:
+42 │     return 0
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, rows are sets, so `Log + e = Log + f` is not usable as a rewrite and is reported
+ 2 │ trait Container[]:
+ 3 │     type Item
+ 4 │     type Generic[a]
+ 5 │
+ 6 │ trait Effects[]:
+ 7 │     type Row: Effect
+ 8 │
+ 9 │ eff Log:
+10 │     def log()
+11 │
+12 │ # A given's left side reduces by another given.
+13 │ def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
+14 │     c.Item = int32,
+15 │     c.Generic[c.Item] = bool,
+16 │ ):
+17 │     return value
+18 │
+19 │ # Givens sharing a left side equate their right sides.
+20 │ def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
+21 │     c.Item = d.Item,
+22 │     c.Item = int32,
+23 │ ):
+24 │     let first: int32 = value
+25 │     return other
+26 │
+27 │ # Equal type constructors equate their arguments.
+28 │ def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
+29 │     c.Item = (int32, d.Item),
+30 │     c.Item = (int32, bool),
+31 │ ):
+32 │     return value
+33 │
+34 │ # Rows with the same labels equate their tails.
+35 │ def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
+36 │     c.Row = Log + e.Row,
+   │                         ^
+   ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause
+   ┆    ╭▸ compiler/semantic/type/src/rewrite/saturation/fixtures/check/given_equality_saturation/main.ray:36:25
+   ┆    │
+   ┆ 36 │       c.Row = Log + e.Row,
+   ┆    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━┛
+   ┆ 37 │ ┃     c.Row = Log + f.Row,
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━┛ this implies that `Log + e.Row` equals `Log + f.Row`, which can never hold
+   ┆
+37 │     c.Row = Log + f.Row,
+38 │ ):
+39 │     callback()
+   │     ^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `e.Row` cannot be introduced into `f.Row`
+   ┆    ╭▸ compiler/semantic/type/src/rewrite/saturation/fixtures/check/given_equality_saturation/main.ray:39:5
+   ┆    │
+   ┆ 39 │     callback()
+   ┆    ╰╴    ━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+40 │
+41 │ def main() -> int32:
+42 │     return 0

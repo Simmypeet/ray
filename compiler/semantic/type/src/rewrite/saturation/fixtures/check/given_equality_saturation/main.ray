@@ -1,3 +1,4 @@
+# EFFECT_ROW2: intended, rows are sets, so `Log + e = Log + f` is not usable as a rewrite and is reported
 trait Container[]:
     type Item
     type Generic[a]
