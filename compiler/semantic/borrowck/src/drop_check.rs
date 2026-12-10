@@ -193,9 +193,8 @@ impl DropRegionCollector<'_> {
                     self.record_all(ty);
                 }
 
-                // Not `Drop` dictionaries; drop elaboration never picks them,
-                // but treating them conservatively is always sound.
                 ApplicationView::Primitive(_)
+                | ApplicationView::Never
                 | ApplicationView::Tuple(_)
                 | ApplicationView::Pointer(_)
                 | ApplicationView::Reference(_)

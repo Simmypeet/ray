@@ -219,6 +219,7 @@ impl ConstraintCollector<'_> {
                 | ApplicationView::DefCoroutine(_)
                 | ApplicationView::TraitDefCoroutine(_)
                 | ApplicationView::ClosureCoroutine(_)
+                | ApplicationView::Never
                 | ApplicationView::Error => {}
             },
 

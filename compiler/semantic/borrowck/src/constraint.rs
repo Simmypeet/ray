@@ -391,13 +391,13 @@ impl ConstraintCollector<'_> {
                 }
             }
 
-            // Unit holds no region, and the values a jump passes are related by
-            // the phis of its target. An abandoned function returns nothing.
             Some(
                 Terminator::Return(None)
                 | Terminator::Jump(_)
                 | Terminator::Conditional(_)
-                | Terminator::Abandon,
+                | Terminator::Abandon
+                | Terminator::Panic(_)
+                | Terminator::Unreachable,
             )
             | None => {}
         }
@@ -435,7 +435,7 @@ impl ConstraintCollector<'_> {
             }
 
             // Neither reads a place nor relates two values.
-            IRExprKind::Error | IRExprKind::Literal(_) => {}
+            IRExprKind::Error | IRExprKind::Unreachable | IRExprKind::Literal(_) => {}
 
             // The memory behind a raw pointer is not tracked.
             IRExprKind::RefToPointer(_) => {}

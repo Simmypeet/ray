@@ -256,6 +256,7 @@ impl<'a> ConflictChecker<'a> {
 
             // These take evaluated values as operands, and access no place.
             IRExprKind::Error
+            | IRExprKind::Unreachable
             | IRExprKind::Literal(_)
             | IRExprKind::RefToPointer(_)
             | IRExprKind::Phi(_)
