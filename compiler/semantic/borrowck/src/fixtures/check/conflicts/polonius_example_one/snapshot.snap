@@ -32,23 +32,3 @@ expression: snapshot
    ┆    ╰╴            ─── borrow later used here
    ┆
 18 │     consume(p.*)      # use `p` again here
-
-══════ EFFECT_ROW2_DIFFER ══════
- 1 │ def consume(x: t) given(_: core.Drop[t]):
- 2 │     let _ = x
- 3 │
- 4 │ # only (D) is an error
- 5 │ def main():
- 6 │     let mut x = 22
- 7 │     let mut y = 44
- 8 │     let mut p = x.&  # Loan L0, borrowing `x`
- 9 │     y = y + 1        # (A) Mutate `y` -- is this ok?
-10 │     let mut q = y.&  # Loan L1, borrowing `y`
-11 │     if true:
-12 │         p = q        # `p` now points at `y`
-13 │         x = x + 1    # (B) Mutate `x` -- is this ok?
-14 │     else:
-15 │         y = y + 1    # (C) Mutate `y` -- is this ok?
-16 │
-17 │     y = y + 1        # (D) Mutate `y` -- is this ok?
-18 │     consume(p.*)      # use `p` again here

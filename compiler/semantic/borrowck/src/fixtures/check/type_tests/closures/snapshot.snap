@@ -41,33 +41,3 @@ expression: snapshot
 26 │
 27 │ def main():
 28 │     pass
-
-══════ EFFECT_ROW2_DIFFER ══════
- 1 │ # Gives back `anchor`, and requires `t: 'a` of its callers.
- 2 │ def pick['a, t](anchor: &'a int32, value: &t) -> &'a int32 where (t: 'a):
- 3 │     return anchor
- 4 │
- 5 │
- 6 │ def typeTest['a, t](anchor: &'a int32, value: &t) -> &'a int32:
- 7 │     # ERROR: the call within the closure requires `t` to outlive the lifetime
- 8 │     # of `other`, which is `'a` where the closure is called, and nothing
- 9 │     # states `t: 'a`.
-10 │     let picker = (other) -> pick(other, value)
-11 │     return picker(anchor)
-12 │
-13 │
-14 │ def typeTestDeclared['a, t](anchor: &'a int32, value: &t) -> &'a int32 where (t: 'a):
-15 │     # OK: the where clause states `t: 'a`.
-16 │     let picker = (other) -> pick(other, value)
-17 │     return picker(anchor)
-18 │
-19 │
-20 │ def typeTestNotReturned['a, t](anchor: &'a int32, value: &t) -> int32:
-21 │     # OK: the lifetime of the result need not outlive `'a`, and any type is
-22 │     # valid for a lifetime within the body.
-23 │     let picker = (other) -> pick(other, value)
-24 │     return picker(anchor).*
-25 │
-26 │
-27 │ def main():
-28 │     pass
