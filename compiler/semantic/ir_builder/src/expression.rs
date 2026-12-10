@@ -15,6 +15,7 @@ mod deref;
 mod errored;
 mod field;
 mod handle;
+mod hole;
 mod identifier;
 mod if_else;
 mod literal;
@@ -141,6 +142,9 @@ impl Builder {
             }
             TypedExprKind::NeverToAny(coercion) => {
                 self.lower(context, TypedExprWithID::new(coercion, expression_id)).await
+            }
+            TypedExprKind::Hole(hole) => {
+                self.lower(context, TypedExprWithID::new(hole, expression_id)).await
             }
             TypedExprKind::Errored(errored) => {
                 self.lower(context, TypedExprWithID::new(errored, expression_id)).await

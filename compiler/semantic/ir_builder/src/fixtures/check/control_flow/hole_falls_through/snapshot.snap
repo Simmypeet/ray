@@ -1,0 +1,23 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # OK: a hole is returned like any value.
+ 2 │ def returned() -> int32:
+ 3 │     return ?value
+ 4 │
+ 5 │
+ 6 │ # ERROR: unlike `panic`, a hole does not end the block.
+ 7 │ def fallsThrough() -> int32:
+   │     ^^^^^^^^^^^^
+   ┆ [error][ir_builder::not_all_paths_return_value]: not all paths return a value
+   ┆   ╭▸ compiler/semantic/ir_builder/src/fixtures/check/control_flow/hole_falls_through/main.ray:7:5
+   ┆   │
+   ┆ 7 │ def fallsThrough() -> int32:
+   ┆   ╰╴    ━━━━━━━━━━━━ this function can reach its end without returning a value
+   ┆
+ 8 │     let value: int32 = ?value
+ 9 │
+10 │
+11 │ def main() -> int32:
+12 │     return 0

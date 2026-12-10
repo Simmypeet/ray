@@ -133,6 +133,7 @@ impl<'a> SuspendingExpr<'a> {
 
             IRExprKind::Error
             | IRExprKind::Unreachable
+            | IRExprKind::Hole(_)
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)

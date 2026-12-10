@@ -435,7 +435,10 @@ impl ConstraintCollector<'_> {
             }
 
             // Neither reads a place nor relates two values.
-            IRExprKind::Error | IRExprKind::Unreachable | IRExprKind::Literal(_) => {}
+            IRExprKind::Error
+            | IRExprKind::Unreachable
+            | IRExprKind::Hole(_)
+            | IRExprKind::Literal(_) => {}
 
             // The memory behind a raw pointer is not tracked.
             IRExprKind::RefToPointer(_) => {}

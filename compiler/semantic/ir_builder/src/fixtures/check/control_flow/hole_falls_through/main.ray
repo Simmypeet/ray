@@ -1,0 +1,12 @@
+# OK: a hole is returned like any value.
+def returned() -> int32:
+    return ?value
+
+
+# ERROR: unlike `panic`, a hole does not end the block.
+def fallsThrough() -> int32:
+    let value: int32 = ?value
+
+
+def main() -> int32:
+    return 0

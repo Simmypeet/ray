@@ -31,6 +31,7 @@ impl LocalLivenessProblem<'_> {
                     // not a place.
                     IRExprKind::Error
                     | IRExprKind::Unreachable
+                    | IRExprKind::Hole(_)
                     | IRExprKind::Literal(_)
                     | IRExprKind::Binary(_)
                     | IRExprKind::Call(_)

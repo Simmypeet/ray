@@ -13,6 +13,7 @@ use crate::{
         closure::Closure,
         coroutine::Coroutine,
         handle::{Handle, Yielded},
+        hole::Hole,
         literal::Literal,
         load::Load,
         perform::Perform,
@@ -36,6 +37,7 @@ pub mod call;
 pub mod closure;
 pub mod coroutine;
 pub mod handle;
+pub mod hole;
 pub mod literal;
 pub mod load;
 pub mod perform;
@@ -68,6 +70,7 @@ pub enum Suspension {
 pub enum IRExprKind {
     Error,
     Unreachable,
+    Hole(Hole),
     Literal(Literal),
     RefOf(RefOf),
     RefToPointer(RefToPointer),
@@ -94,6 +97,7 @@ impl IRExprKind {
             Self::Phi(phi) => Some(phi),
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -119,6 +123,7 @@ impl IRExprKind {
             Self::Coroutine(coroutine) => Some(coroutine),
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -144,6 +149,7 @@ impl IRExprKind {
             Self::Handle(handle) => Some(handle),
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -169,6 +175,7 @@ impl IRExprKind {
             Self::Phi(phi) => Some(phi),
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -187,22 +194,6 @@ impl IRExprKind {
         }
     }
 
-    /// Returns whether evaluating this expression is a suspension point: the
-    /// function may be suspended there, so a [`Terminator::Suspend`] has to
-    /// evaluate it.
-    ///
-    /// That is every `perform`, every call whose callee has an effect, and
-    /// every `run ... with` that has an effect of its own. Whether a row is
-    /// empty is left to the caller: the row is returned as written, and may
-    /// only reduce to `{}` under the givens of the function, such as the
-    /// `Effect` of a closure's `Def` instance.
-    ///
-    /// The effect of a `run ... with` is its residual effect, which is also the
-    /// effect of the function creating it. A `run ... with` whose body and
-    /// handlers perform nothing, in a function that has an effect, is
-    /// therefore still a suspension point.
-    ///
-    /// [`Terminator::Suspend`]: crate::cfg::Terminator::Suspend
     pub async fn suspension(&self, engine: &TrackedEngine) -> Suspension {
         match self {
             Self::Perform(_) => Suspension::Always,
@@ -215,6 +206,7 @@ impl IRExprKind {
 
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -230,9 +222,6 @@ impl IRExprKind {
         }
     }
 
-    /// Returns the operands this expression stores in the capture layout of
-    /// a nested function it creates: the captures of a closure, or those of
-    /// the handled body and of the operation handlers of a `run ... with`.
     pub fn capture_operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
         let (captures, handler_captures) = match self {
             Self::Closure(closure) => (Some(closure.captures()), None),
@@ -241,6 +230,7 @@ impl IRExprKind {
             }
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -260,15 +250,13 @@ impl IRExprKind {
         captures.into_iter().chain(handler_captures).flat_map(CaptureOperands::operands)
     }
 
-    /// Returns the nested functions this expression creates: the body of a
-    /// closure, or the handled body and the operation handlers of a `run ...
-    /// with`.
     pub fn created_functions(&self) -> impl Iterator<Item = IRFunctionID> + '_ {
         let (function, handlers): (Option<IRFunctionID>, &[OperationHandler]) = match self {
             Self::Closure(closure) => (Some(closure.function_id()), &[]),
             Self::RunWith(run_with) => (Some(run_with.body().function_id()), run_with.handlers()),
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -288,8 +276,6 @@ impl IRExprKind {
         function.into_iter().chain(handlers.iter().map(OperationHandler::function_id))
     }
 
-    /// Returns the expressions this expression takes as operands, including
-    /// the incoming values of a phi, in unspecified order.
     pub fn operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
         // One variant per shape of operand list, which avoids boxing the
         // iterator.
@@ -337,6 +323,7 @@ impl IRExprKind {
         match self {
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::Load(_)
@@ -439,6 +426,7 @@ impl VisitType for IRExprKind {
 
             Self::Error
             | Self::Unreachable
+            | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -475,6 +463,7 @@ impl VisitTypeMut for IRExpr {
 
             IRExprKind::Error
             | IRExprKind::Unreachable
+            | IRExprKind::Hole(_)
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
@@ -507,6 +496,7 @@ impl VisitTypeMutAsync for IRExpr {
 
             IRExprKind::Error
             | IRExprKind::Unreachable
+            | IRExprKind::Hole(_)
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
