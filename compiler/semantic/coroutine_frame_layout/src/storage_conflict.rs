@@ -223,7 +223,7 @@ impl LayoutContext<'_> {
         // the instruction, or written by it.
         for (point, instruction) in self.ir_function().block_instructions_with_points_rev(block_id)
         {
-            let idx = point.instruction_idx();
+            let idx = point.instruction_idx;
 
             let mut storage = index.set_of(Savable::written_by(instruction));
             for set in [&live[idx], &live[idx + 1], &borrowed[idx], &borrowed[idx + 1]] {

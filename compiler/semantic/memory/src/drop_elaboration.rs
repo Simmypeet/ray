@@ -74,7 +74,7 @@ impl<'x> DropElaborator<'x> {
             .filter_map(|block_id| {
                 let abandon_block = function.block_terminator(block_id)?.abandon_block()?;
                 let span = function
-                    .point_span(function.terminator_point(block_id))
+                    .point_span(Point::Terminator(block_id))
                     .expect("a suspension point evaluates an expression");
                 Some((abandon_block, span))
             })
@@ -465,6 +465,5 @@ fn edge_drop_point(
         }
     };
 
-    let instruction_idx = functions.get_function(function_id).block_instructions(block_id).len();
-    Point::builder().block_id(block_id).instruction_idx(instruction_idx).build()
+    Point::Terminator(block_id)
 }

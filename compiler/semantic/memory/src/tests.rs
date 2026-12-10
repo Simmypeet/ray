@@ -36,7 +36,7 @@ use rayc_type::{
 use super::{PlaceState, PossibleStates, StackState, StackStateProblem};
 
 fn point(instruction_idx: usize) -> Point {
-    Point::builder().block_id(ID::<Block>::new(0)).instruction_idx(instruction_idx).build()
+    Point::new_instruction(ID::<Block>::new(0), instruction_idx)
 }
 
 fn leaf_type(engine: &TrackedEngine) -> Interned<Ty> {

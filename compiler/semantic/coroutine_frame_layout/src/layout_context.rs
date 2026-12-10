@@ -139,13 +139,12 @@ impl<'a> LayoutContext<'a> {
         let mut before = vec![index.empty_set(); points];
 
         self.local_liveness.for_each_point_rev(self.ir_function, block_id, |point, live| {
-            index.extend_set(&mut before[point.instruction_idx()], live.live().map(Savable::Local));
+            let idx = self.ir_function.point_index(point);
+            index.extend_set(&mut before[idx], live.live().map(Savable::Local));
         });
         self.expr_liveness.for_each_point_rev(self.ir_function, block_id, |point, live| {
-            index.extend_set(
-                &mut before[point.instruction_idx()],
-                live.live().map(Savable::Expression),
-            );
+            let idx = self.ir_function.point_index(point);
+            index.extend_set(&mut before[idx], live.live().map(Savable::Expression));
         });
 
         before

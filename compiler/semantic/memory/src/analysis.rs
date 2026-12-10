@@ -115,8 +115,7 @@ async fn analyze_function(
         for (instruction_idx, instruction) in
             function.block_instructions(block_id).iter().enumerate()
         {
-            let point =
-                Point::builder().block_id(block_id).instruction_idx(instruction_idx).build();
+            let point = Point::new_instruction(block_id, instruction_idx);
 
             match instruction {
                 Instruction::Expression(expression_id) => {
@@ -288,8 +287,11 @@ fn move_span(
     function: &rayc_ir::ir_function::IRFunction,
     point: Point,
 ) -> rayc_lexical::tree::RelativeSpan {
+    let Point::Instruction(point) = point else {
+        unreachable!("only load instructions record move points")
+    };
     let Instruction::Expression(expression_id) =
-        &function.block_instructions(point.block_id())[point.instruction_idx()]
+        &function.block_instructions(point.block_id)[point.instruction_idx]
     else {
         unreachable!("only load instructions record move points")
     };
