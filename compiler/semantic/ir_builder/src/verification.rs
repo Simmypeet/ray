@@ -145,12 +145,7 @@ impl fmt::Display for VerificationError {
         match &self.kind {
             VerificationErrorKind::InvalidPop { point, expected, actual } => write!(
                 formatter,
-                "scope pop at block {:?}, instruction {} popped {:?}, but the active scope was \
-                 {:?}",
-                point.block_id(),
-                point.instruction_idx(),
-                actual,
-                expected,
+                "scope pop at {point:?} popped {actual:?}, but the active scope was {expected:?}",
             ),
             VerificationErrorKind::MergeConflict { first, second } => write!(
                 formatter,

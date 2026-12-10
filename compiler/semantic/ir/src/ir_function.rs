@@ -338,6 +338,17 @@ impl IRFunction {
         self.cfg.instructions_with_points_rev(block_id)
     }
 
+    /// Iterates over the points of `block_id` in order, its terminator last.
+    #[must_use]
+    pub fn block_points(&self, block_id: BlockID) -> impl DoubleEndedIterator<Item = Point> {
+        self.cfg.points(block_id)
+    }
+
+    /// Returns the position of `point` within its block; see
+    /// [`Cfg::point_index`].
+    #[must_use]
+    pub fn point_index(&self, point: Point) -> usize { self.cfg.point_index(point) }
+
     /// Iterates over the points control reaches right after `point`; see
     /// [`Cfg::successor_points`].
     pub fn successor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {

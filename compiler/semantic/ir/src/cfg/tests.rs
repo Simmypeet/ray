@@ -87,13 +87,12 @@ fn inserts_instructions_against_the_original_layout() {
     for index in 0..3 {
         cfg.push_expression(entry, IRExprID::new(index));
     }
-    let point =
-        |instruction_idx| Point::builder().block_id(entry).instruction_idx(instruction_idx).build();
+    let point = |instruction_idx| Point::new_instruction(entry, instruction_idx);
     let expression = |index| Instruction::Expression(IRExprID::new(index));
 
     // Queue out of order, twice at one point, and at the end of the block.
     let mut insertion = InstructionInsertion::new();
-    insertion.insert_before(point(3), [expression(13)]);
+    insertion.insert_before(Point::Terminator(entry), [expression(13)]);
     insertion.insert_before(point(1), [expression(10)]);
     insertion.insert_before(point(0), [expression(11)]);
     insertion.insert_before(point(1), [expression(12)]);

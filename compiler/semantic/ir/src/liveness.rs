@@ -8,7 +8,7 @@ use std::{
 use rayc_hash::FxHashMap;
 
 use crate::{
-    cfg::{BlockID, Instruction, InstructionPoint},
+    cfg::{BlockID, Instruction, Point},
     dataflow::JoinLattice,
 };
 
@@ -153,16 +153,28 @@ struct LiveRange {
 pub struct LiveRanges<T> {
     /// For each reachable block, the runs of each value live somewhere in it,
     /// sorted by position and disjoint.
-    blocks: FxHashMap<BlockID, FxHashMap<T, Vec<LiveRange>>>,
+    blocks: FxHashMap<BlockID, BlockLiveRanges<T>>,
+}
+
+/// The runs of each value live somewhere in one block.
+#[derive(Debug, Clone)]
+struct BlockLiveRanges<T> {
+    /// The run index of the terminator, one past the last instruction.
+    terminator_idx: usize,
+    values: FxHashMap<T, Vec<LiveRange>>,
 }
 
 impl<T: Copy + Eq + Hash> LiveRanges<T> {
     /// Returns the mode in which `value` is live at `point`, or `None` when
     /// it is dead there or the block of `point` is unreachable.
     #[must_use]
-    pub fn live_mode(&self, value: T, point: InstructionPoint) -> Option<LiveMode> {
-        let ranges = self.blocks.get(&point.block_id)?.get(&value)?;
-        let index = point.instruction_idx;
+    pub fn live_mode(&self, value: T, point: Point) -> Option<LiveMode> {
+        let block = self.blocks.get(&point.block_id())?;
+        let ranges = block.values.get(&value)?;
+        let index = match point {
+            Point::Instruction(instruction_point) => instruction_point.instruction_idx,
+            Point::Terminator(_) => block.terminator_idx,
+        };
 
         // The runs are sorted and disjoint, so the first run that ends after
         // `index` is the only one that can contain it.
@@ -173,9 +185,7 @@ impl<T: Copy + Eq + Hash> LiveRanges<T> {
 
 impl<T> LiveRanges<T> {
     /// Collects the runs of each reachable block; see [`block_live_ranges`].
-    fn from_blocks(
-        blocks: impl IntoIterator<Item = (BlockID, FxHashMap<T, Vec<LiveRange>>)>,
-    ) -> Self {
+    fn from_blocks(blocks: impl IntoIterator<Item = (BlockID, BlockLiveRanges<T>)>) -> Self {
         Self { blocks: blocks.into_iter().collect() }
     }
 }
@@ -278,7 +288,7 @@ fn block_live_ranges<T: Copy + Eq + Hash>(
     instructions: &[Instruction],
     transfer_terminator: impl FnOnce(&mut RangeRecorder<T>),
     mut transfer: impl FnMut(&Instruction, &mut RangeRecorder<T>),
-) -> FxHashMap<T, Vec<LiveRange>> {
+) -> BlockLiveRanges<T> {
     let mut recorder = RangeRecorder::new(exit, instructions.len());
 
     transfer_terminator(&mut recorder);
@@ -289,5 +299,5 @@ fn block_live_ranges<T: Copy + Eq + Hash>(
         recorder.finish_point();
     }
 
-    recorder.finish()
+    BlockLiveRanges { terminator_idx: instructions.len(), values: recorder.finish() }
 }

@@ -51,7 +51,7 @@ impl FunctionBuilder {
     fn next_point(&self, block_id: BlockID) -> Point {
         let instruction_idx =
             self.functions.get_function(self.function_id).block_instructions(block_id).len();
-        Point::builder().block_id(block_id).instruction_idx(instruction_idx).build()
+        Point::new_instruction(block_id, instruction_idx)
     }
 
     fn address(&self, local: Local) -> Address { local.to_address(&self.engine) }
@@ -71,11 +71,9 @@ impl FunctionBuilder {
         let point = self.next_point(block_id);
         let address = self.address(local);
         let mut insertion = InstructionInsertion::new();
-        insertion.insert_before(point, [Instruction::AddressDrop(AddressDrop::new(
-            address,
-            drop_instance,
-            test_span(),
-        ))]);
+        insertion.insert_before(Point::Terminator(block_id), [Instruction::AddressDrop(
+            AddressDrop::new(address, drop_instance, test_span()),
+        )]);
         self.functions.insert_instructions(self.function_id, insertion);
         point
     }
@@ -103,13 +101,10 @@ impl FunctionBuilder {
     /// terminator included.
     async fn modes_in_block(&self, local: Local, block_id: BlockID) -> Vec<Option<LiveMode>> {
         let ranges = self.live_ranges().await;
-        let len = self.functions.get_function(self.function_id).block_instructions(block_id).len();
-        (0..=len)
-            .map(|instruction_idx| {
-                let point =
-                    Point::builder().block_id(block_id).instruction_idx(instruction_idx).build();
-                ranges.live_mode(local, point)
-            })
+        self.functions
+            .get_function(self.function_id)
+            .block_points(block_id)
+            .map(|point| ranges.live_mode(local, point))
             .collect()
     }
 
@@ -354,13 +349,10 @@ async fn for_each_point_rev_matches_live_before_at_every_point() {
     let mut visited = Vec::new();
     liveness.for_each_point_rev(function, entry, |point, live| visited.push((point, live.clone())));
 
-    let terminator = function.terminator_point(entry).instruction_idx();
-    let expected = (0..=terminator)
+    let expected = function
+        .block_points(entry)
         .rev()
-        .map(|instruction_idx| {
-            let point = Point::builder().block_id(entry).instruction_idx(instruction_idx).build();
-            (point, liveness.live_before(function, point).unwrap())
-        })
+        .map(|point| (point, liveness.live_before(function, point).unwrap()))
         .collect::<Vec<_>>();
     assert_eq!(visited, expected);
 }

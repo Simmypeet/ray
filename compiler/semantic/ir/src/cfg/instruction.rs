@@ -8,7 +8,7 @@ use rayc_type::ty::Ty;
 use super::BlockID;
 use crate::{
     address::Address,
-    cfg::InstructionPoint,
+    cfg::Point,
     ir_expr::IRExprID,
     scope::ScopeID,
     visit::{
@@ -24,29 +24,26 @@ use crate::{
 /// can queue insertions while replaying an analysis of that layout.
 #[derive(Debug, Default)]
 pub struct InstructionInsertion {
-    /// The sequences queued in each block, by the index of the instruction
-    /// they precede.
-    pub(super) blocks: FxHashMap<BlockID, BTreeMap<usize, Vec<Instruction>>>,
+    /// The sequences queued in each block, by the point they precede.
+    pub(super) blocks: FxHashMap<BlockID, BTreeMap<Point, Vec<Instruction>>>,
 }
 
 impl InstructionInsertion {
     #[must_use]
     pub fn new() -> Self { Self::default() }
 
-    /// Queues `instructions` to run immediately before the instruction
-    /// currently at `point`, or at the end of the block when `point` is one
-    /// past its last instruction.
+    /// Queues `instructions` to run immediately before `point`.
     ///
     /// Sequences queued at the same point run in the order they were queued.
     pub fn insert_before(
         &mut self,
-        point: InstructionPoint,
+        point: Point,
         instructions: impl IntoIterator<Item = Instruction>,
     ) {
         self.blocks
-            .entry(point.block_id)
+            .entry(point.block_id())
             .or_default()
-            .entry(point.instruction_idx)
+            .entry(point)
             .or_default()
             .extend(instructions);
     }

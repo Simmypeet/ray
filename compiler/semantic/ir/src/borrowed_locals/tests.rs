@@ -55,7 +55,7 @@ impl FunctionBuilder {
     fn next_point(&self, block_id: BlockID) -> Point {
         let instruction_idx =
             self.functions.get_function(self.function_id).block_instructions(block_id).len();
-        Point::builder().block_id(block_id).instruction_idx(instruction_idx).build()
+        Point::new_instruction(block_id, instruction_idx)
     }
 
     fn address(&self, local: Local) -> Address { local.to_address(&self.engine) }
@@ -221,12 +221,9 @@ async fn for_each_point_matches_borrowed_before_at_every_point() {
         visited.push((point, borrowed.clone()));
     });
 
-    let terminator = function.terminator_point(entry).instruction_idx();
-    let expected = (0..=terminator)
-        .map(|instruction_idx| {
-            let point = Point::builder().block_id(entry).instruction_idx(instruction_idx).build();
-            (point, borrowed_locals.borrowed_before(function, point).unwrap())
-        })
+    let expected = function
+        .block_points(entry)
+        .map(|point| (point, borrowed_locals.borrowed_before(function, point).unwrap()))
         .collect::<Vec<_>>();
     assert_eq!(visited, expected);
 }

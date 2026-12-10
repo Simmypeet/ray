@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use super::{LiveEffects, LiveMode, LiveRanges, LiveSet, UseProbe, block_live_ranges};
 use crate::{
     address::{Address, Local},
-    cfg::{BlockID, ControlFlowEdge, Instruction, InstructionPoint, Point, Terminator},
+    cfg::{BlockID, ControlFlowEdge, Instruction, Point, Terminator},
     dataflow::{DataflowProblem, DataflowSolution, Direction},
     ir_expr::IRExprKind,
     ir_function::IRFunction,
@@ -146,12 +146,12 @@ pub struct LocalLiveness {
 
 impl LocalLiveness {
     #[must_use]
-    pub fn use_at(
-        function: &IRFunction,
-        point: InstructionPoint,
-        local: Local,
-    ) -> Option<LiveMode> {
-        let instruction = function.block_instructions(point.block_id).get(point.instruction_idx)?;
+    pub fn use_at(function: &IRFunction, point: Point, local: Local) -> Option<LiveMode> {
+        let Point::Instruction(point) = point else {
+            return None;
+        };
+
+        let instruction = &function.block_instructions(point.block_id)[point.instruction_idx];
 
         let mut probe = UseProbe::new(local);
         LocalLivenessProblem { function }.transfer(instruction, &mut probe);

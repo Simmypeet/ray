@@ -66,6 +66,18 @@ impl Point {
             Self::Terminator(block_id) => *block_id,
         }
     }
+
+    /// Returns whether `self` lies in the block of `other`, at or before it.
+    #[must_use]
+    pub fn is_at_or_before_in_block(&self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Instruction(point), Self::Instruction(other)) => {
+                point.block_id == other.block_id && point.instruction_idx <= other.instruction_idx
+            }
+            (_, Self::Terminator(block_id)) => self.block_id() == block_id,
+            (Self::Terminator(_), Self::Instruction(_)) => false,
+        }
+    }
 }
 
 /// A basic block whose instructions execute in insertion order.
@@ -218,17 +230,17 @@ impl Cfg {
     /// it.
     pub fn insert_instructions(&mut self, insertion: InstructionInsertion) {
         for (block_id, queued) in insertion.blocks {
-            let block = self.blocks.get_mut(block_id).expect("Block should exist");
-            assert!(
-                queued.last_key_value().is_none_or(|(index, _)| *index <= block.instructions.len()),
-                "insertion point is past the end of its block"
-            );
-
-            // Each block's queue is ordered by index, so splicing from the
-            // highest index down leaves every lower index pointing into the
-            // original layout.
-            for (index, instructions) in queued.into_iter().rev() {
-                block.instructions.splice(index..index, instructions);
+            // Each block's queue is ordered by point, so splicing from the
+            // last point down leaves every earlier point in the original
+            // layout.
+            for (point, instructions) in queued.into_iter().rev() {
+                let index = self.point_index(point);
+                assert!(
+                    point == Point::Terminator(block_id)
+                        || index < self.instructions(block_id).len(),
+                    "insertion point is past the end of its block"
+                );
+                self.blocks[block_id].instructions.splice(index..index, instructions);
             }
         }
     }
@@ -392,53 +404,91 @@ impl Cfg {
             })
     }
 
-    pub fn successor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
-        let (next, jumps) = match point {
-            Point::Instruction(instruction_point) => (
-                Some(Point::new_instruction(
-                    instruction_point.block_id,
-                    instruction_point.instruction_idx + 1,
-                )),
-                None,
-            ),
-            Point::Terminator(id) => {
-                let terminator = self.terminator(id).unwrap();
-                let jumps =
-                    terminator.jump_targets().map(|target| Point::new_instruction(target, 0));
-
-                (None, Some(jumps))
-            }
-        };
-
-        next.into_iter().chain(jumps.into_iter().flatten())
+    /// Iterates over the points of `block_id` in order, its terminator last.
+    #[must_use]
+    pub fn points(&self, block_id: BlockID) -> impl DoubleEndedIterator<Item = Point> {
+        (0..self.instructions(block_id).len())
+            .map(move |instruction_idx| Point::new_instruction(block_id, instruction_idx))
+            .chain(std::iter::once(Point::Terminator(block_id)))
     }
 
-    pub fn predecessor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
-        let (prev, terminators) = match point {
-            Point::Instruction(instruction_point) => {
-                if instruction_point.instruction_idx == 0 {
-                    (None, Some(self.blocks[instruction_point.block_id].predecessors.iter()))
+    /// Returns the first point of `block_id`, its terminator when it has no
+    /// instructions.
+    #[must_use]
+    pub fn first_point(&self, block_id: BlockID) -> Point {
+        if self.instructions(block_id).is_empty() {
+            Point::Terminator(block_id)
+        } else {
+            Point::new_instruction(block_id, 0)
+        }
+    }
+
+    /// Returns the point right after `point` within its block, or `None` from
+    /// its terminator.
+    #[must_use]
+    fn next_point_in_block(&self, point: Point) -> Option<Point> {
+        match point {
+            Point::Instruction(InstructionPoint { block_id, instruction_idx }) => {
+                Some(if instruction_idx + 1 < self.instructions(block_id).len() {
+                    Point::new_instruction(block_id, instruction_idx + 1)
                 } else {
-                    (
-                        Some(Point::new_instruction(
-                            instruction_point.block_id,
-                            instruction_point.instruction_idx - 1,
-                        )),
-                        None,
-                    )
-                }
+                    Point::Terminator(block_id)
+                })
             }
-            Point::Terminator(id) => {
-                if self.blocks[id].predecessors.is_empty() {
-                    (None, None)
-                } else {
-                    (None, Some(self.blocks[id].predecessors.iter()))
-                }
-            }
+            Point::Terminator(_) => None,
+        }
+    }
+
+    #[must_use]
+    fn previous_point_in_block(&self, point: Point) -> Option<Point> {
+        match point {
+            Point::Instruction(InstructionPoint { block_id, instruction_idx }) => instruction_idx
+                .checked_sub(1)
+                .map(|instruction_idx| Point::new_instruction(block_id, instruction_idx)),
+            Point::Terminator(block_id) => self
+                .instructions(block_id)
+                .len()
+                .checked_sub(1)
+                .map(|instruction_idx| Point::new_instruction(block_id, instruction_idx)),
+        }
+    }
+
+    /// Iterates over the points control reaches right after `point`.
+    pub fn successor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
+        let jumps = match point {
+            Point::Instruction(_) => None,
+            Point::Terminator(block_id) => self.terminator(block_id),
         };
 
-        prev.into_iter()
-            .chain(terminators.into_iter().flatten().map(|block_id| Point::Terminator(*block_id)))
+        self.next_point_in_block(point).into_iter().chain(
+            jumps
+                .into_iter()
+                .flat_map(Terminator::jump_targets)
+                .map(|target| self.first_point(target)),
+        )
+    }
+
+    /// Iterates over the points control comes from right before `point`.
+    pub fn predecessor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
+        let previous = self.previous_point_in_block(point);
+        let jumps = previous
+            .is_none()
+            .then(|| &self[point.block_id()].predecessors)
+            .into_iter()
+            .flatten()
+            .map(|&predecessor| Point::Terminator(predecessor));
+
+        previous.into_iter().chain(jumps)
+    }
+
+    /// Returns the position of `point` within its block, where the terminator
+    /// comes after the last instruction.
+    #[must_use]
+    pub fn point_index(&self, point: Point) -> usize {
+        match point {
+            Point::Instruction(instruction_point) => instruction_point.instruction_idx,
+            Point::Terminator(block_id) => self.instructions(block_id).len(),
+        }
     }
 
     #[must_use]
