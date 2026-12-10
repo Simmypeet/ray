@@ -12,7 +12,7 @@ impl Panic {
     pub const fn new(message: Option<Interned<str>>) -> Self { Self { message } }
 
     #[must_use]
-    pub fn message(&self) -> Option<&str> { self.message.as_deref() }
+    pub const fn message(&self) -> Option<&Interned<str>> { self.message.as_ref() }
 }
 
 impl SubExprs for Panic {
