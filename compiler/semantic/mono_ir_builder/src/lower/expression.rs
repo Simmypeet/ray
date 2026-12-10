@@ -24,6 +24,9 @@ impl Emitter<'_> {
             IRExprKind::Error => {
                 panic!("compiler-internal invariant violation: error expression reached MonoIR")
             }
+            IRExprKind::Unreachable => {
+                unreachable!("an unreachable expression is only emitted into a dead block")
+            }
             IRExprKind::Literal(literal) => {
                 let constant = lower_literal(literal, ctx.expression_type(expression_id));
                 self.store_constant(destination, constant);

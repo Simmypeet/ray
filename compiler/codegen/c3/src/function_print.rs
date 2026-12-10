@@ -197,6 +197,16 @@ impl<'f, 'engine> FunctionPrinter<'f, 'engine> {
                 self.writer.push(";");
             }
             Terminator::Return(Some(_) | None) => self.writer.push("return;"),
+            Terminator::Panic(message) => {
+                self.writer.push("ray_panic(");
+                match message {
+                    Some(message) => {
+                        self.write_operand_constant(&Constant::CStr(message.clone())).await;
+                    }
+                    None => self.writer.push("NULL"),
+                }
+                self.writer.push(");");
+            }
             Terminator::Unreachable => self.writer.push("__builtin_unreachable();"),
         }
     }

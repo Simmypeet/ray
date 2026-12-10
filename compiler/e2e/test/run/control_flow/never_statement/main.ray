@@ -1,0 +1,27 @@
+extern def puts(message: cstr) -> c_int
+
+
+def fail() -> !:
+    panic "gave up"
+
+
+# Neither function falls off its end: the statement of type `!` ends it.
+def pick(flag: bool) -> int32:
+    if flag:
+        return 1
+
+    fail()
+
+
+def bound(flag: bool) -> int32:
+    if flag:
+        return 2
+
+    let never = fail()
+
+
+def main() -> int32:
+    let one = pick(true)
+    let two = bound(true)
+    puts("picked")
+    return one + two + pick(false)

@@ -710,6 +710,9 @@ async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> I
                     engine.intern(MonoType::from_primitive(primitive))
                 }
 
+                // No value of `!` exists, so it takes no storage.
+                ApplicationView::Never => MonoType::new_unit(engine),
+
                 ApplicationView::Closure(closure) => {
                     let body = MonoBodyInstance::from_closure(engine, closure).await;
                     let environment = MonoEnvironmentInstance::of_body(&body, engine)

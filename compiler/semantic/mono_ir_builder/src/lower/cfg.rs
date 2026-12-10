@@ -46,6 +46,8 @@ impl Emitter<'_> {
             IRTerminator::Abandon => {
                 unreachable!("an abandon block is only lowered into `coroutine_drop`")
             }
+            IRTerminator::Panic(panic) => Terminator::Panic(panic.message().cloned()),
+            IRTerminator::Unreachable => Terminator::Unreachable,
             IRTerminator::Return(value) => {
                 let value = value.map_or_else(
                     || Operand::Constant(Constant::Unit),

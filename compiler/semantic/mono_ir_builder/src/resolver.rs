@@ -179,6 +179,7 @@ impl Resolver {
                 InstanceCallable::Continuation(self.resolve_coroutine_dictionary(coroutine).await)
             }
             ApplicationView::Primitive(_)
+            | ApplicationView::Never
             | ApplicationView::Tuple(_)
             | ApplicationView::Pointer(_)
             | ApplicationView::Reference(_)

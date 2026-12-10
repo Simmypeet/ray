@@ -1,0 +1,19 @@
+extern def puts(message: cstr) -> c_int
+
+
+# A `panic` at a coercion site aborts after what was already printed.
+def get(index: int32) -> int32:
+    if index == 0:
+        return 7
+
+    let value: int32 = panic "index out of range"
+    return value
+
+
+def main() -> int32:
+    puts("before")
+    let first = get(0)
+    puts("between")
+    let second = get(1)
+    puts("after")
+    return first + second

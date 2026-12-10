@@ -37,6 +37,7 @@ const PRELUDE: &str = "\
 /* Ray runtime, defined in its own translation unit */
 void *ray_alloc(size_t size);
 void ray_free(void *pointer);
+_Noreturn void ray_panic(const char *message);
 extern max_align_t ray_zst_anchor;
 #ifdef RAY_HEAP_CHECK
 void ray_check_heap(void);

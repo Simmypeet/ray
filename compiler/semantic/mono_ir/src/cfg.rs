@@ -1,4 +1,4 @@
-use qbice::{Decode, Encode, Identifiable, StableHash};
+use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 
 use crate::{
@@ -75,6 +75,7 @@ pub enum Terminator {
     Branch(Branch),
     Switch(Switch),
     Return(Option<Operand>),
+    Panic(Option<Interned<str>>),
     Unreachable,
 }
 
