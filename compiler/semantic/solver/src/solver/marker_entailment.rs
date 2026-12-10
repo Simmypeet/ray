@@ -498,7 +498,7 @@ impl Solver {
             Ty::Application(application) => {
                 let view = application.view();
                 match &view {
-                    ApplicationView::Primitive(_) => {
+                    ApplicationView::Never | ApplicationView::Primitive(_) => {
                         Self::create_structural_from_components(goal.marker_id(), [])
                     }
 
