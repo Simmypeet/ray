@@ -20,6 +20,12 @@ impl Ty {
         matches!(self, Self::Application(application) if matches!(application.view(), ApplicationView::Error))
     }
 
+    /// Returns whether this is the type `!` of a diverging expression.
+    #[must_use]
+    pub fn is_never(&self) -> bool {
+        matches!(self, Self::Application(application) if matches!(application.view(), ApplicationView::Never))
+    }
+
     /// Returns whether this is a built-in `Drop` dictionary that does nothing,
     /// so drop glue can skip it.
     #[must_use]
