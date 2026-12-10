@@ -1,24 +1,4 @@
 //! What a function holds at each of its suspension points.
-//!
-//! A function suspends at every [`Terminator::Suspend`], and at every
-//! [`Terminator::Handle`] that forwards an operation, which is one with an
-//! abandon block. While it is suspended there, it holds:
-//!
-//! - the locals and expression values live at the exit of the terminator's
-//!   block, on some edge out of it, use-live or drop-live, except the values
-//!   the terminator itself defines, which do not exist yet;
-//! - the locals whose storage may be borrowed there, which have to survive the
-//!   suspension even when their values are dead;
-//! - what the evaluated expression waits for, which the terminator consumes and
-//!   so is not live after it.
-//!
-//! The captures of the function are never held: they live in its
-//! environment, not in its frame. They are counted by whatever creates the
-//! function.
-//!
-//! The arguments of a `perform` are not held either. They leave the function
-//! with the operation, which is why the exit of the block is the point that
-//! counts, not the terminator, which reads them.
 
 use crate::{
     address::Local,
@@ -99,7 +79,7 @@ impl<'a> SuspensionPoint<'a> {
             let borrowed = borrowed_locals.block_exit(block_id).expect(traversed).iter().collect();
 
             suspension_points.push(Self {
-                point: function.terminator_point(block_id),
+                point: Point::Terminator(block_id),
                 expression,
                 held_locals,
                 held_expressions,

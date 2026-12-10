@@ -1,20 +1,9 @@
-//! Backward liveness of the locals of an IR function.
-//!
-//! A local is **use-live** at a point when some path from that point reads
-//! its current value before overwriting it. A local is **drop-live** at a
-//! point when its current value is not used again on any path, but is still
-//! dropped by an [`Instruction::AddressDrop`] with a non-no-op `Drop`
-//! instance on some path.
-//!
-//! Liveness is tracked per local, not per place: using or dropping any part of
-//! a local makes the whole local live, as in rustc.
-
 use std::convert::Infallible;
 
 use super::{LiveEffects, LiveMode, LiveRanges, LiveSet, UseProbe, block_live_ranges};
 use crate::{
     address::{Address, Local},
-    cfg::{BlockID, ControlFlowEdge, Instruction, Point, Terminator},
+    cfg::{BlockID, ControlFlowEdge, Instruction, InstructionPoint, Point, Terminator},
     dataflow::{DataflowProblem, DataflowSolution, Direction},
     ir_expr::IRExprKind,
     ir_function::IRFunction,
@@ -156,58 +145,42 @@ pub struct LocalLiveness {
 }
 
 impl LocalLiveness {
-    /// Returns how the instruction at `point` uses `local`: [`LiveMode::Use`]
-    /// when it reads it, [`LiveMode::Drop`] when it only drops it, and `None`
-    /// otherwise.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator, which reads no local.
     #[must_use]
-    pub fn use_at(function: &IRFunction, point: Point, local: Local) -> Option<LiveMode> {
-        let instruction =
-            function.block_instructions(point.block_id()).get(point.instruction_idx())?;
+    pub fn use_at(
+        function: &IRFunction,
+        point: InstructionPoint,
+        local: Local,
+    ) -> Option<LiveMode> {
+        let instruction = function.block_instructions(point.block_id).get(point.instruction_idx)?;
 
         let mut probe = UseProbe::new(local);
         LocalLivenessProblem { function }.transfer(instruction, &mut probe);
         probe.mode
     }
 
-    /// Computes the liveness of every local of `function`.
     pub async fn compute(function: &IRFunction) -> Self {
         let mut problem = LocalLivenessProblem { function };
         let Ok(solution) = function.solve_dataflow(&mut problem).await;
         Self { solution }
     }
 
-    /// Returns the locals live just before the instruction at `point`, or
-    /// `None` when its block is unreachable.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator, where the block's exit facts hold.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `point` lies past the end of its block.
     #[must_use]
     pub fn live_before(&self, function: &IRFunction, point: Point) -> Option<LiveLocals> {
         let mut state = self.solution.block_exit(point.block_id())?.clone();
         let problem = LocalLivenessProblem { function };
 
         let instructions = function.block_instructions(point.block_id());
-        assert!(point.instruction_idx() <= instructions.len(), "point lies past its block");
+        let instruction_idx = match point {
+            Point::Instruction(instruction_point) => instruction_point.instruction_idx,
+            Point::Terminator(_) => instructions.len(),
+        };
 
-        for instruction in instructions[point.instruction_idx()..].iter().rev() {
+        for instruction in instructions[instruction_idx..].iter().rev() {
             problem.transfer(instruction, &mut state);
         }
         Some(state)
     }
 
-    /// Calls `f` with each point of `block_id` and the locals live just
-    /// before it, from the terminator back to the first instruction.
-    ///
-    /// It gives the same sets as [`Self::live_before`] at every point of the
-    /// block, in one pass instead of one replay per point. Nothing is called
-    /// when the block is unreachable.
     pub fn for_each_point_rev(
         &self,
         function: &IRFunction,
@@ -221,16 +194,15 @@ impl LocalLiveness {
         let mut state = exit.clone();
 
         // A terminator reads no local, so the exit facts hold at its point.
-        f(function.terminator_point(block_id), &state);
+        f(Point::Terminator(block_id), &state);
 
         // Each instruction moves the state to just before itself.
         for (point, instruction) in function.block_instructions_with_points_rev(block_id) {
             problem.transfer(instruction, &mut state);
-            f(point, &state);
+            f(point.into(), &state);
         }
     }
 
-    /// Returns the points at which each local is live.
     #[must_use]
     pub fn live_ranges(&self, function: &IRFunction) -> LiveRanges<Local> {
         let problem = LocalLivenessProblem { function };
@@ -252,15 +224,11 @@ impl LocalLiveness {
         }))
     }
 
-    /// Returns the locals live at the exit of `block_id`, on some edge out of
-    /// it, or `None` when the block is unreachable.
     #[must_use]
     pub fn block_exit(&self, block_id: BlockID) -> Option<&LiveLocals> {
         self.solution.block_exit(block_id)
     }
 
-    /// Returns the locals live on entry to `block_id`, or `None` when the
-    /// block is unreachable.
     #[must_use]
     pub fn block_entry(&self, block_id: BlockID) -> Option<&LiveLocals> {
         self.solution.block_entry(block_id)

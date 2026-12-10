@@ -161,14 +161,14 @@ impl DataflowProblem for ActiveLoansProblem<'_> {
 
 /// The solved active loans of one IR function.
 #[derive(Debug)]
-pub struct LoanActivity<'a> {
+pub(super) struct LoanActivity<'a> {
     problem: ActiveLoansProblem<'a>,
     solution: DataflowSolution<ActiveLoans>,
 }
 
 impl<'a> LoanActivity<'a> {
     /// Computes the loans active at each point of `function`.
-    pub async fn compute(
+    pub(super) async fn compute(
         function: &'a IRFunction,
         constraints: &'a LocalizedConstraints,
         live_loans: &'a LiveLoans,

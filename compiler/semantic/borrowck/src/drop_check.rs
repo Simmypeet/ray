@@ -1,15 +1,4 @@
 //! Drop check: which regions of a value its drop may use.
-//!
-//! A value that is only dropped later keeps alive just the regions that its
-//! `Drop` dictionary can reach. Dropping a `Wrapper[&'r int32]` with a
-//! generated dictionary only drops the reference, which does nothing, so `'r`
-//! need not stay live until the drop. Dropping a struct with a declared
-//! `Drop` instance may use anything the value reaches, so every region of it
-//! does.
-//!
-//! The walk follows the dropped type together with its dictionary. Only the
-//! regions of the dropped type are collected: the dictionary is renumbered
-//! separately, so only its shape is read.
 
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashSet;
@@ -91,10 +80,9 @@ impl DropRegionCollector<'_> {
     }
 
     /// Records the regions that dropping the place of `drop` may use.
-    ///
-    /// Only a variable owns the regions of its type: those of parameters and
-    /// captures are universal or external, and live everywhere anyway.
     async fn record_place_drop(&mut self, function: &IRFunction, drop: &AddressDrop) {
+        // Only a variable owns the regions of its type: those of parameters and
+        // captures are universal or external, and live everywhere anyway.
         let Some(Local::Variable(variable_id)) = drop.address().local() else {
             return;
         };
@@ -103,22 +91,19 @@ impl DropRegionCollector<'_> {
         match self.dropped_place_type(&variable_ty, drop.address().projections()).await {
             Some(place_ty) => self.record_drop(&place_ty, drop.drop_instance()).await,
 
-            // A place behind a pointer is not owned by the variable; whatever
-            // the drop does, it goes through the pointer.
             None => self.record_all(&variable_ty),
         }
     }
 
     /// Returns the type of the component of `ty` that `projections` select,
     /// or `None` when they dereference a pointer.
-    ///
-    /// The type is not normalized: a component whose shape does not match
-    /// its dictionary is treated conservatively by [`Self::record_drop`].
     async fn dropped_place_type(
         &self,
         ty: &Interned<Ty>,
         projections: &[Projection],
     ) -> Option<Interned<Ty>> {
+        // TODO: The type is not normalized: a component whose shape does not
+        // match its dictionary is treated conservatively.
         let mut ty = ty.clone();
 
         for projection in projections {
@@ -145,6 +130,11 @@ impl DropRegionCollector<'_> {
     /// `dictionary` may use.
     #[allow(clippy::match_same_arms)]
     async fn record_drop(&mut self, ty: &Interned<Ty>, dictionary: &Interned<Ty>) {
+        // TODO: We walk the type without normalizing it, so the type and
+        // dictionary shape may not match. In those case, we simply collect all
+        // regions of the type, which is sound but imprecise. Whether this is
+        // a problem in practice is to be seen.
+
         if !self.visited.insert((ty.clone(), dictionary.clone())) {
             return;
         }
@@ -219,7 +209,9 @@ impl DropRegionCollector<'_> {
                 | ApplicationView::ClosureCoroutine(_)
                 | ApplicationView::ContinuationDefInstance(_)
                 | ApplicationView::CoroutineInstance(_)
-                | ApplicationView::Error => self.record_all(ty),
+                | ApplicationView::Error => {
+                    panic!("a non-`Drop` dictionary should not be used to drop a value!")
+                }
             }
         })
         .await;

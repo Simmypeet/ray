@@ -8,8 +8,8 @@ use rayc_type::ty::Ty;
 use crate::{
     address::{Address, Local},
     cfg::{
-        BlockID, Cfg, ControlFlowEdge, Instruction, InstructionInsertion, Point, Reachables,
-        Terminator, Traverser,
+        BlockID, Cfg, ControlFlowEdge, Instruction, InstructionInsertion, InstructionPoint, Point,
+        Reachables, Terminator, Traverser,
     },
     dataflow::{DataflowProblem, DataflowSolution, solve},
     ir_closure::{
@@ -324,7 +324,7 @@ impl IRFunction {
     pub fn block_instructions_with_points(
         &self,
         block_id: BlockID,
-    ) -> impl ExactSizeIterator<Item = (Point, &Instruction)> {
+    ) -> impl ExactSizeIterator<Item = (InstructionPoint, &Instruction)> {
         self.cfg.instructions_with_points(block_id)
     }
 
@@ -334,7 +334,7 @@ impl IRFunction {
     pub fn block_instructions_with_points_rev(
         &self,
         block_id: BlockID,
-    ) -> impl ExactSizeIterator<Item = (Point, &Instruction)> {
+    ) -> impl ExactSizeIterator<Item = (InstructionPoint, &Instruction)> {
         self.cfg.instructions_with_points_rev(block_id)
     }
 
@@ -353,16 +353,6 @@ impl IRFunction {
     #[must_use]
     pub fn block_terminator(&self, block_id: BlockID) -> Option<&Terminator> {
         self.cfg.terminator(block_id)
-    }
-
-    /// Returns the point that stands for the terminator of `block_id`: one
-    /// past its last instruction.
-    #[must_use]
-    pub fn terminator_point(&self, block_id: BlockID) -> Point {
-        Point::builder()
-            .block_id(block_id)
-            .instruction_idx(self.cfg.instructions(block_id).len())
-            .build()
     }
 
     /// Returns the values defined when control flows along `edge`: those the
@@ -396,7 +386,7 @@ impl IRFunction {
         let instructions =
             self.block_instructions_with_points(block_id).filter_map(|(point, instruction)| {
                 match instruction {
-                    Instruction::Expression(expression_id) => Some((point, *expression_id)),
+                    Instruction::Expression(expression_id) => Some((point.into(), *expression_id)),
                     Instruction::ScopePush(_)
                     | Instruction::ScopePop(_)
                     | Instruction::ExprDiscard(_)
@@ -404,12 +394,11 @@ impl IRFunction {
                     | Instruction::Store(_) => None,
                 }
             });
-        let point = self.terminator_point(block_id);
         let terminator = self
             .block_terminator(block_id)
             .into_iter()
             .flat_map(Terminator::evaluated_expressions)
-            .map(move |expression_id| (point, expression_id));
+            .map(move |expression_id| (Point::Terminator(block_id), expression_id));
 
         instructions.chain(terminator)
     }
@@ -419,28 +408,32 @@ impl IRFunction {
     /// jump, or a bare return.
     #[must_use]
     pub fn point_span(&self, point: Point) -> Option<RelativeSpan> {
-        let Some(instruction) =
-            self.block_instructions(point.block_id()).get(point.instruction_idx())
-        else {
-            // A terminator has the source of the value it consumes, or of
-            // the expression it evaluates.
-            let terminator = self.block_terminator(point.block_id())?;
-            return terminator
-                .used_value()
-                .or_else(|| terminator.evaluated_expressions().next())
-                .map(|value| self.get_expression(value).span());
-        };
+        match point {
+            Point::Instruction(instruction_point) => {
+                let instruction = &self.block_instructions(instruction_point.block_id)
+                    [instruction_point.instruction_idx];
 
-        match instruction {
-            Instruction::Expression(expression_id) => {
-                Some(self.get_expression(*expression_id).span())
+                match instruction {
+                    Instruction::Expression(expression_id) => {
+                        Some(self.get_expression(*expression_id).span())
+                    }
+                    Instruction::Store(store) => Some(store.span()),
+                    Instruction::ExprDiscard(discard) => {
+                        Some(self.get_expression(discard.expression()).span())
+                    }
+                    Instruction::AddressDrop(drop) => Some(drop.span()),
+                    Instruction::ScopePush(_) | Instruction::ScopePop(_) => None,
+                }
             }
-            Instruction::Store(store) => Some(store.span()),
-            Instruction::ExprDiscard(discard) => {
-                Some(self.get_expression(discard.expression()).span())
+            Point::Terminator(id) => {
+                // A terminator has the source of the value it consumes, or of
+                // the expression it evaluates.
+                let terminator = self.block_terminator(id).unwrap();
+                terminator
+                    .used_value()
+                    .or_else(|| terminator.evaluated_expressions().next())
+                    .map(|value| self.get_expression(value).span())
             }
-            Instruction::AddressDrop(drop) => Some(drop.span()),
-            Instruction::ScopePush(_) | Instruction::ScopePop(_) => None,
         }
     }
 

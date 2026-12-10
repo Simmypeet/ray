@@ -1,24 +1,3 @@
-//! Forward analysis of the locals of an IR function whose storage may be
-//! borrowed.
-//!
-//! A local is **maybe borrowed** at a point when some path to that point
-//! evaluates a [`RefOf`] of a place in its own storage, and the local's
-//! storage has not ended since. A borrow through a dereference borrows the
-//! memory behind the pointer, not the local holding it, so it does not count.
-//!
-//! The storage of a variable ends at the [`Instruction::ScopePush`] and the
-//! [`Instruction::ScopePop`] of the scope that declares it. Parameters keep
-//! their storage for the whole function, so nothing ends their borrows.
-//! Captures live in the environment of the nested function rather than in its
-//! frame, so they are never tracked.
-//!
-//! The analysis is conservative, like rustc's `MaybeBorrowedLocals`: a borrow
-//! that is no longer used still keeps its local borrowed until its storage
-//! ends. Unlike the borrow checker's loans, it reads nothing but the IR, so
-//! anything computed before borrow checking can depend on it.
-//!
-//! [`RefOf`]: crate::ir_expr::ref_of::RefOf
-
 use std::{collections::BTreeSet, convert::Infallible};
 
 use crate::{
@@ -152,33 +131,23 @@ impl MaybeBorrowedLocals {
 
     /// Returns the locals that may be borrowed just before the instruction at
     /// `point`, or `None` when its block is unreachable.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator, where the block's exit facts hold.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `point` lies past the end of its block.
     #[must_use]
     pub fn borrowed_before(&self, function: &IRFunction, point: Point) -> Option<BorrowedLocals> {
         let mut state = self.solution.block_entry(point.block_id())?.clone();
         let problem = BorrowedLocalsProblem { function };
 
         let instructions = function.block_instructions(point.block_id());
-        assert!(point.instruction_idx() <= instructions.len(), "point lies past its block");
+        let instruction_count = match point {
+            Point::Instruction(instruction_point) => instruction_point.instruction_idx,
+            Point::Terminator(_) => instructions.len(),
+        };
 
-        for instruction in &instructions[..point.instruction_idx()] {
+        for instruction in &instructions[..instruction_count] {
             problem.transfer(instruction, &mut state);
         }
         Some(state)
     }
 
-    /// Calls `f` with each point of `block_id` and the locals that may be
-    /// borrowed just before it, from the first instruction to the terminator.
-    ///
-    /// It gives the same sets as [`Self::borrowed_before`] at every point of
-    /// the block, in one pass instead of one replay per point. Nothing is
-    /// called when the block is unreachable.
     pub fn for_each_point(
         &self,
         function: &IRFunction,
@@ -194,12 +163,12 @@ impl MaybeBorrowedLocals {
         // Each instruction moves the state to just after itself, which is
         // just before the next point.
         for (point, instruction) in function.block_instructions_with_points(block_id) {
-            f(point, &state);
+            f(point.into(), &state);
             problem.transfer(instruction, &mut state);
         }
 
         // A terminator borrows nothing, so this is also the exit of the block.
-        f(function.terminator_point(block_id), &state);
+        f(Point::Terminator(block_id), &state);
     }
 
     /// Returns the locals that may be borrowed at the exit of `block_id`, or

@@ -243,7 +243,9 @@ pub async fn solve<P: DataflowProblem>(
                 let mut candidate_state = block_entries.get(&block_id).unwrap().clone();
 
                 for (point, instruction) in cfg.instructions_with_points(block_id) {
-                    problem.transfer_instruction(point, instruction, &mut candidate_state).await?;
+                    problem
+                        .transfer_instruction(point.into(), instruction, &mut candidate_state)
+                        .await?;
                 }
 
                 if let Some(terminator) = cfg[block_id].terminator() {
@@ -298,7 +300,9 @@ pub async fn solve<P: DataflowProblem>(
                 }
 
                 for (point, instruction) in cfg.instructions_with_points_rev(block_id) {
-                    problem.transfer_instruction(point, instruction, &mut candidate_state).await?;
+                    problem
+                        .transfer_instruction(point.into(), instruction, &mut candidate_state)
+                        .await?;
                 }
 
                 let block_entry = block_entries.get_mut(&block_id).unwrap();

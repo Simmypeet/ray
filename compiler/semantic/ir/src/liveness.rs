@@ -1,21 +1,3 @@
-//! Backward liveness analyses of an IR function.
-//!
-//! A value is **use-live** at a point when some path from that point uses it,
-//! and **drop-live** when its value is not used again on any path, but is
-//! still dropped by a non-no-op `Drop` instance on some path. Each value has
-//! one live mode: a use subsumes a drop, since a use keeps everything in its
-//! type alive anyway.
-//!
-//! The borrow checker needs the distinction because a drop keeps fewer
-//! regions of the dropped type alive than a use does.
-//!
-//! - [`local`] computes the liveness of locals: variables and captures.
-//! - [`expr`] computes the liveness of expression values.
-//!
-//! Each analysis is solved per block. [`LiveRanges`] then records, for every
-//! value, the points at which it is live, so that the liveness of one value
-//! at one point can be looked up without replaying its block.
-
 use std::{
     collections::{BTreeMap, btree_map::Entry},
     convert::Infallible,
@@ -26,7 +8,7 @@ use std::{
 use rayc_hash::FxHashMap;
 
 use crate::{
-    cfg::{BlockID, Instruction, Point},
+    cfg::{BlockID, Instruction, InstructionPoint},
     dataflow::JoinLattice,
 };
 
@@ -79,9 +61,6 @@ impl<T: Ord + Copy> LiveSet<T> {
 
 /// Receives the effects of an instruction on liveness, while the state moves
 /// backward from just after the instruction to just before it.
-///
-/// The transfer functions of the analyses are written against this trait, so
-/// that the dataflow solver and [`LiveRanges`] replay the same effects.
 pub(crate) trait LiveEffects<T> {
     /// Records a use of `value`, which subsumes a later drop of it.
     fn mark_used(&mut self, value: T);
@@ -170,13 +149,6 @@ struct LiveRange {
 }
 
 /// The points at which each value of a function is live, and in which mode.
-///
-/// A value is live at a point when it is live just before the instruction
-/// there. The point one past the last instruction of a block stands for its
-/// terminator.
-///
-/// Each value is stored as runs of points per block, so a value live through
-/// a whole block takes a single run however long the block is.
 #[derive(Debug, Clone)]
 pub struct LiveRanges<T> {
     /// For each reachable block, the runs of each value live somewhere in it,
@@ -188,9 +160,9 @@ impl<T: Copy + Eq + Hash> LiveRanges<T> {
     /// Returns the mode in which `value` is live at `point`, or `None` when
     /// it is dead there or the block of `point` is unreachable.
     #[must_use]
-    pub fn live_mode(&self, value: T, point: Point) -> Option<LiveMode> {
-        let ranges = self.blocks.get(&point.block_id())?.get(&value)?;
-        let index = point.instruction_idx();
+    pub fn live_mode(&self, value: T, point: InstructionPoint) -> Option<LiveMode> {
+        let ranges = self.blocks.get(&point.block_id)?.get(&value)?;
+        let index = point.instruction_idx;
 
         // The runs are sorted and disjoint, so the first run that ends after
         // `index` is the only one that can contain it.
@@ -210,9 +182,6 @@ impl<T> LiveRanges<T> {
 
 /// Records the runs of each value of one block while its instructions are
 /// replayed backward, one [`LiveEffects`] at a time.
-///
-/// Only the values an instruction touches are looked at, so a value live
-/// across the whole block costs nothing until the walk reaches its start.
 struct RangeRecorder<T> {
     /// The instruction index whose effects are being replayed. The state
     /// moves from just before `point + 1` to just before `point`.
@@ -233,12 +202,6 @@ struct RangeRecorder<T> {
 }
 
 impl<T: Copy + Eq + Hash> RangeRecorder<T> {
-    /// Starts recording a block whose terminator is at `terminator`, with
-    /// the values in `exit` live at its exit.
-    ///
-    /// The exit is not a point of its own. Its runs start out ending just
-    /// after the terminator, and the terminator's effects decide whether they
-    /// cover it.
     fn new(exit: &LiveSet<T>, terminator: usize) -> Self {
         Self {
             point: terminator,
@@ -248,7 +211,6 @@ impl<T: Copy + Eq + Hash> RangeRecorder<T> {
         }
     }
 
-    /// Returns the mode of `value` after the effects replayed so far.
     fn current_mode(&self, value: T) -> Option<LiveMode> {
         match self.touched.get(&value) {
             Some(&mode) => mode,
@@ -256,8 +218,6 @@ impl<T: Copy + Eq + Hash> RangeRecorder<T> {
         }
     }
 
-    /// Ends the replay of the effects at `point`, splitting the runs of the
-    /// values whose mode changed there, and moves to the previous point.
     fn finish_point(&mut self) {
         let point = self.point;
         for (value, mode) in self.touched.drain() {
@@ -288,8 +248,6 @@ impl<T: Copy + Eq + Hash> RangeRecorder<T> {
         self.point = point.saturating_sub(1);
     }
 
-    /// Ends the recording at the start of the block and returns the runs of
-    /// each value, sorted by position.
     fn finish(mut self) -> FxHashMap<T, Vec<LiveRange>> {
         for (value, (mode, end)) in self.open.drain() {
             self.closed.entry(value).or_default().push(LiveRange { points: 0..end, mode });
@@ -315,11 +273,6 @@ impl<T: Copy + Eq + Hash> LiveEffects<T> for RangeRecorder<T> {
     fn mark_defined(&mut self, value: T) { self.touched.insert(value, None); }
 }
 
-/// Returns the runs of each value live somewhere in a block.
-///
-/// The block's values live at its exit are `exit`. The walk goes backward:
-/// `transfer_terminator` replays the effects of the terminator, and
-/// `transfer` those of each instruction.
 fn block_live_ranges<T: Copy + Eq + Hash>(
     exit: &LiveSet<T>,
     instructions: &[Instruction],

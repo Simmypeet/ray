@@ -1,4 +1,7 @@
 //! Borrow checking of the IR functions of a definition.
+//!
+//! The borrow checker pipeline closely follows the Rust's borrow checker,
+//! specifically the Polonius borrow checker.
 
 use rayc_ir::ir_function::IRFunctionMap;
 use rayc_qbice::TrackedEngine;

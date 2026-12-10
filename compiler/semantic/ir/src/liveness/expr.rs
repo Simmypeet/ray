@@ -1,25 +1,3 @@
-//! Backward liveness of the expression values of an IR function.
-//!
-//! Every [`IRExprID`] is defined exactly once, by an
-//! [`Instruction::Expression`] or by the [`Terminator::Suspend`] or
-//! [`Terminator::Handle`] evaluating it, and consumed at most once, by one of:
-//!
-//! - an operand of another expression;
-//! - the value of a [`Instruction::Store`];
-//! - the condition of a [`Terminator::Conditional`] or the value of a
-//!   [`Terminator::Return`];
-//! - an incoming value of a phi, consumed on the edge from its predecessor;
-//! - an [`Instruction::ExprDiscard`], which drops it.
-//!
-//! An expression is **use-live** at a point when some path from that point
-//! reaches its use, and **drop-live** when it only reaches a discard with a
-//! non-no-op `Drop` instance. A no-op discard does not keep its value live.
-//! Where a path leaves a value unconsumed, such as an early `return` in the
-//! middle of an evaluation, the value is dead on that path, since it is never
-//! read again. Drop elaboration discards such a value when the scope it was
-//! evaluated in ends, so once drops are elaborated it is drop-live up to that
-//! discard instead.
-
 use std::convert::Infallible;
 
 use super::{LiveEffects, LiveMode, LiveRanges, LiveSet, UseProbe, block_live_ranges};
@@ -161,26 +139,26 @@ pub struct ExprLiveness {
 }
 
 impl ExprLiveness {
-    /// Returns how the instruction at `point` consumes the value of
-    /// `expression`: [`LiveMode::Use`] when it uses it, [`LiveMode::Drop`]
-    /// when it only discards it, and `None` otherwise.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator. The incoming value of a phi is consumed on the edge into
-    /// the phi's block rather than at any point, so it is not reported.
     #[must_use]
     pub fn use_at(function: &IRFunction, point: Point, expression: IRExprID) -> Option<LiveMode> {
         let problem = ExprLivenessProblem { function };
         let mut probe = UseProbe::new(expression);
 
-        match function.block_instructions(point.block_id()).get(point.instruction_idx()) {
-            Some(instruction) => problem.transfer(instruction, &mut probe),
-            None => {
-                if let Some(terminator) = function.block_terminator(point.block_id()) {
+        match point {
+            Point::Instruction(instruction_point) => {
+                let instruction = &function.block_instructions(instruction_point.block_id)
+                    [instruction_point.instruction_idx];
+
+                problem.transfer(instruction, &mut probe);
+            }
+
+            Point::Terminator(block_id) => {
+                if let Some(terminator) = function.block_terminator(block_id) {
                     problem.transfer_across_terminator(terminator, &mut probe);
                 }
             }
         }
+
         probe.mode
     }
 
@@ -191,15 +169,6 @@ impl ExprLiveness {
         Self { solution }
     }
 
-    /// Returns the expression values live just before the instruction at
-    /// `point`, or `None` when its block is unreachable.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator, so the values the terminator consumes are live there.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `point` lies past the end of its block.
     #[must_use]
     pub fn live_before(&self, function: &IRFunction, point: Point) -> Option<LiveExprs> {
         let problem = ExprLivenessProblem { function };
@@ -213,20 +182,17 @@ impl ExprLiveness {
         }
 
         let instructions = function.block_instructions(point.block_id());
-        assert!(point.instruction_idx() <= instructions.len(), "point lies past its block");
+        let instruction_idx = match point {
+            Point::Instruction(instruction_point) => instruction_point.instruction_idx,
+            Point::Terminator(_) => instructions.len(),
+        };
 
-        for instruction in instructions[point.instruction_idx()..].iter().rev() {
+        for instruction in instructions[instruction_idx..].iter().rev() {
             problem.transfer(instruction, &mut state);
         }
         Some(state)
     }
 
-    /// Calls `f` with each point of `block_id` and the expression values live
-    /// just before it, from the terminator back to the first instruction.
-    ///
-    /// It gives the same sets as [`Self::live_before`] at every point of the
-    /// block, in one pass instead of one replay per point. Nothing is called
-    /// when the block is unreachable.
     pub fn for_each_point_rev(
         &self,
         function: &IRFunction,
@@ -243,20 +209,15 @@ impl ExprLiveness {
         if let Some(terminator) = function.block_terminator(block_id) {
             problem.transfer_across_terminator(terminator, &mut state);
         }
-        f(function.terminator_point(block_id), &state);
+        f(Point::Terminator(block_id), &state);
 
         // Each instruction moves the state to just before itself.
         for (point, instruction) in function.block_instructions_with_points_rev(block_id) {
             problem.transfer(instruction, &mut state);
-            f(point, &state);
+            f(point.into(), &state);
         }
     }
 
-    /// Returns the points at which each expression value is live.
-    ///
-    /// The values a terminator consumes are live at its point, and the
-    /// incoming values of a phi are live up to the terminator of the
-    /// predecessor they come from.
     #[must_use]
     pub fn live_ranges(&self, function: &IRFunction) -> LiveRanges<IRExprID> {
         let problem = ExprLivenessProblem { function };
@@ -280,18 +241,11 @@ impl ExprLiveness {
         }))
     }
 
-    /// Returns the expression values live at the exit of `block_id`, on some
-    /// edge out of it, or `None` when the block is unreachable.
     #[must_use]
     pub fn block_exit(&self, block_id: BlockID) -> Option<&LiveExprs> {
         self.solution.block_exit(block_id)
     }
 
-    /// Returns the expression values live on entry to `block_id`, or `None`
-    /// when the block is unreachable.
-    ///
-    /// The incoming values of the block's phis are not live here: each was
-    /// consumed on the edge from its predecessor.
     #[must_use]
     pub fn block_entry(&self, block_id: BlockID) -> Option<&LiveExprs> {
         self.solution.block_entry(block_id)

@@ -5,9 +5,10 @@ use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::Ty;
 
-use super::{BlockID, Point};
+use super::BlockID;
 use crate::{
     address::Address,
+    cfg::InstructionPoint,
     ir_expr::IRExprID,
     scope::ScopeID,
     visit::{
@@ -39,7 +40,7 @@ impl InstructionInsertion {
     /// Sequences queued at the same point run in the order they were queued.
     pub fn insert_before(
         &mut self,
-        point: Point,
+        point: InstructionPoint,
         instructions: impl IntoIterator<Item = Instruction>,
     ) {
         self.blocks

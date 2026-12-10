@@ -1,6 +1,3 @@
-//! The points at which each loan of an IR function is live: where it flows,
-//! through the localized constraint graph, into a region that is live there.
-
 use qbice::storage::intern::Interned;
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_ir::{cfg::Point, ir_function::IRFunction};
@@ -14,7 +11,7 @@ use crate::{
 
 /// The points at which each loan of an IR function is live.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct LiveLoans {
+pub(super) struct LiveLoans {
     // TODO: We'd need a more compact representation in the future. In rustc, they use a matrix of
     // bitsets
     /// The loans live at each point. A point where no loan is live has no
@@ -25,7 +22,7 @@ pub struct LiveLoans {
 impl LiveLoans {
     /// Computes the points at which each loan of `constraints` is live.
     #[must_use]
-    pub fn compute(
+    pub(super) fn compute(
         function: &IRFunction,
         constraints: &LocalizedConstraints,
         liveness: &RegionLiveness,
@@ -57,16 +54,13 @@ struct Node {
     point: Point,
 }
 
-/// Which ways the liveness edges of a region go.
 #[derive(Debug, Clone, Copy)]
-struct LivenessEdges {
+struct LivenessDirection {
     forward: bool,
     backward: bool,
 }
 
-impl LivenessEdges {
-    /// Returns the liveness edges of a region with `variance`. A bivariant
-    /// region is never related to another, so it needs none.
+impl LivenessDirection {
     const fn of_variance(variance: Variance) -> Self {
         match variance {
             Variance::Covariant => Self { forward: true, backward: false },
@@ -78,7 +72,7 @@ impl LivenessEdges {
 }
 
 /// The search of the localized constraint graph for where each loan flows.
-pub(crate) struct Traversal<'a> {
+pub(super) struct Traversal<'a> {
     function: &'a IRFunction,
     constraints: &'a LocalizedConstraints,
     liveness: &'a RegionLiveness,
@@ -87,7 +81,7 @@ pub(crate) struct Traversal<'a> {
 
 impl<'a> Traversal<'a> {
     /// Creates the search over the localized constraint graph of `function`.
-    pub(crate) const fn new(
+    pub(super) const fn new(
         function: &'a IRFunction,
         constraints: &'a LocalizedConstraints,
         liveness: &'a RegionLiveness,
@@ -106,7 +100,7 @@ impl<'a> Traversal<'a> {
 
     /// Returns the regions that hold `loan` at `point` and are live there. This
     /// searches the graph again, so it is only for reporting an error.
-    pub(crate) fn regions_holding(
+    pub(super) fn regions_holding(
         &self,
         loan: &Loan,
         point: Point,
@@ -138,11 +132,11 @@ impl<'a> Traversal<'a> {
                 visit(Node { region: greater.clone(), point: node.point });
             }
 
-            let edges = self.liveness_edges(&node.region);
+            let direction = self.liveness_direction(&node.region);
 
             // The region keeps its loans as control moves on, for as long as
             // it stays live.
-            if edges.forward {
+            if direction.forward {
                 for successor in self.function.successor_points(node.point) {
                     if self.liveness.is_live(&node.region, successor) {
                         visit(Node { region: node.region.clone(), point: successor });
@@ -152,7 +146,7 @@ impl<'a> Traversal<'a> {
 
             // What flowed into a live contravariant region earlier may use
             // the loans it holds now.
-            if edges.backward && is_live {
+            if direction.backward && is_live {
                 for predecessor in self.function.predecessor_points(node.point) {
                     visit(Node { region: node.region.clone(), point: predecessor });
                 }
@@ -163,16 +157,16 @@ impl<'a> Traversal<'a> {
     }
 
     /// Returns the liveness edges of `region`.
-    fn liveness_edges(&self, region: &Interned<Ty>) -> LivenessEdges {
+    fn liveness_direction(&self, region: &Interned<Ty>) -> LivenessDirection {
         // A universal region is live everywhere, so forward edges alone reach
         // every point after the loan enters it.
         if region.is_universal_region() {
-            return LivenessEdges::of_variance(Variance::Covariant);
+            return LivenessDirection::of_variance(Variance::Covariant);
         }
 
         let variance =
             self.variances.get(region).expect("every region should occur in a type of the IR");
-        LivenessEdges::of_variance(variance)
+        LivenessDirection::of_variance(variance)
     }
 }
 

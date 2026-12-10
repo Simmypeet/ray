@@ -1,6 +1,6 @@
 use std::ops::Index;
 
-use bon::Builder;
+use derive_more::From;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 use rayc_hash::FxHashSet;
@@ -32,18 +32,40 @@ pub type BlockID = ID<Block>;
 
 /// Identifies a specific instruction in the control-flow graph of a function,
 /// by its block and position in that block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Builder)]
-pub struct Point {
-    block_id: BlockID,
-    instruction_idx: usize,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash)]
+pub struct InstructionPoint {
+    pub block_id: BlockID,
+    pub instruction_idx: usize,
+}
+
+impl InstructionPoint {
+    #[must_use]
+    pub const fn new(block_id: BlockID, instruction_idx: usize) -> Self {
+        Self { block_id, instruction_idx }
+    }
+}
+
+/// Has the same purpose of [`InstructionPoint`], but it's able to identify the
+/// terminator of a block as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, From)]
+pub enum Point {
+    Instruction(InstructionPoint),
+    Terminator(BlockID),
 }
 
 impl Point {
     #[must_use]
-    pub const fn block_id(&self) -> BlockID { self.block_id }
+    pub const fn new_instruction(block_id: BlockID, instruction_idx: usize) -> Self {
+        Self::Instruction(InstructionPoint::new(block_id, instruction_idx))
+    }
 
     #[must_use]
-    pub const fn instruction_idx(&self) -> usize { self.instruction_idx }
+    pub const fn block_id(&self) -> BlockID {
+        match self {
+            Self::Instruction(point) => point.block_id,
+            Self::Terminator(block_id) => *block_id,
+        }
+    }
 }
 
 /// A basic block whose instructions execute in insertion order.
@@ -345,10 +367,10 @@ impl Cfg {
     pub fn instructions_with_points(
         &self,
         block_id: BlockID,
-    ) -> impl ExactSizeIterator<Item = (Point, &Instruction)> {
+    ) -> impl ExactSizeIterator<Item = (InstructionPoint, &Instruction)> {
         self.blocks.get(block_id).expect("Block should exist").instructions.iter().enumerate().map(
             move |(instruction_idx, instruction)| {
-                (Point { block_id, instruction_idx }, instruction)
+                (InstructionPoint::new(block_id, instruction_idx), instruction)
             },
         )
     }
@@ -357,7 +379,7 @@ impl Cfg {
     pub fn instructions_with_points_rev(
         &self,
         block_id: BlockID,
-    ) -> impl ExactSizeIterator<Item = (Point, &Instruction)> {
+    ) -> impl ExactSizeIterator<Item = (InstructionPoint, &Instruction)> {
         self.blocks
             .get(block_id)
             .expect("Block should exist")
@@ -366,53 +388,57 @@ impl Cfg {
             .enumerate()
             .rev()
             .map(move |(instruction_idx, instruction)| {
-                (Point { block_id, instruction_idx }, instruction)
+                (InstructionPoint::new(block_id, instruction_idx), instruction)
             })
     }
 
-    /// Iterates over the points control reaches right after `point`: the next
-    /// instruction of its block, or, from its terminator, the first point of
-    /// each block it jumps to.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator.
     pub fn successor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
-        let Point { block_id, instruction_idx } = point;
-        let is_terminator = instruction_idx == self.instructions(block_id).len();
+        let (next, jumps) = match point {
+            Point::Instruction(instruction_point) => (
+                Some(Point::new_instruction(
+                    instruction_point.block_id,
+                    instruction_point.instruction_idx + 1,
+                )),
+                None,
+            ),
+            Point::Terminator(id) => {
+                let terminator = self.terminator(id).unwrap();
+                let jumps =
+                    terminator.jump_targets().map(|target| Point::new_instruction(target, 0));
 
-        let next =
-            (!is_terminator).then(|| Point { block_id, instruction_idx: instruction_idx + 1 });
-        let jumps = is_terminator
-            .then(|| self.terminator(block_id))
-            .flatten()
-            .into_iter()
-            .flat_map(Terminator::jump_targets)
-            .map(|target| Point { block_id: target, instruction_idx: 0 });
+                (None, Some(jumps))
+            }
+        };
 
-        next.into_iter().chain(jumps)
+        next.into_iter().chain(jumps.into_iter().flatten())
     }
 
-    /// Iterates over the points control comes from right before `point`: the
-    /// previous instruction of its block, or, from its first point, the
-    /// terminator of each predecessor block.
-    ///
-    /// A point one past the last instruction of a block stands for its
-    /// terminator.
     pub fn predecessor_points(&self, point: Point) -> impl Iterator<Item = Point> + '_ {
-        let Point { block_id, instruction_idx } = point;
+        let (prev, terminators) = match point {
+            Point::Instruction(instruction_point) => {
+                if instruction_point.instruction_idx == 0 {
+                    (None, Some(self.blocks[instruction_point.block_id].predecessors.iter()))
+                } else {
+                    (
+                        Some(Point::new_instruction(
+                            instruction_point.block_id,
+                            instruction_point.instruction_idx - 1,
+                        )),
+                        None,
+                    )
+                }
+            }
+            Point::Terminator(id) => {
+                if self.blocks[id].predecessors.is_empty() {
+                    (None, None)
+                } else {
+                    (None, Some(self.blocks[id].predecessors.iter()))
+                }
+            }
+        };
 
-        let previous = instruction_idx
-            .checked_sub(1)
-            .map(|instruction_idx| Point { block_id, instruction_idx });
-        let jumps =
-            (instruction_idx == 0).then(|| &self[block_id].predecessors).into_iter().flatten().map(
-                |&predecessor| Point {
-                    block_id: predecessor,
-                    instruction_idx: self.instructions(predecessor).len(),
-                },
-            );
-
-        previous.into_iter().chain(jumps)
+        prev.into_iter()
+            .chain(terminators.into_iter().flatten().map(|block_id| Point::Terminator(*block_id)))
     }
 
     #[must_use]

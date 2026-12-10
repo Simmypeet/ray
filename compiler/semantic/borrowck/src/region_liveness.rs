@@ -1,9 +1,3 @@
-//! The liveness of the regions of an IR function. Renumbering gives each region
-//! of the body one owner, a variable, an expression or an instruction, and the
-//! region is live wherever its owner is used later. Where its owner is only
-//! dropped later, the region is live only if the drop may use it; see
-//! [`DropRegions`].
-
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_ir::{
@@ -39,7 +33,7 @@ enum RegionOwner {
 
 /// Where each region of an IR function is live.
 #[derive(Debug, Clone)]
-pub struct RegionLiveness {
+pub(super) struct RegionLiveness {
     /// The owner of each region of the function body. Regions of blocks that
     /// are unreachable have no owner.
     owners: FxHashMap<RegionID, RegionOwner>,
@@ -57,7 +51,7 @@ pub struct RegionLiveness {
 
 impl RegionLiveness {
     /// Computes where each region of the function `function_id` is live.
-    pub async fn compute(
+    pub(super) async fn compute(
         ir: &IRFunctionMap,
         function_id: IRFunctionID,
         engine: &TrackedEngine,
@@ -74,7 +68,7 @@ impl RegionLiveness {
     /// Returns whether `region` is live at `point`. A universal region is live
     /// everywhere, and a region without an owner nowhere.
     #[must_use]
-    pub fn is_live(&self, region: &Interned<Ty>, point: Point) -> bool {
+    pub(super) fn is_live(&self, region: &Interned<Ty>, point: Point) -> bool {
         if region.is_universal_region() {
             return true;
         }
@@ -88,9 +82,7 @@ impl RegionLiveness {
             .is_some_and(|owner| self.keeps_live(region, self.owner_live_mode(*owner, point)))
     }
 
-    /// Returns whether the instruction at `point` uses the value that owns
-    /// `region`, or drops it in a way that may use `region`.
-    pub(crate) fn is_used_at(
+    pub(super) fn is_used_at(
         &self,
         function: &IRFunction,
         region: &Interned<Ty>,
@@ -116,8 +108,6 @@ impl RegionLiveness {
         self.keeps_live(region, mode)
     }
 
-    /// Returns how `owner` is live at `point`, if it is. An instruction is
-    /// only live at its own point, and uses every region it owns there.
     fn owner_live_mode(&self, owner: RegionOwner, point: Point) -> Option<LiveMode> {
         match owner {
             RegionOwner::Local(local) => self.locals.live_mode(local, point),
@@ -143,9 +133,6 @@ impl RegionLiveness {
         }
     }
 
-    /// Returns whether an owner live in `mode` keeps `region` live: a later
-    /// use keeps every region of the owner live, and a later drop only those
-    /// it may use.
     fn keeps_live(&self, region: RegionID, mode: Option<LiveMode>) -> bool {
         match mode {
             Some(LiveMode::Use) => true,
@@ -189,8 +176,6 @@ fn collect_owners(
     collector.owners
 }
 
-/// Records the owner of each region of a function body for
-/// [`collect_owners`].
 struct OwnerCollector {
     /// The site of the function body's types.
     site: TypeSite,
