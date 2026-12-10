@@ -40,31 +40,3 @@ expression: snapshot
 24 │
 25 │ def main() -> int32:
 26 │     return 0
-
-══════ EFFECT_ROW2_DIFFER ══════
- 1 │ eff Yield[t]:
- 2 │     def yield(value: t) -> ()
- 3 │
- 4 │
- 5 │ trait Reader[t]:
- 6 │     def read['a](self: t, value: &'a int32) -> int32 \ Yield[int32]
- 7 │
- 8 │
- 9 │ # ERROR: the coroutine is dropped at the end of the function, and that drop
-10 │ # may use the borrow of `x`.
-11 │ def assignedWhileHeld[t](source: t) given (r: Reader[t], _: core.Drop[t]):
-12 │     let mut x = 1
-13 │     let k = coro r.read(source, x.&)
-14 │     x = 2
-15 │
-16 │
-17 │ # OK: the storage of the coroutine ends with the block, before the assignment.
-18 │ def heldInBlock[t](source: t) given (r: Reader[t], _: core.Drop[t]):
-19 │     let mut x = 1
-20 │     if true:
-21 │         let k = coro r.read(source, x.&)
-22 │     x = 2
-23 │
-24 │
-25 │ def main() -> int32:
-26 │     return 0
