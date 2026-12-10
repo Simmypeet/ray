@@ -99,7 +99,18 @@ impl VarianceCollector<'_> {
                     pending.extend(row.tail().map(|tail| (tail.clone(), variance)));
                 }
 
-                Ty::EffectRow2(_) => todo!("EffectRow2: variance not yet implemented"),
+                // Guards are lifetime-erased, so only generators count.
+                Ty::EffectRow2(row) => {
+                    for (_, family) in row.families() {
+                        pending.extend(
+                            family
+                                .representative()
+                                .types_with_ambient_variance(variance, self.engine)
+                                .await
+                                .map(|(ty, position)| (ty.clone(), position)),
+                        );
+                    }
+                }
 
                 // Neither holds a lifetime: there are no inference variables
                 // on the IR, and a self instance has no arguments of its own.

@@ -49,6 +49,7 @@ use rayc_qbice::TrackedEngine;
 use ref_cast::RefCast;
 
 use crate::{
+    constraint::ty_relate::TyRelate,
     refined::{LifetimeErased, MaybeConcrete, Refined},
     ty::{
         Ty,
@@ -56,6 +57,7 @@ use crate::{
         effect_row::{EffectLabel, ErasedLabel},
         inference::Inference,
     },
+    variance::Variance,
 };
 
 pub mod agree;
@@ -197,6 +199,49 @@ impl Generator {
 
             _ => false,
         }
+    }
+
+    /// Each type of the generator with the variance of its position within
+    /// an `ambient` one.
+    pub async fn types_with_ambient_variance(
+        &self,
+        ambient: Variance,
+        engine: &TrackedEngine,
+    ) -> impl Iterator<Item = (&Interned<Ty>, Variance)> {
+        let (label, atom) = match self {
+            Self::Label(label) => (Some(label), None),
+            Self::Atom(atom) => (None, Some(atom)),
+        };
+
+        let arguments = match label {
+            Some(label) => Some(label.arguments_with_ambient_variance(ambient, engine).await),
+            None => None,
+        };
+
+        arguments.into_iter().flatten().chain(atom.map(|atom| (&atom.0, ambient)))
+    }
+
+    /// Relates each type of this generator to the one at its position in
+    /// `greater`, or `None` if their shapes differ.
+    pub async fn relations_to(
+        &self,
+        greater: &Self,
+        variance: Variance,
+        engine: &TrackedEngine,
+    ) -> Option<Vec<TyRelate>> {
+        if !self.has_same_shape(greater, engine).await {
+            return None;
+        }
+
+        let lessers = self.types_with_ambient_variance(variance, engine).await;
+        Some(
+            lessers
+                .zip(greater.interned_iter())
+                .map(|((lesser, variance), greater)| {
+                    TyRelate::new(lesser.clone(), greater.clone(), variance)
+                })
+                .collect(),
+        )
     }
 }
 
