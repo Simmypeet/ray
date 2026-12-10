@@ -47,6 +47,11 @@ expression: canonical_completions(&response)
     "sortText": "2move"
   },
   {
+    "kind": 14,
+    "label": "panic",
+    "sortText": "2panic"
+  },
+  {
     "detail": "int32",
     "kind": 6,
     "label": "right",
