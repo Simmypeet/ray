@@ -8,6 +8,7 @@ use rayc_ir::ir_expr::{
     variant::Variant,
 };
 use rayc_mono_ir::{
+    cfg::Terminator,
     operand::{Constant, Operand},
     place::{Place, Projection},
     rvalue::{AddressOf, Binary, BinaryOperator, Rvalue},
@@ -26,6 +27,14 @@ impl Emitter<'_> {
             }
             IRExprKind::Unreachable => {
                 unreachable!("an unreachable expression is only emitted into a dead block")
+            }
+            IRExprKind::Hole(hole) => {
+                let message = format!("reached typed hole `?{}`", &**hole.name());
+                let message = self.engine().intern_unsized(message);
+                self.set_terminator(Terminator::Panic(Some(message)));
+
+                let dead = self.create_block();
+                self.select_block(dead);
             }
             IRExprKind::Literal(literal) => {
                 let constant = lower_literal(literal, ctx.expression_type(expression_id));

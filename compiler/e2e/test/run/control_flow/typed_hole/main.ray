@@ -1,0 +1,22 @@
+extern def puts(message: cstr) -> c_int
+
+
+struct Point:
+    pub x: int32
+    pub y: int32
+
+
+# A hole that is never evaluated does not stop the program.
+def origin(ready: bool) -> Point:
+    if ready:
+        return Point { x = 1, y = 2 }
+
+    return ?origin
+
+
+def main() -> int32:
+    let point = origin(true)
+    puts("origin")
+    let rest: int32 = ?rest
+    puts("unreachable")
+    return point.x + rest
