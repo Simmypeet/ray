@@ -129,6 +129,7 @@ impl Solver {
         if !matches!(
             application.view(),
             rayc_type::ty::application::View::Primitive(_)
+                | rayc_type::ty::application::View::Never
                 | rayc_type::ty::application::View::Pointer(_)
                 | rayc_type::ty::application::View::Reference(_)
         ) {

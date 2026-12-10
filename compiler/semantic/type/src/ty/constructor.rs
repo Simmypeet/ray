@@ -136,8 +136,8 @@ impl Ty {
         )))
     }
 
-    /// Creates the built-in no-op `Drop` dictionary for primitives, pointers,
-    /// references, and `core.NoDrop[t]`.
+    /// Creates the built-in no-op `Drop` dictionary for primitives, `!`,
+    /// pointers, references, and `core.NoDrop[t]`.
     #[must_use]
     pub fn new_no_op_drop_instance(ty: Interned<Self>, engine: &TrackedEngine) -> Interned<Self> {
         assert!(
@@ -147,6 +147,7 @@ impl Ty {
                     if matches!(
                         application.view(),
                         ApplicationView::Primitive(_)
+                            | ApplicationView::Never
                             | ApplicationView::Pointer(_)
                             | ApplicationView::Reference(_)
                             | ApplicationView::Struct(_)
