@@ -1,24 +1,11 @@
-//! Reference coercions at coercion sites.
-//!
-//! As in Rust, a value of reference type is coerced when the type it is
-//! expected to have is known to be a different kind of pointer:
-//!
-//! - `&mut t` to `&t`, as the reborrow `r.*.&`;
-//! - `&mut t` to `&mut t`, as the implicit reborrow `r.*.&mut`, so that passing
-//!   a unique reference along does not move it;
-//! - `&t` to `*t`, and `&mut t` to `*t` or `*mut t`, as a [`RefToPointer`] of
-//!   the reference, which is first reborrowed when it is unique so that the
-//!   coercion does not move it.
-//!
-//! Coercion only looks at the outermost type constructors, and only at what
-//! inference knows when the coercion site is bound. Everything else is left to
-//! the type relation.
+//! Reference and never coercions at coercion sites.
 
 use qbice::storage::intern::Interned;
 use rayc_type::ty::{Mutability, Ty, lifetime::Lifetime};
 use rayc_typed_ast::typed_expr::{
     TypedExprID, TypedExprKind,
     deref::{Deref, DerefKind},
+    never_to_any::NeverToAny,
     ref_of::RefOf,
     ref_to_pointer::RefToPointer,
 };
@@ -36,8 +23,8 @@ enum Coercion {
 }
 
 impl TAstBuilder {
-    /// Coerces `expression` to `expected` when a reference coercion applies,
-    /// and returns the expression to use in its place.
+    /// Coerces `expression` to `expected` when a never or reference coercion
+    /// applies, and returns the expression to use in its place.
     pub async fn coerce(
         &mut self,
         expression: TypedExprID,
@@ -45,6 +32,15 @@ impl TAstBuilder {
     ) -> TypedExprID {
         let actual = self.latest_type(&self.type_of_expression(expression)).await;
         let expected = self.latest_type(expected).await;
+
+        if actual.is_never() && !expected.is_never() {
+            let span = self.span_of_expression(expression);
+            return self.insert_expression(
+                TypedExprKind::NeverToAny(NeverToAny::new(expression)),
+                span,
+                expected,
+            );
+        }
 
         // Only a reference coerces, and only to another pointer type.
         let (Some(actual), Some(expected)) =

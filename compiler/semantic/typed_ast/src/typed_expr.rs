@@ -13,7 +13,7 @@ use crate::{
     typed_expr::{
         binary::Binary, call::Call, closure::Closure, coro::Coro, deref::Deref, errored::Errored,
         field_access::FieldAccess, handle::Handle, identifier::Identifier, if_else::IfElse,
-        literal::Literal, r#move::Move, panic::Panic, paren::Paren, ref_of::RefOf,
+        literal::Literal, r#move::Move, never_to_any::NeverToAny, panic::Panic, paren::Paren, ref_of::RefOf,
         ref_to_pointer::RefToPointer, run_with::RunWith, statement_block::StatementBlock,
         struct_initialization::StructInitialization, tuple::Tuple, tuple_index::TupleIndex,
         variant::Variant, while_loop::While,
@@ -33,6 +33,7 @@ pub mod identifier;
 pub mod if_else;
 pub mod literal;
 pub mod r#move;
+pub mod never_to_any;
 pub mod panic;
 pub mod paren;
 pub mod ref_of;
@@ -75,6 +76,7 @@ pub enum TypedExprKind {
     Variant(Variant),
     StatementBlock(StatementBlock),
     Panic(Panic),
+    NeverToAny(NeverToAny),
     Errored(Errored),
 }
 
@@ -82,7 +84,7 @@ pub enum TypedExprKind {
 // iterator 😭
 /// The iterator of the child expressions of a [`TypedExprKind`], one variant
 /// per kind of expression.
-enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W> {
+enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X> {
     A(A),
     B(B),
     C(C),
@@ -106,10 +108,11 @@ enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W> {
     U(U),
     V(V),
     W(W),
+    X(X),
 }
 
-impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W> Iterator
-    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W>
+impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X> Iterator
+    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X>
 where
     A: Iterator<Item = TypedExprID>,
     B: Iterator<Item = TypedExprID>,
@@ -134,6 +137,7 @@ where
     U: Iterator<Item = TypedExprID>,
     V: Iterator<Item = TypedExprID>,
     W: Iterator<Item = TypedExprID>,
+    X: Iterator<Item = TypedExprID>,
 {
     type Item = TypedExprID;
 
@@ -162,6 +166,7 @@ where
             Self::U(iter) => iter.next(),
             Self::V(iter) => iter.next(),
             Self::W(iter) => iter.next(),
+            Self::X(iter) => iter.next(),
         }
     }
 }
@@ -192,6 +197,7 @@ impl SubExprs for TypedExprKind {
             Self::Handle(x) => Iter::U(x.sub_exprs()),
             Self::Variant(x) => Iter::V(x.sub_exprs()),
             Self::Panic(x) => Iter::W(x.sub_exprs()),
+            Self::NeverToAny(x) => Iter::X(x.sub_exprs()),
         }
     }
 }
@@ -273,6 +279,7 @@ impl MutSubstitutable for TypedExpr {
             | TypedExprKind::Paren(_)
             | TypedExprKind::StructInitialization(_)
             | TypedExprKind::Panic(_)
+            | TypedExprKind::NeverToAny(_)
             | TypedExprKind::Variant(_) => {}
         }
     }
@@ -344,6 +351,7 @@ impl TypedExprMap {
             | TypedExprKind::Handle(_)
             | TypedExprKind::StructInitialization(_)
             | TypedExprKind::Panic(_)
+            | TypedExprKind::NeverToAny(_)
             | TypedExprKind::Variant(_) => LvalueClassification::NotLvalue,
         }
     }

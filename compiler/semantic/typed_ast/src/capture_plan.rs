@@ -409,6 +409,16 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                 )
                 .await;
             }
+            TypedExprKind::NeverToAny(coercion) => {
+                self.visit_expression(
+                    function_id,
+                    functions,
+                    coercion.operand(),
+                    UseMode::new_value_implicit(),
+                    plan,
+                )
+                .await;
+            }
             TypedExprKind::Deref(deref) => {
                 self.visit_expression(
                     function_id,
