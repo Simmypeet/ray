@@ -168,6 +168,7 @@ async fn analyze_function(
                         }
 
                         IRExprKind::Error
+                        | IRExprKind::Unreachable
                         | IRExprKind::Literal(_)
                         | IRExprKind::Binary(_)
                         | IRExprKind::Call(_)

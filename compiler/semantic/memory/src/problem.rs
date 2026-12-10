@@ -347,6 +347,7 @@ impl<'a> StackStateProblem<'a> {
             // TODO: project into enum payloads once places can name a variant.
             (
                 ApplicationView::Primitive(_)
+                | ApplicationView::Never
                 | ApplicationView::Enum(_)
                 | ApplicationView::Pointer(_)
                 | ApplicationView::Reference(_)
