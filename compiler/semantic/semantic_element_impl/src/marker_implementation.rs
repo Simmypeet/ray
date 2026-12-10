@@ -230,7 +230,7 @@ fn head_arguments(ty: &Ty) -> Result<Vec<&Interned<Ty>>, InvalidHeadKind> {
     };
 
     match application.view() {
-        ApplicationView::Primitive(_) => Ok(Vec::new()),
+        ApplicationView::Never | ApplicationView::Primitive(_) => Ok(Vec::new()),
         ApplicationView::Tuple(tuple) => Ok(tuple.args().iter().collect()),
         ApplicationView::Pointer(pointer) => Ok(vec![pointer.pointee()]),
         ApplicationView::Reference(reference) => {

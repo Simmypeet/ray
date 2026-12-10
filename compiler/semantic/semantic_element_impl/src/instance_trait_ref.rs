@@ -63,6 +63,7 @@ pub struct MissingDefinition {
     Identifiable,
 )]
 enum ReservedDropHeadKind {
+    Never,
     Primitive,
     Pointer,
     Reference,
@@ -252,6 +253,7 @@ impl Explain for ReservedDropImplementation {
             ReservedDropHeadKind::Pointer => "pointer",
             ReservedDropHeadKind::Reference => "reference",
             ReservedDropHeadKind::Tuple => "tuple",
+            ReservedDropHeadKind::Never => "never",
         };
 
         Explanation::builder()
@@ -361,6 +363,7 @@ fn classify_drop_head(ty: &Ty) -> DropHead {
             ApplicationView::Pointer(_) => DropHead::Reserved(ReservedDropHeadKind::Pointer),
             ApplicationView::Reference(_) => DropHead::Reserved(ReservedDropHeadKind::Reference),
             ApplicationView::Tuple(_) => DropHead::Reserved(ReservedDropHeadKind::Tuple),
+            ApplicationView::Never => DropHead::Reserved(ReservedDropHeadKind::Never),
             ApplicationView::InstanceAssociated(_) => {
                 DropHead::NonNominal(NonNominalDropHeadKind::AssociatedType)
             }

@@ -1,13 +1,4 @@
 //! Computes Drop recipes before any concrete nominal dictionary is selected.
-//!
-//! The target query owns the calculation because two structs or enums in one
-//! target can refer to each other. It first identifies explicit instances, then
-//! repeatedly derives the remaining plans until their external requirements
-//! stabilize. `Evaluator` turns each struct field type and enum payload type
-//! into a dictionary expression: for example,
-//! a `t` field uses `External(0)`, while `Option[Node[t]]` can pass a
-//! `Generated` application to an explicit `DropOption` instance. This does
-//! not recursively expand the field recipe for `Node[t]`.
 
 use linkme::distributed_slice;
 use qbice::{
@@ -427,7 +418,9 @@ impl Evaluator<'_> {
                 Ty::Application(application) => match application.view() {
                     ApplicationView::Primitive(_)
                     | ApplicationView::Pointer(_)
+                    | ApplicationView::Never
                     | ApplicationView::Reference(_) => Ok(DictionaryExpr::NoOp(ty)),
+
                     ApplicationView::Tuple(tuple) => {
                         let mut elements = Vec::with_capacity(tuple.args().len());
                         for element in tuple.args() {
