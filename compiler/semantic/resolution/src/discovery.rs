@@ -236,7 +236,7 @@ impl Discovery<'_> {
     async fn discover_type(&mut self, ty: &TypeSyntax, expected: TyKind) {
         match ty {
             TypeSyntax::EffectRow(row) => Box::pin(self.discover_effect_row(row)).await,
-            TypeSyntax::Primitive(_) => {}
+            TypeSyntax::Never(_) | TypeSyntax::Primitive(_) => {}
             TypeSyntax::Pointer(pointer) => {
                 if let Some(pointed_type) = pointer.pointed_type() {
                     Box::pin(self.discover_type(&pointed_type, TyKind::Star)).await;

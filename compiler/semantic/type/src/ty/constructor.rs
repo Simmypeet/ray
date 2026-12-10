@@ -494,6 +494,12 @@ impl Ty {
         Self::new_row_of_kind(kind, labels, tail, engine).await
     }
 
+    #[must_use]
+    pub fn new_never(engine: &TrackedEngine) -> Interned<Self> {
+        engine
+            .intern(Self::Application(Application::new(Constant::Never, engine.intern_unsized([]))))
+    }
+
     /// Creates the effect row `labels + tail` of `kind`, either row kind.
     pub async fn new_row_of_kind(
         kind: TyKind,

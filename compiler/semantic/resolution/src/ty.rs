@@ -77,8 +77,8 @@ impl Resolver<'_> {
         span: RelativeSpan,
         expected: TyKind,
     ) -> Interned<Ty> {
-        // Preserve the required kind during recovery without duplicating a resolution
-        // error.
+        // Preserve the required kind during recovery without duplicating a
+        // resolution error.
         if ty.is_error() {
             return env.new_error_type(expected);
         }
@@ -101,6 +101,7 @@ impl Resolver<'_> {
     ) -> Interned<Ty> {
         match syntax {
             TypeSyntax::EffectRow(row) => Box::pin(self.resolve_effect_row(env, row)).await,
+            TypeSyntax::Never(_) => Ty::new_never(env.engine()),
             TypeSyntax::Primitive(primitive) => {
                 let primitive = match primitive {
                     PrimitiveSyntax::Int8(_) => Primitive::Integer(Integer::Int8),
