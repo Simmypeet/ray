@@ -2,7 +2,7 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, rows show in normal order, and every part of the row names its sources
+ 1 │ # EFFECT_ROW2: intended, :-P
  2 │ eff Handled:
  3 │     def first()
  4 │     def second()
@@ -44,7 +44,7 @@ expression: snapshot
 27 │     return ()
 
 ══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, rows show in normal order, and every part of the row names its sources
+ 1 │ # EFFECT_ROW2: intended, :-P
  2 │ eff Handled:
  3 │     def first()
  4 │     def second()

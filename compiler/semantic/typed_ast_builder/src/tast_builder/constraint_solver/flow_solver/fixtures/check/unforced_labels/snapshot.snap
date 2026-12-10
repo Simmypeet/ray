@@ -2,7 +2,7 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, a label's unknown arguments aren't matched by force yet
+ 1 │ # EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
  2 │ eff Yield[t]:
  3 │     def yield(value: t) -> ()
  4 │
@@ -30,7 +30,7 @@ expression: snapshot
 26 │     return ()
 
 ══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, a label's unknown arguments aren't matched by force yet
+ 1 │ # EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
  2 │ eff Yield[t]:
  3 │     def yield(value: t) -> ()
  4 │
