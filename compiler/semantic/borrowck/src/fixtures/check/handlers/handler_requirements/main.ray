@@ -61,10 +61,8 @@ def handlesLocal() -> int32:
     let outer = 1
     return run:
         let inner = 2
-        # OK: `outer` outlives the handlers.
         Sink.put(outer.&)
-        # ERROR: the handler may keep the reference past the handled body,
-        # where `inner` is gone.
+        # ERROR
         Sink.put(inner.&)
         return 0
     with Sink:

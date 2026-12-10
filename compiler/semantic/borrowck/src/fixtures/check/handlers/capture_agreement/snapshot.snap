@@ -1,0 +1,193 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
+ 2 │
+ 3 │ eff Source['a]:
+ 4 │     def get() -> &'a int32
+ 5 │
+ 6 │ eff Counter:
+ 7 │     def tick() -> int32
+ 8 │
+ 9 │
+10 │ def givesParameter['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Source['a]):
+   │                                                                                           ^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:10:91
+   ┆    │
+   ┆ 10 │ def givesParameter['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Source['a]):
+   ┆    ╰╴                                                                                          ━━━━━━━━━━━━━━
+   ┆
+11 │     # OK: `callback` may perform `Source['a]`, and the handler gives back a
+12 │     # `&'a int32`.
+13 │     run:
+   │     ^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Source['_] + e`
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:13:5
+   ┆    │
+   ┆ 13 │ ┏     run:
+   ┆ 14 │ ┃         callback()
+   ┆ 15 │ ┃     with Source:
+   ┆ 16 │ ┃         def get():
+   ┆ 17 │ ┃             return value
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
+   ┆
+14 │         callback()
+15 │     with Source:
+16 │         def get():
+17 │             return value
+18 │
+19 │
+20 │ def givesLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Source['a]):
+   │                                                                     ^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:20:69
+   ┆    │
+   ┆ 20 │ def givesLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Source['a]):
+   ┆    ╰╴                                                                    ━━━━━━━━━━━━━━
+   ┆
+21 │     let value = 1
+22 │     # ERROR: `callback` may perform `Source['a]`, so the handler must give
+23 │     # back a `&'a int32`, which `value` doesn't live for.
+24 │     run:
+   │     ^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Source['_] + e`
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:24:5
+   ┆    │
+   ┆ 24 │ ┏     run:
+   ┆ 25 │ ┃         callback()
+   ┆ 26 │ ┃     with Source:
+   ┆ 27 │ ┃         def get():
+   ┆ 28 │ ┃             return value.&
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
+   ┆
+25 │         callback()
+26 │     with Source:
+27 │         def get():
+28 │             return value.&
+29 │
+30 │
+31 │ def givesUnstated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e:
+32 │     # ERROR: nothing states that `e` agrees with `Source`, so the handler may
+33 │     # receive its `get` at lifetimes that are not known here.
+34 │     run:
+   │     ^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Source['_] + e`
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:34:5
+   ┆    │
+   ┆ 34 │ ┏     run:
+   ┆ 35 │ ┃         callback()
+   ┆ 36 │ ┃     with Source:
+   ┆ 37 │ ┃         def get():
+   ┆ 38 │ ┃             return value
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
+   ┆
+35 │         callback()
+36 │     with Source:
+37 │         def get():
+38 │             return value
+39 │
+40 │
+41 │ def countsPlain[e: Effect](callback: def() \ e) -> () \ e:
+42 │     # OK: `Counter` has no lifetimes, so its handler agrees with any row.
+43 │     run:
+   │     ^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Counter + e`
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:43:5
+   ┆    │
+   ┆ 43 │ ┏     run:
+   ┆ 44 │ ┃         callback()
+   ┆ 45 │ ┃     with Counter:
+   ┆ 46 │ ┃         def tick():
+   ┆ 47 │ ┃             return 0
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
+   ┆
+44 │         callback()
+45 │     with Counter:
+46 │         def tick():
+47 │             return 0
+48 │
+49 │
+50 │ def main():
+51 │     pass
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
+ 2 │
+ 3 │ eff Source['a]:
+ 4 │     def get() -> &'a int32
+ 5 │
+ 6 │ eff Counter:
+ 7 │     def tick() -> int32
+ 8 │
+ 9 │
+10 │ def givesParameter['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Source['a]):
+11 │     # OK: `callback` may perform `Source['a]`, and the handler gives back a
+12 │     # `&'a int32`.
+13 │     run:
+14 │         callback()
+15 │     with Source:
+16 │         def get():
+17 │             return value
+18 │
+19 │
+20 │ def givesLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Source['a]):
+21 │     let value = 1
+22 │     # ERROR: `callback` may perform `Source['a]`, so the handler must give
+23 │     # back a `&'a int32`, which `value` doesn't live for.
+24 │     run:
+   │     ^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:24:5
+   ┆    │
+   ┆ 21 │       let value = 1
+   ┆    │           ───── this variable goes out of scope while it is still borrowed
+   ┆    ‡
+   ┆ 24 │ ┏     run:
+   ┆ 25 │ ┃         callback()
+   ┆ 26 │ ┃     with Source:
+   ┆ 27 │ ┃         def get():
+   ┆ 28 │ ┃             return value.&
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛ borrowed value does not live long enough, by a capture
+   ┆
+25 │         callback()
+26 │     with Source:
+27 │         def get():
+28 │             return value.&
+29 │
+30 │
+31 │ def givesUnstated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e:
+32 │     # ERROR: nothing states that `e` agrees with `Source`, so the handler may
+33 │     # receive its `get` at lifetimes that are not known here.
+34 │     run:
+   │     ^^^^
+   ┆ [error][borrowck::unsafe_handler_capture]: the handler of `Source['_]` may receive operations of `e`
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/handlers/capture_agreement/main.ray:34:5
+   ┆    │
+   ┆ 34 │ ┏     run:
+   ┆ 35 │ ┃         callback()
+   ┆ 36 │ ┃     with Source:
+   ┆ 37 │ ┃         def get():
+   ┆ 38 │ ┃             return value
+   ┆    │ ┗━━━━━━━━━━━━━━━━━━━━━━━━┛ `e` may perform `Source['_]` here
+   ┆    │
+   ┆    ╰ help: consider adding `e ~ Source['_]` to the where clause
+   ┆
+35 │         callback()
+36 │     with Source:
+37 │         def get():
+38 │             return value
+39 │
+40 │
+41 │ def countsPlain[e: Effect](callback: def() \ e) -> () \ e:
+42 │     # OK: `Counter` has no lifetimes, so its handler agrees with any row.
+43 │     run:
+44 │         callback()
+45 │     with Counter:
+46 │         def tick():
+47 │             return 0
+48 │
+49 │
+50 │ def main():
+51 │     pass

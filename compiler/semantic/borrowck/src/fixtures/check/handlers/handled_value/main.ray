@@ -32,7 +32,7 @@ def handlerGives['a, 'b](x: &'a int32) -> &'b int32:
     # `return`, within the handler.
     return run:
         return Source.get()
-    with Source['b]:
+    with Source['_]:
         def get():
             return x
 
@@ -41,7 +41,7 @@ def handlerGivesOutlived['a, 'b](x: &'a int32) -> &'b int32 where ('a: 'b):
     # OK: the where clause states `'a: 'b`.
     return run:
         return Source.get()
-    with Source['b]:
+    with Source['_]:
         def get():
             return x
 
@@ -51,10 +51,10 @@ def nearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
     return run:
         return run:
             return Source.get()
-        with Source['a]:
+        with Source['_]:
             def get():
                 return x
-    with Source['b]:
+    with Source['_]:
         def get():
             return y
 
@@ -65,10 +65,10 @@ def notNearest['a, 'b](x: &'a int32, y: &'b int32) -> &'a int32:
     return run:
         return run:
             return Source.get()
-        with Source['b]:
+        with Source['_]:
             def get():
                 return y
-    with Source['a]:
+    with Source['_]:
         def get():
             return x
 

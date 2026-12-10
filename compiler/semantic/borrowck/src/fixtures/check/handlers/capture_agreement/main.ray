@@ -1,0 +1,51 @@
+# EFFECT_ROW2: intended, `~` exists only in the new effect system
+
+eff Source['a]:
+    def get() -> &'a int32
+
+eff Counter:
+    def tick() -> int32
+
+
+def givesParameter['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Source['a]):
+    # OK: `callback` may perform `Source['a]`, and the handler gives back a
+    # `&'a int32`.
+    run:
+        callback()
+    with Source:
+        def get():
+            return value
+
+
+def givesLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Source['a]):
+    let value = 1
+    # ERROR: `callback` may perform `Source['a]`, so the handler must give
+    # back a `&'a int32`, which `value` doesn't live for.
+    run:
+        callback()
+    with Source:
+        def get():
+            return value.&
+
+
+def givesUnstated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e:
+    # ERROR: nothing states that `e` agrees with `Source`, so the handler may
+    # receive its `get` at lifetimes that are not known here.
+    run:
+        callback()
+    with Source:
+        def get():
+            return value
+
+
+def countsPlain[e: Effect](callback: def() \ e) -> () \ e:
+    # OK: `Counter` has no lifetimes, so its handler agrees with any row.
+    run:
+        callback()
+    with Counter:
+        def tick():
+            return 0
+
+
+def main():
+    pass
