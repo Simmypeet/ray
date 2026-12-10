@@ -52,6 +52,7 @@ impl Ty {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Never
                 | ApplicationView::Error => false,
             },
             Self::Inference(_)
@@ -200,6 +201,7 @@ impl Ty {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Never
                 | ApplicationView::Instance(_) => false,
             },
             Self::Inference(_)

@@ -61,6 +61,7 @@ impl Ty {
                         | ApplicationView::CoroutineInstance(_)
                         | ApplicationView::CoroutineDropInstance(_)
                         | ApplicationView::GeneratedAdtDropInstance(_)
+                        | ApplicationView::Never
                         | ApplicationView::Error => None,
                     };
                     if let Some(symbol_id) = symbol_id {
@@ -254,6 +255,7 @@ impl TyDisplay<'_> {
             | ApplicationView::InstanceAssociated(_)
             | ApplicationView::Closure(_)
             | ApplicationView::DefInstance(_)
+            | ApplicationView::Never
             | ApplicationView::Error => panic!("expected a built-in Drop dictionary"),
         };
         f.write_str(description)?;
@@ -471,6 +473,7 @@ impl TyDisplay<'_> {
                     f.write_char('.')?;
                     self.fmt_symbol_application(associated.symbol_id(), associated.args(), f)
                 }
+                ApplicationView::Never => f.write_str("!"),
                 ApplicationView::Error => write!(f, "<error>"),
             },
 

@@ -186,6 +186,7 @@ impl Ty {
                 | ApplicationView::Enum(_)
                 | ApplicationView::InstanceAssociated(_)
                 | ApplicationView::Closure(_)
+                | ApplicationView::Never
                 | ApplicationView::Error => Err(InstanceTraitRefError::NotInstance),
             },
             Self::EffectRow2(_) | Self::EffectRow(_) | Self::Lifetime(_) => {

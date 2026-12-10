@@ -117,6 +117,7 @@ impl Application {
             | ApplicationView::CoroutineInstance(_)
             | ApplicationView::CoroutineDropInstance(_)
             | ApplicationView::GeneratedAdtDropInstance(_)
+            | ApplicationView::Never
             | ApplicationView::Error => false,
         }
     }

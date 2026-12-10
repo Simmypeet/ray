@@ -77,6 +77,8 @@ pub enum Constant {
     /// The built-in `Drop` dictionary for a coroutine type, applied to the
     /// coroutine type and one `Drop` dictionary per upvar.
     CoroutineDropInstance,
+    /// '!' type.
+    Never,
     Error(TyKind),
 }
 
@@ -624,6 +626,7 @@ pub enum View<'x> {
     CoroutineInstance(&'x Interned<Ty>),
     ContinuationDefInstance(ContinuationDefInstanceView<'x>),
     CoroutineDropInstance(CoroutineDropInstanceView<'x>),
+    Never,
     Error,
 }
 
@@ -742,6 +745,7 @@ impl Application {
                     upvar_instances,
                 })
             }
+            Constant::Never => View::Never,
             Constant::Error(_) => View::Error,
         }
     }
@@ -775,6 +779,7 @@ impl Application {
             | Constant::ContinuationDefInstance
             | Constant::CoroutineInstance
             | Constant::CoroutineDropInstance
+            | Constant::Never
             | Constant::Error(_) => None,
         }
     }
@@ -868,6 +873,7 @@ impl Application {
             | Constant::ContinuationDefInstance
             | Constant::CoroutineInstance
             | Constant::CoroutineDropInstance
+            | Constant::Never
             | Constant::Error(_) => Variance::Invariant,
         }
     }
@@ -896,6 +902,7 @@ impl Application {
             | Constant::Pointer(_)
             | Constant::Reference(_)
             | Constant::Struct(_)
+            | Constant::Never
             | Constant::Enum(_) => TyKind::Star,
 
             Constant::InstanceAssociated(symbol_id) => {
@@ -912,6 +919,7 @@ impl Application {
             | Constant::CoroutineDropInstance
             | Constant::Instance(_)
             | Constant::DefInstance => TyKind::Instance,
+
             Constant::Error(kind) => kind,
         }
     }
@@ -945,6 +953,7 @@ impl Application {
                 | View::ContinuationDefInstance(_)
                 | View::CoroutineInstance(_)
                 | View::CoroutineDropInstance(_)
+                | View::Never
                 | View::InstanceAssociated(_) => false,
             },
             InferenceConstraint::EqualityComparable => match self.view() {
@@ -972,6 +981,7 @@ impl Application {
                 | View::ContinuationDefInstance(_)
                 | View::CoroutineInstance(_)
                 | View::CoroutineDropInstance(_)
+                | View::Never
                 | View::Closure(_) => false,
             },
         }
@@ -1027,6 +1037,7 @@ impl Application {
             | View::CoroutineInstance(_)
             | View::ContinuationDefInstance(_)
             | View::CoroutineDropInstance(_)
+            | View::Never
             | View::Error => None,
         }
     }

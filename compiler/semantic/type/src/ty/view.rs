@@ -241,6 +241,7 @@ impl Ty {
             | ApplicationView::CoroutineInstance(_)
             | ApplicationView::CoroutineDropInstance(_)
             | ApplicationView::GeneratedAdtDropInstance(_)
+            | ApplicationView::Never
             | ApplicationView::Error => None,
         }
     }
@@ -282,6 +283,7 @@ impl Ty {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Never
                 | ApplicationView::Instance(_) => Some(false),
             },
             Self::Inference(_)
@@ -372,6 +374,7 @@ impl Ty {
             | ApplicationView::CoroutineInstance(_)
             | ApplicationView::ContinuationDefInstance(_)
             | ApplicationView::CoroutineDropInstance(_)
+            | ApplicationView::Never
             | ApplicationView::Error => None,
         }
     }
@@ -427,6 +430,7 @@ impl Ty {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Never
                 | ApplicationView::Error => false,
             },
             Self::EffectRow(_)
@@ -489,6 +493,7 @@ impl Ty {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Never
                 | ApplicationView::Error => false,
             },
             Self::Inference(_)
