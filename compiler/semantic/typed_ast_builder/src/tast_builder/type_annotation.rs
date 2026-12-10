@@ -124,6 +124,7 @@ async fn instantiation_of(expression: &TypedExpr, engine: &TrackedEngine) -> Opt
         | TypedExprKind::Handle(_)
         | TypedExprKind::StatementBlock(_)
         | TypedExprKind::RefToPointer(_)
+        | TypedExprKind::Panic(_)
         | TypedExprKind::Errored(_) => None,
     }
 }

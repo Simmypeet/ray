@@ -13,6 +13,7 @@ impl Bind<Leaf> for TAstBuilder {
             Leaf::Path(path) => self.bind(path).await,
             Leaf::Literal(literal) => self.bind(literal).await,
             Leaf::Parenthesized(parenthesized) => self.bind(parenthesized).await,
+            Leaf::Panic(panic) => self.bind(panic).await,
         }
     }
 }
