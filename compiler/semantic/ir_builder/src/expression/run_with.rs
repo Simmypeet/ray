@@ -70,6 +70,7 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
             handlers.push(OperationHandler::new(
                 run_with.effect().target_id.make_global(operation),
                 function_id,
+                context.for_function(typed_function_id).function_effect().clone(),
             ));
         }
 
@@ -82,6 +83,7 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
             handler_capture_map,
             handlers,
             run_with.residual_effect().clone(),
+            context.for_function(run_with.body()).function_effect().clone(),
         );
 
         LoweredExpression::RValue(

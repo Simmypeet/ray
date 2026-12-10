@@ -39,17 +39,25 @@ impl HandledFunction {
     pub const fn captures(&self) -> &CaptureOperands { &self.captures }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct OperationHandler {
     operation_id: GlobalSymbolID,
     function_id: IRFunctionID,
+    effect: Interned<Ty>,
 }
 
 impl OperationHandler {
     #[must_use]
-    pub const fn new(operation_id: GlobalSymbolID, function_id: IRFunctionID) -> Self {
-        Self { operation_id, function_id }
+    pub const fn new(
+        operation_id: GlobalSymbolID,
+        function_id: IRFunctionID,
+        effect: Interned<Ty>,
+    ) -> Self {
+        Self { operation_id, function_id, effect }
     }
+
+    #[must_use]
+    pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 
     #[must_use]
     pub const fn operation_id(&self) -> GlobalSymbolID { self.operation_id }
@@ -75,6 +83,7 @@ pub struct RunWith {
     handler_capture_map: Option<CaptureMapID>,
     handlers: Vec<OperationHandler>,
     residual_effect: Interned<Ty>,
+    body_effect: Interned<Ty>,
 }
 
 impl RunWith {
@@ -93,6 +102,7 @@ impl RunWith {
         handler_capture_map: Option<CaptureMapID>,
         handlers: Vec<OperationHandler>,
         residual_effect: Interned<Ty>,
+        body_effect: Interned<Ty>,
     ) -> Self {
         assert!(
             handler_capture_drops.len() == handler_captures.len()
@@ -110,6 +120,7 @@ impl RunWith {
             handler_capture_map,
             handlers,
             residual_effect,
+            body_effect,
         }
     }
 
@@ -149,6 +160,11 @@ impl RunWith {
     #[must_use]
     pub const fn residual_effect(&self) -> &Interned<Ty> { &self.residual_effect }
 
+    /// The effect row the handled body runs in, which flows past the handled
+    /// label into the [residual effect](Self::residual_effect).
+    #[must_use]
+    pub const fn body_effect(&self) -> &Interned<Ty> { &self.body_effect }
+
     /// Returns the effect row of the handled body, as the `run ... with` gives
     /// it: the label of the handled effect, instantiated with the
     /// substitution of the `run ... with`, in front of the [residual
@@ -159,7 +175,7 @@ impl RunWith {
     pub async fn body_effect_row(&self, engine: &TrackedEngine) -> Interned<Ty> {
         let label = EffectLabel::instantiated(self.effect_id, &self.substitution, engine).await;
 
-        Ty::new_effect_row([label], Some(self.residual_effect.clone()), engine)
+        Ty::new_row([label], Some(self.residual_effect.clone()), engine).await
     }
 }
 
@@ -172,6 +188,10 @@ impl VisitType for RunWith {
             visitor.visit_type(drop_instance, site);
         }
         visitor.visit_type(&self.residual_effect, site);
+        visitor.visit_type(&self.body_effect, site);
+        for handler in &self.handlers {
+            visitor.visit_type(&handler.effect, site);
+        }
     }
 }
 
@@ -184,6 +204,10 @@ impl VisitTypeMut for RunWith {
             visitor.visit_type_mut(drop_instance, site);
         }
         visitor.visit_type_mut(&mut self.residual_effect, site);
+        visitor.visit_type_mut(&mut self.body_effect, site);
+        for handler in &mut self.handlers {
+            visitor.visit_type_mut(&mut handler.effect, site);
+        }
     }
 }
 
@@ -200,5 +224,9 @@ impl VisitTypeMutAsync for RunWith {
             visitor.visit_type_mut_async(drop_instance, site).await;
         }
         visitor.visit_type_mut_async(&mut self.residual_effect, site).await;
+        visitor.visit_type_mut_async(&mut self.body_effect, site).await;
+        for handler in &mut self.handlers {
+            visitor.visit_type_mut_async(&mut handler.effect, site).await;
+        }
     }
 }

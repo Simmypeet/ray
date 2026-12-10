@@ -51,7 +51,7 @@ impl Perform {
     pub async fn effect_row(&self, engine: &TrackedEngine) -> Interned<Ty> {
         let label = EffectLabel::instantiated(self.effect_id, &self.substitution, engine).await;
 
-        Ty::new_effect_row([label], None, engine)
+        Ty::new_row([label], None, engine).await
     }
 }
 
