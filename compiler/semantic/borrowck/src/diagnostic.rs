@@ -1,6 +1,3 @@
-//! The errors the borrow checker reports: mostly an access that invalidates a
-//! live loan, pointing at the access, the borrow and a later use of it.
-
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
@@ -8,14 +5,9 @@ use rayc_qbice::TrackedEngine;
 use rayc_symbol::source_map::to_absolute_span;
 use rayc_type::ty::{Mutability, Ty};
 
-/// Where a place is borrowed, read or moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct AccessSite {
-    /// The expression accessing the place, or, for a capture, the expression
-    /// creating the nested function that captures it.
     span: RelativeSpan,
-
-    /// Whether the place is accessed to capture it into a nested function.
     is_capture: bool,
 }
 
@@ -24,7 +16,6 @@ impl AccessSite {
         Self { span, is_capture }
     }
 
-    /// Returns the highlight of the access, labelled `message`.
     async fn highlight(&self, engine: &TrackedEngine, message: &str) -> Highlight<ByteIndex> {
         let message =
             if self.is_capture { format!("{message}, by a capture") } else { message.to_owned() };
@@ -36,16 +27,10 @@ impl AccessSite {
     }
 }
 
-/// The loan an access conflicts with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct ConflictingLoan {
-    /// The borrow that issued the loan.
     borrow: AccessSite,
-
-    /// Whether the loan is shared or mutable.
     mutability: Mutability,
-
-    /// A use of the borrow after the conflicting access, if there is one.
     later_use_span: Option<RelativeSpan>,
 }
 
@@ -58,7 +43,6 @@ impl ConflictingLoan {
         Self { borrow, mutability, later_use_span }
     }
 
-    /// Returns the highlight of the borrow, labelled `message`.
     async fn borrow_highlight(
         &self,
         engine: &TrackedEngine,
@@ -67,8 +51,6 @@ impl ConflictingLoan {
         self.borrow.highlight(engine, &message).await
     }
 
-    /// Returns the highlights of the borrow, labelled as a borrow of its
-    /// mutability, and of its later use, if it has one.
     async fn related_highlights(&self, engine: &TrackedEngine) -> Vec<Highlight<ByteIndex>> {
         let borrow = format!("{} borrow occurs here", self.mutability.name());
 
@@ -77,7 +59,6 @@ impl ConflictingLoan {
             .collect()
     }
 
-    /// Returns the highlight of the later use of the borrow, if it has one.
     async fn later_use_highlight(&self, engine: &TrackedEngine) -> Option<Highlight<ByteIndex>> {
         let later_use_span = self.later_use_span.as_ref()?;
         Some(
@@ -89,7 +70,6 @@ impl ConflictingLoan {
     }
 }
 
-/// A place is assigned while a loan of it is live.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -104,7 +84,6 @@ impl AssignToBorrowed {
     }
 }
 
-/// A place is borrowed while a conflicting loan of it is live.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -124,7 +103,6 @@ impl ConflictingBorrow {
     }
 }
 
-/// A place is read, to copy its value, while a mutable loan of it is live.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -139,7 +117,6 @@ impl UseOfMutablyBorrowed {
     }
 }
 
-/// A value is moved out of a place while a loan of it is live.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -154,8 +131,6 @@ impl MoveOfBorrowed {
     }
 }
 
-/// A variable goes out of scope while a loan of it is live. Its declaration
-/// stands for the end of its scope, which has no span.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -170,13 +145,10 @@ impl DoesNotLiveLongEnough {
     }
 }
 
-/// A temporary goes out of scope, at the end of the statement creating it,
-/// while a loan of it is live.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
 pub struct TemporaryDroppedWhileBorrowed {
-    /// The expression whose value the temporary holds.
     temporary_span: RelativeSpan,
     loan: ConflictingLoan,
 }
@@ -187,13 +159,10 @@ impl TemporaryDroppedWhileBorrowed {
     }
 }
 
-/// A value is dropped while a loan of what its `Drop` implementation may use
-/// is live, such as the memory behind a mutable reference it holds.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
 pub struct BorrowedWhenDropped {
-    /// The declaration of the binding holding the dropped value.
     binding_span: RelativeSpan,
     loan: ConflictingLoan,
 }
@@ -204,13 +173,10 @@ impl BorrowedWhenDropped {
     }
 }
 
-/// The function returns a value that holds a loan of a place it owns: a
-/// variable, a temporary, a parameter or a capture.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
 pub struct ReturnsBorrowOfLocal {
-    /// The returned value.
     return_span: RelativeSpan,
     loan: ConflictingLoan,
 }
@@ -221,21 +187,11 @@ impl ReturnsBorrowOfLocal {
     }
 }
 
-/// The function requires a universal lifetime to outlive another, which
-/// neither its where clause nor its signature lets it assume.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct LifetimeMayNotLiveLongEnough {
-    /// The instruction that requires the relation.
     span: RelativeSpan,
-
-    /// The lifetime required to outlive `shorter`.
     longer: Interned<Ty>,
-
-    /// The lifetime `longer` is required to outlive.
     shorter: Interned<Ty>,
-
-    /// Where the value of the longer lifetime comes from, when that is not
-    /// at `span` itself.
     origin_span: Option<RelativeSpan>,
 }
 
@@ -250,16 +206,11 @@ impl LifetimeMayNotLiveLongEnough {
     }
 }
 
-/// An operation handler lets a borrow of one of its captures leave the run
-/// borrowing it, where a later run could borrow or write the same capture.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
 pub struct HandlerCaptureEscapes {
-    /// The instruction that lets the borrow leave the handler.
     span: RelativeSpan,
-
-    /// The borrow of the capture, when that is not at `span` itself.
     borrow_span: Option<RelativeSpan>,
 }
 
@@ -269,21 +220,11 @@ impl HandlerCaptureEscapes {
     }
 }
 
-/// The function requires a type parameter or a projection to outlive a
-/// universal lifetime, which it may not assume.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct TypeMayNotLiveLongEnough {
-    /// The instruction that requires the type to outlive a lifetime.
     span: RelativeSpan,
-
-    /// The type parameter or projection required to outlive `bound`.
     subject: Interned<Ty>,
-
-    /// The universal lifetime `subject` is required to outlive.
     bound: Interned<Ty>,
-
-    /// Where the lifetime required at `span` is itself required to outlive
-    /// `bound`, when that is not at `span`.
     bound_span: Option<RelativeSpan>,
 }
 
@@ -295,6 +236,23 @@ impl TypeMayNotLiveLongEnough {
         bound_span: Option<RelativeSpan>,
     ) -> Self {
         Self { span, subject, bound, bound_span }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct UnsafeHandlerCapture {
+    span: RelativeSpan,
+    entry: Interned<Ty>,
+    handler: Interned<Ty>,
+}
+
+impl UnsafeHandlerCapture {
+    pub(crate) const fn new(
+        span: RelativeSpan,
+        entry: Interned<Ty>,
+        handler: Interned<Ty>,
+    ) -> Self {
+        Self { span, entry, handler }
     }
 }
 
@@ -314,6 +272,7 @@ pub enum Diagnostic {
     LifetimeMayNotLiveLongEnough(LifetimeMayNotLiveLongEnough),
     HandlerCaptureEscapes(HandlerCaptureEscapes),
     TypeMayNotLiveLongEnough(TypeMayNotLiveLongEnough),
+    UnsafeHandlerCapture(UnsafeHandlerCapture),
 }
 
 impl Explain for AssignToBorrowed {
@@ -555,6 +514,24 @@ impl Explain for TypeMayNotLiveLongEnough {
             )
             .related(related)
             .help_message(format!("consider adding `{subject}: {bound}` to the where clause"))
+            .build()
+    }
+}
+
+impl Explain for UnsafeHandlerCapture {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let entry = self.entry.display(engine).await.to_string();
+        let handler = self.handler.display(engine).await.to_string();
+
+        Explanation::builder()
+            .message(format!("the handler of `{handler}` may receive operations of `{entry}`"))
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message(format!("`{entry}` may perform `{handler}` here"))
+                    .build(),
+            )
+            .help_message(format!("consider adding `{entry} ~ {handler}` to the where clause"))
             .build()
     }
 }

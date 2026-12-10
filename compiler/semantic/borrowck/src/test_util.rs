@@ -187,7 +187,7 @@ impl FunctionBuilder {
         // function.
         let effect = Ty::new_effect_row([], None, &self.engine);
         let nested = NestedRequirements::default();
-        let constraints = LocalizedConstraints::collect(
+        let (constraints, _) = LocalizedConstraints::collect(
             &self.functions,
             self.function_id,
             &effect,

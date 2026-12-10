@@ -20,23 +20,20 @@ use rayc_type::{
 use super::ConstraintCollector;
 
 impl ConstraintCollector<'_> {
-    /// Collects the constraints of `handle`, whose value, the one the
-    /// coroutine completes with, has type `ty`.
-    ///
-    /// For a continuation of type `Continuation[r, c]`:
-    ///
-    /// - `typeof(value) <: r`;
-    /// - the dictionary of the `handle` implements `Coroutine[c]`;
-    /// - `Coroutine[c].Return <: ty`;
-    /// - `Coroutine[c].Effect = {handled labels | forwarded effect}`, with the
-    ///   arguments of the labels related invariantly;
-    /// - the forwarded effect is performed in the effect of this function.
     pub(super) async fn collect_handle(
         &mut self,
         point: Point,
         handle: &Handle,
         ty: &Interned<Ty>,
     ) {
+        // For a continuation of type `Continuation[r, c]`:
+        //
+        // - `typeof(value) <: r`;
+        // - the dictionary of the `handle` implements `Coroutine[c]`;
+        // - `Coroutine[c].Return <: ty`;
+        // - `Coroutine[c].Effect = {handled labels | forwarded effect}`, with
+        //   the arguments of the labels related invariantly. (legacy EffectRow)
+        // - the forwarded effect is performed in the effect of this function.
         let (resume_ty, coroutine_ty) = self.continuation_arguments(handle);
 
         // The coroutine continues with the value it is resumed with.
@@ -82,25 +79,20 @@ impl ConstraintCollector<'_> {
             &engine,
         )
         .await;
-        let split_effect =
-            Ty::new_effect_row(labels, Some(handle.forwarded_effect().clone()), &engine);
-        self.relate(point, &coroutine_effect, &split_effect, Variance::Invariant).await;
+
+        if self.use_effect_row_2().await {
+            self.collect_effect_flow(point, &coroutine_effect, &labels, handle.forwarded_effect())
+                .await;
+        } else {
+            let split_effect =
+                Ty::new_effect_row(labels, Some(handle.forwarded_effect().clone()), &engine);
+            self.relate(point, &coroutine_effect, &split_effect, Variance::Invariant).await;
+        }
 
         // A forwarded operation is performed in the effect of this function.
         self.collect_introduced_effect(point, handle.forwarded_effect()).await;
     }
 
-    /// Collects the constraints of `yielded`, a value of type `ty` that a
-    /// clause receives from the coroutine: `argument type <: ty` for an
-    /// argument of the operation, and `Continuation[result type, c] <: ty`
-    /// for the continuation, where `c` is the coroutine that was resumed.
-    ///
-    /// `point` is the terminator that resumes the coroutine, where the
-    /// continuation it consumes is still live. Its regions flow from there
-    /// into the value, which is live along the edge into the clause.
-    ///
-    /// The signature of the operation is instantiated with the arguments of
-    /// the handled label.
     pub(super) async fn collect_yielded(
         &mut self,
         point: Point,
@@ -149,14 +141,6 @@ impl ConstraintCollector<'_> {
         self.relate(point, &given_ty, ty, Variance::Covariant).await;
     }
 
-    /// Returns `r` and `c` of the `Continuation[r, c]` that `handle`
-    /// consumes.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the continuation does not have such a type. Only IR without
-    /// errors is borrow checked, and type checking gives the continuation of
-    /// a `handle` that type.
     fn continuation_arguments(&self, handle: &Handle) -> (Interned<Ty>, Interned<Ty>) {
         let continuation_ty = self.function.get_expression(handle.continuation()).ty();
         let Some([resume_ty, coroutine_ty]) =

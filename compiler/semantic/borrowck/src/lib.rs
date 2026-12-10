@@ -56,8 +56,9 @@ pub async fn borrow_check(ir: &mut IRFunctionMap, engine: &TrackedEngine) -> Vec
         let function = ir.get_function(function_id);
         let captures = ir.captures_for_function(function_id);
         let effect = ir.effect_of(function_id, engine).await;
-        let constraints =
+        let (constraints, collected) =
             LocalizedConstraints::collect(ir, function_id, &effect, &nested, &mut solver).await;
+        diagnostics.extend(collected);
 
         // What the function requires of its universal regions holds at every
         // point or at none, so it is checked on the constraints alone.
