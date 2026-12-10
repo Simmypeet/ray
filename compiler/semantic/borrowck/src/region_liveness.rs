@@ -118,10 +118,7 @@ impl RegionLiveness {
             // The incoming values are held from the terminators of the
             // predecessors until the phi is evaluated.
             RegionOwner::Phi(expression_id, phi_point) => {
-                let is_pending = point.block_id() == phi_point.block_id()
-                    && point.instruction_idx() <= phi_point.instruction_idx();
-
-                if is_pending {
+                if point.is_at_or_before_in_block(phi_point) {
                     Some(LiveMode::Use)
                 } else {
                     self.expressions.live_mode(expression_id, point)
@@ -157,13 +154,13 @@ fn collect_owners(
     let reachables = function.reachables();
     for block_id in reachables.blocks() {
         for (point, instruction) in function.block_instructions_with_points(block_id) {
-            collector.record_instruction(function, point, instruction);
+            collector.record_instruction(function, point.into(), instruction);
         }
 
         // A suspension point evaluates its expression at its terminator,
         // and a resumed coroutine defines what it gives its successors
         // there.
-        let point = function.terminator_point(block_id);
+        let point = Point::Terminator(block_id);
         let evaluated = function
             .block_terminator(block_id)
             .into_iter()

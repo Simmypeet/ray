@@ -1,7 +1,3 @@
-//! The loans active at each point of an IR function: those borrowed on some
-//! path to the point that nothing has ended since. A forward gen/kill dataflow,
-//! where a loan is also killed once it is no longer live.
-
 use std::convert::Infallible;
 
 use rayc_hash::FxHashSet;
@@ -21,6 +17,8 @@ use crate::{
 /// The loans active at one point of an IR function.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ActiveLoans {
+    // PERF: immutable hash set might be more efficient, since we clone it often.
+    // Until it's measured, we can keep it simple.
     loans: FxHashSet<LoanID>,
 }
 
@@ -102,13 +100,6 @@ impl ActiveLoansProblem<'_> {
             }
         }
     }
-
-    /// Returns the point of the terminator of `block_id`, one past its last
-    /// instruction.
-    fn terminator_point(&self, block_id: BlockID) -> Point {
-        let instruction_idx = self.function.block_instructions(block_id).len();
-        Point::builder().block_id(block_id).instruction_idx(instruction_idx).build()
-    }
 }
 
 impl DataflowProblem for ActiveLoansProblem<'_> {
@@ -146,7 +137,7 @@ impl DataflowProblem for ActiveLoansProblem<'_> {
         _terminator: &Terminator,
         state: &mut ActiveLoans,
     ) -> Result<(), Infallible> {
-        self.kill_dead_loans(self.terminator_point(block_id), state);
+        self.kill_dead_loans(Point::Terminator(block_id), state);
         Ok(())
     }
 
@@ -178,9 +169,6 @@ impl<'a> LoanActivity<'a> {
         Self { problem, solution }
     }
 
-    /// Calls `visit` at each point of `block_id` with the instruction there, or
-    /// `None` for the terminator, and the loans active just before it. Does
-    /// nothing for an unreachable block.
     pub async fn visit_block(
         &self,
         block_id: BlockID,
@@ -193,12 +181,13 @@ impl<'a> LoanActivity<'a> {
         let problem = &self.problem;
         let mut state = entry.clone();
         for (point, instruction) in problem.function.block_instructions_with_points(block_id) {
+            let point = point.into();
             problem.kill_dead_loans(point, &mut state);
             visit(point, Some(instruction), &state).await;
             problem.apply_instruction(instruction, &mut state);
         }
 
-        let terminator = problem.terminator_point(block_id);
+        let terminator = Point::Terminator(block_id);
         problem.kill_dead_loans(terminator, &mut state);
         visit(terminator, None, &state).await;
     }

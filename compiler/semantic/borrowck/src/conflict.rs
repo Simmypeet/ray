@@ -486,7 +486,7 @@ impl<'a> ConflictChecker<'a> {
 
         // The loan is returned when it flows into a region of the type of
         // the returned value.
-        let point = self.function.terminator_point(block_id);
+        let point = Point::Terminator(block_id);
         let is_returned = self
             .traversal
             .regions_holding(loan, point)

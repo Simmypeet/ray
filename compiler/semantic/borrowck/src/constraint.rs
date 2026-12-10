@@ -210,7 +210,7 @@ impl LocalizedConstraints {
         let reachables = function.reachables();
         for block_id in reachables.blocks() {
             for (point, instruction) in function.block_instructions_with_points(block_id) {
-                collector.collect_instruction(point, instruction).await;
+                collector.collect_instruction(point.into(), instruction).await;
             }
 
             collector.collect_terminator(block_id).await;
@@ -372,20 +372,20 @@ impl ConstraintCollector<'_> {
     async fn collect_terminator(&mut self, block_id: BlockID) {
         match self.function.block_terminator(block_id) {
             Some(Terminator::Return(Some(value))) => {
-                let point = self.function.terminator_point(block_id);
+                let point = Point::Terminator(block_id);
                 self.collect_return(point, *value).await;
             }
 
             // A suspension point evaluates its expression here.
             Some(Terminator::Suspend(suspend)) => {
-                let point = self.function.terminator_point(block_id);
+                let point = Point::Terminator(block_id);
                 self.collect_expression(point, suspend.expression()).await;
             }
 
             // A resumed coroutine is given its continuation and value here,
             // and gives what each clause receives.
             Some(terminator @ Terminator::Handle(_)) => {
-                let point = self.function.terminator_point(block_id);
+                let point = Point::Terminator(block_id);
                 for expression_id in terminator.evaluated_expressions() {
                     self.collect_expression(point, expression_id).await;
                 }

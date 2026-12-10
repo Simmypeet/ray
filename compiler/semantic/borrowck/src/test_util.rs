@@ -97,7 +97,7 @@ impl FunctionBuilder {
     pub fn next_point(&self, block_id: BlockID) -> Point {
         let instruction_idx =
             self.functions.get_function(self.function_id).block_instructions(block_id).len();
-        Point::builder().block_id(block_id).instruction_idx(instruction_idx).build()
+        Point::new_instruction(block_id, instruction_idx)
     }
 
     pub fn push_scope(&mut self, block_id: BlockID, scope_id: ScopeID) {

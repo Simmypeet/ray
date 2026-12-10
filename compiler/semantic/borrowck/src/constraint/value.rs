@@ -33,7 +33,7 @@ impl ConstraintCollector<'_> {
     /// value comes from.
     pub(super) async fn collect_phi(&mut self, phi: &Phi, ty: &Interned<Ty>) {
         for (predecessor, value) in phi.incoming() {
-            let point = self.function.terminator_point(predecessor);
+            let point = Point::Terminator(predecessor);
             let value_ty = self.function.get_expression(value).ty();
             self.relate(point, value_ty, ty, Variance::Covariant).await;
         }
