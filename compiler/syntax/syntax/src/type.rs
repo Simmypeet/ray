@@ -187,6 +187,7 @@ abstract_tree::abstract_tree! {
     pub enum Type {
         Primitive(Primitive = ast::<Primitive>()),
         Pointer(Pointer = ast::<Pointer>()),
+        Never(Punctuation = '!'),
         Reference(Reference = ast::<Reference>()),
         Lifetime(Lifetime = ast::<Lifetime>()),
         // a type followed by `+` or `-` starts an effect row instead.
@@ -208,6 +209,7 @@ impl Type {
             | Self::Pointer(_)
             | Self::Reference(_)
             | Self::Lifetime(_)
+            | Self::Never(_)
             | Self::Tuple(_)
             | Self::EffectRow(_) => None,
         }

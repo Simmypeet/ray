@@ -388,9 +388,41 @@ abstract_tree::abstract_tree! {
 }
 
 abstract_tree::abstract_tree! {
-pub enum Leaf {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub struct Panic {
+        pub panic_keyword: Keyword = expect::Keyword::Panic,
+        pub message: StringToken = expect::String.optional()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub enum Leaf {
         Move(Move = ast::<Move>()),
         Coro(Coro = ast::<Coro>()),
+        Panic(Panic = ast::<Panic>()),
         StructInitialization(StructInitialization = ast::<StructInitialization>()),
         DirectCall(DirectCall = ast::<DirectCall>()),
         // a local, a variant such as `Option.None`, or a local followed by
