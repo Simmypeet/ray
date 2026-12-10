@@ -18,8 +18,6 @@ use rayc_type::{
 use super::ConstraintCollector;
 
 impl ConstraintCollector<'_> {
-    /// Collects the constraints of `call`, whose result has type `ty`, as an
-    /// invocation of the callee's signature.
     pub(super) async fn collect_call(&mut self, point: Point, call: &Call, ty: &Interned<Ty>) {
         let signature_id = call.target().signature_id();
         let substitution = call.target().signature_subst(self.solver.engine()).await;
@@ -43,8 +41,6 @@ impl ConstraintCollector<'_> {
         }
     }
 
-    /// Collects the constraints of `perform`, whose result has type `ty`, as an
-    /// invocation of the signature of its operation.
     pub(super) async fn collect_perform(
         &mut self,
         point: Point,
@@ -66,12 +62,6 @@ impl ConstraintCollector<'_> {
         self.collect_introduced_effect(point, &effect).await;
     }
 
-    /// Collects the constraints of `coroutine`, whose value has the coroutine
-    /// type `ty`: those of passing its arguments to the function it suspends,
-    /// whose signature the arguments of `ty` instantiate.
-    ///
-    /// Nothing of the function runs yet, so no value is returned and no
-    /// effect is performed here.
     pub(super) async fn collect_coroutine(
         &mut self,
         point: Point,
@@ -97,30 +87,29 @@ impl ConstraintCollector<'_> {
         }
     }
 
-    /// Collects the constraints of running, at `point`, something whose effect
-    /// is `introduced`: `introduced <: effect of the function`, which ties the
-    /// regions of its arguments to whoever handles that effect.
     pub(super) async fn collect_introduced_effect(
         &mut self,
         point: Point,
         introduced: &Interned<Ty>,
     ) {
-        // The labels only differ in lifetimes, so this only fails on an error
-        // that was reported already.
-        let Some(outlives) =
-            self.solver.relate_introduced_effect_without_unify(introduced, self.effect).await
-        else {
-            return;
-        };
+        if self.use_effect_row_2().await {
+            let ambient = self.effect;
+            self.collect_effect_flow(point, introduced, &[], ambient).await;
+        } else {
+            // The labels only differ in lifetimes, so this only fails on an
+            // error that was reported already.
+            let Some(outlives) =
+                self.solver.relate_introduced_effect_without_unify(introduced, self.effect).await
+            else {
+                return;
+            };
 
-        for constraint in outlives.iter() {
-            self.constraints.add(point, constraint);
+            for constraint in outlives.iter() {
+                self.constraints.add(point, constraint);
+            }
         }
     }
 
-    /// Collects the constraints of passing `arguments` to the parameters of
-    /// `signature_id`, instantiated with `substitution`: `typeof(argument) <:
-    /// parameter type` for each of them.
     async fn collect_arguments(
         &mut self,
         point: Point,
@@ -140,9 +129,6 @@ impl ConstraintCollector<'_> {
         }
     }
 
-    /// Collects the constraints of invoking the signature of `signature_id`,
-    /// instantiated with `substitution`: `typeof(argument) <: parameter type`
-    /// for each of `arguments`, and `return type <: ty`.
     pub(super) async fn collect_invocation(
         &mut self,
         point: Point,

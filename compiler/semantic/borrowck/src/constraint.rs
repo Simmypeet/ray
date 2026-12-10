@@ -1,7 +1,3 @@
-//! The localized outlives constraints of an IR function: each `'a: 'b` required
-//! by the instruction at `p` is an edge `'a@p -> 'b@p`. Also records the loans
-//! the function issues and the type tests it requires.
-
 use qbice::storage::intern::Interned;
 use rayc_arena::{Arena, ID};
 use rayc_hash::FxHashMap;
@@ -21,8 +17,9 @@ use rayc_type::{
     where_clause::OutlivesPredicate,
 };
 
-use crate::requirement::NestedRequirements;
+use crate::{diagnostic::Diagnostic, requirement::NestedRequirements};
 
+mod effect_flow;
 mod handle;
 mod instance;
 mod invocation;
@@ -78,9 +75,6 @@ impl Loan {
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
 
-    /// Returns whether dropping the value in `dropped` may use the borrowed
-    /// place: its storage, or anything a struct with a declared `Drop` instance
-    /// can reach.
     #[must_use]
     pub fn is_used_by_drop_of(&self, dropped: &Address) -> bool {
         if self.address.contains(dropped) || dropped.holds(&self.address) {
@@ -187,15 +181,13 @@ pub struct LocalizedConstraints {
 }
 
 impl LocalizedConstraints {
-    /// Collects the constraints and loans of every reachable instruction of the
-    /// function `function_id`, whose nested functions must be in `nested`.
     pub async fn collect(
         ir: &IRFunctionMap,
         function_id: IRFunctionID,
         effect: &Interned<Ty>,
         nested: &NestedRequirements,
         solver: &mut Solver,
-    ) -> Self {
+    ) -> (Self, Vec<Diagnostic>) {
         let function = ir.get_function(function_id);
         let mut collector = ConstraintCollector {
             ir,
@@ -205,6 +197,7 @@ impl LocalizedConstraints {
             nested,
             solver,
             constraints: Self::default(),
+            diagnostics: Vec::new(),
         };
 
         let reachables = function.reachables();
@@ -216,10 +209,9 @@ impl LocalizedConstraints {
             collector.collect_terminator(block_id).await;
         }
 
-        collector.constraints
+        (collector.constraints, collector.diagnostics)
     }
 
-    /// Iterates over the regions that `region` must outlive at `point`.
     pub fn outlived_regions(
         &self,
         region: &Interned<Ty>,
@@ -231,7 +223,6 @@ impl LocalizedConstraints {
             .flat_map(FxHashMap::keys)
     }
 
-    /// Iterates over every outlives constraint, in unspecified order.
     pub fn outlives(&self) -> impl Iterator<Item = Outlives<'_>> {
         self.edges.iter().flat_map(|(lesser, greaters)| {
             greaters.iter().map(move |(greater, &blame)| Outlives {
@@ -243,41 +234,31 @@ impl LocalizedConstraints {
         })
     }
 
-    /// Iterates over the type tests, in the order they were collected.
     #[must_use]
     pub fn type_tests(&self) -> impl ExactSizeIterator<Item = &TypeTest> { self.type_tests.iter() }
 
-    /// Iterates over the loans issued in the function, in unspecified order. A
-    /// borrow behind a shared reference or a raw pointer issues none.
     #[must_use]
     pub fn loans(&self) -> impl ExactSizeIterator<Item = (LoanID, &Loan)> { self.loans.iter() }
 
-    /// Returns the loan identified by `id`.
     #[must_use]
     pub fn get_loan(&self, id: LoanID) -> &Loan { self.loans.get(id).expect("loan should exist") }
 
-    /// Returns the ID of the loan issued by the borrow `expression_id`, if any.
     #[must_use]
     pub fn loan_id_of_ref_of(&self, expression_id: IRExprID) -> Option<LoanID> {
         self.loans_by_ref_of_id.get(&expression_id).copied()
     }
 
-    /// Returns the loan issued by the borrow `expression_id`, if any.
     #[must_use]
     pub fn loan_of_ref_of(&self, expression_id: IRExprID) -> Option<&Loan> {
         let loan_id = self.loans_by_ref_of_id.get(&expression_id)?;
         self.loans.get(*loan_id)
     }
 
-    /// Iterates over the loans of the places in `local`, dereferences included.
     pub fn loans_of_local(&self, local: Local) -> impl Iterator<Item = LoanID> + '_ {
         self.loans_by_local.get(&local).into_iter().flatten().copied()
     }
 
-    /// Records `loan`, issued by the borrow expression `expression_id`.
     fn issue_loan(&mut self, expression_id: IRExprID, loan: Loan) {
-        // A loan is only issued for a place with a type, which an error
-        // address does not have.
         let local = loan.address.local().expect("a loan should borrow a place of a local");
 
         let loan_id = self.loans.insert(loan);
@@ -285,12 +266,10 @@ impl LocalizedConstraints {
         self.loans_by_local.entry(local).or_default().push(loan_id);
     }
 
-    /// Adds the edge `'lesser@point -> 'greater@point` for `predicate`.
     fn add(&mut self, point: Point, predicate: &OutlivesPredicate) {
         self.add_blaming(point, predicate, None);
     }
 
-    /// As [`Self::add`], blaming the source `blame` when there is one.
     fn add_blaming(
         &mut self,
         point: Point,
@@ -309,7 +288,6 @@ impl LocalizedConstraints {
         *required_by = required_by.or(blame);
     }
 
-    /// Records the type test `subject: 'bound` required at `point`.
     fn add_type_test(
         &mut self,
         point: Point,
@@ -338,6 +316,7 @@ struct ConstraintCollector<'a> {
     nested: &'a NestedRequirements,
     solver: &'a mut Solver,
     constraints: LocalizedConstraints,
+    diagnostics: Vec<Diagnostic>,
 }
 
 impl ConstraintCollector<'_> {
