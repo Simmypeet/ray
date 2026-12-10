@@ -419,10 +419,31 @@ abstract_tree::abstract_tree! {
         Encode,
         Decode
     )]
+    /// A typed hole `?name`: a value of any type that panics when evaluated.
+    pub struct Hole {
+        pub question_mark: Punctuation = '?',
+        pub name: Identifier = expect::Identifier.no_prior_insignificant()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
     pub enum Leaf {
         Move(Move = ast::<Move>()),
         Coro(Coro = ast::<Coro>()),
         Panic(Panic = ast::<Panic>()),
+        Hole(Hole = ast::<Hole>()),
         StructInitialization(StructInitialization = ast::<StructInitialization>()),
         DirectCall(DirectCall = ast::<DirectCall>()),
         // a local, a variant such as `Option.None`, or a local followed by
