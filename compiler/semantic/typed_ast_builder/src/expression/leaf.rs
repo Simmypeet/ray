@@ -14,6 +14,7 @@ impl Bind<Leaf> for TAstBuilder {
             Leaf::Literal(literal) => self.bind(literal).await,
             Leaf::Parenthesized(parenthesized) => self.bind(parenthesized).await,
             Leaf::Panic(panic) => self.bind(panic).await,
+            Leaf::Hole(hole) => self.bind(hole).await,
         }
     }
 }

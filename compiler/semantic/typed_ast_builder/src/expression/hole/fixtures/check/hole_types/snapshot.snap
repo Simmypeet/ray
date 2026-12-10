@@ -1,0 +1,42 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ struct Point:
+ 2 │     pub x: int32
+ 3 │     pub y: int32
+ 4 │
+ 5 │
+ 6 │ def identity(value: t) -> t:
+ 7 │     return value
+ 8 │
+ 9 │
+10 │ # OK: a hole takes the type its use requires.
+11 │ def holes(values: &(int32, int32)) -> int32:
+12 │     let point: Point = ?point
+13 │     let first: &int32 = ?first
+14 │     let sum = ?left + point.x
+15 │     return sum + first.* + identity(?inferred)
+16 │
+17 │
+18 │ # OK: even `!`, where the context asks for it.
+19 │ def never() -> !:
+20 │     return ?never
+21 │
+22 │
+23 │ # ERROR: nothing fixes the type of the hole.
+24 │ def unconstrained():
+25 │     let value = ?value
+   │         ^^^^^
+   ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/hole/fixtures/check/hole_types/main.ray:25:9
+   ┆    │
+   ┆ 25 │     let value = ?value
+   ┆    │         ━━━━━ cannot infer the type of `value`
+   ┆    │
+   ┆    ╰ help: consider giving `value` an explicit type
+   ┆
+26 │
+27 │
+28 │ def main() -> int32:
+29 │     return 0

@@ -1,0 +1,29 @@
+struct Point:
+    pub x: int32
+    pub y: int32
+
+
+def identity(value: t) -> t:
+    return value
+
+
+# OK: a hole takes the type its use requires.
+def holes(values: &(int32, int32)) -> int32:
+    let point: Point = ?point
+    let first: &int32 = ?first
+    let sum = ?left + point.x
+    return sum + first.* + identity(?inferred)
+
+
+# OK: even `!`, where the context asks for it.
+def never() -> !:
+    return ?never
+
+
+# ERROR: nothing fixes the type of the hole.
+def unconstrained():
+    let value = ?value
+
+
+def main() -> int32:
+    return 0

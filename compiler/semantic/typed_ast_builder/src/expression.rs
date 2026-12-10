@@ -8,6 +8,7 @@ pub mod call;
 pub mod closure;
 pub mod coro;
 pub mod handle;
+pub mod hole;
 pub mod identifier;
 pub mod if_else;
 pub mod leaf;
