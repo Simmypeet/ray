@@ -337,7 +337,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     plan,
                 );
             }
-            TypedExprKind::Literal(_) => {}
+            TypedExprKind::Panic(_) | TypedExprKind::Literal(_) => {}
             TypedExprKind::TupleIndex(tuple_index) => {
                 self.visit_projection(
                     function_id,
