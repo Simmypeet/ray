@@ -729,6 +729,24 @@ impl Builder {
         );
     }
 
+    /// Ends the current block with `terminator`, unless it has already ended,
+    /// and returns a value of type `ty` for the dead code that follows.
+    pub fn diverge(
+        &mut self,
+        terminator: Terminator,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> IRExprID {
+        if !self.is_terminated() {
+            self.terminate(terminator);
+        }
+
+        let unreachable = self.create_block();
+        self.select_block(unreachable);
+
+        self.emit_expression(IRExpr::new_unreachable(span, ty))
+    }
+
     /// Adds a jump to the specified target block and returns the current block
     /// as the predecessor of the jump.
     pub fn jump_to(&mut self, target: BlockID) -> BlockID {

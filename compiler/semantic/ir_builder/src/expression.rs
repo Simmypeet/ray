@@ -19,6 +19,8 @@ mod identifier;
 mod if_else;
 mod literal;
 mod r#move;
+mod never_to_any;
+mod panic;
 mod paren;
 mod ref_of;
 mod ref_to_pointer;
@@ -63,6 +65,7 @@ impl Builder {
         Box::pin(self.lower_expression_kind(context, expression_id)).await
     }
 
+    #[expect(clippy::cognitive_complexity, reason = "one arm per expression kind")]
     async fn lower_expression_kind(
         &mut self,
         context: &LoweringContext<'_>,
@@ -132,6 +135,12 @@ impl Builder {
             }
             TypedExprKind::Variant(variant) => {
                 self.lower(context, TypedExprWithID::new(variant, expression_id)).await
+            }
+            TypedExprKind::Panic(panic) => {
+                self.lower(context, TypedExprWithID::new(panic, expression_id)).await
+            }
+            TypedExprKind::NeverToAny(coercion) => {
+                self.lower(context, TypedExprWithID::new(coercion, expression_id)).await
             }
             TypedExprKind::Errored(errored) => {
                 self.lower(context, TypedExprWithID::new(errored, expression_id)).await

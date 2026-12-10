@@ -77,7 +77,11 @@ impl ExprLivenessProblem<'_> {
                 }
             }
 
-            Terminator::Return(None) | Terminator::Jump(_) | Terminator::Abandon => {}
+            Terminator::Return(None)
+            | Terminator::Jump(_)
+            | Terminator::Abandon
+            | Terminator::Panic(_)
+            | Terminator::Unreachable => {}
         }
     }
 }

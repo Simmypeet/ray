@@ -284,7 +284,13 @@ impl Cfg {
         let block = self.blocks.get(block_id)?;
 
         let cursor = match block.terminator() {
-            None | Some(Terminator::Return(_) | Terminator::Abandon) => OutgoingEdgeCursor::Empty,
+            None
+            | Some(
+                Terminator::Return(_)
+                | Terminator::Abandon
+                | Terminator::Panic(_)
+                | Terminator::Unreachable,
+            ) => OutgoingEdgeCursor::Empty,
 
             Some(Terminator::Jump(unconditional)) => {
                 OutgoingEdgeCursor::Unconditional(Some(ControlFlowEdge {

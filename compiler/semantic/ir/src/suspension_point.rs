@@ -132,6 +132,7 @@ impl<'a> SuspendingExpr<'a> {
             IRExprKind::Handle(handle) => Self::Handle(handle),
 
             IRExprKind::Error
+            | IRExprKind::Unreachable
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)

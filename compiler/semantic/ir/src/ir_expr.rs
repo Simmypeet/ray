@@ -67,6 +67,7 @@ pub enum Suspension {
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, From)]
 pub enum IRExprKind {
     Error,
+    Unreachable,
     Literal(Literal),
     RefOf(RefOf),
     RefToPointer(RefToPointer),
@@ -92,6 +93,7 @@ impl IRExprKind {
         match self {
             Self::Phi(phi) => Some(phi),
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -116,6 +118,7 @@ impl IRExprKind {
         match self {
             Self::Coroutine(coroutine) => Some(coroutine),
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -140,6 +143,7 @@ impl IRExprKind {
         match self {
             Self::Handle(handle) => Some(handle),
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -164,6 +168,7 @@ impl IRExprKind {
         match self {
             Self::Phi(phi) => Some(phi),
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -209,6 +214,7 @@ impl IRExprKind {
             Self::Handle(handle) => Suspension::UnlessEmpty(handle.forwarded_effect().clone()),
 
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -234,6 +240,7 @@ impl IRExprKind {
                 (Some(run_with.captures()), Some(run_with.handler_captures()))
             }
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -261,6 +268,7 @@ impl IRExprKind {
             Self::Closure(closure) => (Some(closure.function_id()), &[]),
             Self::RunWith(run_with) => (Some(run_with.body().function_id()), run_with.handlers()),
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -327,9 +335,12 @@ impl IRExprKind {
         }
 
         match self {
-            Self::Error | Self::Literal(_) | Self::RefOf(_) | Self::Load(_) | Self::Yielded(_) => {
-                Iter::None(std::iter::empty())
-            }
+            Self::Error
+            | Self::Unreachable
+            | Self::Literal(_)
+            | Self::RefOf(_)
+            | Self::Load(_)
+            | Self::Yielded(_) => Iter::None(std::iter::empty()),
             Self::Handle(handle) => Iter::Pair([handle.continuation(), handle.value()].into_iter()),
             Self::Phi(phi) => Iter::Phi(phi.incoming().map(|(_, value)| value)),
             Self::Binary(binary) => Iter::Pair([binary.left(), binary.right()].into_iter()),
@@ -366,6 +377,11 @@ impl IRExpr {
     #[must_use]
     pub fn new_error(span: RelativeSpan, ty: Interned<Ty>) -> Self {
         Self::new(IRExprKind::Error, span, ty)
+    }
+
+    #[must_use]
+    pub fn new_unreachable(span: RelativeSpan, ty: Interned<Ty>) -> Self {
+        Self::new(IRExprKind::Unreachable, span, ty)
     }
 
     #[must_use]
@@ -422,6 +438,7 @@ impl VisitType for IRExprKind {
             Self::Handle(handle) => handle.visit_types(site, visitor),
 
             Self::Error
+            | Self::Unreachable
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::RefToPointer(_)
@@ -457,6 +474,7 @@ impl VisitTypeMut for IRExpr {
             IRExprKind::Handle(handle) => handle.visit_types_mut(site, visitor),
 
             IRExprKind::Error
+            | IRExprKind::Unreachable
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
@@ -488,6 +506,7 @@ impl VisitTypeMutAsync for IRExpr {
             IRExprKind::Handle(handle) => handle.visit_types_mut_async(site, visitor).await,
 
             IRExprKind::Error
+            | IRExprKind::Unreachable
             | IRExprKind::Literal(_)
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)

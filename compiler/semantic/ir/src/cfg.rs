@@ -23,7 +23,8 @@ mod traversal;
 
 pub use instruction::{AddressDrop, ExprDiscard, Instruction, InstructionInsertion, Store};
 pub use terminator::{
-    Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Suspend, Terminator,
+    Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Panic, Suspend,
+    Terminator,
 };
 pub use traversal::{BoundaryBlocks, IncomingEdges, OutgoingEdges, Reachables, Traverser};
 
@@ -360,7 +361,9 @@ impl Cfg {
                 | Terminator::Return(_)
                 | Terminator::Suspend(_)
                 | Terminator::Handle(_)
-                | Terminator::Abandon,
+                | Terminator::Abandon
+                | Terminator::Panic(_)
+                | Terminator::Unreachable,
             ) => panic!("Edge kind should match its terminator"),
         };
         assert_eq!(*target, edge.target, "Edge target should match its terminator");

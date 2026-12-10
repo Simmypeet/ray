@@ -1,5 +1,5 @@
 use rayc_ir::cfg::{BlockID, Terminator};
-use rayc_typed_ast::statement::Statement;
+use rayc_typed_ast::{statement::Statement, typed_expr::TypedExprID};
 
 use crate::{
     builder::{Builder, function_build_state::scope_tracker::ScopeKind},
@@ -39,12 +39,10 @@ impl Builder {
                 break;
             }
 
-            // Temporaries produced while lowering one statement live only for that
-            // statement.
             self.enter_scope(ScopeKind::Temporary);
             match statement {
                 Statement::Let(let_statement) => {
-                    // The initializer is lowered before the variable is
+                    // NOTE: The initializer is lowered before the variable is
                     // declared, because a scope drops its variables in the
                     // reverse order of their declaration. An initializer may
                     // declare storage in the enclosing block that the
@@ -62,6 +60,10 @@ impl Builder {
 
                     if let Some(value) = value {
                         self.emit_store(self.variable_address(ir_id), value, let_statement.span());
+                    }
+
+                    if let Some(expr_id) = let_statement.expression() {
+                        self.terminate_if_never(context, expr_id);
                     }
                 }
                 Statement::Break(_) => {
@@ -87,6 +89,8 @@ impl Builder {
                         // where it is and nothing is loaded.
                         LoweredExpression::LValue(_) => {}
                     }
+
+                    self.terminate_if_never(context, statement.expression());
                 }
                 Statement::Return(return_statement) => {
                     let value = match return_statement.value() {
@@ -98,6 +102,12 @@ impl Builder {
                 }
             }
             self.exit_scope();
+        }
+    }
+
+    fn terminate_if_never(&mut self, context: &LoweringContext<'_>, expression: TypedExprID) {
+        if context.expression(expression).ty().is_never() && !self.is_terminated() {
+            self.terminate(Terminator::Unreachable);
         }
     }
 }

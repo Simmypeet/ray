@@ -112,7 +112,9 @@ impl DataflowProblem for ScopeStackProblem {
             | Terminator::Return(_)
             | Terminator::Suspend(_)
             | Terminator::Handle(_)
-            | Terminator::Abandon => Ok(()),
+            | Terminator::Abandon
+            | Terminator::Panic(_)
+            | Terminator::Unreachable => Ok(()),
         }
     }
 
@@ -179,7 +181,7 @@ pub async fn verify(functions: &IRFunctionMap) -> Result<(), VerificationError> 
         // paths included. Infinite paths have no return boundary and are
         // checked by merges instead.
         for block_id in solution.reachable_blocks() {
-            if !function.block_terminator(block_id).is_some_and(Terminator::is_exit) {
+            if !function.block_terminator(block_id).is_some_and(Terminator::is_exit_and_unwind) {
                 continue;
             }
             if let Some(ScopeStack::Active(scopes)) = solution.block_exit(block_id)
@@ -223,7 +225,7 @@ mod test {
         )?;
 
         for block_id in solution.reachable_blocks() {
-            if cfg.terminator(block_id).is_some_and(Terminator::is_exit)
+            if cfg.terminator(block_id).is_some_and(Terminator::is_exit_and_unwind)
                 && let Some(super::ScopeStack::Active(scopes)) = solution.block_exit(block_id)
                 && !scopes.is_empty()
             {

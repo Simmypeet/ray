@@ -1,5 +1,5 @@
 use bon::Builder;
-use qbice::{Decode, Encode, StableHash};
+use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::FxHashMap;
 use rayc_symbol::GlobalSymbolID;
 
@@ -194,6 +194,20 @@ impl ControlFlowEdge {
     pub const fn target(&self) -> BlockID { self.target }
 }
 
+/// Aborts the program with an optional message, without dropping anything.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub struct Panic {
+    message: Option<Interned<str>>,
+}
+
+impl Panic {
+    #[must_use]
+    pub const fn new(message: Option<Interned<str>>) -> Self { Self { message } }
+
+    #[must_use]
+    pub const fn message(&self) -> Option<&Interned<str>> { self.message.as_ref() }
+}
+
 /// The single operation that transfers control out of a sealed block.
 ///
 /// `Return(None)` is the canonical form of a bare or implicit unit return.
@@ -213,6 +227,11 @@ pub enum Terminator {
     /// abandon block pops the enclosing scopes first, as a `return` at the
     /// same point would.
     Abandon,
+    /// Aborts the program. See [`Panic`].
+    Panic(Panic),
+    /// Ends a block that control never reaches the end of, such as one after a
+    /// call that returns `!`.
+    Unreachable,
 }
 
 impl Terminator {
@@ -226,6 +245,8 @@ impl Terminator {
 
             Self::Handle(_)
             | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable
             | Self::Jump(_)
             | Self::Conditional(_)
             | Self::Return(_) => None,
@@ -247,7 +268,9 @@ impl Terminator {
             Self::Conditional(conditional) => {
                 (Some(conditional.true_block), None, Some(conditional.false_block))
             }
-            Self::Return(_) | Self::Abandon => (None, None, None),
+            Self::Return(_) | Self::Abandon | Self::Panic(_) | Self::Unreachable => {
+                (None, None, None)
+            }
             Self::Suspend(suspend) => (Some(suspend.resume), None, None),
             Self::Handle(handle) => (Some(handle.return_block), Some(&handle.clauses), None),
         };
@@ -267,7 +290,12 @@ impl Terminator {
         match self {
             Self::Suspend(suspend) => Some(suspend.abandon),
             Self::Handle(handle) => handle.abandon,
-            Self::Jump(_) | Self::Conditional(_) | Self::Return(_) | Self::Abandon => None,
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => None,
         }
     }
 
@@ -275,13 +303,18 @@ impl Terminator {
     #[must_use]
     pub const fn is_abandon(&self) -> bool { matches!(self, Self::Abandon) }
 
-    /// Returns whether this terminator leaves the function: a return, or the
-    /// end of an abandon block.
+    /// Returns whether this terminator leaves the function with every scope
+    /// unwound: a return, or the end of an abandon block. A panic does not.
     #[must_use]
-    pub const fn is_exit(&self) -> bool {
+    pub const fn is_exit_and_unwind(&self) -> bool {
         match self {
             Self::Return(_) | Self::Abandon => true,
-            Self::Jump(_) | Self::Conditional(_) | Self::Suspend(_) | Self::Handle(_) => false,
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Suspend(_)
+            | Self::Handle(_)
+            | Self::Panic(_)
+            | Self::Unreachable => false,
         }
     }
 
@@ -294,7 +327,9 @@ impl Terminator {
             | Self::Conditional(_)
             | Self::Suspend(_)
             | Self::Handle(_)
-            | Self::Abandon => None,
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => None,
         }
     }
 
@@ -308,7 +343,12 @@ impl Terminator {
         match self {
             Self::Conditional(conditional) => Some(conditional.condition()),
             Self::Return(value) => *value,
-            Self::Jump(_) | Self::Suspend(_) | Self::Handle(_) | Self::Abandon => None,
+            Self::Jump(_)
+            | Self::Suspend(_)
+            | Self::Handle(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => None,
         }
     }
 
@@ -325,7 +365,12 @@ impl Terminator {
         let (expression, clauses) = match self {
             Self::Suspend(suspend) => (Some(suspend.expression), None),
             Self::Handle(handle) => (Some(handle.expression), Some(&handle.clauses)),
-            Self::Jump(_) | Self::Conditional(_) | Self::Return(_) | Self::Abandon => (None, None),
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => (None, None),
         };
 
         expression.into_iter().chain(
