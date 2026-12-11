@@ -24,10 +24,11 @@ use rayc_type::{
 };
 
 use crate::{
-    Diagnostic, DuplicateGivenArgument, ExpectedEffect, ExpectedInstance, ExpectedMarker,
-    ExpectedTrait, ExplicitTypeArgumentsNotAllowed, GenInferWithSpan, GivenArgumentNotFound,
-    MissingGivenArgument, PathSegmentNotFound, PositionalGivenArgumentAfterNamed,
-    TypeArgumentArityMismatch, TypeInferenceNotAllowed, TypeKindMismatch, environment::Environment,
+    Diagnostic, DuplicateGivenArgument, ElidedTypeIsNotAllowed, ExpectedEffect, ExpectedInstance,
+    ExpectedMarker, ExpectedTrait, ExplicitTypeArgumentsNotAllowed, GenInferWithSpan,
+    GivenArgumentNotFound, MissingGivenArgument, PathSegmentNotFound,
+    PositionalGivenArgumentAfterNamed, TypeArgumentArityMismatch,
+    TypeInferenceNotAllowedInArguments, TypeKindMismatch, environment::Environment,
     lifetime::LifetimeElision,
 };
 
@@ -261,16 +262,22 @@ impl Resolver<'_> {
         )));
     }
 
+    pub(crate) fn report_elided_type_is_not_allowed(&mut self, span: RelativeSpan) {
+        self.handler.receive(Diagnostic::ElidedTypeIsNotAllowed(ElidedTypeIsNotAllowed::new(span)));
+    }
+
     pub(crate) fn report_type_inference_not_allowed(
         &mut self,
         identifier: &rayc_syntax::Identifier,
         expected: usize,
     ) {
-        self.handler.receive(Diagnostic::TypeInferenceNotAllowed(TypeInferenceNotAllowed::new(
-            identifier.kind.0.clone(),
-            identifier.span(),
-            expected,
-        )));
+        self.handler.receive(Diagnostic::TypeInferenceNotAllowedInArguments(
+            TypeInferenceNotAllowedInArguments::new(
+                identifier.kind.0.clone(),
+                identifier.span(),
+                expected,
+            ),
+        ));
     }
 
     pub(crate) fn report_explicit_type_arguments_not_allowed(&mut self, span: RelativeSpan) {

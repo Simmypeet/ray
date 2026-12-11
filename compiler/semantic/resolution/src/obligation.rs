@@ -30,6 +30,25 @@ pub enum Obligation {
     Agreement(AgreementCheck),
 }
 
+impl TyFoldable for Obligation {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        match self {
+            Self::TraitRefCheck(trait_ref_check) => {
+                trait_ref_check.fold_with(folder, engine).await.map(Obligation::TraitRefCheck)
+            }
+            Self::WfCheck(wf_check) => {
+                wf_check.fold_with(folder, engine).await.map(Obligation::WfCheck)
+            }
+            Self::ReferenceWf(reference_wf) => {
+                reference_wf.fold_with(folder, engine).await.map(Obligation::ReferenceWf)
+            }
+            Self::Agreement(agreement_check) => {
+                agreement_check.fold_with(folder, engine).await.map(Obligation::Agreement)
+            }
+        }
+    }
+}
+
 impl Obligation {
     #[must_use]
     pub const fn as_agreement(&self) -> Option<&AgreementCheck> {
@@ -48,6 +67,15 @@ pub struct WfCheck {
     symbol_id: GlobalSymbolID,
     subst: Subst,
     span: RelativeSpan,
+}
+
+impl TyFoldable for WfCheck {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        self.subst
+            .fold_with(folder, engine)
+            .await
+            .map(|subst| Self::new(self.symbol_id, subst, self.span))
+    }
 }
 
 impl WfCheck {

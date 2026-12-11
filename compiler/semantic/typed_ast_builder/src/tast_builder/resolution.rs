@@ -1,7 +1,7 @@
 use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_resolution::{
-    GenInferWithSpan,
+    GenInferWithSpan, Obligation,
     environment::Environment,
     lifetime::LifetimeElision,
     path::{Def, Effect, ImplMember, PathResolution, PathResolutionError},
@@ -12,7 +12,10 @@ use rayc_syntax::{
     path::{NameWithArguments, Path},
     r#type::Type as TypeSyntax,
 };
-use rayc_type::{poly_var::get_enclosing_poly_var_maps, trait_ref::TraitRef, ty::Ty};
+use rayc_type::{
+    poly_var::get_enclosing_poly_var_maps, refined::LifetimeErasable, trait_ref::TraitRef, ty::Ty,
+};
+use rayc_typed_ast::typed_variable::ExplicitTypeAnnotation;
 
 use crate::{
     diagnostic::Diagnostic,
@@ -35,27 +38,51 @@ impl TAstBuilder {
     pub(crate) async fn resolve_local_type_annotation(
         &mut self,
         syntax: &TypeSyntax,
-    ) -> Interned<Ty> {
+    ) -> (Interned<Ty>, ExplicitTypeAnnotation) {
         let poly_vars = self.engine().get_enclosing_poly_var_maps(self.current_def_id()).await;
         let mut diagnostics = Vec::<Diagnostic>::new();
         let mut obligations = Vec::<rayc_resolution::Obligation>::new();
+
         let env = Environment::builder()
-            .engine(self.engine())
+            .engine(&self.engine)
             .poly_var_stack(&poly_vars)
             .site(self.current_def_id())
             .build();
+
+        let mut inference = ResolutionInference::new(&mut self.constraint_solver);
+
         let mut resolver = Resolver::builder()
             .handler(&mut diagnostics)
             .obligation_handler(&mut obligations)
-            .lifetime_elision(LifetimeElision::Erased)
+            .lifetime_elision(LifetimeElision::Inference)
+            .infer_gen(&mut inference)
             .build();
 
         let ty = resolver.resolve_type(&env, syntax).await;
 
-        self.push_resolution_obligations(obligations).await;
+        let (erased_ty, erased_obligations) =
+            self.erase_lifetime_in_result(&ty, &obligations).await;
+
+        self.push_resolution_obligations(erased_obligations).await;
         self.extend_diagnostics(diagnostics);
 
-        ty
+        (erased_ty, ExplicitTypeAnnotation::new(ty, obligations))
+    }
+
+    async fn erase_lifetime_in_result(
+        &self,
+        ty: &Interned<Ty>,
+        obligations: &[Obligation],
+    ) -> (Interned<Ty>, Vec<Obligation>) {
+        let mut erased_obligs = Vec::with_capacity(obligations.len());
+
+        for obligation in obligations {
+            let obligation = obligation.erase_lifetime(self.engine()).await;
+            erased_obligs.push(obligation.into_inner());
+        }
+
+        let erased_ty = ty.erase_lifetime(self.engine()).await;
+        (erased_ty.into_inner(), erased_obligs)
     }
 
     pub(crate) async fn resolve_effect_path(

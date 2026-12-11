@@ -2,22 +2,51 @@ use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
+use rayc_resolution::Obligation;
 use rayc_type::{
     subst::{MutSubstitutable, Subst, Substitutable},
     ty::Ty,
 };
 
+/// Stores the type and obligations of the explicit type annotation of a
+/// variable, with inference holes still intact.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+pub struct ExplicitTypeAnnotation {
+    ty: Interned<Ty>,
+    resolution_obligations: Vec<Obligation>,
+}
+
+impl ExplicitTypeAnnotation {
+    #[must_use]
+    pub const fn new(ty: Interned<Ty>, resolution_obligations: Vec<Obligation>) -> Self {
+        Self { ty, resolution_obligations }
+    }
+
+    #[must_use]
+    pub const fn ty(&self) -> &Interned<Ty> { &self.ty }
+
+    #[must_use]
+    pub fn resolution_obligations(&self) -> &[Obligation] { &self.resolution_obligations }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct TypedVariable {
     ty: Interned<Ty>,
     span: RelativeSpan,
+    explicit_type_annotation: Option<ExplicitTypeAnnotation>,
 }
 
 pub type TypedVariableID = ID<TypedVariable>;
 
 impl TypedVariable {
     #[must_use]
-    pub const fn new(ty: Interned<Ty>, span: RelativeSpan) -> Self { Self { ty, span } }
+    pub const fn new(
+        ty: Interned<Ty>,
+        span: RelativeSpan,
+        explicit_type_annotation: Option<ExplicitTypeAnnotation>,
+    ) -> Self {
+        Self { ty, span, explicit_type_annotation }
+    }
 
     #[must_use]
     pub const fn ty(&self) -> &Interned<Ty> { &self.ty }

@@ -78,7 +78,7 @@ impl TestMap {
     fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> Source {
         let span = self.span();
         let variable =
-            self.functions.insert_variable(owner, TypedVariable::new(self.ty.clone(), span));
+            self.functions.insert_variable(owner, TypedVariable::new(self.ty.clone(), span, None));
         let source = Source::Variable(TypedFunctionLocalID::new(owner, variable));
         self.insert_binding(source, name, span);
         source

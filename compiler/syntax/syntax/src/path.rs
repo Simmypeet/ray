@@ -143,6 +143,16 @@ abstract_tree::abstract_tree! {
 }
 
 impl Path {
+    /// Check if the path is simply `_`
+    #[must_use]
+    pub fn is_elided(&self) -> bool {
+        if self.rest().next().is_some() {
+            return false;
+        }
+
+        self.root_name().is_some_and(|x| &*x.kind.0 == "_")
+    }
+
     /// Returns ordinary segments, including an ordinary root.
     pub fn segments(&self) -> impl Iterator<Item = PathSegment> {
         let root = match self.root() {

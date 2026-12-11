@@ -198,6 +198,13 @@ impl Resolver<'_> {
             return ty;
         }
 
+        if path.is_elided() {
+            return self.new_inference_type(recovery_kind, path.span()).unwrap_or_else(|| {
+                self.report_elided_type_is_not_allowed(path.span());
+                env.new_error_type(recovery_kind)
+            });
+        }
+
         let Ok(resolution) = Box::pin(self.resolve_path(env, path)).await else {
             return env.new_error_type(recovery_kind);
         };

@@ -77,19 +77,17 @@ expression: snapshot
 52 │     value: int32
 53 │
 54 │
-55 │ # ERROR: the annotation joins `Tick[t]` and `Tick[u]`, which nothing states
-56 │ # agree.
-57 │ def annotated[t, u]():
-58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
-59 │
-60 │
-61 │ # OK: labels of one shape agree.
-62 │ def annotatedSame[t]():
-63 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
-64 │
-65 │
-66 │ def main() -> ():
-67 │     return ()
+55 │ def annotated[t, u]():
+56 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+57 │
+58 │
+59 │ # OK: labels of one shape agree.
+60 │ def annotatedSame[t]():
+61 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
+62 │
+63 │
+64 │ def main() -> ():
+65 │     return ()
 
 ══════ EFFECT_ROW2_INTENDED ══════
  1 │ # EFFECT_ROW2: intended, `+` on opaque rows and `~` exist only in the new effect system
@@ -160,25 +158,23 @@ expression: snapshot
 52 │     value: int32
 53 │
 54 │
-55 │ # ERROR: the annotation joins `Tick[t]` and `Tick[u]`, which nothing states
-56 │ # agree.
-57 │ def annotated[t, u]():
-58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+55 │ def annotated[t, u]():
+56 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
    │                                ^
    ┆ [error][resolution::effect_rows_may_not_agree]: the effect rows `Tick[t]` and `Tick[u]` may not agree
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:58:32
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:56:32
    ┆    │
-   ┆ 58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+   ┆ 56 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
    ┆    │                                ━ joining them requires `Tick[t] ~ Tick[u]`
    ┆    │
    ┆    ╰ help: consider adding `where (Tick[t] ~ Tick[u])`
    ┆
-59 │
-60 │
-61 │ # OK: labels of one shape agree.
-62 │ def annotatedSame[t]():
-63 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
-64 │
-65 │
-66 │ def main() -> ():
-67 │     return ()
+57 │
+58 │
+59 │ # OK: labels of one shape agree.
+60 │ def annotatedSame[t]():
+61 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
+62 │
+63 │
+64 │ def main() -> ():
+65 │     return ()

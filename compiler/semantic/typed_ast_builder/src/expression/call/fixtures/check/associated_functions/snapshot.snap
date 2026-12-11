@@ -60,7 +60,7 @@ expression: snapshot
 42 │ def notType(pair: Pair.of) -> int32:
    │                   ^^^^
    │                        ^^
-   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Pair` here
+   ┆ [error][resolution::type_inference_not_allowed_in_arguments]: type inference is not allowed for `Pair` here
    ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/associated_functions/main.ray:42:19
    ┆    │
    ┆ 42 │ def notType(pair: Pair.of) -> int32:

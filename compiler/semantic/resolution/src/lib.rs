@@ -46,59 +46,33 @@ pub mod ty;
     Report,
 )]
 pub enum Diagnostic {
-    /// A `this` path used outside a trait body.
     InvalidThisPath(InvalidThisPath),
-    /// A `super` path used in the root module.
     SuperPathInRootModule(SuperPathInRootModule),
-    /// An associated type selected through a named trait without a dictionary.
     NamedTraitTypeProjection(NamedTraitTypeProjection),
-    /// An instance associated type with no corresponding trait type
-    /// declaration.
     MissingTraitTypeDeclaration(MissingTraitTypeDeclaration),
-    /// A path resolving to something other than a value type.
     ExpectedValueType(ExpectedValueType),
     UnsupportedCallableType(UnsupportedCallableType),
-    /// An effect row written with `+`, `-` or `~`.
     RequiresNewEffectSystem(RequiresNewEffectSystem),
     OpaqueEffectRowNotLast(OpaqueEffectRowNotLast),
     TooManyGivenArguments(TooManyGivenArguments),
-    /// An explicit instance does not satisfy its given parameter.
     TraitRefCheck(TraitRefCheck),
-    /// A path segment could not be found in its containing symbol.
     PathSegmentNotFound(PathSegmentNotFound),
-    /// A path segment names a symbol that is not accessible from the site.
     InaccessibleSymbol(InaccessibleSymbol),
-    /// Resolving omitted type arguments would require disallowed inference.
-    TypeInferenceNotAllowed(TypeInferenceNotAllowed),
-    /// Explicit type arguments were supplied to a symbol whose parameters are
-    /// implicit.
+    TypeInferenceNotAllowedInArguments(TypeInferenceNotAllowedInArguments),
+    ElidedTypeIsNotAllowed(ElidedTypeIsNotAllowed),
     ExplicitTypeArgumentsNotAllowed(ExplicitTypeArgumentsNotAllowed),
-    /// A type-argument list has the wrong number of arguments.
     TypeArgumentArityMismatch(TypeArgumentArityMismatch),
-    /// A type has a different kind than its context requires.
     TypeKindMismatch(TypeKindMismatch),
-    /// An effect-row label resolved to a symbol that is not an effect.
     ExpectedEffect(ExpectedEffect),
-    /// A given parameter's reference resolved to a symbol that is not a trait.
     ExpectedTrait(ExpectedTrait),
-    /// A marker implementation's reference resolved to a symbol that is not a
-    /// marker.
     ExpectedMarker(ExpectedMarker),
-    /// A given argument resolved to a symbol that is not an instance.
     ExpectedInstance(ExpectedInstance),
-    /// A positional given argument appeared after a named argument.
     PositionalGivenArgumentAfterNamed(PositionalGivenArgumentAfterNamed),
-    /// A named given argument does not correspond to a given parameter.
     GivenArgumentNotFound(GivenArgumentNotFound),
-    /// A required given argument was not supplied.
     MissingGivenArgument(MissingGivenArgument),
-    /// A given parameter was assigned more than once.
     DuplicateGivenArgument(DuplicateGivenArgument),
-    /// An import names nothing that can be imported.
     InvalidImport(import::InvalidImport),
-    /// A named lifetime is not declared.
     LifetimeNotFound(lifetime::LifetimeNotFound),
-    /// A lifetime is elided where elision is not allowed.
     MissingLifetime(lifetime::MissingLifetime),
 }
 
@@ -225,19 +199,19 @@ impl Explain for InaccessibleSymbol {
     Identifiable,
     Codable,
 )]
-pub struct TypeInferenceNotAllowed {
+pub struct TypeInferenceNotAllowedInArguments {
     name: Interned<str>,
     span: RelativeSpan,
     expected: usize,
 }
 
-impl TypeInferenceNotAllowed {
+impl TypeInferenceNotAllowedInArguments {
     const fn new(name: Interned<str>, span: RelativeSpan, expected: usize) -> Self {
         Self { name, span, expected }
     }
 }
 
-impl Explain for TypeInferenceNotAllowed {
+impl Explain for TypeInferenceNotAllowedInArguments {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         Explanation::builder()
             .primary_highlight(Highlight::new(
@@ -246,6 +220,41 @@ impl Explain for TypeInferenceNotAllowed {
             ))
             .message(format!("type inference is not allowed for `{}` here", &*self.name))
             .help_message("provide all type arguments explicitly")
+            .build()
+    }
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
+)]
+pub struct ElidedTypeIsNotAllowed {
+    span: RelativeSpan,
+}
+
+impl ElidedTypeIsNotAllowed {
+    const fn new(span: RelativeSpan) -> Self { Self { span } }
+}
+
+impl Explain for ElidedTypeIsNotAllowed {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .primary_highlight(Highlight::new(
+                engine.to_absolute_span(&self.span).await,
+                Some("type placeholder syntax `_` is not allowed here".to_string()),
+            ))
+            .message("type inference is not allowed here")
             .build()
     }
 }

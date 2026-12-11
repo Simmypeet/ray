@@ -21,13 +21,9 @@ use crate::{Diagnostic, environment::Environment, resolver::Resolver};
 /// lifetime, or the placeholder lifetime `'_`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum LifetimeElision {
-    /// Elision is not allowed, as in struct fields, where clauses, instance
-    /// heads, and the signatures of trait and instance defs.
     #[default]
     Forbidden,
 
-    /// An elided lifetime is erased. This is used in function bodies, where
-    /// type inference ignores lifetimes.
     Erased,
 
     /// Each elided lifetime is the fresh lifetime parameter of the site that
@@ -38,9 +34,10 @@ pub enum LifetimeElision {
     /// is used in return types.
     Output(Option<Interned<Ty>>),
 
-    /// A higher-ranked lifetime as in the callable type of a `def(...)`
-    /// parameter.
+    /// TODO: Not support yet
     HigherRanked,
+
+    Inference,
 }
 
 /// A named lifetime that is not declared.
@@ -211,6 +208,12 @@ impl Resolver<'_> {
             LifetimeElision::Output(None) => MissingLifetimeContext::ReturnType,
             LifetimeElision::HigherRanked => MissingLifetimeContext::CallableType,
             LifetimeElision::Forbidden => MissingLifetimeContext::Declaration,
+            LifetimeElision::Inference => {
+                return self.new_inference_type(TyKind::Lifetime, span).unwrap_or_else(|| {
+                    self.report_elided_type_is_not_allowed(span);
+                    Ty::new_error(TyKind::Lifetime, env.engine())
+                });
+            }
         };
 
         self.report(Diagnostic::MissingLifetime(MissingLifetime { context, span }));

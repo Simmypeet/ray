@@ -20,7 +20,7 @@ expression: snapshot
  9 │
 10 │ def omitted(value: Concrete[int32].Item) -> int32:
    │                                    ^^^^
-   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Item` here
+   ┆ [error][resolution::type_inference_not_allowed_in_arguments]: type inference is not allowed for `Item` here
    ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/arguments/main.ray:10:36
    ┆    │
    ┆ 10 │ def omitted(value: Concrete[int32].Item) -> int32:

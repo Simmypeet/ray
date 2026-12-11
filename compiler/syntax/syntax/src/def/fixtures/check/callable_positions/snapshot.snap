@@ -55,7 +55,7 @@ expression: snapshot
 16 │ def arguments(value: a) given (d: Holder[def(int32)], drop: core.Drop[a]):
    │                                   ^^^^^^
    │                                          ^^^
-   ┆ [error][resolution::type_inference_not_allowed]: type inference is not allowed for `Holder` here
+   ┆ [error][resolution::type_inference_not_allowed_in_arguments]: type inference is not allowed for `Holder` here
    ┆    ╭▸ compiler/syntax/syntax/src/def/fixtures/check/callable_positions/main.ray:16:35
    ┆    │
    ┆ 16 │ def arguments(value: a) given (d: Holder[def(int32)], drop: core.Drop[a]):

@@ -24,8 +24,8 @@ impl TAstBuilder {
             StatementSyntax::Let(l) => {
                 let pattern = l.pattern();
 
-                // The parser has already reported a malformed initializer, so it
-                // is bound as an errored expression of the error type.
+                // The parser has already reported a malformed initializer, so
+                // it is bound as an errored expression of the error type.
                 let mut expr_id = match l.assignment().map(|a| (a.expression(), a.span())) {
                     Some((Some(expr), _)) => Some(self.bind(expr).await),
                     Some((None, span)) => Some(self.push_syntax_error_expression(span)),
@@ -35,20 +35,25 @@ impl TAstBuilder {
                 // Only an annotated `let` is a coercion site. The parser has
                 // already reported a malformed annotation, so its type is the
                 // error type rather than an inference.
-                let var_ty = match l.type_annotation().map(|a| a.r#type()) {
+                let (var_ty, ty_anno) = match l.type_annotation().map(|a| a.r#type()) {
                     Some(Some(annotation)) => {
-                        let var_ty = self.resolve_local_type_annotation(&annotation).await;
+                        let (var_ty, ty_anno) =
+                            self.resolve_local_type_annotation(&annotation).await;
+
                         if let Some(id) = expr_id {
                             expr_id = Some(self.coerce(id, &var_ty).await);
                         }
-                        var_ty
+
+                        (var_ty, Some(ty_anno))
                     }
-                    Some(None) => Ty::new_error(TyKind::Star, self.engine()),
-                    None => self.new_type_inference(),
+                    Some(None) => (Ty::new_error(TyKind::Star, self.engine()), None),
+                    None => (self.new_type_inference(), None),
                 };
+
                 let var_id = self.insert_variable(TypedVariable::new(
                     var_ty.clone(),
                     pattern.as_ref().map_or_else(|| l.span(), SourceElement::span),
+                    ty_anno,
                 ));
 
                 if let Some(expr_id) = expr_id {
