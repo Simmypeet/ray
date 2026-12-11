@@ -179,7 +179,7 @@ pub struct Input {
 
     /// Checks effects with `EffectRow2`; an internal knob until the
     /// migration is done.
-    #[clap(skip = false)]
+    #[clap(skip = true)]
     #[builder(default = false)]
     use_effect_row_2: bool,
 }
@@ -511,6 +511,11 @@ impl Arguments {
 
     #[must_use]
     pub const fn use_effect_row_2(&self) -> bool { self.command.input().use_effect_row_2 }
+
+    /// Chooses whether this invocation checks and lowers with `EffectRow2`.
+    pub const fn set_effect_row_2(&mut self, use_effect_row_2: bool) {
+        self.command.input_mut().use_effect_row_2 = use_effect_row_2;
+    }
 
     /// Returns whether the program is built with the heap check.
     #[must_use]

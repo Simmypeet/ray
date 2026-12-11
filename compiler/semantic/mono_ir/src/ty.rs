@@ -7,7 +7,10 @@ use rayc_type::{
     poly_var::build_subst_from_args,
     refined::{Concrete, LifetimeErased, Refined, RefinedSubst, RefinedTy, Witness},
     subst::{MutSubstitutable, Subst, Substitutable},
-    ty::{Integer, Mutability, Primitive, Ty, application::View as ApplicationView},
+    ty::{
+        Integer, Mutability, Primitive, Ty, application::View as ApplicationView,
+        effect_row::EffectLabel,
+    },
 };
 
 use crate::{
@@ -829,24 +832,48 @@ async fn lower_concrete_effects(
     engine: &TrackedEngine,
     effect: &ConcreteTy,
 ) -> Vec<MonoEffectInstance> {
-    let Ty::EffectRow(row) = effect.as_ref() else {
-        panic!("compiler-internal invariant violation: function effect is not an effect row")
-    };
-    assert!(
-        row.tail().is_none(),
-        "compiler-internal invariant violation: open effect row reached MonoIR: {:?}",
-        row.tail()
-    );
+    let mut effects = Vec::new();
 
-    let mut effects = Vec::with_capacity(row.labels().len());
-    for label in row.labels() {
-        let substitution =
-            engine.build_subst_from_args(label.effect_symbol_id(), label.arguments()).await;
-        effects.push(MonoEffectInstance::new(label.effect_symbol_id(), substitution, engine).await);
+    if let Ty::EffectRow2(row) = effect.as_ref() {
+        for (generator, guard) in row.entries() {
+            let Some(label) = generator.as_label() else {
+                panic!(
+                    "compiler-internal invariant violation: open effect row reached MonoIR: \
+                     {generator:?}"
+                )
+            };
+            // normalizing a concrete row decides every exclusion
+            assert!(
+                guard.is_empty(),
+                "compiler-internal invariant violation: undecided guard reached MonoIR: {guard:?}"
+            );
+
+            effects.push(lower_label(engine, label).await);
+        }
+    } else {
+        let Ty::EffectRow(row) = effect.as_ref() else {
+            panic!("compiler-internal invariant violation: function effect is not an effect row")
+        };
+        assert!(
+            row.tail().is_none(),
+            "compiler-internal invariant violation: open effect row reached MonoIR: {:?}",
+            row.tail()
+        );
+
+        for label in row.labels() {
+            effects.push(lower_label(engine, label).await);
+        }
     }
+
     effects.sort();
     effects.dedup();
     effects
+}
+
+async fn lower_label(engine: &TrackedEngine, label: &EffectLabel) -> MonoEffectInstance {
+    let substitution =
+        engine.build_subst_from_args(label.effect_symbol_id(), label.arguments()).await;
+    MonoEffectInstance::new(label.effect_symbol_id(), substitution, engine).await
 }
 
 #[extend]

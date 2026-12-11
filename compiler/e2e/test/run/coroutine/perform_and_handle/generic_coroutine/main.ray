@@ -9,12 +9,12 @@ def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[t]:
 
 def driveInt(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Yield[int32]):
     return handle k(value):
-        case Yield.yield(value) resume next: driveInt(next, value + 1)
+        case Yield[int32].yield(value) resume next: driveInt(next, value + 1)
 
 
 def driveBool(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> bool where (co.Return = bool, co.Effect = Yield[bool]):
     return handle k(value):
-        case Yield.yield(value) resume next: driveBool(next, value)
+        case Yield[bool].yield(value) resume next: driveBool(next, value)
 
 
 def main() -> int32:

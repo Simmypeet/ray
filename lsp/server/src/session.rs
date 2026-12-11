@@ -177,7 +177,7 @@ impl Session {
             )
             .await;
         input_session.set_input(rayc_target::IRVerificationKey { target_id }, false).await;
-        input_session.set_input(rayc_target::EffectRow2Key, false).await;
+        input_session.set_input(rayc_target::EffectRow2Key, true).await;
 
         target_id
     }

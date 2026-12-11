@@ -340,12 +340,6 @@ pub async fn run(
         return ExitCode::SUCCESS;
     };
 
-    // Lowering past the checks doesn't handle `EffectRow2` yet.
-    if argument.use_effect_row_2() {
-        report_term.report_simple_error("cannot build with `use_effect_row_2` yet");
-        return ExitCode::FAILURE;
-    }
-
     let entry_point = if artifact.requires_entry_point() {
         match validate_entry_point(&session.engine, session.target_id).await {
             Ok(entry_point) => Some(entry_point),
