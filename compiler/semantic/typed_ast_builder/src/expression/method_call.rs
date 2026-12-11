@@ -94,7 +94,7 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> TypedExprID {
         let base = self.member_receiver_at(receiver, name.member_span).await;
-        let ty = self.latest_type(&self.type_of_expression(base)).await;
+        let ty = self.force_latest(&self.type_of_expression(base)).await;
 
         // like a field, a method is looked up through the receiver's type
         if matches!(&*ty, Ty::Inference(_)) {

@@ -114,6 +114,13 @@ impl InferContext {
     }
 
     pub(super) fn into_subst(self) -> Subst { self.subst }
+
+    pub(super) async fn resolve_instance(
+        &mut self,
+        trait_ref: TraitRef,
+    ) -> InstanceResolutionResult {
+        self.solver.resolve_instance(trait_ref).await
+    }
 }
 
 impl GenInfer for InferContext {
@@ -265,13 +272,6 @@ impl ConstraintSolver {
         check: &InstanceTraitRef,
     ) -> Result<Step, Error> {
         self.infer_ctx.solver.entail_instance_trait_ref(check).await
-    }
-
-    pub(super) async fn resolve_instance(
-        &mut self,
-        trait_ref: TraitRef,
-    ) -> InstanceResolutionResult {
-        self.infer_ctx.solver.resolve_instance(trait_ref).await
     }
 
     pub(super) async fn entail_ty_relate(

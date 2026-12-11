@@ -467,8 +467,7 @@ impl TAstBuilder {
         arguments: &[TypedExprID],
         span: RelativeSpan,
     ) {
-        // When Args normalizes to a tuple, check each source argument directly.
-        let normalized = self.latest_type(parameter_ty).await;
+        let normalized = self.force_latest(parameter_ty).await;
         if let Ty::Application(application) = &*normalized
             && let rayc_type::ty::application::View::Tuple(tuple) = application.view()
         {

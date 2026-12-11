@@ -63,17 +63,7 @@ impl GenInferWithSpan for ResolutionInference<'_> {
             span,
         });
 
-        // The caller submits these obligations after releasing the resolver's
-        // borrow.
-        self.constraints.push(
-            PendingConstraint::builder()
-                .constraint(Constraint::InstanceResolve {
-                    instance: self.solver.engine().intern(Ty::Inference(inference)),
-                    trait_ref: expected_trait_ref.clone(),
-                })
-                .cause_id(cause_id)
-                .build(),
-        );
+        self.solver.park_implicit_instance(inference, expected_trait_ref.clone(), cause_id);
         inference
     }
 

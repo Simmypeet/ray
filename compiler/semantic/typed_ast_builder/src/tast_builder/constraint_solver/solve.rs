@@ -2,17 +2,15 @@ use bon::Builder;
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::{PredicateConstraint, PredicateObligation};
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
-    solver::{InstanceResolutionError, InstanceResolutionObligation, MarkerEntailment},
+    solver::{InstanceResolutionError, MarkerEntailment},
     ty_relate::{self, DerivedConstraint, Step},
 };
 use rayc_type::{
     constraint::{instance_trait_ref::InstanceTraitRef, ty_relate::TyRelate},
     fold::{TyFoldable, TyFolder},
     subst::Subst,
-    trait_ref::TraitRef,
     ty::{
         InferenceConstraint, Ty, TyKind,
         inference::{GenInfer, Inference},
@@ -30,7 +28,7 @@ use crate::tast_builder::{
 #[derive(Debug)]
 pub struct ConstraintSet {
     residual_constraints: Vec<PendingConstraint>,
-    errored_constraints: Vec<(ConstraintError, PendingConstraint)>,
+    errored_constraints: Vec<(ConstraintError, CauseID)>,
     deferred_markers: Vec<DeferredMarker>,
 }
 
@@ -43,11 +41,11 @@ impl ConstraintSet {
         }
     }
 
-    pub(super) fn failed_pending_constraints(&self) -> impl Iterator<Item = &PendingConstraint> {
+    pub(super) fn failed_causes(&self) -> impl Iterator<Item = CauseID> + '_ {
         self.errored_constraints
             .iter()
-            .map(|(_, pending)| pending)
-            .chain(self.residual_constraints.iter())
+            .map(|(_, cause_id)| *cause_id)
+            .chain(self.residual_constraints.iter().map(PendingConstraint::cause_id))
     }
 }
 
@@ -120,15 +118,6 @@ impl ConstraintSolver {
 
         while let Some(pending_constraint) = queued.pop() {
             match pending_constraint.constraint {
-                Constraint::InstanceResolve { instance, trait_ref } => {
-                    self.entail_instance_resolve(
-                        instance,
-                        trait_ref,
-                        pending_constraint.cause_id,
-                        &mut queued,
-                    )
-                    .await;
-                }
                 Constraint::InstanceTraitRef(check) => {
                     self.step_instance_trait_ref(check, pending_constraint.cause_id, &mut queued)
                         .await;
@@ -175,6 +164,10 @@ impl ConstraintSolver {
         }
     }
 
+    pub(super) fn push_errored_constraint(&mut self, error: ConstraintError, cause_id: CauseID) {
+        self.constraint_set.errored_constraints.push((error, cause_id));
+    }
+
     async fn step_instance_trait_ref(
         &mut self,
         check: InstanceTraitRef,
@@ -194,82 +187,10 @@ impl ConstraintSolver {
                     .residual_constraints
                     .push(PendingConstraint { constraint, cause_id });
             }
-            Err(error) => {
-                self.constraint_set.errored_constraints.push((
-                    ConstraintError::TyRelate(error),
-                    PendingConstraint { constraint, cause_id },
-                ));
-            }
+            Err(error) => self.push_errored_constraint(ConstraintError::TyRelate(error), cause_id),
             Ok(Step::Subst(_) | Step::Generalized { .. }) => {
                 unreachable!("trait checks only derive type relations")
             }
-        }
-    }
-
-    async fn entail_instance_resolve(
-        &mut self,
-        instance: Interned<Ty>,
-        trait_ref: TraitRef,
-        cause_id: CauseID,
-        queued: &mut Vec<PendingConstraint>,
-    ) {
-        match self.resolve_instance(trait_ref.clone()).await {
-            Ok(resolved) => {
-                let derived_cause_id = self.insert_instance_resolution_cause(cause_id);
-
-                let (result, obligations, _) = resolved.into_parts();
-                self.enqueue_instance_resolution_obligations(obligations, derived_cause_id, queued);
-
-                queued.push(PendingConstraint {
-                    constraint: Constraint::TyRelate(TyRelate::new_invariant(instance, result)),
-                    cause_id: derived_cause_id,
-                });
-            }
-
-            Err(InstanceResolutionError::NotReady) => {
-                self.constraint_set.residual_constraints.push(PendingConstraint {
-                    constraint: Constraint::InstanceResolve { instance, trait_ref },
-                    cause_id,
-                });
-            }
-
-            Err(error) => {
-                self.constraint_set.errored_constraints.push((
-                    ConstraintError::InstanceResolve(error),
-                    PendingConstraint {
-                        constraint: Constraint::InstanceResolve { instance, trait_ref },
-                        cause_id,
-                    },
-                ));
-            }
-        }
-    }
-
-    fn enqueue_instance_resolution_obligations(
-        &mut self,
-        obligations: Vec<InstanceResolutionObligation>,
-        cause_id: CauseID,
-        queued: &mut Vec<PendingConstraint>,
-    ) {
-        let span = self.instance_resolution_span(cause_id);
-
-        // Give each returned predicate its own diagnostic root at the
-        // implicit-use site.
-        for obligation in obligations {
-            let (instance_id, predicate) = obligation.into_parts();
-            let obligation = PredicateObligation::new(predicate, instance_id, span);
-            let constraint = match obligation.constraint() {
-                PredicateConstraint::TyRelate(constraint) => Constraint::TyRelate(constraint),
-                PredicateConstraint::Marker(marker) => Constraint::MarkerPredicate(marker),
-
-                // TODO(EffectRow2): Should we check the agreement predicate right away here? or
-                // we'll replay it later during borrow-checking constraint collection?
-                PredicateConstraint::Outlives(_) | PredicateConstraint::Agreement(_) => continue,
-            };
-
-            let predicate_cause_id = self.insert_root_cause(obligation.clone());
-
-            queued.push(PendingConstraint { constraint, cause_id: predicate_cause_id });
         }
     }
 
@@ -366,12 +287,7 @@ impl ConstraintSolver {
                     .push(PendingConstraint { constraint, cause_id });
             }
 
-            Err(err) => {
-                self.constraint_set.errored_constraints.push((
-                    ConstraintError::TyRelate(err),
-                    PendingConstraint { constraint, cause_id },
-                ));
-            }
+            Err(err) => self.push_errored_constraint(ConstraintError::TyRelate(err), cause_id),
         }
     }
 
@@ -437,6 +353,8 @@ impl ConstraintSolver {
                 }
             }
         }
+
+        self.try_take_instance_trait_ref_check(queued).await;
     }
 
     async fn bindable_inferences(&self) -> FxHashSet<Inference> {
@@ -451,7 +369,9 @@ impl ConstraintSolver {
         inferences
     }
 
-    async fn solve_flows(&mut self) {
+    /// Solves the flows, and returns whether it closed any row.
+    async fn solve_flows(&mut self) -> bool {
+        let mut closed_any = false;
         loop {
             self.saturate_flows().await;
 
@@ -465,8 +385,9 @@ impl ConstraintSolver {
 
             let closed = self.flow_solver.close(residual, &self.infer_ctx).await;
             if closed.is_empty() {
-                return;
+                return closed_any;
             }
+            closed_any = true;
 
             self.compose_subst(&closed).await;
             self.retry_residual_constraints().await;
@@ -506,8 +427,8 @@ impl ConstraintSolver {
     }
 
     pub(super) fn error_for_root_cause(&self, root_cause_id: CauseID) -> Option<&ConstraintError> {
-        self.constraint_set.errored_constraints.iter().find_map(|(error, pending)| {
-            (self.primary_root_cause_id(pending.cause_id()) == root_cause_id).then_some(error)
+        self.constraint_set.errored_constraints.iter().find_map(|(error, cause_id)| {
+            (self.primary_root_cause_id(*cause_id) == root_cause_id).then_some(error)
         })
     }
 
@@ -553,23 +474,41 @@ impl TAstBuilder {
 
     pub async fn finish_constraints(&mut self) {
         if self.uses_flows() {
-            // numerics default only once neither flows nor rows move
+            // Unification is done, and flows never bind an instance, so
+            // implicits resolve first; closing rows may ground more of them.
             loop {
-                self.constraint_solver.solve_flows().await;
+                self.constraint_solver.resolve_implicit_instances().await;
+                if self.constraint_solver.solve_flows().await {
+                    continue;
+                }
                 if !self.constraint_solver.default_numerics().await {
                     break;
                 }
             }
 
-            self.constraint_solver.close_remaining_rows().await;
+            loop {
+                self.constraint_solver.close_remaining_rows().await;
+                if !self.constraint_solver.resolve_implicit_instances().await {
+                    break;
+                }
+            }
         } else {
+            self.constraint_solver.resolve_implicit_instances().await;
             self.constraint_solver.default_numerics().await;
+            self.constraint_solver.resolve_implicit_instances().await;
 
             // Effect rows are defaulted after numerics: retrying the residuals
             // after numeric defaulting can still bind them, e.g. when a `Def`
             // requirement fixes a closure's effect.
             self.constraint_solver.default_effect_rows().await;
+            self.constraint_solver.resolve_implicit_instances().await;
         }
+    }
+
+    /// Returns the latest `ty` where its shape is needed now, resolving the
+    /// implicit instances a projection at its head waits on.
+    pub(crate) async fn force_latest(&mut self, ty: &Interned<Ty>) -> Interned<Ty> {
+        self.constraint_solver.force_latest(ty).await
     }
 
     pub fn new_type_inference(&mut self) -> Interned<Ty> {

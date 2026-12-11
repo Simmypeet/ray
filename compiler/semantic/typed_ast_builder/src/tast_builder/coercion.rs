@@ -30,8 +30,8 @@ impl TAstBuilder {
         expression: TypedExprID,
         expected: &Interned<Ty>,
     ) -> TypedExprID {
-        let actual = self.latest_type(&self.type_of_expression(expression)).await;
-        let expected = self.latest_type(expected).await;
+        let actual = self.force_latest(&self.type_of_expression(expression)).await;
+        let expected = self.force_latest(expected).await;
 
         if actual.is_never() && !expected.is_never() {
             let span = self.span_of_expression(expression);
@@ -91,7 +91,7 @@ impl TAstBuilder {
     /// Panics if `reference` is not of reference type.
     async fn reborrow(&mut self, reference: TypedExprID, mutability: Mutability) -> TypedExprID {
         let span = self.span_of_expression(reference);
-        let ty = self.latest_type(&self.type_of_expression(reference)).await;
+        let ty = self.force_latest(&self.type_of_expression(reference)).await;
         let pointee =
             ty.as_reference_view().expect("only a reference can be reborrowed").pointee().clone();
 

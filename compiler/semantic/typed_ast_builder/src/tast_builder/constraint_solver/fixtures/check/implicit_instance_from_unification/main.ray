@@ -1,0 +1,69 @@
+pub trait SomeTrait[a]:
+    def something()
+
+
+pub inst Global[a] for SomeTrait[a]:
+    def something():
+        pass
+
+
+pub struct WithDict[a] given(SomeTrait[a]):
+    val: a
+
+
+def takeWithDict(val: WithDict[a; given g]) given(core.Drop[a], g: SomeTrait[a]):
+    pass
+
+
+def makeWithDict(val: a) given(g: SomeTrait[a]) -> WithDict[a; given g]:
+    return WithDict[given g]{val=val}
+
+
+# OK: the argument's type binds `g` to `Global[a]`, so `lex` is not resolved.
+def fromArgument(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+    let withDict = WithDict[given Global[a]]{val=val}
+    takeWithDict(withDict)
+
+
+# OK: the expected type binds the given of `makeWithDict` to `Global[a]`.
+def fromExpectedType(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+    let withDict: WithDict[a; given Global[a]] = makeWithDict(val)
+    takeWithDict(withDict)
+
+
+# OK: nothing binds either given, so both resolve to `lex`.
+def fallback(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+    takeWithDict(WithDict{val=val})
+
+
+# ERROR: an explicit given is not replaced by the one the argument carries.
+def explicitGiven(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+    let withDict = WithDict[given Global[a]]{val=val}
+    takeWithDict[given g = lex](withDict)
+
+
+pub struct Point:
+    x: int32
+
+
+trait Getter[t]:
+    type Out
+
+    def get(value: t) -> this.Out
+
+
+inst PointGetter for Getter[int32]:
+    type Out = Point
+
+    def get(value: int32) -> Point:
+        return Point{x=value}
+
+
+def get(value: t) given(getter: Getter[t]) -> getter.Out:
+    return getter.get(value)
+
+
+# OK: the field access needs `getter.Out` reduced, so its instance resolves
+# right there.
+def fieldOfProjection(value: int32) -> int32:
+    return get(value).x

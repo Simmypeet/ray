@@ -194,8 +194,9 @@ impl ConstraintSolver {
     pub async fn finish_constraint_solver(mut self) -> SolvedConstraints {
         let failed = self
             .constraint_set
-            .failed_pending_constraints()
-            .map(|pending| Failure { cause_id: pending.cause_id(), carried_by: Vec::new() });
+            .failed_causes()
+            .chain(self.implicit_instances.causes())
+            .map(|cause_id| Failure { cause_id, carried_by: Vec::new() });
         let not_allowed = self.flow_solver.not_allowed().map(|flow| Failure {
             cause_id: flow.cause_id(),
             carried_by: flow.carried_by().collect(),

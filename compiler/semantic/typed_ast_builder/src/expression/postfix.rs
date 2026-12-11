@@ -185,7 +185,7 @@ impl TAstBuilder {
         let span = self.span_of_expression(bound);
 
         loop {
-            let ty = self.latest_type(&self.type_of_expression(bound)).await;
+            let ty = self.force_latest(&self.type_of_expression(bound)).await;
             let Some(reference) = ty.as_reference_view() else {
                 return bound;
             };
@@ -207,7 +207,7 @@ impl TAstBuilder {
         name: &IdentifierSyntax,
     ) -> Option<TypedExprID> {
         let operand_span = self.span_of_expression(bound);
-        let ty = self.latest_type(&self.type_of_expression(bound)).await;
+        let ty = self.force_latest(&self.type_of_expression(bound)).await;
 
         // Field lookup requires the concrete struct so its declaration and
         // generic arguments are both available.
@@ -318,7 +318,7 @@ impl TAstBuilder {
         let index = tuple_index.numeric()?;
         let span = self.span_of_expression(bound);
 
-        let ty = self.latest_type(&self.type_of_expression(bound)).await;
+        let ty = self.force_latest(&self.type_of_expression(bound)).await;
 
         // expect a tuple type
         let tuple = match &*ty {
@@ -383,7 +383,7 @@ impl TAstBuilder {
 
     async fn build_deref(&mut self, expr_id: TypedExprID, deref: &DerefSyntax) -> TypedExprID {
         let span = self.span_of_expression(expr_id);
-        let ty = self.latest_type(&self.type_of_expression(expr_id)).await;
+        let ty = self.force_latest(&self.type_of_expression(expr_id)).await;
 
         #[allow(clippy::option_if_let_else)]
         let (pointee, kind) = if let Some(target) = ty.as_dereferenceable() {

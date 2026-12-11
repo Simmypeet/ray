@@ -7,7 +7,6 @@ use rayc_solver::ty_relate::DerivedConstraint;
 use rayc_type::{
     constraint::{instance_trait_ref::InstanceTraitRef, ty_relate::TyRelate},
     fold::{TyFoldable, TyFolder},
-    trait_ref::TraitRef,
     ty::{Ty, effect_row::EffectLabel},
     variance::Variance,
     where_clause::MarkerPredicate,
@@ -31,16 +30,9 @@ pub enum Constraint {
     InstanceTraitRef(InstanceTraitRef),
     MarkerPredicate(MarkerPredicate),
     TyRelate(TyRelate),
-    /// Relates the effect row of something in a function to that of what
-    /// contains it, always covariantly. Unlike a [`Self::TyRelate`] of two
-    /// rows, which have to match exactly, the lesser row only has to be a
-    /// part of the greater row, so a closed lesser row may be opened.
+    // TODO(EffectRow2): This is the legacy effect row relation, will be removed.
     #[from(skip)]
     FunctionRowRelate(TyRelate),
-    InstanceResolve {
-        instance: Interned<Ty>,
-        trait_ref: TraitRef,
-    },
 }
 
 impl Constraint {
@@ -55,8 +47,7 @@ impl Constraint {
             Self::FunctionRowRelate(_)
             | Self::TyRelate(_)
             | Self::InstanceTraitRef(_)
-            | Self::MarkerPredicate(_)
-            | Self::InstanceResolve { .. } => Self::TyRelate(derived.ty_relate),
+            | Self::MarkerPredicate(_) => Self::TyRelate(derived.ty_relate),
         }
     }
 }
@@ -64,18 +55,6 @@ impl Constraint {
 impl TyFoldable for Constraint {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
         match self {
-            Self::InstanceResolve { instance, trait_ref } => {
-                match (
-                    instance.fold_with(folder, engine).await,
-                    trait_ref.fold_with(folder, engine).await,
-                ) {
-                    (None, None) => None,
-                    (new_instance, new_trait_ref) => Some(Self::InstanceResolve {
-                        instance: new_instance.unwrap_or_else(|| instance.clone()),
-                        trait_ref: new_trait_ref.unwrap_or_else(|| trait_ref.clone()),
-                    }),
-                }
-            }
             Self::InstanceTraitRef(check) => {
                 check.fold_with(folder, engine).await.map(Self::InstanceTraitRef)
             }
@@ -96,55 +75,10 @@ impl Constraint {
     pub fn interned_recursive_iter(&self) -> impl Iterator<Item = &Interned<Ty>> + '_ {
         // One variant per shape of constraint, which avoids boxing the
         // iterator.
-        enum Iter<A, B, C, D> {
+        enum Iter<A, B, C> {
             Check(A),
             Relate(B),
             Marker(C),
-            Instance(D),
-        }
-
-        impl<'a, A, B, C, D> Iterator for Iter<A, B, C, D>
-        where
-            A: Iterator<Item = &'a Interned<Ty>>,
-            B: Iterator<Item = &'a Interned<Ty>>,
-            C: Iterator<Item = &'a Interned<Ty>>,
-            D: Iterator<Item = &'a Interned<Ty>>,
-        {
-            type Item = &'a Interned<Ty>;
-
-            fn next(&mut self) -> Option<Self::Item> {
-                match self {
-                    Self::Check(iter) => iter.next(),
-                    Self::Relate(iter) => iter.next(),
-                    Self::Marker(iter) => iter.next(),
-                    Self::Instance(iter) => iter.next(),
-                }
-            }
-        }
-
-        match self {
-            Self::InstanceTraitRef(check) => Iter::Check(check.interned_recursive_iter()),
-            Self::TyRelate(ty_relate) | Self::FunctionRowRelate(ty_relate) => {
-                Iter::Relate(ty_relate.interned_recursive_iter())
-            }
-            Self::MarkerPredicate(predicate) => {
-                Iter::Marker(Ty::interned_recursive_iter(predicate.implementor()))
-            }
-            Self::InstanceResolve { instance, trait_ref } => Iter::Instance(
-                Ty::interned_recursive_iter(instance)
-                    .chain(trait_ref.args().interned_iter().flat_map(Ty::interned_recursive_iter)),
-            ),
-        }
-    }
-
-    /// The types whose variables retrying this constraint may bind. A goal
-    /// waits on its own variables, so it binds none of them.
-    pub(super) fn bindable_recursive_iter(&self) -> impl Iterator<Item = &Interned<Ty>> + '_ {
-        // One variant per shape, which avoids boxing the iterator.
-        enum Iter<A, B, C> {
-            All(A),
-            Instance(B),
-            None(C),
         }
 
         impl<'a, A, B, C> Iterator for Iter<A, B, C>
@@ -157,8 +91,43 @@ impl Constraint {
 
             fn next(&mut self) -> Option<Self::Item> {
                 match self {
+                    Self::Check(iter) => iter.next(),
+                    Self::Relate(iter) => iter.next(),
+                    Self::Marker(iter) => iter.next(),
+                }
+            }
+        }
+
+        match self {
+            Self::InstanceTraitRef(check) => Iter::Check(check.interned_recursive_iter()),
+            Self::TyRelate(ty_relate) | Self::FunctionRowRelate(ty_relate) => {
+                Iter::Relate(ty_relate.interned_recursive_iter())
+            }
+            Self::MarkerPredicate(predicate) => {
+                Iter::Marker(Ty::interned_recursive_iter(predicate.implementor()))
+            }
+        }
+    }
+
+    /// The types whose variables retrying this constraint may bind. A goal
+    /// waits on its own variables, so it binds none of them.
+    pub(super) fn bindable_recursive_iter(&self) -> impl Iterator<Item = &Interned<Ty>> + '_ {
+        // One variant per shape, which avoids boxing the iterator.
+        enum Iter<A, B> {
+            All(A),
+            None(B),
+        }
+
+        impl<'a, A, B> Iterator for Iter<A, B>
+        where
+            A: Iterator<Item = &'a Interned<Ty>>,
+            B: Iterator<Item = &'a Interned<Ty>>,
+        {
+            type Item = &'a Interned<Ty>;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                match self {
                     Self::All(iter) => iter.next(),
-                    Self::Instance(iter) => iter.next(),
                     Self::None(iter) => iter.next(),
                 }
             }
@@ -169,16 +138,6 @@ impl Constraint {
                 Iter::All(self.interned_recursive_iter())
             }
 
-            // it resolves only once its trait ref is inferred
-            Self::InstanceResolve { instance, trait_ref: _ } => {
-                // NOTE: Even though the resolving instance can incur
-                // associated type equality constraints from where-clauses.
-                // However, those associated type equality constraints can only
-                // mention terms in the `trait_ref`, which must be conrete types
-                // when resolving the instance. Therefore, those associated type
-                // equalities will only mention concrete types
-                Iter::Instance(Ty::interned_recursive_iter(instance))
-            }
             Self::MarkerPredicate(_) => Iter::None(std::iter::empty()),
         }
     }

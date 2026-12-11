@@ -1,0 +1,80 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ pub trait SomeTrait[a]:
+ 2 │     def something()
+ 3 │
+ 4 │
+ 5 │ pub inst Global[a] for SomeTrait[a]:
+ 6 │     def something():
+ 7 │         pass
+ 8 │
+ 9 │
+10 │ pub struct WithDict[a] given(SomeTrait[a]):
+11 │     val: a
+12 │
+13 │
+14 │ def takeWithDict(val: WithDict[a; given g]) given(core.Drop[a], g: SomeTrait[a]):
+15 │     pass
+16 │
+17 │
+18 │ def makeWithDict(val: a) given(g: SomeTrait[a]) -> WithDict[a; given g]:
+19 │     return WithDict[given g]{val=val}
+20 │
+21 │
+22 │ # OK: the argument's type binds `g` to `Global[a]`, so `lex` is not resolved.
+23 │ def fromArgument(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+24 │     let withDict = WithDict[given Global[a]]{val=val}
+25 │     takeWithDict(withDict)
+26 │
+27 │
+28 │ # OK: the expected type binds the given of `makeWithDict` to `Global[a]`.
+29 │ def fromExpectedType(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+30 │     let withDict: WithDict[a; given Global[a]] = makeWithDict(val)
+31 │     takeWithDict(withDict)
+32 │
+33 │
+34 │ # OK: nothing binds either given, so both resolve to `lex`.
+35 │ def fallback(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+36 │     takeWithDict(WithDict{val=val})
+37 │
+38 │
+39 │ # ERROR: an explicit given is not replaced by the one the argument carries.
+40 │ def explicitGiven(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+41 │     let withDict = WithDict[given Global[a]]{val=val}
+42 │     takeWithDict[given g = lex](withDict)
+   │                                 ^^^^^^^^
+   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `WithDict[a; given lex]`, but found `WithDict[a; given Global[a]]`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/implicit_instance_from_unification/main.ray:42:33
+   ┆    │
+   ┆ 42 │     takeWithDict[given g = lex](withDict)
+   ┆    ╰╴                                ━━━━━━━━
+   ┆
+43 │
+44 │
+45 │ pub struct Point:
+46 │     x: int32
+47 │
+48 │
+49 │ trait Getter[t]:
+50 │     type Out
+51 │
+52 │     def get(value: t) -> this.Out
+53 │
+54 │
+55 │ inst PointGetter for Getter[int32]:
+56 │     type Out = Point
+57 │
+58 │     def get(value: int32) -> Point:
+59 │         return Point{x=value}
+60 │
+61 │
+62 │ def get(value: t) given(getter: Getter[t]) -> getter.Out:
+63 │     return getter.get(value)
+64 │
+65 │
+66 │ # OK: the field access needs `getter.Out` reduced, so its instance resolves
+67 │ # right there.
+68 │ def fieldOfProjection(value: int32) -> int32:
+69 │     return get(value).x

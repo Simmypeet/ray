@@ -1440,8 +1440,6 @@ impl Explain for ContinueOutsideLoop {
     }
 }
 
-/// A dictionary was selected for an implicit given, but it does not fit the
-/// type the use site inferred for the given.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]

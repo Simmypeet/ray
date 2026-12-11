@@ -20,14 +20,14 @@ expression: snapshot
 16 │     # must equal to `State[bool]`, which according to flow sovlver is correct.
 17 │     # However, it's not helpful to the user
 18 │     requireBool(() -> withPolyState(var))
-19 │     var = 32
-   │           ^^
-   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in variable assignment: expected `bool`, but found `int32`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:19:11
+   │     ^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireBool` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:18:5
    ┆    │
-   ┆ 19 │     var = 32
-   ┆    ╰╴          ━━
+   ┆ 18 │     requireBool(() -> withPolyState(var))
+   ┆    ╰╴    ━━━━━━━━━━━ `State[int32]` must equal `State[bool]`
    ┆
+19 │     var = 32
 20 │
 21 │     return ()
 
