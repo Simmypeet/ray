@@ -4,7 +4,7 @@ use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_resolution::{PredicateObligation, TraitRefCheck};
+use rayc_resolution::{AgreementCheck, PredicateObligation, TraitRefCheck};
 use rayc_solver::ty_relate::DerivationRule;
 use rayc_type::{
     constraint::ty_relate::TyRelate,
@@ -95,6 +95,7 @@ pub enum RootCauseOrigin {
     InstanceResolve { trait_ref: rayc_type::trait_ref::TraitRef, span: RelativeSpan },
     Subtype(SubtypeConstraintOrigin),
     EffectUnification(EffectUnificationOrigin),
+    AgreementCheck(AgreementCheck),
 }
 
 /// Describes that the constraint was generated from the source code of the
@@ -150,6 +151,9 @@ impl TyFoldable for RootCauseOrigin {
             Self::Subtype(origin) => origin.fold_with(folder, engine).await.map(Self::Subtype),
             Self::EffectUnification(origin) => {
                 origin.fold_with(folder, engine).await.map(Self::EffectUnification)
+            }
+            Self::AgreementCheck(check) => {
+                check.fold_with(folder, engine).await.map(Self::AgreementCheck)
             }
         }
     }
@@ -278,6 +282,7 @@ impl Provenance {
             RootCauseOrigin::InstanceResolve { span, .. } => *span,
             RootCauseOrigin::Subtype(origin) => origin.span,
             RootCauseOrigin::EffectUnification(origin) => origin.span,
+            RootCauseOrigin::AgreementCheck(check) => check.span(),
         }
     }
 }

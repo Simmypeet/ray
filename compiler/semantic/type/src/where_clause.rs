@@ -128,6 +128,20 @@ impl AgreementPredicate {
 
     #[must_use]
     pub const fn right(&self) -> &Interned<Ty> { &self.right }
+
+    #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.left.contains_non_lifetime_inference() || self.right.contains_non_lifetime_inference()
+    }
+
+    #[must_use]
+    pub fn contains_error(&self) -> bool {
+        self.left.contains_error() || self.right.contains_error()
+    }
+
+    pub fn interned_recursive_iter(&self) -> impl Iterator<Item = &Interned<Ty>> + '_ {
+        Ty::interned_recursive_iter(&self.left).chain(Ty::interned_recursive_iter(&self.right))
+    }
 }
 
 impl TyFoldable for AgreementPredicate {

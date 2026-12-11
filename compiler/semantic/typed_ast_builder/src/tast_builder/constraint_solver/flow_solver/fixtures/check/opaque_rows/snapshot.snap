@@ -78,8 +78,15 @@ expression: snapshot
 39 │     let c = () -> both(a, b)
 40 │     c()
 41 │
-42 │ # ERROR: `f` is no part of `e`.
-43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e:
+42 │ # ERROR: `f` is no part of `e`
+43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e where (e ~ f):
+   │                                                                     ^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/opaque_rows/main.ray:43:69
+   ┆    │
+   ┆ 43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e where (e ~ f):
+   ┆    ╰╴                                                                    ━━━━━
+   ┆
 44 │     both(a, b)
    │     ^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `f` cannot be introduced into `e`
@@ -172,8 +179,8 @@ expression: snapshot
 39 │     let c = () -> both(a, b)
 40 │     c()
 41 │
-42 │ # ERROR: `f` is no part of `e`.
-43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e:
+42 │ # ERROR: `f` is no part of `e`
+43 │ def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e where (e ~ f):
 44 │     both(a, b)
    │     ^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `e + f` cannot be introduced into `e`

@@ -16,7 +16,7 @@ use rayc_type::{
         inference::{GenInfer, Inference},
     },
     variance::Variance,
-    where_clause::MarkerPredicate,
+    where_clause::{AgreementPredicate, MarkerPredicate},
 };
 
 use super::{CauseID, ConstraintSolver};
@@ -125,6 +125,9 @@ impl ConstraintSolver {
                 Constraint::MarkerPredicate(predicate) => {
                     self.entail_marker_predicate(predicate, pending_constraint.cause_id).await;
                 }
+                Constraint::AgreementPredicate(predicate) => {
+                    self.entail_agreement_predicate(predicate, pending_constraint.cause_id).await;
+                }
                 Constraint::TyRelate(ty_relate) => {
                     self.entail_relate(ty_relate, pending_constraint.cause_id, &mut queued).await;
                 }
@@ -161,6 +164,23 @@ impl ConstraintSolver {
             }
 
             MarkerEntailment::Holds => {}
+        }
+    }
+
+    async fn entail_agreement_predicate(
+        &mut self,
+        predicate: AgreementPredicate,
+        cause_id: CauseID,
+    ) {
+        if predicate.contains_error() {
+            return;
+        }
+
+        if predicate.contains_non_lifetime_inference() || !self.agreement_holds(&predicate).await {
+            self.constraint_set.residual_constraints.push(PendingConstraint {
+                constraint: Constraint::AgreementPredicate(predicate),
+                cause_id,
+            });
         }
     }
 

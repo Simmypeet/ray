@@ -26,7 +26,7 @@ use rayc_type::{
         InferenceConstraint, Ty, TyKind,
         inference::{GenInfer, Inference},
     },
-    where_clause::{MarkerPredicate, PredicateKind},
+    where_clause::{AgreementPredicate, MarkerPredicate, PredicateKind},
 };
 
 use crate::tast_builder::{TAstBuilder, constraint_solver::ConstraintSolver};
@@ -258,6 +258,10 @@ impl ConstraintSolver {
 
     pub(super) async fn latest_type(&self, ty: &Interned<Ty>) -> Interned<Ty> {
         self.infer_ctx.latest(ty).await
+    }
+
+    pub(super) async fn agreement_holds(&self, predicate: &AgreementPredicate) -> bool {
+        self.infer_ctx.solver.agreement_outlives(predicate).await.is_some()
     }
 
     pub(super) async fn entails_marker_predicate(

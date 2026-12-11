@@ -249,10 +249,10 @@ impl ConstraintSolver {
             let constraint = match obligation.constraint() {
                 PredicateConstraint::TyRelate(constraint) => Constraint::TyRelate(constraint),
                 PredicateConstraint::Marker(marker) => Constraint::MarkerPredicate(marker),
-
-                // TODO(EffectRow2): Should we check the agreement predicate right away here? or
-                // we'll replay it later during borrow-checking constraint collection?
-                PredicateConstraint::Outlives(_) | PredicateConstraint::Agreement(_) => continue,
+                PredicateConstraint::Agreement(predicate) => {
+                    Constraint::AgreementPredicate(predicate)
+                }
+                PredicateConstraint::Outlives(_) => continue,
             };
 
             let predicate_cause_id = self.insert_root_cause(obligation.clone());

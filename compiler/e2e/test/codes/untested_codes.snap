@@ -13,7 +13,6 @@ lexical::mismatched_closing_delimiter (rayc_lexical::error::MismatchedClosingDel
 lexical::undelimited_delimiter (rayc_lexical::error::UndelimitedDelimiter)
 lexical::unexpected_closing_delimiter (rayc_lexical::error::UnexpectedClosingDelimiter)
 lexical::unterminated_string_literal (rayc_lexical::error::UnterminatedStringLiteral)
-resolution::effect_rows_may_not_agree (rayc_resolution::obligation::AgreementCheck)
 resolution::expected_instance (rayc_resolution::ExpectedInstance)
 resolution::expected_trait (rayc_resolution::ExpectedTrait)
 resolution::missing_trait_type_declaration (rayc_resolution::MissingTraitTypeDeclaration)

@@ -9,7 +9,7 @@ use rayc_type::{
     fold::{TyFoldable, TyFolder},
     ty::{Ty, effect_row::EffectLabel},
     variance::Variance,
-    where_clause::MarkerPredicate,
+    where_clause::{AgreementPredicate, MarkerPredicate},
 };
 use rayc_typed_ast::{typed_expr::TypedExprID, typed_function::TypedFunctionID};
 
@@ -29,6 +29,7 @@ use crate::tast_builder::{
 pub enum Constraint {
     InstanceTraitRef(InstanceTraitRef),
     MarkerPredicate(MarkerPredicate),
+    AgreementPredicate(AgreementPredicate),
     TyRelate(TyRelate),
     // TODO(EffectRow2): This is the legacy effect row relation, will be removed.
     #[from(skip)]
@@ -47,7 +48,8 @@ impl Constraint {
             Self::FunctionRowRelate(_)
             | Self::TyRelate(_)
             | Self::InstanceTraitRef(_)
-            | Self::MarkerPredicate(_) => Self::TyRelate(derived.ty_relate),
+            | Self::MarkerPredicate(_)
+            | Self::AgreementPredicate(_) => Self::TyRelate(derived.ty_relate),
         }
     }
 }
@@ -67,6 +69,9 @@ impl TyFoldable for Constraint {
             Self::MarkerPredicate(predicate) => {
                 predicate.fold_with(folder, engine).await.map(Self::MarkerPredicate)
             }
+            Self::AgreementPredicate(predicate) => {
+                predicate.fold_with(folder, engine).await.map(Self::AgreementPredicate)
+            }
         }
     }
 }
@@ -75,17 +80,19 @@ impl Constraint {
     pub fn interned_recursive_iter(&self) -> impl Iterator<Item = &Interned<Ty>> + '_ {
         // One variant per shape of constraint, which avoids boxing the
         // iterator.
-        enum Iter<A, B, C> {
+        enum Iter<A, B, C, D> {
             Check(A),
             Relate(B),
             Marker(C),
+            Agreement(D),
         }
 
-        impl<'a, A, B, C> Iterator for Iter<A, B, C>
+        impl<'a, A, B, C, D> Iterator for Iter<A, B, C, D>
         where
             A: Iterator<Item = &'a Interned<Ty>>,
             B: Iterator<Item = &'a Interned<Ty>>,
             C: Iterator<Item = &'a Interned<Ty>>,
+            D: Iterator<Item = &'a Interned<Ty>>,
         {
             type Item = &'a Interned<Ty>;
 
@@ -94,6 +101,7 @@ impl Constraint {
                     Self::Check(iter) => iter.next(),
                     Self::Relate(iter) => iter.next(),
                     Self::Marker(iter) => iter.next(),
+                    Self::Agreement(iter) => iter.next(),
                 }
             }
         }
@@ -105,6 +113,9 @@ impl Constraint {
             }
             Self::MarkerPredicate(predicate) => {
                 Iter::Marker(Ty::interned_recursive_iter(predicate.implementor()))
+            }
+            Self::AgreementPredicate(predicate) => {
+                Iter::Agreement(predicate.interned_recursive_iter())
             }
         }
     }
@@ -138,7 +149,9 @@ impl Constraint {
                 Iter::All(self.interned_recursive_iter())
             }
 
-            Self::MarkerPredicate(_) => Iter::None(std::iter::empty()),
+            Self::MarkerPredicate(_) | Self::AgreementPredicate(_) => {
+                Iter::None(std::iter::empty())
+            }
         }
     }
 }
@@ -170,11 +183,12 @@ impl TAstBuilder {
                             PredicateConstraint::Marker(marker) => {
                                 Constraint::MarkerPredicate(marker)
                             }
+                            PredicateConstraint::Agreement(predicate) => {
+                                Constraint::AgreementPredicate(predicate)
+                            }
                             // Type inference ignores lifetimes; the borrow
-                            // checker re-checks outlives on the IR. Bodies
-                            // check agreements from phase 4 on.
-                            PredicateConstraint::Outlives(_)
-                            | PredicateConstraint::Agreement(_) => continue,
+                            // checker re-checks outlives on the IR.
+                            PredicateConstraint::Outlives(_) => continue,
                         };
 
                         let root_cause_id = self.insert_root_cause(predicate.clone());
@@ -188,10 +202,21 @@ impl TAstBuilder {
                             .await;
                     }
                 }
+                Obligation::Agreement(check) => {
+                    let constraint = Constraint::AgreementPredicate(check.predicate().clone());
+                    let root_cause_id = self.insert_root_cause(check);
+                    self.constraint_solver
+                        .push_constraint(
+                            PendingConstraint::builder()
+                                .constraint(constraint)
+                                .cause_id(root_cause_id)
+                                .build(),
+                        )
+                        .await;
+                }
                 // Type inference ignores lifetimes; the borrow checker
-                // re-checks reference well-formedness on the IR. Bodies
-                // check agreements from phase 4 on.
-                Obligation::ReferenceWf(_) | Obligation::Agreement(_) => {}
+                // re-checks reference well-formedness on the IR.
+                Obligation::ReferenceWf(_) => {}
             }
         }
     }
@@ -332,8 +357,6 @@ impl TAstBuilder {
         residual_effect
     }
 
-    /// The body performs past `handled`, and the handlers as they are, into
-    /// `residual`, which the ambient effect has.
     fn flow_run_with_effect(
         &mut self,
         body_function: TypedFunctionID,
@@ -357,8 +380,6 @@ impl TAstBuilder {
         self.push_flow(residual, Vec::new(), ambient, span, source);
     }
 
-    /// Returns what the clauses of a `handle` at `span`, which handle
-    /// `handled`, leave of `coroutine_effect` to be performed.
     pub(crate) fn forward_unhandled_effects(
         &mut self,
         coroutine_effect: Interned<Ty>,
@@ -378,15 +399,6 @@ impl TAstBuilder {
         forwarded
     }
 
-    /// Requires `handled` to be visible in `coroutine_effect`, the effect of
-    /// the coroutine that the `handle` clauses at `span` are written for, and
-    /// returns the effects that are left: `coroutine_effect ~ {handled |
-    /// rest}`.
-    ///
-    /// The rows are unified exactly, so a row that does not show the label
-    /// cannot be handled: neither one without it, nor one that is opaque
-    /// here, such as a row variable or an associated type that does not
-    /// reduce.
     pub(crate) async fn push_handled_effect_constraint(
         &mut self,
         coroutine_effect: Interned<Ty>,
@@ -433,9 +445,6 @@ impl TAstBuilder {
         rest
     }
 
-    /// Requires `handled`, the label that a clause of a `handle` names at
-    /// `span`, to be `first`, the label that the first clause of the same
-    /// effect names: `{first} ~ {handled}`.
     pub(crate) async fn push_same_handled_effect_constraint(
         &mut self,
         first: Interned<EffectLabel>,
@@ -473,8 +482,6 @@ impl TAstBuilder {
             .await;
     }
 
-    /// Relates the arguments of `first` and `handled`, two labels of one
-    /// effect, as types.
     async fn push_same_handled_label_constraint(
         &mut self,
         first: Interned<EffectLabel>,
@@ -708,8 +715,6 @@ impl TAstBuilder {
         .await;
     }
 
-    /// Requires a value of type `actual_ty`, which a clause of a `handle`
-    /// gives at `span`, to fit the type `answer_ty` of the whole `handle`.
     pub async fn push_handle_clause_constraint(
         &mut self,
         actual_ty: &Interned<Ty>,

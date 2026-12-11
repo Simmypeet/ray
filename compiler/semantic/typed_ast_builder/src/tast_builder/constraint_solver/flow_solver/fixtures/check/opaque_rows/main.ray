@@ -39,8 +39,8 @@ def nested(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
     let c = () -> both(a, b)
     c()
 
-# ERROR: `f` is no part of `e`.
-def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e:
+# ERROR: `f` is no part of `e`
+def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e where (e ~ f):
     both(a, b)
 
 def joined(a: def() -> () \ e + f) -> () \ e + f:

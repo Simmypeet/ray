@@ -132,6 +132,11 @@ impl ConstraintSolver {
                     origin.into_incompatible_effect_rows(related_sites),
                 ))
             }
+
+            RootCauseOrigin::AgreementCheck(check) => {
+                (!check.predicate().contains_non_lifetime_inference())
+                    .then_some(Diagnostic::EffectRowsMayNotAgree(check))
+            }
         }
     }
 

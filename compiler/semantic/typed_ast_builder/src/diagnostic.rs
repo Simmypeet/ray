@@ -1723,6 +1723,7 @@ pub enum Diagnostic {
     ContinueOutsideLoop(ContinueOutsideLoop),
     ResidualSubtype(ResidualSubtype),
     IncompatibleEffectRows(IncompatibleEffectRows),
+    EffectRowsMayNotAgree(rayc_resolution::AgreementCheck),
     UndecidedEffect(UndecidedEffect),
     EmbeddedNulString(EmbeddedNulString),
     NumericLiteralOutOfRange(NumericLiteralOutOfRange),
