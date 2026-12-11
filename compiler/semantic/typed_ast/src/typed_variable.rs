@@ -53,6 +53,11 @@ impl TypedVariable {
 
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
+
+    #[must_use]
+    pub const fn explicit_type_annotation(&self) -> Option<&ExplicitTypeAnnotation> {
+        self.explicit_type_annotation.as_ref()
+    }
 }
 
 impl MutSubstitutable for TypedVariable {

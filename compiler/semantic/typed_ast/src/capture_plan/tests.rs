@@ -124,7 +124,7 @@ impl TestMap {
 
     fn closure(&mut self) -> TypedFunctionID {
         let body = self.span();
-        self.functions.insert_closure(self.effect.clone(), body)
+        self.functions.insert_closure(self.effect.clone(), body, body)
     }
 
     fn statement(&mut self, function: TypedFunctionID, expression: TypedExprID) {

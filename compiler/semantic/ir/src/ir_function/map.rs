@@ -46,9 +46,9 @@ pub struct IRFunctionMap {
 
 impl IRFunctionMap {
     #[must_use]
-    pub fn new(def_id: GlobalSymbolID) -> Self {
+    pub fn new(def_id: GlobalSymbolID, span: RelativeSpan) -> Self {
         let mut functions = Arena::new();
-        let root = functions.insert(IRFunction::new_def());
+        let root = functions.insert(IRFunction::new_def(span));
         Self {
             def_id,
             functions,
@@ -229,8 +229,9 @@ impl IRFunctionMap {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
     ) -> IRFunctionID {
-        self.functions.insert(IRFunction::new_closure(return_ty, effect, capture_map))
+        self.functions.insert(IRFunction::new_closure(return_ty, effect, capture_map, span))
     }
 
     #[must_use]
@@ -239,8 +240,9 @@ impl IRFunctionMap {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
     ) -> IRFunctionID {
-        self.functions.insert(IRFunction::new_thunk(return_ty, effect, capture_map))
+        self.functions.insert(IRFunction::new_thunk(return_ty, effect, capture_map, span))
     }
 
     #[must_use]
@@ -250,6 +252,7 @@ impl IRFunctionMap {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
         engine: &TrackedEngine,
     ) -> IRFunctionID {
         self.functions.insert(IRFunction::new_operation_handler(
@@ -257,6 +260,7 @@ impl IRFunctionMap {
             return_ty,
             effect,
             capture_map,
+            span,
             engine,
         ))
     }

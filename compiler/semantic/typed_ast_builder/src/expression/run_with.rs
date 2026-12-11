@@ -235,6 +235,7 @@ impl TAstBuilder {
         let function_id = self.start_operation_handler(
             operation,
             return_type,
+            handler.span(),
             handler.block().map_or_else(|| handler.span(), |body| body.span()),
         );
         self.bind_operation_handler_parameters(

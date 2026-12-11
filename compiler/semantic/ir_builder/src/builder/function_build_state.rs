@@ -119,6 +119,7 @@ impl FunctionBuildState {
             return_ty.clone(),
             context.function_effect().clone(),
             capture_map,
+            context.function_span(),
         );
         for (typed_id, parameter) in closure_context.parameters() {
             let ir_id = ir_functions.insert_closure_parameter(
@@ -159,6 +160,7 @@ impl FunctionBuildState {
             return_ty.clone(),
             context.function_effect().clone(),
             capture_map,
+            context.function_span(),
         );
         let current_block = ir_functions.entry_block(ir_function_id);
         let scopes = Self::initialize_scopes(ir_functions, ir_function_id, current_block);
@@ -194,6 +196,7 @@ impl FunctionBuildState {
             return_ty.clone(),
             context.function_effect().clone(),
             capture_map,
+            context.function_span(),
             engine,
         );
         let mut operation_handler_parameters = FxHashMap::default();
@@ -332,7 +335,7 @@ impl Builder {
         return_ty: Interned<Ty>,
         diagnostic_span: Option<RelativeSpan>,
     ) -> Self {
-        let mut ir_functions = IRFunctionMap::new(def_id);
+        let mut ir_functions = IRFunctionMap::new(def_id, context.function_span());
         let building_function =
             FunctionBuildState::new_def(context, &mut ir_functions, return_ty, diagnostic_span);
 
@@ -688,7 +691,7 @@ impl Builder {
     ) -> IRVariableID {
         let function_id = self.building_function.ir_function_id;
         let scope_id = self.building_function.scopes.current_lexical();
-        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span)
+        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
     /// Declares a variable of type `ty` that no name refers to, in the
@@ -700,7 +703,7 @@ impl Builder {
     ) -> IRVariableID {
         let function_id = self.building_function.ir_function_id;
         let scope_id = self.building_function.scopes.current_lexical();
-        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span)
+        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
     pub fn register_source_variable(
@@ -716,6 +719,7 @@ impl Builder {
             scope_id,
             variable.ty().clone(),
             variable.span(),
+            variable.explicit_type_annotation().cloned(),
         );
         self.building_function.variables.insert(typed_id, ir_id);
         ir_id

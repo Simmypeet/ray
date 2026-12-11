@@ -34,7 +34,7 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> TypedExprID {
         // the parameters are visible in the body
-        let function_id = self.start_closure(body.as_ref().map_or(span, SourceElement::span));
+        let function_id = self.start_closure(span, body.as_ref().map_or(span, SourceElement::span));
         let parameter_name_binding_group = self.parameter_name_binding_group();
         let mut parameter_types = Vec::new();
 

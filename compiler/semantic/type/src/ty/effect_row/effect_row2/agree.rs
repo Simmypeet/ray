@@ -134,6 +134,26 @@ impl AgreementPredicate {
         pairs
     }
 
+    /// The agreements of single generators that the well-formedness of `row`
+    /// needs: each pair of its entries that may disagree.
+    pub async fn well_formedness_of(row: &Interned<Ty>, engine: &TrackedEngine) -> Vec<Self> {
+        let mut pairs = Vec::new();
+
+        let mut generators = EffectRow2::generators_of(row);
+        while let Some(left) = generators.next() {
+            for right in generators.clone() {
+                if left.agreement(&right, engine).await == Verdict::Holds {
+                    continue;
+                }
+
+                let left = left.clone().into_owned().into_row(engine).await;
+                pairs.push(Self::new(left, right.into_owned().into_row(engine).await));
+            }
+        }
+
+        pairs
+    }
+
     /// Splits the agreement of two normalized rows into the lifetime
     /// relations of its equal generators and the facts of the rest.
     pub async fn settle(

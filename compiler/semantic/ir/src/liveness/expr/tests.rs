@@ -26,7 +26,7 @@ impl FunctionBuilder {
     async fn new() -> Self {
         let engine = create_minimal_engine().await;
         let ty = Ty::new_primitive(Primitive::Integer(Integer::Int32), &engine);
-        let functions = IRFunctionMap::new(GlobalSymbolID::default());
+        let functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
         let function_id = functions.root_id();
         Self { engine, functions, function_id, ty }
     }

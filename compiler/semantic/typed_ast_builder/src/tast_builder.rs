@@ -194,11 +194,16 @@ impl TAstBuilder {
             .expect("the current function should have a parameter name-binding group")
     }
 
-    /// Starts building a closure whose body covers `body_span`.
+    /// Starts building a closure written at `span`, whose body covers
+    /// `body_span`.
     #[must_use]
-    pub fn start_closure(&mut self, body_span: RelativeSpan) -> TypedFunctionID {
+    pub fn start_closure(
+        &mut self,
+        span: RelativeSpan,
+        body_span: RelativeSpan,
+    ) -> TypedFunctionID {
         let effect = self.new_effect_inference();
-        let function_id = self.function_map.insert_closure(effect, body_span);
+        let function_id = self.function_map.insert_closure(effect, span, body_span);
         let parameter_name_binding_group_id =
             self.function_map.parameter_name_binding_group_id_of(function_id);
 
@@ -237,18 +242,24 @@ impl TAstBuilder {
         effect
     }
 
-    /// Starts building the handler of `operation` whose body covers
-    /// `body_span`.
+    /// Starts building the handler of `operation` written at `span`, whose
+    /// body covers `body_span`.
     #[must_use]
     pub fn start_operation_handler(
         &mut self,
         operation: GlobalSymbolID,
         return_type: Interned<Ty>,
+        span: RelativeSpan,
         body_span: RelativeSpan,
     ) -> TypedFunctionID {
         let effect = self.new_effect_inference();
-        let function_id =
-            self.function_map.insert_operation_handler(operation, return_type, effect, body_span);
+        let function_id = self.function_map.insert_operation_handler(
+            operation,
+            return_type,
+            effect,
+            span,
+            body_span,
+        );
         let parameter_name_binding_group_id =
             self.function_map.parameter_name_binding_group_id_of(function_id);
 
@@ -275,7 +286,7 @@ impl TAstBuilder {
     pub fn start_thunk(&mut self, body_span: RelativeSpan) -> (TypedFunctionID, Interned<Ty>) {
         let return_type = self.new_type_inference();
         let effect = self.new_effect_inference();
-        let function_id = self.function_map.insert_thunk(return_type.clone(), effect);
+        let function_id = self.function_map.insert_thunk(return_type.clone(), effect, body_span);
 
         self.suspended_functions.push(self.building_function);
         self.suspended_loop_depths.push(self.loop_depth);

@@ -55,10 +55,11 @@ fn nested_tuple_type(engine: &TrackedEngine) -> Interned<Ty> {
 }
 
 fn function_with_variable(ty: Interned<Ty>) -> (IRFunctionMap, IRFunctionID, Local) {
-    let mut functions = IRFunctionMap::new(GlobalSymbolID::default());
+    let mut functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
     let function_id = functions.root_id();
     let scope_id = functions.root_scope_id(function_id);
-    let variable_id = functions.create_variable_in_scope(function_id, scope_id, ty, test_span());
+    let variable_id =
+        functions.create_variable_in_scope(function_id, scope_id, ty, test_span(), None);
     (functions, function_id, Local::Variable(variable_id))
 }
 
@@ -233,13 +234,14 @@ async fn move_rejects_a_never_initialized_place() {
 async fn root_scope_push_initializes_parameters_but_not_variables() {
     let engine = create_minimal_engine().await;
     let ty = leaf_type(&engine);
-    let mut functions = IRFunctionMap::new(GlobalSymbolID::default());
+    let mut functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
     let capture_map = functions.new_capture_map();
-    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map);
+    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map, test_span());
     let parameter_id = functions
         .insert_closure_parameter(function_id, ClosureParameter::new(ty.clone(), test_span()));
     let root_scope = functions.root_scope_id(function_id);
-    let variable_id = functions.create_variable_in_scope(function_id, root_scope, ty, test_span());
+    let variable_id =
+        functions.create_variable_in_scope(function_id, root_scope, ty, test_span(), None);
     let variable = Local::Variable(variable_id);
     let parameter = Local::ClosureParameter(parameter_id);
     let mut problem =
@@ -263,13 +265,14 @@ async fn root_scope_push_initializes_parameters_but_not_variables() {
 async fn scope_pop_removes_local_and_function_input_slots() {
     let engine = create_minimal_engine().await;
     let ty = leaf_type(&engine);
-    let mut functions = IRFunctionMap::new(GlobalSymbolID::default());
+    let mut functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
     let capture_map = functions.new_capture_map();
-    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map);
+    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map, test_span());
     let parameter_id = functions
         .insert_closure_parameter(function_id, ClosureParameter::new(ty.clone(), test_span()));
     let root_scope = functions.root_scope_id(function_id);
-    let variable_id = functions.create_variable_in_scope(function_id, root_scope, ty, test_span());
+    let variable_id =
+        functions.create_variable_in_scope(function_id, root_scope, ty, test_span(), None);
     let variable = Local::Variable(variable_id);
     let parameter = Local::ClosureParameter(parameter_id);
     let mut problem =
@@ -627,12 +630,12 @@ async fn join_preserves_each_possible_last_move() {
 async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
     let engine = create_minimal_engine().await;
     let ty = Ty::new_unit(&engine);
-    let mut functions = IRFunctionMap::new(GlobalSymbolID::default());
+    let mut functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
     let capture_map = functions.new_capture_map();
-    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map);
+    let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map, test_span());
     let root_scope = functions.root_scope_id(function_id);
     let variable_id =
-        functions.create_variable_in_scope(function_id, root_scope, ty.clone(), test_span());
+        functions.create_variable_in_scope(function_id, root_scope, ty.clone(), test_span(), None);
     let unit = || IRExpr::new(IRExprKind::Tuple(Tuple::new(Vec::new())), test_span(), ty.clone());
 
     // The entry block stores `x`, evaluates `held` and suspends with

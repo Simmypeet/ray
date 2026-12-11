@@ -44,17 +44,19 @@ pub struct IRFunction {
     variable_map: IRVariableMap,
     expression_map: IRExpressionMap,
     context: IRContext,
+    span: RelativeSpan,
 }
 
 impl IRFunction {
     #[must_use]
-    pub fn new_def() -> Self {
+    pub fn new_def(span: RelativeSpan) -> Self {
         Self {
             cfg: Cfg::default(),
             scope_map: ScopeMap::new(),
             variable_map: IRVariableMap::default(),
             expression_map: IRExpressionMap::default(),
             context: IRContext::Def,
+            span,
         }
     }
 
@@ -63,6 +65,7 @@ impl IRFunction {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
     ) -> Self {
         Self {
             cfg: Cfg::default(),
@@ -70,6 +73,7 @@ impl IRFunction {
             variable_map: IRVariableMap::default(),
             expression_map: IRExpressionMap::default(),
             context: IRContext::Closure(IRClosureContext::new(return_ty, effect, capture_map)),
+            span,
         }
     }
 
@@ -78,6 +82,7 @@ impl IRFunction {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
     ) -> Self {
         Self {
             cfg: Cfg::default(),
@@ -85,6 +90,7 @@ impl IRFunction {
             variable_map: IRVariableMap::default(),
             expression_map: IRExpressionMap::default(),
             context: IRContext::Thunk(IRThunkContext::new(return_ty, effect, capture_map)),
+            span,
         }
     }
 
@@ -94,6 +100,7 @@ impl IRFunction {
         return_ty: Interned<Ty>,
         effect: Interned<Ty>,
         capture_map: CaptureMapID,
+        span: RelativeSpan,
         engine: &TrackedEngine,
     ) -> Self {
         Self {
@@ -108,11 +115,15 @@ impl IRFunction {
                 capture_map,
                 engine,
             )),
+            span,
         }
     }
 
     #[must_use]
     pub const fn context(&self) -> &IRContext { &self.context }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
 
     /// Returns `true` if this IR represents the closure.
     #[must_use]

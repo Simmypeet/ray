@@ -53,6 +53,7 @@ impl TypedFunctionMap {
         let root = functions.insert(TypedFunction::new(
             TypedContext::Def(TypedDefContext::new(parameter_name_binding_group_id)),
             root_effect,
+            parameter_visibility,
         ));
 
         Self {
@@ -150,12 +151,11 @@ impl TypedFunctionMap {
         self.functions.iter()
     }
 
-    /// Inserts a closure whose parameters can be referred to by name in
-    /// `parameter_visibility`, its body.
     #[must_use]
     pub fn insert_closure(
         &mut self,
         effect: Interned<Ty>,
+        span: RelativeSpan,
         parameter_visibility: RelativeSpan,
     ) -> TypedFunctionID {
         let parameter_name_binding_group_id =
@@ -164,17 +164,17 @@ impl TypedFunctionMap {
         self.functions.insert(TypedFunction::new(
             TypedContext::Closure(TypedClosureContext::new(parameter_name_binding_group_id)),
             effect,
+            span,
         ))
     }
 
-    /// Inserts the handler of `operation`, whose parameters can be referred
-    /// to by name in `parameter_visibility`, its body.
     #[must_use]
     pub fn insert_operation_handler(
         &mut self,
         operation: GlobalSymbolID,
         return_type: Interned<Ty>,
         effect: Interned<Ty>,
+        span: RelativeSpan,
         parameter_visibility: RelativeSpan,
     ) -> TypedFunctionID {
         let parameter_name_binding_group_id =
@@ -187,6 +187,7 @@ impl TypedFunctionMap {
                 return_type,
             )),
             effect,
+            span,
         ))
     }
 
@@ -195,10 +196,12 @@ impl TypedFunctionMap {
         &mut self,
         return_type: Interned<Ty>,
         effect: Interned<Ty>,
+        span: RelativeSpan,
     ) -> TypedFunctionID {
         self.functions.insert(TypedFunction::new(
             TypedContext::Thunk(TypedThunkContext::new(return_type)),
             effect,
+            span,
         ))
     }
 
@@ -418,20 +421,25 @@ pub struct TypedFunction {
     typed_expr_map: TypedExprMap,
     block: Block,
     context: TypedContext,
+    span: RelativeSpan,
 }
 
 impl TypedFunction {
-    fn new(context: TypedContext, effect: Interned<Ty>) -> Self {
+    fn new(context: TypedContext, effect: Interned<Ty>, span: RelativeSpan) -> Self {
         Self {
             variable_map: TypedVariableMap::default(),
             typed_expr_map: TypedExprMap::default(),
             block: Block::new(effect),
             context,
+            span,
         }
     }
 
     #[must_use]
     pub const fn context(&self) -> &TypedContext { &self.context }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
 
     pub fn statements(&self) -> impl Iterator<Item = &Statement> { self.block.statements() }
 

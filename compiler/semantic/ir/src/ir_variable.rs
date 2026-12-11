@@ -45,6 +45,11 @@ impl IRVariable {
     pub const fn scope_id(&self) -> ScopeID { self.scope_id }
 
     #[must_use]
+    pub const fn explicit_type_annotation(&self) -> Option<&ExplicitTypeAnnotation> {
+        self.explicit_type_annotation.as_ref()
+    }
+
+    #[must_use]
     pub const fn declaration_order(&self) -> usize { self.declaration_order }
 
     /// Returns whether the variable is a temporary, which gives a place to a

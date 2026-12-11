@@ -37,7 +37,7 @@ pub struct FunctionBuilder {
 impl FunctionBuilder {
     pub async fn new() -> Self {
         let engine = create_minimal_engine().await;
-        let functions = IRFunctionMap::new(GlobalSymbolID::default());
+        let functions = IRFunctionMap::new(GlobalSymbolID::default(), test_span());
         let function_id = functions.root_id();
         Self { engine, functions, function_id }
     }
@@ -72,6 +72,7 @@ impl FunctionBuilder {
             scope_id,
             ty,
             test_span(),
+            None,
         ))
     }
 

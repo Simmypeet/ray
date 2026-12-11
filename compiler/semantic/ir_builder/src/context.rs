@@ -1,4 +1,5 @@
 use qbice::storage::intern::Interned;
+use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::{Ty, application::ClosureID};
 use rayc_typed_ast::{
     capture_plan::{CapturePlan, FunctionCapturePlan},
@@ -41,6 +42,8 @@ impl<'a> LoweringContext<'a> {
     pub fn closure_function(&self, closure_id: ClosureID) -> Option<TypedFunctionID> {
         self.typed_functions.closure_function(closure_id)
     }
+
+    pub const fn function_span(&self) -> RelativeSpan { self.typed_function.span() }
 
     pub const fn typed_function_context(&self) -> &TypedFunctionContext {
         self.typed_function.context()
