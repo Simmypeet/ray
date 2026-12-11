@@ -184,28 +184,6 @@ impl ConstraintCollector<'_> {
     /// Reports that the givens don't prove the capture `agreement`, required
     /// at `point`.
     async fn report_unsafe_capture(&mut self, point: Point, agreement: &AgreementPredicate) {
-        struct RegionEraser;
-
-        impl TyFolder for RegionEraser {
-            async fn fold_ty(
-                &mut self,
-                ty: &Interned<Ty>,
-                engine: &TrackedEngine,
-            ) -> Option<Interned<Ty>> {
-                if let Ty::Lifetime(lifetime) = &**ty
-                    && lifetime.is_variable()
-                {
-                    return Some(Ty::new_lifetime(Lifetime::Erased, engine));
-                }
-
-                Ty::super_fold_with(ty, self, engine).await
-            }
-        }
-
-        async fn erase_regions<T: TyFoldable + Clone>(value: &T, engine: &TrackedEngine) -> T {
-            value.fold_with(&mut RegionEraser, engine).await.unwrap_or_else(|| value.clone())
-        }
-
         let span = self
             .function
             .point_span(point)
@@ -218,4 +196,27 @@ impl ConstraintCollector<'_> {
             span, entry, handler,
         )));
     }
+}
+
+/// Erases the regions of `ty`, which mean nothing to the user.
+pub(super) async fn erase_regions(ty: &Interned<Ty>, engine: &TrackedEngine) -> Interned<Ty> {
+    struct RegionEraser;
+
+    impl TyFolder for RegionEraser {
+        async fn fold_ty(
+            &mut self,
+            ty: &Interned<Ty>,
+            engine: &TrackedEngine,
+        ) -> Option<Interned<Ty>> {
+            if let Ty::Lifetime(lifetime) = &**ty
+                && lifetime.is_variable()
+            {
+                return Some(Ty::new_lifetime(Lifetime::Erased, engine));
+            }
+
+            Ty::super_fold_with(ty, self, engine).await
+        }
+    }
+
+    ty.fold_with(&mut RegionEraser, engine).await.unwrap_or_else(|| ty.clone())
 }

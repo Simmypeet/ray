@@ -61,6 +61,7 @@ impl ConstraintCollector<'_> {
         let interface = self.closure_interface(closure.function_id(), &closure_ty);
         let instantiation = self.instantiate(point, interface).await;
 
+        self.collect_nested_row_wf(point, closure.function_id(), &instantiation).await;
         self.collect_nested_requirements(point, closure.function_id(), &instantiation).await;
     }
 
@@ -132,6 +133,7 @@ impl ConstraintCollector<'_> {
             .chain(run_with.handlers().iter().map(OperationHandler::function_id));
 
         for function_id in created {
+            self.collect_nested_row_wf(point, function_id, &instantiation).await;
             self.collect_nested_requirements(point, function_id, &instantiation).await;
         }
     }

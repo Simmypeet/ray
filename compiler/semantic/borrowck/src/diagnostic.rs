@@ -256,6 +256,19 @@ impl UnsafeHandlerCapture {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct EffectsMayNotAgree {
+    span: RelativeSpan,
+    left: Interned<Ty>,
+    right: Interned<Ty>,
+}
+
+impl EffectsMayNotAgree {
+    pub(crate) const fn new(span: RelativeSpan, left: Interned<Ty>, right: Interned<Ty>) -> Self {
+        Self { span, left, right }
+    }
+}
+
 /// An error found by the borrow checker.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable, Report,
@@ -273,6 +286,7 @@ pub enum Diagnostic {
     HandlerCaptureEscapes(HandlerCaptureEscapes),
     TypeMayNotLiveLongEnough(TypeMayNotLiveLongEnough),
     UnsafeHandlerCapture(UnsafeHandlerCapture),
+    EffectsMayNotAgree(EffectsMayNotAgree),
 }
 
 impl Explain for AssignToBorrowed {
@@ -532,6 +546,24 @@ impl Explain for UnsafeHandlerCapture {
                     .build(),
             )
             .help_message(format!("consider adding `{entry} ~ {handler}` to the where clause"))
+            .build()
+    }
+}
+
+impl Explain for EffectsMayNotAgree {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let left = self.left.display(engine).await.to_string();
+        let right = self.right.display(engine).await.to_string();
+
+        Explanation::builder()
+            .message(format!("the effects `{left}` and `{right}` may not agree"))
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message(format!("this may perform both `{left}` and `{right}`"))
+                    .build(),
+            )
+            .help_message(format!("consider adding `{left} ~ {right}` to the where clause"))
             .build()
     }
 }

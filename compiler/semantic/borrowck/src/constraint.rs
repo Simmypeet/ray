@@ -19,6 +19,7 @@ use rayc_type::{
 
 use crate::{diagnostic::Diagnostic, requirement::NestedRequirements};
 
+mod ambient_row;
 mod effect_flow;
 mod handle;
 mod instance;
@@ -28,7 +29,6 @@ mod place;
 mod predicate;
 mod value;
 
-/// Identifies a loan issued in an IR function.
 pub type LoanID = ID<Loan>;
 
 /// A borrow issued in an IR function, as `&'r place` or `&'r mut place`.

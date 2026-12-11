@@ -1,0 +1,64 @@
+# EFFECT_ROW2: intended, `~` exists only in the new effect system
+
+eff Sink['a]:
+    def put(value: &'a int32)
+
+eff Counter:
+    def tick() -> int32
+
+
+def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
+    # OK: the closure performs `e` and `Sink['a]`, which the where clause
+    # states agree.
+    let both = () -> (callback(), Sink.put(value))
+
+
+def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+    let value = 1
+    # ERROR: `e` only agrees with `Sink['a]`, so the closure puts a
+    # `&'a int32`, which `value` doesn't live for.
+    let both = () -> (callback(), Sink.put(value.&))
+
+
+def closureUnstated['a, e: Effect](callback: def() \ e, value: &'a int32):
+    # ERROR: nothing states that `e` agrees with `Sink`.
+    let both = () -> (callback(), Sink.put(value))
+
+
+def closurePlain[e: Effect](callback: def() \ e):
+    # OK: `Counter` has no lifetimes, so it agrees with any row.
+    let both = () -> (callback(), Counter.tick())
+
+
+def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+    let value = 1
+    # ERROR: the inner closure requires its `Sink` to be `Sink['a]`, which
+    # the outer closure passes on to this function.
+    let outer = () -> () -> (callback(), Sink.put(value.&))
+
+
+def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
+    # OK: the body performs `e` and `Sink['a]`, which the where clause states
+    # agree.
+    run:
+        callback()
+        Sink.put(value)
+    with Sink['a]:
+        def put(value):
+            pass
+
+
+def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
+    let value = 1
+    # ERROR: `e` only agrees with `Sink['a]`, so the body puts a `&'a int32`,
+    # which `value` doesn't live for.
+    run:
+        callback()
+        Sink.put(value.&)
+    with Sink:
+        def put(value):
+            pass
+
+
+def main():
+    pass
