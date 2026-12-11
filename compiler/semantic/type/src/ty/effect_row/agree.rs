@@ -5,7 +5,7 @@ use crate::{
     constraint::outlives::OutlivesConstraints,
     ty::{
         Ty,
-        effect_row::{Comparison, EffectRow2, Generator, Guard},
+        effect_row::{Comparison, EffectRow, Generator, Guard},
     },
     variance::Variance,
     where_clause::{AgreementPredicate, OutlivesPredicate},
@@ -105,7 +105,7 @@ impl Generator {
 
     /// The row of this generator alone.
     async fn into_row(self, engine: &TrackedEngine) -> Interned<Ty> {
-        EffectRow2::new_effect_row([(self.into_label_or_type(), Guard::new())], engine).await
+        EffectRow::new_effect_row([(self.into_label_or_type(), Guard::new())], engine).await
     }
 }
 
@@ -115,8 +115,8 @@ impl AgreementPredicate {
     pub async fn entry_pairs(&self, engine: &TrackedEngine) -> Vec<Self> {
         let mut pairs = Vec::new();
 
-        let rights = EffectRow2::generators_of(self.right());
-        for left in EffectRow2::generators_of(self.left()) {
+        let rights = EffectRow::generators_of(self.right());
+        for left in EffectRow::generators_of(self.left()) {
             for right in rights.clone() {
                 let needed = match left.agreement(&right, engine).await {
                     Verdict::Holds => false,
@@ -139,7 +139,7 @@ impl AgreementPredicate {
     pub async fn well_formedness_of(row: &Interned<Ty>, engine: &TrackedEngine) -> Vec<Self> {
         let mut pairs = Vec::new();
 
-        let mut generators = EffectRow2::generators_of(row);
+        let mut generators = EffectRow::generators_of(row);
         while let Some(left) = generators.next() {
             for right in generators.clone() {
                 if left.agreement(&right, engine).await == Verdict::Holds {
@@ -163,8 +163,8 @@ impl AgreementPredicate {
         let mut outlives = OutlivesConstraints::new();
         let mut facts = Vec::new();
 
-        let rights = EffectRow2::generators_of(self.right());
-        for left in EffectRow2::generators_of(self.left()) {
+        let rights = EffectRow::generators_of(self.right());
+        for left in EffectRow::generators_of(self.left()) {
             for right in rights.clone() {
                 match left.agreement(&right, engine).await {
                     Verdict::Holds => {}
@@ -195,8 +195,8 @@ impl AgreementPredicate {
     ) -> Option<OutlivesConstraints> {
         let mut required = OutlivesConstraints::new();
 
-        let rights = EffectRow2::generators_of(self.right());
-        for left in EffectRow2::generators_of(self.left()) {
+        let rights = EffectRow::generators_of(self.right());
+        for left in EffectRow::generators_of(self.left()) {
             for right in rights.clone() {
                 let found = match left.agreement(&right, engine).await {
                     Verdict::Holds => continue,

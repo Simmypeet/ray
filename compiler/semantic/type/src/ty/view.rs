@@ -1,5 +1,4 @@
 use qbice::storage::intern::Interned;
-use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
 
 use crate::{
@@ -7,7 +6,7 @@ use crate::{
     ty::{
         Integer, Mutability, Primitive, Ty, application,
         application::{AdtView, EnumView, InstanceView, StructView, View as ApplicationView},
-        inference::{GenInfer, Inference},
+        inference::Inference,
         lifetime::{ExternalRegionID, Lifetime, RegionID},
     },
 };
@@ -70,7 +69,6 @@ impl Ty {
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::Lifetime(_) => None,
         };
         arguments.into_iter().flatten()
@@ -154,19 +152,6 @@ impl Ty {
     #[must_use]
     pub const fn as_external_region(&self) -> Option<ExternalRegionID> {
         if let Self::Lifetime(Lifetime::External(external)) = self { Some(*external) } else { None }
-    }
-
-    #[must_use]
-    pub fn open_closed_row(
-        ty: &Interned<Self>,
-        infer_gen: &mut impl GenInfer,
-        engine: &TrackedEngine,
-    ) -> Option<Interned<Self>> {
-        if let Self::EffectRow(row) = ty.as_ref() {
-            row.open_closed_row(infer_gen, engine)
-        } else {
-            None
-        }
     }
 
     #[must_use]
@@ -290,7 +275,6 @@ impl Ty {
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::Lifetime(_) => Some(false),
         }
     }
@@ -433,22 +417,19 @@ impl Ty {
                 | ApplicationView::Never
                 | ApplicationView::Error => false,
             },
-            Self::EffectRow(_)
-            | Self::Inference(_)
+            Self::Inference(_)
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
-            | Self::EffectRow2(_)
+            | Self::EffectRow(_)
             | Self::Lifetime(_) => false,
         }
     }
 
-    /// Returns whether this is a syntactically empty effect row; see
-    /// [`EffectRow::is_empty`](super::effect_row::EffectRow::is_empty).
+    /// Returns whether this is the empty effect row `{}`.
     #[must_use]
     pub fn is_empty_effect_row(&self) -> bool {
         match self {
             Self::EffectRow(row) => row.is_empty(),
-            Self::EffectRow2(row) => row.is_empty(),
             Self::Application(_)
             | Self::Inference(_)
             | Self::PolyVar(_)
@@ -500,7 +481,6 @@ impl Ty {
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::Lifetime(_) => false,
         }
     }

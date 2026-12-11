@@ -7,7 +7,7 @@ use crate::{
     subst::{Subst, Substitutable},
     ty::{
         Primitive, Ty,
-        effect_row::effect_row2::{
+        effect_row::{
             Generator, LabelOrType,
             test::{assert_entries, atom, fixture, int32, int32_ref, label, poly, row},
         },
@@ -35,7 +35,7 @@ impl Folding<'_> {
 /// Folds `ty` and asserts that the result is the row rebuilt from scratch out
 /// of its folded terms, which is what the incremental fold must agree with.
 async fn folded(ty: &Interned<Ty>, folding: Folding<'_>, engine: &TrackedEngine) -> Interned<Ty> {
-    let Ty::EffectRow2(effect_row) = &**ty else {
+    let Ty::EffectRow(effect_row) = &**ty else {
         panic!("expected an effect row, found {ty:?}");
     };
 

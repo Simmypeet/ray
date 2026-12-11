@@ -3,13 +3,10 @@ use crate::{
     ty::{
         Ty, TyKind,
         effect_row::{
-            EffectRow2,
-            effect_row2::{
-                Generator, Guard, LabelOrType,
-                test::{
-                    assert_entries, atom, entries_of, erased, fixture, int32, int32_ref, label,
-                    poly, row,
-                },
+            EffectRow, Generator, Guard, LabelOrType,
+            test::{
+                assert_entries, atom, entries_of, erased, fixture, int32, int32_ref, label, poly,
+                row,
             },
         },
         inference::Inference,
@@ -48,7 +45,7 @@ async fn lone_unguarded_atom_collapses_to_the_atom() {
 #[tokio::test]
 async fn lone_unguarded_inference_atom_collapses_to_the_inference() {
     let (engine, _) = fixture().await;
-    let inference = engine.intern(Ty::Inference(Inference::new(TyKind::EffectRow2, 0)));
+    let inference = engine.intern(Ty::Inference(Inference::new(TyKind::EffectRow, 0)));
 
     let result = row([(LabelOrType::Type(inference.clone()), vec![])], &engine).await;
 
@@ -509,7 +506,7 @@ async fn extending_equals_building_at_once() {
     for (before, added) in cases {
         let base = row(before.clone(), &engine).await;
         let extended =
-            EffectRow2::extend(&base, erased(added.clone(), &engine).await, &engine).await;
+            EffectRow::extend(&base, erased(added.clone(), &engine).await, &engine).await;
 
         assert_eq!(extended, row(before.into_iter().chain(added), &engine).await);
     }
@@ -524,8 +521,8 @@ async fn extending_a_lone_atom() {
     let r = poly(f.r, &engine);
     let e = LabelOrType::Label(label(1, [], &engine));
 
-    let extended = EffectRow2::extend(&r, [(e.clone(), Guard::new())], &engine).await;
+    let extended = EffectRow::extend(&r, [(e.clone(), Guard::new())], &engine).await;
 
     assert_eq!(extended, row([(e, vec![]), (LabelOrType::Type(r.clone()), vec![])], &engine).await);
-    assert_eq!(EffectRow2::extend(&r, [], &engine).await, r);
+    assert_eq!(EffectRow::extend(&r, [], &engine).await, r);
 }

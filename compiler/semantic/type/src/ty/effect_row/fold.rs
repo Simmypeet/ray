@@ -4,7 +4,7 @@ use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
 use super::{
-    EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, Guard, LabelOrType,
+    EffectAtom, EffectRow, ErasedGenerator, Family, Generator, Guard, LabelOrType,
     normalize::key_of,
 };
 use crate::{
@@ -48,7 +48,7 @@ struct FoldedGuard {
     changed: Guard,
 }
 
-impl EffectRow2 {
+impl EffectRow {
     /// Folds the row, normalizing only the families the fold affects.
     pub(crate) async fn fold_with(
         &self,

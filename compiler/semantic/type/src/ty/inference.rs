@@ -36,8 +36,4 @@ impl Inference {
 
 pub trait GenInfer: Send + Sync {
     fn gen_infer(&mut self, kind: TyKind, constraint: InferenceConstraint) -> Inference;
-
-    fn gen_effect_row_infer(&mut self) -> Inference {
-        self.gen_infer(TyKind::EffectRow, InferenceConstraint::Any)
-    }
 }

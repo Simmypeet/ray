@@ -78,7 +78,7 @@ fn closure(engine: &TrackedEngine) -> Interned<Ty> {
         [],
         [int32.clone()],
         int32,
-        Ty::new_effect_row([], None, engine),
+        Ty::new_empty_effect_row(engine),
         Ty::new_unit(engine),
         engine,
     )

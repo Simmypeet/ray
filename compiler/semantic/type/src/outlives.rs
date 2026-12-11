@@ -54,7 +54,7 @@ impl Ty {
                 }
                 Self::PolyVar(_) => match ty.kind_of(engine).await {
                     TyKind::Lifetime => components.push(OutlivesComponent::Region(ty.clone())),
-                    TyKind::Instance | TyKind::Star | TyKind::EffectRow | TyKind::EffectRow2 => {
+                    TyKind::Instance | TyKind::Star | TyKind::EffectRow => {
                         components.push(OutlivesComponent::Opaque(ty.clone()));
                     }
                 },
@@ -66,9 +66,6 @@ impl Ty {
                     }
                 }
                 Self::EffectRow(row) => {
-                    pending.extend(row.interned_iter().cloned());
-                }
-                Self::EffectRow2(row) => {
                     pending.extend(row.interned_iter().cloned());
                 }
                 Self::SelfInstance(_) => components.push(OutlivesComponent::Opaque(ty.clone())),

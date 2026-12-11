@@ -65,7 +65,6 @@ impl Ty {
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::Lifetime(_) => false,
         }
     }
@@ -89,7 +88,6 @@ impl Ty {
                 let poly_var_map = engine.get_poly_var_map(poly_var.parent_id()).await;
                 poly_var_map.kind_of(poly_var.id())
             }
-            Self::EffectRow2(_) => TyKind::EffectRow2,
             Self::EffectRow(_) => TyKind::EffectRow,
             Self::SelfInstance(_) => TyKind::Instance,
             Self::Lifetime(_) => TyKind::Lifetime,
@@ -108,7 +106,6 @@ impl Ty {
             match &**ty {
                 Self::Application(application) => pending.extend(application.interned_iter()),
                 Self::EffectRow(row) => pending.extend(row.interned_iter()),
-                Self::EffectRow2(row) => pending.extend(row.interned_iter()),
                 Self::Inference(_)
                 | Self::PolyVar(_)
                 | Self::SelfInstance(_)
@@ -128,7 +125,6 @@ impl Ty {
                     pending.extend(application.iter());
                 }
                 Self::EffectRow(row) => pending.extend(row.iter()),
-                Self::EffectRow2(row) => pending.extend(row.iter()),
                 Self::Inference(_)
                 | Self::PolyVar(_)
                 | Self::SelfInstance(_)
@@ -144,10 +140,9 @@ impl Ty {
         self.recursive_iter().any(|ty| match ty {
             Self::Inference(_) => true,
             Self::Application(_)
-            | Self::EffectRow(_)
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
-            | Self::EffectRow2(_)
+            | Self::EffectRow(_)
             | Self::Lifetime(_) => false,
         })
     }
@@ -162,7 +157,6 @@ impl Ty {
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::Lifetime(_) => false,
         })
     }
@@ -175,7 +169,6 @@ impl Ty {
             Self::Inference(inference) => inference.kind() != TyKind::Lifetime,
             Self::Application(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::Lifetime(_) => false,
@@ -212,7 +205,6 @@ impl Ty {
             },
             Self::Inference(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::PolyVar(_)
             | Self::SelfInstance(_)
             | Self::Lifetime(_) => false,
@@ -225,7 +217,6 @@ impl Ty {
             Self::Application(application) => application.has_inference_variable(ty),
             Self::Inference(ty_inference) => ty_inference == ty,
             Self::EffectRow(row) => row.has_inference_variable(ty),
-            Self::EffectRow2(row) => row.has_inference_variable(ty),
             Self::PolyVar(_) | Self::SelfInstance(_) | Self::Lifetime(_) => false,
         }
     }
@@ -251,7 +242,6 @@ impl Ty {
             Self::Application(_)
             | Self::Inference(_)
             | Self::SelfInstance(_)
-            | Self::EffectRow2(_)
             | Self::EffectRow(_) => false,
         }
     }
@@ -262,7 +252,6 @@ impl Ty {
     pub fn equal_parts(
         left: &Interned<Self>,
         right: &Interned<Self>,
-        engine: &TrackedEngine,
     ) -> Option<Vec<(Interned<Self>, Interned<Self>)>> {
         match (&**left, &**right) {
             // Projections aren't injective.
@@ -276,11 +265,9 @@ impl Ty {
                         .collect(),
                 )
             }
-            (Self::EffectRow(left), Self::EffectRow(right)) => left.equal_parts(right, engine),
             (
                 Self::Application(_)
                 | Self::EffectRow(_)
-                | Self::EffectRow2(_)
                 | Self::Inference(_)
                 | Self::PolyVar(_)
                 | Self::SelfInstance(_)
@@ -354,26 +341,7 @@ impl Ty {
                     pending.extend(arguments.map(|(left, right)| (left.clone(), right.clone())));
                 }
 
-                // Rows whose labels all match, argument by argument, and whose
-                // tails are equal modulo lifetimes.
                 (Self::EffectRow(left_row), Self::EffectRow(right_row)) => {
-                    let labels = left_row.match_labels(right_row);
-                    if !labels.is_exact() {
-                        return None;
-                    }
-                    for (left_label, right_label) in labels.matched() {
-                        let arguments = left_label.structural_match(right_label)?;
-                        pending
-                            .extend(arguments.map(|(left, right)| (left.clone(), right.clone())));
-                    }
-                    match (left_row.tail(), right_row.tail()) {
-                        (None, None) => {}
-                        (Some(left), Some(right)) => pending.push((left.clone(), right.clone())),
-                        (None, Some(_)) | (Some(_), None) => return None,
-                    }
-                }
-
-                (Self::EffectRow2(left_row), Self::EffectRow2(right_row)) => {
                     for m in left_row.matchings(right_row)? {
                         match m {
                             Matching::Label(l, r) => pending.extend(
@@ -408,7 +376,7 @@ impl Ty {
     pub fn is_plain(&self) -> bool {
         self.recursive_iter().all(|ty| match ty {
             Self::Application(application) => !application.is_projection(),
-            Self::EffectRow(_) | Self::EffectRow2(_) => true,
+            Self::EffectRow(_) => true,
             Self::Inference(_) | Self::PolyVar(_) | Self::SelfInstance(_) | Self::Lifetime(_) => {
                 false
             }
@@ -423,7 +391,6 @@ impl Ty {
             Self::Application(_)
             | Self::Inference(_)
             | Self::EffectRow(_)
-            | Self::EffectRow2(_)
             | Self::SelfInstance(_)
             | Self::Lifetime(_) => false,
         })
@@ -435,9 +402,8 @@ impl Ty {
             Self::PolyVar(ty_poly_var) => ty_poly_var == poly_var,
             Self::Application(_)
             | Self::Inference(_)
-            | Self::EffectRow(_)
             | Self::SelfInstance(_)
-            | Self::EffectRow2(_)
+            | Self::EffectRow(_)
             | Self::Lifetime(_) => false,
         })
     }

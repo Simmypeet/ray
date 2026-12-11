@@ -341,7 +341,7 @@ impl Ty {
     fn is_concrete(&self) -> bool {
         self.recursive_iter().all(|x| match x {
             Self::Application(application) => !application.is_projection(),
-            Self::EffectRow(_) | Self::EffectRow2(_) => true,
+            Self::EffectRow(_) => true,
             Self::Lifetime(lifetime) => !lifetime.is_variable(),
 
             Self::Inference(_) | Self::PolyVar(_) | Self::SelfInstance(_) => false,

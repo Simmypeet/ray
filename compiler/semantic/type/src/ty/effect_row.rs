@@ -1,223 +1,376 @@
+//! Effect rows, in the normal form the smart constructor builds.
+//!
+//! # Terminology
+//!
+//! This is the vocabulary of the effect system. We'll use the
+//! row `(e - {Yield[t], IO}) + (e - {Yield[u]})` as an example.
+//!
+//! - **label**: A label is an effect symbol with its arguments supplied. In the
+//!   above example, `Yield[t]` and `IO` are labels.
+//! - **atom**: It represents an opaque effect row. In the above example, `e` is
+//!   an atom. It is impossible to know the contents of an atom, only once it's
+//!   substituted with a concrete effect row can we know what it has.
+//! - **entry**: a single row can contain multiple **entries**. In the above
+//!   example, there are two entries: `(e - {Yield[t], IO})` and `(e -
+//!   {Yield[u]})`. Each entry consists of a (**generator** - **guard**).
+//! - **generator**: is a part of an **entry** that represents what it has. It's
+//!   defined as an enum that can either be a **label** or an **atom**.
+//! - **guard**: is a set of **exclusion**s. It represents what an **entry**
+//!   doesn't have. In the above example, the first entry has a guard of
+//!   `{Yield[t], IO}` and the second entry has a guard of `{Yield[u]}`.
+//! - **exclusion**: is an individual lifetime-erased label in a **guard**.
+//! - **shape**: when we erase the lifetimes of a **generator** or a **label**,
+//!   we get its **shape**.
+//!
+//! However, our system currently doesn't represent an effect row as a
+//! flat list of **entries**. Let's use a new example to illustrate this.
+//! Consider the effect row:
+//!
+//! `(Log[&'h bool] - {Log[t]}) + (Log[&'static bool] - Log[u])`
+//!
+//! - **family**: a **family** groups together **entries** that have the same
+//!   **generator shape**. In the above example, despite two `Log[...] - ...`
+//!   entries having different lifetimes in its generator, they have the same
+//!   **generator shape** of `Log[&bool]`. Therefore, they belong to the same
+//!   **family**.
+//! - **representative**: in a single **family** there is a single
+//!   **representative** **generator** picked from one of the **entries**. That
+//!   particular **representative** stands for the **generator** of each
+//!   **entry**.
+
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
+
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
-use rayc_symbol::GlobalSymbolID;
+use ref_cast::RefCast;
 
 use crate::{
-    fold::{TyFoldable, TyFolder},
-    poly_var::{GlobalPolyVarID, get_poly_var_map},
+    constraint::ty_relate::TyRelate,
     refined::{LifetimeErased, MaybeConcrete, Refined},
-    subst::{Subst, Substitutable},
-    ty::{
-        Ty,
-        args::Args,
-        inference::{GenInfer, Inference},
-    },
-    variance::{Variance, VarianceMap, get_variance},
+    ty::{Ty, application::View, inference::Inference},
+    variance::Variance,
 };
 
-mod effect_row2;
+mod agree;
+mod compare;
+mod cover;
+mod fold;
+mod guard;
+mod label;
+mod normalize;
 
-pub use effect_row2::{
-    AtomState, EffectAtom, EffectRow2, EntryView, ErasedGenerator, Family, Generator, Guard,
-    LabelOrType, Matching,
-    agree::{AgreementFact, AgreementFacts},
-    compare::Comparison,
-    cover::Coverage,
-};
+pub use agree::{AgreementFact, AgreementFacts};
+pub use compare::Comparison;
+pub use cover::Coverage;
+pub use guard::Guard;
+pub use label::{EffectLabel, ErasedLabel};
 
+/// A generator we can't look inside: a row variable, an inference variable,
+/// or a projection. It may hold several labels or none.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    RefCast,
+)]
+#[repr(transparent)]
+pub struct EffectAtom(Interned<Ty>);
+
+impl EffectAtom {
+    #[must_use]
+    pub fn into_ty(self) -> Interned<Ty> { self.0 }
+
+    #[must_use]
+    pub const fn as_ty(&self) -> &Interned<Ty> { &self.0 }
+}
+
+impl EffectAtom {
+    #[must_use]
+    pub fn get_atom_state(&self) -> AtomState {
+        match self.0.as_ref() {
+            Ty::Inference(_) => AtomState::Flexible,
+            Ty::PolyVar(_) => AtomState::Rigid,
+            Ty::Application(app) => match app.view() {
+                View::InstanceAssociated(_) => {
+                    if self.0.contains_non_lifetime_inference() {
+                        AtomState::Stuck
+                    } else {
+                        AtomState::Rigid
+                    }
+                }
+                View::Error => AtomState::Rigid,
+                _ => panic!(
+                    "must be either polyvar, inference, or instance application, found {:?}",
+                    self.0
+                ),
+            },
+            _ => panic!(
+                "must be either polyvar, inference, or instance application, found {:?}",
+                self.0
+            ),
+        }
+    }
+}
+
+/// The part of an entry before its guard: a label or an atom.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
-pub struct EffectLabel {
-    effect_symbol_id: GlobalSymbolID,
-    args: Args,
+pub enum Generator {
+    Label(EffectLabel),
+    Atom(EffectAtom),
 }
 
-/// An [`EffectLabel`] with its lifetimes erased.
-pub type ErasedLabel = Refined<EffectLabel, (LifetimeErased, MaybeConcrete)>;
+impl Generator {
+    #[must_use]
+    pub fn as_inference_variable(&self) -> Option<Inference> {
+        let Self::Atom(atom) = self else { return None };
+        atom.as_ty().as_inference().copied()
+    }
 
-impl TyFoldable for Interned<EffectLabel> {
-    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
-        self.args.fold_with(folder, engine).await.map(|args| {
-            engine.intern(EffectLabel { effect_symbol_id: self.effect_symbol_id, args })
-        })
+    pub fn interned_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
+        let (label, atom) = match self {
+            Self::Label(label) => (Some(label), None),
+            Self::Atom(atom) => (None, Some(atom)),
+        };
+
+        label
+            .into_iter()
+            .flat_map(|label| label.arguments().interned_iter())
+            .chain(atom.into_iter().map(|x| &x.0))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Ty> {
+        let (label, atom) = match self {
+            Self::Label(label) => (Some(label), None),
+            Self::Atom(atom) => (None, Some(atom)),
+        };
+
+        label
+            .into_iter()
+            .flat_map(|label| label.arguments().iter())
+            .chain(atom.into_iter().map(|x| &*x.0))
     }
 }
 
-impl TyFoldable for EffectLabel {
-    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
-        self.args
-            .fold_with(folder, engine)
-            .await
-            .map(|args| Self { effect_symbol_id: self.effect_symbol_id, args })
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Matching<'x> {
+    Label(&'x EffectLabel, &'x EffectLabel),
+    Atom(&'x EffectAtom, &'x EffectAtom),
 }
 
-impl EffectLabel {
+impl Generator {
     #[must_use]
-    pub const fn new(effect_symbol_id: GlobalSymbolID, args: Args) -> Self {
-        Self { effect_symbol_id, args }
+    pub async fn has_same_shape(&self, other: &Self, engine: &TrackedEngine) -> bool {
+        match (self, other) {
+            (Self::Label(l), Self::Label(r)) => {
+                if l.effect_symbol_id() != r.effect_symbol_id()
+                    || l.arguments().len() != r.arguments().len()
+                {
+                    return false;
+                }
+
+                for (l_arg, r_arg) in
+                    l.arguments().interned_iter().zip(r.arguments().interned_iter())
+                {
+                    if Ty::corresponding_lifetimes(l_arg, r_arg, engine).await.is_none() {
+                        return false;
+                    }
+                }
+
+                true
+            }
+
+            (Self::Atom(l), Self::Atom(r)) => {
+                Ty::corresponding_lifetimes(&l.0, &r.0, engine).await.is_some()
+            }
+
+            _ => false,
+        }
     }
 
-    #[must_use]
-    pub fn contains_error(&self) -> bool { self.args.contains_error() }
-
-    /// Returns the label of the effect `effect_symbol_id` instantiated with
-    /// `substitution`.
-    pub async fn instantiated(
-        effect_symbol_id: GlobalSymbolID,
-        substitution: &Subst,
-        engine: &TrackedEngine,
-    ) -> Interned<Self> {
-        // The effect applied to its own parameters.
-        let parameters = engine.get_poly_var_map(effect_symbol_id).await;
-        let arguments = Args::new(
-            parameters.iter().map(|(parameter_id, _)| {
-                Ty::new_poly_var(GlobalPolyVarID::new(effect_symbol_id, parameter_id), engine)
-            }),
-            engine,
-        );
-        let label = engine.intern(Self::new(effect_symbol_id, arguments));
-
-        label.apply_subst_or_clone(substitution, engine).await
-    }
-
-    #[must_use]
-    pub const fn effect_symbol_id(&self) -> GlobalSymbolID { self.effect_symbol_id }
-
-    #[must_use]
-    pub const fn arguments(&self) -> &Args { &self.args }
-
-    #[must_use]
-    pub fn has_arguments(&self) -> bool { !self.args.is_empty() }
-
-    /// Returns whether the label is closed and has no place for a lifetime,
-    /// so two labels of its instance always agree.
-    #[must_use]
-    pub fn is_plain(&self) -> bool { self.args.iter().all(Ty::is_plain) }
-
-    /// Returns each argument with the variance of its position.
-    pub fn arguments_with_variance<'a>(
-        &'a self,
-        effect_variances: &'a VarianceMap,
-    ) -> impl Iterator<Item = (&'a Interned<Ty>, Variance)> {
-        self.args
-            .interned_iter()
-            .enumerate()
-            .map(move |(index, arg)| (arg, effect_variances.get_by_index(index)))
-    }
-
-    /// Returns each argument's variance within an `ambient` position, querying
-    /// the effect's variances only when they can matter.
-    pub async fn arguments_with_ambient_variance(
+    /// Each type of the generator with the variance of its position within
+    /// an `ambient` one.
+    pub async fn types_with_ambient_variance(
         &self,
         ambient: Variance,
         engine: &TrackedEngine,
     ) -> impl Iterator<Item = (&Interned<Ty>, Variance)> {
-        let effect_variances = match ambient {
-            Variance::Covariant | Variance::Contravariant => {
-                Some(engine.get_variance(self.effect_symbol_id).await)
-            }
-            Variance::Invariant | Variance::Bivariant => None,
+        let (label, atom) = match self {
+            Self::Label(label) => (Some(label), None),
+            Self::Atom(atom) => (None, Some(atom)),
         };
 
-        self.args.interned_iter().enumerate().map(move |(index, arg)| {
-            let variance = effect_variances
-                .as_ref()
-                .map_or(ambient, |variances| ambient.xform(variances.get_by_index(index)));
-            (arg, variance)
-        })
+        let arguments = match label {
+            Some(label) => Some(label.arguments_with_ambient_variance(ambient, engine).await),
+            None => None,
+        };
+
+        arguments.into_iter().flatten().chain(atom.map(|atom| (&atom.0, ambient)))
+    }
+
+    /// Relates each type of this generator to the one at its position in
+    /// `greater`, or `None` if their shapes differ.
+    pub async fn relations_to(
+        &self,
+        greater: &Self,
+        variance: Variance,
+        engine: &TrackedEngine,
+    ) -> Option<Vec<TyRelate>> {
+        if !self.has_same_shape(greater, engine).await {
+            return None;
+        }
+
+        let lessers = self.types_with_ambient_variance(variance, engine).await;
+        Some(
+            lessers
+                .zip(greater.interned_iter())
+                .map(|((lesser, variance), greater)| {
+                    TyRelate::new(lesser.clone(), greater.clone(), variance)
+                })
+                .collect(),
+        )
+    }
+}
+
+/// A term as written: a label, or a type that is an atom or a row to splice.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub enum LabelOrType {
+    Label(EffectLabel),
+    Type(Interned<Ty>),
+}
+
+impl LabelOrType {
+    #[must_use]
+    pub const fn as_label(&self) -> Option<&EffectLabel> {
+        match self {
+            Self::Label(label) => Some(label),
+            Self::Type(_) => None,
+        }
     }
 
     #[must_use]
     pub fn contains_non_lifetime_inference(&self) -> bool {
-        self.args.interned_iter().any(|arg| arg.contains_non_lifetime_inference())
-    }
-
-    #[must_use]
-    pub fn structural_match<'a>(
-        &'a self,
-        other: &'a Self,
-    ) -> Option<impl Iterator<Item = (&'a Interned<Ty>, &'a Interned<Ty>)>> {
-        (self.effect_symbol_id == other.effect_symbol_id)
-            .then(|| self.args.structural_match(&other.args))
-            .flatten()
+        match self {
+            Self::Label(label) => label.contains_non_lifetime_inference(),
+            Self::Type(ty) => ty.contains_non_lifetime_inference(),
+        }
     }
 }
 
+/// A normalized effect row, with its entries grouped into [`Family`]s.
+///
+/// PERF: This is a very elaborate representation of an effect row, which I'm
+/// pretty sure that it can be very heavy to construct and modify. If the
+/// benchmark shows that this is a bottleneck, we can consider optimizing it.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
 pub struct EffectRow {
-    labels: Interned<[Interned<EffectLabel>]>,
-    tail: Option<Interned<Ty>>,
+    families: Interned<BTreeMap<ErasedGenerator, Interned<Family>>>,
+}
+
+/// The shape of a [`Generator`]: its lifetimes erased. It keys a family.
+pub type ErasedGenerator = Refined<Generator, (LifetimeErased, MaybeConcrete)>;
+
+/// The entries of a row whose generators have one shape.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct Family {
+    /// The smallest generator among the entries (by using `Ord`)
+    representative: Generator,
+
+    /// One guard per entry.
+    guards: BTreeSet<Interned<Guard>>,
+}
+
+impl Family {
+    #[must_use]
+    pub const fn representative(&self) -> &Generator { &self.representative }
+
+    #[must_use]
+    pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> {
+        self.guards.iter().map(|guard| &**guard)
+    }
 }
 
 impl EffectRow {
-    /// Creates the row as given; [`Ty::new_effect_row`] is the constructor
-    /// that keeps rows flattened.
-    #[must_use]
-    pub(super) fn new(
-        labels: impl IntoIterator<Item = Interned<EffectLabel>>,
-        tail: Option<Interned<Ty>>,
-        engine: &TrackedEngine,
-    ) -> Self {
-        Self { labels: engine.intern_unsized(labels.into_iter().collect::<Vec<_>>()), tail }
+    /// The empty row `{}`.
+    pub(in crate::ty) fn empty(engine: &TrackedEngine) -> Self {
+        Self { families: engine.intern(BTreeMap::new()) }
     }
 
+    /// Pairs up the representatives of two rows equal up to lifetimes.
     #[must_use]
-    pub fn labels(&self) -> impl ExactSizeIterator<Item = &Interned<EffectLabel>> {
-        self.labels.iter()
-    }
-
-    #[must_use]
-    pub const fn tail(&self) -> Option<&Interned<Ty>> { self.tail.as_ref() }
-
-    /// Pairs the label arguments and tails of rows whose labels match in
-    /// order; a missing tail pairs as the empty row.
-    #[must_use]
-    pub fn equal_parts(
-        &self,
-        other: &Self,
-        engine: &TrackedEngine,
-    ) -> Option<Vec<(Interned<Ty>, Interned<Ty>)>> {
-        if self.labels.len() != other.labels.len() {
+    pub fn matchings<'x>(&'x self, other: &'x Self) -> Option<impl Iterator<Item = Matching<'x>>> {
+        if self.families.len() != other.families.len()
+            || self.families.iter().zip(other.families.iter()).any(
+                |((left_key, left), (right_key, right))| {
+                    left_key != right_key || left.guards != right.guards
+                },
+            )
+        {
             return None;
         }
 
-        let mut parts = Vec::new();
-        for (left, right) in self.labels().zip(other.labels()) {
-            parts.extend(
-                left.structural_match(right)?.map(|(left, right)| (left.clone(), right.clone())),
-            );
-        }
-
-        let empty = || Ty::new_effect_row([], None, engine);
-        if self.tail.is_some() || other.tail.is_some() {
-            parts.push((
-                self.tail.clone().unwrap_or_else(empty),
-                other.tail.clone().unwrap_or_else(empty),
-            ));
-        }
-        Some(parts)
+        Some(self.families.values().zip(other.families.values()).map(|(left, right)| {
+            match (&left.representative, &right.representative) {
+                (Generator::Label(left), Generator::Label(right)) => Matching::Label(left, right),
+                (Generator::Atom(left), Generator::Atom(right)) => Matching::Atom(left, right),
+                _ => unreachable!("families with the same key have the same kind of generator"),
+            }
+        }))
     }
 
-    /// Returns whether this row is syntactically empty; a row variable tail is
-    /// not, since it may be instantiated with an effect.
+    /// The families of the row, by their lifetime-erased generator.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.labels.is_empty() && self.tail.as_ref().is_none_or(|tail| tail.is_empty_effect_row())
+    pub fn families(&self) -> impl ExactSizeIterator<Item = (&ErasedGenerator, &Family)> {
+        self.families.iter().map(|(key, family)| (key, &**family))
+    }
+
+    /// The entries of the row as `(representative, guard)` pairs.
+    pub fn entries(&self) -> impl Iterator<Item = (&Generator, &Guard)> {
+        self.families.values().flat_map(|family| {
+            family.guards.iter().map(move |guard| (&family.representative, &**guard))
+        })
     }
 
     pub fn interned_iter(&self) -> impl Iterator<Item = &Interned<Ty>> {
-        self.labels.iter().flat_map(|x| x.args.interned_iter()).chain(self.tail.as_ref())
+        self.families.values().flat_map(|family| {
+            family.representative.interned_iter().chain(
+                family
+                    .guards
+                    .iter()
+                    .flat_map(|guard| guard.exclusions())
+                    .flat_map(|label| label.arguments().interned_iter()),
+            )
+        })
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Ty> {
-        self.labels
-            .iter()
-            .flat_map(|x| x.args.iter())
-            .chain(self.tail.as_ref().map(std::convert::AsRef::as_ref))
+        self.families.values().flat_map(|family| {
+            family.representative.iter().chain(
+                family
+                    .guards
+                    .iter()
+                    .flat_map(|guard| guard.exclusions())
+                    .flat_map(|label| label.arguments().iter()),
+            )
+        })
     }
 
     #[must_use]
@@ -225,114 +378,161 @@ impl EffectRow {
         self.interned_iter().any(|x| x.has_inference_variable(ty))
     }
 
-    /// Matches the labels of this row with those of `other` as Koka-style
-    /// scoped labels, where only labels of different effects commute.
     #[must_use]
-    pub fn match_labels<'a>(&'a self, other: &'a Self) -> MatchedLabels<'a> {
-        let mut matched = Vec::new();
-        let mut unmatched_left = Vec::new();
-        let mut unmatched_right = other.labels().collect::<Vec<_>>();
+    pub fn is_empty(&self) -> bool { self.families.is_empty() }
+}
 
-        for label in self.labels() {
-            let position = unmatched_right
-                .iter()
-                .position(|candidate| candidate.effect_symbol_id() == label.effect_symbol_id());
-
-            match position {
-                Some(position) => matched.push((label, unmatched_right.remove(position))),
-                None => unmatched_left.push(label),
-            }
+impl Generator {
+    #[must_use]
+    pub const fn as_label(&self) -> Option<&EffectLabel> {
+        match self {
+            Self::Label(label) => Some(label),
+            Self::Atom(_) => None,
         }
+    }
 
-        MatchedLabels { matched, unmatched_left, unmatched_right }
+    #[must_use]
+    pub const fn as_atom(&self) -> Option<&EffectAtom> {
+        match self {
+            Self::Label(_) => None,
+            Self::Atom(atom) => Some(atom),
+        }
+    }
+
+    #[must_use]
+    pub fn into_label_or_type(self) -> LabelOrType {
+        match self {
+            Self::Label(label) => LabelOrType::Label(label),
+            Self::Atom(atom) => LabelOrType::Type(atom.0),
+        }
     }
 }
 
-/// The labels of two effect rows matched as scoped labels; see
-/// [`EffectRow::match_labels`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedLabels<'a> {
-    matched: Vec<(&'a Interned<EffectLabel>, &'a Interned<EffectLabel>)>,
-    unmatched_left: Vec<&'a Interned<EffectLabel>>,
-    unmatched_right: Vec<&'a Interned<EffectLabel>>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum AtomState {
+    Flexible,
+    Rigid,
+    Stuck,
 }
 
-impl<'a> MatchedLabels<'a> {
-    /// Returns each label of the left row with the label of the right row it
-    /// matches, in the left row's order.
+/// One entry of a row. Owned parts let cover build entries that aren't in a
+/// row.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntryView<'a> {
+    generator: Cow<'a, Generator>,
+    guard: Cow<'a, Guard>,
+}
+
+impl EntryView<'_> {
     #[must_use]
-    pub fn matched(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (&'a Interned<EffectLabel>, &'a Interned<EffectLabel>)> + '_
-    {
-        self.matched.iter().copied()
+    pub fn contains_error(&self) -> bool {
+        self.generator().iter().any(Ty::contains_error)
+            || self.guard.exclusions().any(|x| x.contains_error())
     }
 
-    /// Returns the labels of the left row that match no label of the right.
     #[must_use]
-    pub fn unmatched_left(&self) -> impl ExactSizeIterator<Item = &'a Interned<EffectLabel>> + '_ {
-        self.unmatched_left.iter().copied()
+    pub fn exclusions(&self) -> impl IntoIterator<Item = &ErasedLabel> { self.guard.exclusions() }
+
+    #[must_use]
+    pub fn generator(&self) -> &Generator { &self.generator }
+
+    #[must_use]
+    pub fn has_exclusion_in_guard(&self, label: &ErasedLabel) -> bool { self.guard.contains(label) }
+
+    pub fn add_exclusion_without_deciding(&mut self, label: ErasedLabel) {
+        self.guard.to_mut().insert(label);
     }
 
-    /// Returns the labels of the right row that match no label of the left.
     #[must_use]
-    pub fn unmatched_right(&self) -> impl ExactSizeIterator<Item = &'a Interned<EffectLabel>> + '_ {
-        self.unmatched_right.iter().copied()
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.generator.interned_iter().any(|x| x.contains_non_lifetime_inference())
+            || self
+                .guard
+                .exclusions()
+                .any(|x| x.arguments().interned_iter().any(|y| y.contains_non_lifetime_inference()))
     }
 
-    /// Returns whether every label of either row matches one of the other.
     #[must_use]
-    pub const fn is_exact(&self) -> bool {
-        self.unmatched_left.is_empty() && self.unmatched_right.is_empty()
+    pub fn into_owned_entry_view(self) -> EntryView<'static> {
+        EntryView {
+            generator: Cow::Owned(self.generator.into_owned()),
+            guard: Cow::Owned(self.guard.into_owned()),
+        }
     }
+
+    #[must_use]
+    pub fn into_guard(self) -> Guard { self.guard.into_owned() }
+
+    /// This entry as a term of [`EffectRow::new_effect_row`].
+    #[must_use]
+    pub fn into_term(self) -> (LabelOrType, Guard) {
+        (self.generator.into_owned().into_label_or_type(), self.guard.into_owned())
+    }
+}
+
+enum LoneAtomOrEffectRow<'a> {
+    LoneAtom(Generator),
+    EffectRow(&'a EffectRow),
 }
 
 impl EffectRow {
-    /// Folds the labels before the tail, flattening a tail that became a row;
-    /// see [`Ty::super_fold_with`].
-    pub(crate) async fn fold_with(
-        &self,
-        folder: &mut impl TyFolder,
-        engine: &TrackedEngine,
-    ) -> Option<Interned<Ty>> {
-        let new_labels = self.labels.fold_with(folder, engine).await;
-        let new_tail = match &self.tail {
-            Some(tail) => tail.fold_with(folder, engine).await,
-            None => None,
-        };
-
-        self.rebuild(new_labels, new_tail, engine)
+    pub fn view(&self) -> impl Iterator<Item = EntryView<'_>> + Clone {
+        self.families.values().flat_map(|fam| {
+            fam.guards.iter().map(move |guard| EntryView {
+                generator: Cow::Borrowed(&fam.representative),
+                guard: Cow::Borrowed(guard),
+            })
+        })
     }
 
-    /// Rebuilds the row with whichever parts changed, or returns `None` when
-    /// neither did.
-    fn rebuild(
-        &self,
-        new_labels: Option<Interned<[Interned<EffectLabel>]>>,
-        new_tail: Option<Interned<Ty>>,
-        engine: &TrackedEngine,
-    ) -> Option<Interned<Ty>> {
-        if new_labels.is_none() && new_tail.is_none() {
-            return None;
-        }
+    /// The entries of the row `ty`, which may be a lone atom.
+    pub fn view_of(ty: &Interned<Ty>) -> impl Iterator<Item = EntryView<'_>> + Clone {
+        let (row, atom) = Self::row_or_atom(ty);
 
-        let labels = new_labels.unwrap_or_else(|| self.labels.clone());
-        let tail = new_tail.or_else(|| self.tail.clone());
-        Some(Ty::new_effect_row(labels.iter().cloned(), tail, engine))
+        row.into_iter().flat_map(Self::view).chain(
+            atom.map(|atom| EntryView {
+                generator: Cow::Owned(atom),
+                guard: Cow::Owned(Guard::new()),
+            }),
+        )
     }
 
-    /// Returns the row with a fresh row variable as its tail if it is closed.
-    pub(super) fn open_closed_row(
-        &self,
-        infer_gen: &mut impl GenInfer,
-        engine: &TrackedEngine,
-    ) -> Option<Interned<Ty>> {
-        // A flattened row's tail is never a row, so an open row stays open.
-        if self.tail.is_some() {
-            return None;
-        }
+    /// The generators of the row `ty`, one per family; `ty` may be a lone
+    /// atom.
+    pub fn generators_of(ty: &Interned<Ty>) -> impl Iterator<Item = Cow<'_, Generator>> + Clone {
+        let (row, atom) = Self::row_or_atom(ty);
 
-        let new_tail = engine.intern(Ty::Inference(infer_gen.gen_effect_row_infer()));
-        Some(Ty::new_effect_row(self.labels.iter().cloned(), Some(new_tail), engine))
+        row.into_iter()
+            .flat_map(|row| {
+                row.families.values().map(|family| Cow::Borrowed(&family.representative))
+            })
+            .chain(atom.map(Cow::Owned))
+    }
+
+    fn row_or_atom(ty: &Interned<Ty>) -> (Option<&Self>, Option<Generator>) {
+        match &**ty {
+            Ty::EffectRow(row) => (Some(row), None),
+            Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => {
+                (None, Some(Generator::Atom(EffectAtom(ty.clone()))))
+            }
+            Ty::SelfInstance(_) | Ty::Lifetime(_) => {
+                panic!("must be an effect row or an atom, found {ty:?}")
+            }
+        }
+    }
+
+    fn lone_atom_or_row(ty: &Interned<Ty>) -> LoneAtomOrEffectRow<'_> {
+        match &**ty {
+            Ty::EffectRow(row) => LoneAtomOrEffectRow::EffectRow(row),
+            Ty::PolyVar(_) | Ty::Inference(_) | Ty::Application(_) => {
+                LoneAtomOrEffectRow::LoneAtom(Generator::Atom(EffectAtom(ty.clone())))
+            }
+            Ty::SelfInstance(_) | Ty::Lifetime(_) => {
+                panic!("must be an effect row or an atom, found {ty:?}")
+            }
+        }
     }
 }
+
+#[cfg(test)]
+mod test;

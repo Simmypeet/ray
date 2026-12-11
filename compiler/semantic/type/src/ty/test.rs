@@ -74,7 +74,7 @@ async fn no_op_drop_instance_recurses_through_tuple_and_closure_dictionaries() {
             [],
             [],
             Ty::new_unit(&engine),
-            Ty::new_effect_row([], None, &engine),
+            Ty::new_empty_effect_row(&engine),
             captures,
             &engine,
         );
@@ -113,7 +113,7 @@ async fn no_op_drop_instance_includes_empty_tuples_and_captureless_closures() {
         [],
         [],
         unit.clone(),
-        Ty::new_effect_row([], None, &engine),
+        Ty::new_empty_effect_row(&engine),
         unit,
         &engine,
     );
@@ -186,7 +186,7 @@ async fn closure_substitution_preserves_unused_owner_arguments_separately_from_s
     let int_ty = Ty::new_primitive(Primitive::Integer(Integer::Int32), &engine);
     let bool_ty = Ty::new_primitive(Primitive::Bool, &engine);
     let float_ty = Ty::new_primitive(Primitive::Float32, &engine);
-    let effect = Ty::new_effect_row([], None, &engine);
+    let effect = Ty::new_empty_effect_row(&engine);
     let captures = Ty::new_unit(&engine);
     let ty = Ty::new_closure(
         Closure::new(owner, closure_id, 2),
@@ -245,7 +245,7 @@ async fn closure_identity_distinguishes_owners_and_local_closures() {
             [],
             [],
             Ty::new_unit(&engine),
-            Ty::new_effect_row([], None, &engine),
+            Ty::new_empty_effect_row(&engine),
             Ty::new_unit(&engine),
             &engine,
         )
@@ -272,7 +272,7 @@ async fn recursive_iter_yields_root_and_descendants_in_breadth_first_order() {
     let pointer_ty = Ty::new_pointer(int_ty.clone(), Mutability::Immutable, &engine);
     let tuple_ty =
         Ty::new_tuple(engine.intern_unsized([bool_ty.clone(), float_ty.clone()]), &engine);
-    let effect_row = Ty::new_effect_row([], None, &engine);
+    let effect_row = Ty::new_empty_effect_row(&engine);
     let root = Ty::new_tuple(
         engine.intern_unsized([
             pointer_ty.clone(),

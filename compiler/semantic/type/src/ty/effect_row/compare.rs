@@ -104,30 +104,7 @@ async fn compare_loop(
                 pairs.extend(args);
             }
 
-            // Rows whose labels all match, argument by argument, and whose
-            // tails are equal modulo lifetimes.
-            (Ty::EffectRow(left_row), Ty::EffectRow(right_row)) => {
-                let labels = left_row.match_labels(right_row);
-                if !labels.is_exact() {
-                    return Comparison::Apart;
-                }
-
-                for (left_label, right_label) in labels.matched() {
-                    let Some(arguments) = left_label.structural_match(right_label) else {
-                        return Comparison::Apart;
-                    };
-
-                    pairs.extend(arguments);
-                }
-
-                match (left_row.tail(), right_row.tail()) {
-                    (None, None) => {}
-                    (Some(left), Some(right)) => pairs.push((left, right)),
-                    (None, Some(_)) | (Some(_), None) => return Comparison::Apart,
-                }
-            }
-
-            (Ty::EffectRow2(_), Ty::EffectRow2(_)) => {
+            (Ty::EffectRow(_), Ty::EffectRow(_)) => {
                 // must either `Same` or `Blocked`
                 if Ty::corresponding_lifetimes(l, r, engine).await.is_some() {
                     continue;
@@ -150,7 +127,7 @@ async fn compare_loop(
 impl EffectLabel {
     #[must_use]
     pub async fn compare(&self, other: &Self, engine: &TrackedEngine) -> Comparison {
-        if self.effect_symbol_id != other.effect_symbol_id {
+        if self.effect_symbol_id() != other.effect_symbol_id() {
             return Comparison::Apart;
         }
 

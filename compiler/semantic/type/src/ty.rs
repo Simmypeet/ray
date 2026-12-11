@@ -1,14 +1,9 @@
 use qbice::{Decode, Encode, Identifiable, StableHash};
-use rayc_qbice::TrackedEngine;
-use rayc_target::uses_effect_row_2;
 
 use crate::{
     poly_var::GlobalPolyVarID,
     ty::{
-        application::Application,
-        effect_row::{EffectRow, EffectRow2},
-        inference::Inference,
-        lifetime::Lifetime,
+        application::Application, effect_row::EffectRow, inference::Inference, lifetime::Lifetime,
     },
     variance::Variance,
 };
@@ -142,20 +137,13 @@ pub enum TyKind {
     EffectRow,
     Instance,
     Lifetime,
-    EffectRow2,
 }
 
 impl TyKind {
-    /// The kind of every effect row: `EffectRow2` once `use_effect_row_2` is
-    /// set.
-    pub async fn of_effect_rows(engine: &TrackedEngine) -> Self {
-        if engine.uses_effect_row_2().await { Self::EffectRow2 } else { Self::EffectRow }
-    }
-
     #[must_use]
     pub const fn is_effect_row(self) -> bool {
         match self {
-            Self::EffectRow | Self::EffectRow2 => true,
+            Self::EffectRow => true,
             Self::Star | Self::Instance | Self::Lifetime => false,
         }
     }
@@ -164,7 +152,7 @@ impl TyKind {
     pub const fn kind_name_with_article(&self) -> &'static str {
         match self {
             Self::Star => "a value type",
-            Self::EffectRow | Self::EffectRow2 => "an effect row",
+            Self::EffectRow => "an effect row",
             Self::Instance => "an instance",
             Self::Lifetime => "a lifetime",
         }
@@ -174,7 +162,7 @@ impl TyKind {
     pub const fn kind_name_without_article(&self) -> &'static str {
         match self {
             Self::Star => "value type",
-            Self::EffectRow | Self::EffectRow2 => "effect row",
+            Self::EffectRow => "effect row",
             Self::Instance => "instance",
             Self::Lifetime => "lifetime",
         }
@@ -184,7 +172,7 @@ impl TyKind {
     pub const fn poly_var_kind_name(&self) -> &'static str {
         match self {
             Self::Star => "type parameter",
-            Self::EffectRow | Self::EffectRow2 => "effect parameter",
+            Self::EffectRow => "effect parameter",
             Self::Instance => "instance parameter",
             Self::Lifetime => "lifetime parameter",
         }
@@ -226,7 +214,6 @@ pub enum Ty {
     /// The enclosing trait’s rigid self dictionary; see [`SelfInstance`].
     SelfInstance(SelfInstance),
     EffectRow(EffectRow),
-    EffectRow2(EffectRow2),
     /// A lifetime that is not a lifetime parameter; see [`Lifetime`].
     Lifetime(Lifetime),
 }

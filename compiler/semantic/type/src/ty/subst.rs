@@ -14,8 +14,7 @@ impl Ty {
 
             Self::Lifetime(Lifetime::Static | Lifetime::Erased | Lifetime::Region(_))
             | Self::Application(_)
-            | Self::EffectRow(_)
-            | Self::EffectRow2(_) => None,
+            | Self::EffectRow(_) => None,
         }
     }
 }

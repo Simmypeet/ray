@@ -12,12 +12,9 @@ use crate::{
     ty::{
         Ty,
         effect_row::{
-            EffectLabel, EffectRow2, Generator,
-            effect_row2::{
-                Family, Guard, LabelOrType,
-                normalize::key_of,
-                test::{atom, fixture, int32, int32_ref, label, poly, row},
-            },
+            EffectLabel, EffectRow, Family, Generator, Guard, LabelOrType,
+            normalize::key_of,
+            test::{atom, fixture, int32, int32_ref, label, poly, row},
         },
         lifetime::Lifetime,
     },
@@ -53,7 +50,7 @@ async fn is_covered_by(
     greater: &Interned<Ty>,
     engine: &TrackedEngine,
 ) -> bool {
-    EffectRow2::is_covered_by(lesser, greater, engine).await
+    EffectRow::is_covered_by(lesser, greater, engine).await
 }
 
 /// How `greater` covers the single entry of `wanted`.
@@ -62,7 +59,7 @@ async fn coverage<'g>(
     greater: &'g Interned<Ty>,
     engine: &TrackedEngine,
 ) -> Coverage<'g> {
-    let [wanted] = EffectRow2::view_of(wanted).collect::<Vec<_>>().try_into().unwrap();
+    let [wanted] = EffectRow::view_of(wanted).collect::<Vec<_>>().try_into().unwrap();
     wanted.is_covered_by(greater, engine).await
 }
 
@@ -103,7 +100,7 @@ async fn raw(
         built.insert(key, engine.intern(family));
     }
 
-    engine.intern(Ty::EffectRow2(EffectRow2 { families: engine.intern(built) }))
+    engine.intern(Ty::EffectRow(EffectRow { families: engine.intern(built) }))
 }
 
 // input: {} <= r
@@ -196,7 +193,7 @@ async fn two_spellings_of_one_row_cover_each_other() {
     let right =
         sum([closed(e.clone(), &engine).await, minus(r, [e], &engine).await], &engine).await;
 
-    assert!(EffectRow2::covers_each_other(&left, &right, &engine).await);
+    assert!(EffectRow::covers_each_other(&left, &right, &engine).await);
 }
 
 // input: r <= (r - Yield[int32]) + ({Yield[int32]} - Yield[a])

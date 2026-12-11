@@ -13,7 +13,7 @@ use crate::{
         application::{Application, Constant, View as ApplicationView},
         args::Args,
         effect_row,
-        effect_row::{EffectRow, EffectRow2, Guard, LabelOrType},
+        effect_row::{EffectRow, Guard, LabelOrType},
         lifetime::Lifetime,
     },
 };
@@ -459,67 +459,27 @@ impl Ty {
         engine.intern(Self::PolyVar(id))
     }
 
-    /// Creates the effect row `labels + tail`, flattened so that its tail is
-    /// never another effect row and a row of only a tail is that tail.
-    #[must_use]
-    pub fn new_effect_row(
-        labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
-        tail: Option<Interned<Self>>,
-        engine: &TrackedEngine,
-    ) -> Interned<Self> {
-        let mut labels = labels.into_iter().collect::<Vec<_>>();
-
-        // A row tail contributes its labels and its own tail, which is never a
-        // row since that row was flattened when it was constructed.
-        let tail = match tail.as_deref() {
-            Some(Self::EffectRow(tail_row)) => {
-                labels.extend(tail_row.labels().cloned());
-                tail_row.tail().cloned()
-            }
-            Some(_) | None => tail,
-        };
-
-        match (labels.is_empty(), tail) {
-            (true, Some(tail)) => tail,
-            (_, tail) => engine.intern(Self::EffectRow(EffectRow::new(labels, tail, engine))),
-        }
-    }
-
-    /// Creates the effect row `labels + tail` in the representation in use.
+    /// Creates the effect row `labels + tail`.
     pub async fn new_row(
         labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
         tail: Option<Interned<Self>>,
         engine: &TrackedEngine,
     ) -> Interned<Self> {
-        let kind = TyKind::of_effect_rows(engine).await;
-        Self::new_row_of_kind(kind, labels, tail, engine).await
+        let labels =
+            labels.into_iter().map(|label| (LabelOrType::Label((*label).clone()), Guard::new()));
+        let tail = tail.map(|tail| (LabelOrType::Type(tail), Guard::new()));
+        EffectRow::new_effect_row(labels.chain(tail), engine).await
+    }
+
+    /// Creates the empty effect row `{}`.
+    #[must_use]
+    pub fn new_empty_effect_row(engine: &TrackedEngine) -> Interned<Self> {
+        engine.intern(Self::EffectRow(EffectRow::empty(engine)))
     }
 
     #[must_use]
     pub fn new_never(engine: &TrackedEngine) -> Interned<Self> {
         engine
             .intern(Self::Application(Application::new(Constant::Never, engine.intern_unsized([]))))
-    }
-
-    /// Creates the effect row `labels + tail` of `kind`, either row kind.
-    pub async fn new_row_of_kind(
-        kind: TyKind,
-        labels: impl IntoIterator<Item = Interned<effect_row::EffectLabel>>,
-        tail: Option<Interned<Self>>,
-        engine: &TrackedEngine,
-    ) -> Interned<Self> {
-        match kind {
-            TyKind::EffectRow => Self::new_effect_row(labels, tail, engine),
-            TyKind::EffectRow2 => {
-                let labels = labels
-                    .into_iter()
-                    .map(|label| (LabelOrType::Label((*label).clone()), Guard::new()));
-                let tail = tail.map(|tail| (LabelOrType::Type(tail), Guard::new()));
-                EffectRow2::new_effect_row(labels.chain(tail), engine).await
-            }
-            TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
-                panic!("{kind:?} is not an effect row kind")
-            }
-        }
     }
 }

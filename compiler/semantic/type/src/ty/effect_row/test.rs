@@ -6,7 +6,7 @@ use rayc_qbice::{Engine, InMemoryFactory, PrecomputedExecutor, TrackedEngine};
 use rayc_symbol::{GlobalSymbolID, SymbolID};
 use rayc_target::TargetID;
 
-use super::{EffectAtom, EffectRow2, Generator, Guard, LabelOrType};
+use super::{EffectAtom, EffectRow, Generator, Guard, LabelOrType};
 use crate::{
     poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     refined::Refined,
@@ -51,8 +51,8 @@ pub(super) async fn fixture() -> (TrackedEngine, Fixture) {
     let mut poly_vars = PolyVarMap::new();
     let a = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("a"), span)).id();
     let b = poly_vars.insert(PolyVar::new_type(engine.intern_unsized("b"), span)).id();
-    let r = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("r"), span)).id();
-    let s = poly_vars.insert(PolyVar::new_effect2(engine.intern_unsized("s"), span)).id();
+    let r = poly_vars.insert(PolyVar::new_effect(engine.intern_unsized("r"), span)).id();
+    let s = poly_vars.insert(PolyVar::new_effect(engine.intern_unsized("s"), span)).id();
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         crate::poly_var::Key { symbol_id: owner },
         engine.intern(poly_vars),
@@ -101,7 +101,7 @@ pub(super) async fn row(
     terms: impl IntoIterator<Item = (LabelOrType, Vec<EffectLabel>)>,
     engine: &TrackedEngine,
 ) -> Interned<Ty> {
-    EffectRow2::new_effect_row(erased(terms, engine).await, engine).await
+    EffectRow::new_effect_row(erased(terms, engine).await, engine).await
 }
 
 /// Terms with their exclusions' lifetimes erased.
@@ -140,7 +140,7 @@ pub(super) fn normalized(
 /// The entries of a constructed row as `(generator, exclusions)` pairs,
 /// independent of the row's internal order.
 pub(super) fn entries_of(ty: &Interned<Ty>) -> Vec<(Generator, Vec<EffectLabel>)> {
-    let Ty::EffectRow2(row) = &**ty else {
+    let Ty::EffectRow(row) = &**ty else {
         panic!("expected an effect row, found {ty:?}");
     };
     normalized(row.entries().map(|(generator, labels)| {

@@ -11,10 +11,7 @@ use crate::{
     refined::LifetimeErasable,
     ty::{
         Ty,
-        effect_row::{
-            Comparison, EffectRow2, ErasedLabel, Generator, Guard,
-            effect_row2::{EntryView, Family},
-        },
+        effect_row::{Comparison, EffectRow, EntryView, ErasedLabel, Family, Generator, Guard},
     },
 };
 
@@ -28,7 +25,7 @@ pub enum Coverage<'g> {
     NotCovered,
 }
 
-impl EffectRow2 {
+impl EffectRow {
     /// Whether `greater` has every label `lesser` may have, under any
     /// substitution.
     pub async fn is_covered_by(
@@ -82,7 +79,7 @@ impl EntryView<'_> {
         seen: &FxHashSet<ErasedLabel>,
         engine: &TrackedEngine,
     ) -> Coverage<'g> {
-        match EffectRow2::lone_atom_or_row(greater) {
+        match EffectRow::lone_atom_or_row(greater) {
             LoneAtomOrEffectRow::LoneAtom(gt_atom) => {
                 match gt_atom.compare(&self.generator, engine).await {
                     Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
@@ -92,11 +89,11 @@ impl EntryView<'_> {
                 }
             }
 
-            LoneAtomOrEffectRow::EffectRow(effect_row2) => {
+            LoneAtomOrEffectRow::EffectRow(row) => {
                 let key = self.generator.erase_lifetime(engine).await;
 
                 // iterate through each family and find a candidate
-                for (family_key, family) in effect_row2.families() {
+                for (family_key, family) in row.families() {
                     match key.compare(family_key, engine).await {
                         Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
                             continue;
@@ -188,7 +185,7 @@ impl EntryView<'_> {
         }
 
         // by siblings next
-        match EffectRow2::lone_atom_or_row(greater) {
+        match EffectRow::lone_atom_or_row(greater) {
             LoneAtomOrEffectRow::LoneAtom(generator) => {
                 match generator.compare(&self.generator, engine).await {
                     Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
@@ -198,10 +195,10 @@ impl EntryView<'_> {
                 }
             }
 
-            LoneAtomOrEffectRow::EffectRow(effect_row2) => {
+            LoneAtomOrEffectRow::EffectRow(row) => {
                 let key = self.generator.erase_lifetime(engine).await;
 
-                for (family_key, family) in effect_row2.families() {
+                for (family_key, family) in row.families() {
                     match key.compare(family_key, engine).await {
                         Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
                             continue;

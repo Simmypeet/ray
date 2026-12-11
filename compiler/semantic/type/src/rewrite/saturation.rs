@@ -110,7 +110,7 @@ impl SaturatedEqualities {
                 continue;
             }
 
-            if let Some(parts) = Ty::equal_parts(&left, &right, engine) {
+            if let Some(parts) = Ty::equal_parts(&left, &right) {
                 pending.extend(parts.into_iter().map(|(left, right)| ConditionalRule {
                     equality: AssociatedTypeEquality::new(left, right),
                     conditional: conditional.clone(),

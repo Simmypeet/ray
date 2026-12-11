@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map};
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
-use super::{EffectAtom, EffectRow2, ErasedGenerator, Family, Generator, Guard, LabelOrType};
+use super::{EffectAtom, EffectRow, ErasedGenerator, Family, Generator, Guard, LabelOrType};
 use crate::{
     refined::LifetimeErasable,
     ty::{
@@ -51,7 +51,7 @@ impl Draft {
     }
 
     async fn normalize(&mut self, engine: &TrackedEngine) {
-        self.guards = EffectRow2::join(EffectRow2::prune(&self.guards), engine).await;
+        self.guards = EffectRow::join(EffectRow::prune(&self.guards), engine).await;
     }
 
     /// Drops the exclusions in `unguarded` from every guard.
@@ -117,7 +117,7 @@ impl Slot {
         }
     }
 }
-impl EffectRow2 {
+impl EffectRow {
     /// A smart constructor.
     pub async fn new_effect_row(
         terms: impl IntoIterator<Item = (LabelOrType, Guard)>,
@@ -177,7 +177,7 @@ impl EffectRow2 {
             }
 
             LabelOrType::Type(ty) => match &*ty {
-                Ty::EffectRow2(row) => {
+                Ty::EffectRow(row) => {
                     for family in row.families.values() {
                         for guard in &family.guards {
                             // decided against the outer term, not this family
@@ -248,7 +248,7 @@ impl EffectRow2 {
         }
 
         let families = slots.into_iter().map(|(key, slot)| (key, slot.freeze(engine))).collect();
-        engine.intern(Ty::EffectRow2(Self { families: engine.intern(families) }))
+        engine.intern(Ty::EffectRow(Self { families: engine.intern(families) }))
     }
 
     /// Adds the entry `(generator - decided - exclusions)` to its family.

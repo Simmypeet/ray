@@ -13,7 +13,7 @@ use crate::{
     ty::{
         InferenceConstraint, Mutability, Ty, TyKind, application,
         application::View as ApplicationView,
-        effect_row::{EffectRow2, Generator},
+        effect_row::{EffectRow, Generator},
         lifetime::Lifetime,
     },
 };
@@ -83,18 +83,6 @@ impl Ty {
                     }
                 }
                 Self::EffectRow(row) => {
-                    for label in row.labels() {
-                        Self::collect_symbol_display_context(
-                            engine,
-                            label.effect_symbol_id(),
-                            poly_var_maps,
-                            symbol_names,
-                        )
-                        .await;
-                    }
-                }
-
-                Self::EffectRow2(row) => {
                     let labels = row.entries().flat_map(|(generator, guard)| {
                         generator
                             .as_label()
@@ -362,7 +350,7 @@ impl TyDisplay<'_> {
     }
 
     /// Writes the unguarded labels, then the other entries, all joined by `+`.
-    fn fmt_effect_row2(&self, row: &EffectRow2, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_effect_row(&self, row: &EffectRow, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (labels, others): (Vec<_>, Vec<_>) = row
             .entries()
             .partition(|(generator, guard)| guard.is_empty() && generator.as_label().is_some());
@@ -499,29 +487,7 @@ impl TyDisplay<'_> {
                 write!(f, "{}", poly_var_map.name_of(poly_var.id()))
             }
 
-            Ty::EffectRow(row) => {
-                if row.labels().len() == 0 && row.tail().is_none() {
-                    return f.write_str("{}");
-                }
-
-                for (index, label) in row.labels().enumerate() {
-                    if index > 0 {
-                        f.write_str(" + ")?;
-                    }
-                    self.fmt_symbol_application(label.effect_symbol_id(), label.arguments(), f)?;
-                }
-
-                if let Some(tail) = row.tail() {
-                    if row.labels().len() > 0 {
-                        f.write_str(" + ")?;
-                    }
-                    self.fmt_ty(tail, f)?;
-                }
-
-                Ok(())
-            }
-
-            Ty::EffectRow2(row) => self.fmt_effect_row2(row, f),
+            Ty::EffectRow(row) => self.fmt_effect_row(row, f),
         }
     }
 }
