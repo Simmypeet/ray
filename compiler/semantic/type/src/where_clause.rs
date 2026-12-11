@@ -329,13 +329,13 @@ impl WhereClause {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
 #[value(Interned<WhereClause>)]
-#[extend(by_val, name = get_where_clause)]
+#[extend(by_val, name = get_where_clause_with_implied_bounds)]
 pub struct Key {
     pub symbol_id: GlobalSymbolID,
 }
 
 /// Retrieves only the written predicates of a symbol, the implied bounds are
-/// not included; prefer [`get_where_clause`] for most purposes.
+/// not included; prefer [`get_where_clause_with_implied_bounds`].
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
@@ -400,8 +400,8 @@ pub struct GivensKey {
     pub symbol_id: GlobalSymbolID,
 }
 
-/// Retrieves all the [`get_where_clause`] including those of its parents.
-/// Mostly, you want [`get_givens`] instead.
+/// Retrieves all the [`get_where_clause_with_implied_bounds`] including those
+/// of its parents. Mostly, you want [`get_givens`] instead.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]

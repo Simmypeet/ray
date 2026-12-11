@@ -1,0 +1,63 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
+ 2 │
+ 3 │ eff Cell['a, T]:
+ 4 │     def swap(value: &'a T) -> &'a T
+ 5 │
+ 6 │
+ 7 │ def stated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Cell['a, int32]):
+   │                                                                         ^^^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆   ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/where_clause_agreement/main.ray:7:73
+   ┆   │
+   ┆ 7 │ def stated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Cell['a, int32]):
+   ┆   ╰╴                                                                        ━━━━━━━━━━━━━━━━━━━
+   ┆
+ 8 │     pass
+ 9 │
+10 │
+11 │ def passesParameter['b](callback: def() \ Cell['b, int32], value: &'b int32):
+12 │     # OK: the where clause makes `'a` equal `'b`.
+13 │     stated(callback, value)
+14 │
+15 │
+16 │ def passesLocal['b](callback: def() \ Cell['b, int32]):
+17 │     let value = 1
+18 │     # ERROR: the where clause makes `'a` equal `'b`, which `value` doesn't
+19 │     # live for.
+20 │     stated(callback, value.&)
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
+ 2 │
+ 3 │ eff Cell['a, T]:
+ 4 │     def swap(value: &'a T) -> &'a T
+ 5 │
+ 6 │
+ 7 │ def stated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Cell['a, int32]):
+ 8 │     pass
+ 9 │
+10 │
+11 │ def passesParameter['b](callback: def() \ Cell['b, int32], value: &'b int32):
+12 │     # OK: the where clause makes `'a` equal `'b`.
+13 │     stated(callback, value)
+14 │
+15 │
+16 │ def passesLocal['b](callback: def() \ Cell['b, int32]):
+17 │     let value = 1
+18 │     # ERROR: the where clause makes `'a` equal `'b`, which `value` doesn't
+19 │     # live for.
+20 │     stated(callback, value.&)
+   │                      ^^^^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/where_clause_agreement/main.ray:20:22
+   ┆    │
+   ┆ 17 │     let value = 1
+   ┆    │         ───── this variable goes out of scope while it is still borrowed
+   ┆    ‡
+   ┆ 20 │     stated(callback, value.&)
+   ┆    ╰╴                     ━━━━━━━ borrowed value does not live long enough
+   ┆

@@ -7,7 +7,7 @@ use rayc_type::{
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{Ty, args::Args},
-    where_clause::get_where_clause,
+    where_clause::get_where_clause_with_implied_bounds,
 };
 
 mod built_in;
@@ -319,7 +319,7 @@ impl Solver {
 
         // Instantiate this candidate's predicates only after every ordinary and
         // given parameter has a selected argument.
-        let where_clause = self.engine().get_where_clause(instance_id).await;
+        let where_clause = self.engine().get_where_clause_with_implied_bounds(instance_id).await;
         let mut instantiated = Vec::new();
         for predicate in where_clause.predicates() {
             instantiated.push(InstanceResolutionObligation::new(

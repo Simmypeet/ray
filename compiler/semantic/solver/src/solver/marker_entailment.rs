@@ -21,7 +21,7 @@ use rayc_type::{
     poly_var::build_subst_from_args,
     subst::Substitutable,
     ty::{Mutability, Ty, application::View as ApplicationView},
-    where_clause::{MarkerPredicate, PredicateKind, get_where_clause},
+    where_clause::{MarkerPredicate, PredicateKind, get_declared_where_clause},
 };
 
 use crate::{
@@ -343,12 +343,9 @@ impl Solver {
                 self.evaluate_marker_premise(step, predicate, answer).await;
             }
 
-            // TODO: we'll have to properly investigate this.
-            // Sometimes, these predicates are specified because
-            // it has to conform to a where-clause requirement
-            // when naming the marker head.
-            PredicateKind::Outlives(_) | PredicateKind::Agreement(_) => {}
-            PredicateKind::AssociatedTypeEquality(_) => answer.fail(Leaf::Unexplained),
+            PredicateKind::AssociatedTypeEquality(_)
+            | PredicateKind::Outlives(_)
+            | PredicateKind::Agreement(_) => {}
         }
     }
 
@@ -372,7 +369,9 @@ impl Solver {
                 return Some(MarkerRule::Negative(symbol_id));
             }
 
-            let clause = engine.get_where_clause(symbol_id).await;
+            // we use "declared" where-clause to faithfully only uses marker
+            // predicates that user really written.
+            let clause = engine.get_declared_where_clause(symbol_id).await;
             let mut premises = Vec::new();
             for predicate in clause.predicates() {
                 premises.push(predicate.kind().apply_subst_or_clone(&subst, self.engine()).await);

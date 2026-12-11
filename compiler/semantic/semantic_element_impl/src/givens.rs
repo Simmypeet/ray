@@ -21,7 +21,7 @@ use rayc_type::{
     rewrite::SaturatedEqualities,
     where_clause::{
         AmbientKey, AssociatedTypeEquality, Givens, GivensKey, OutlivesPredicate, PredicateKind,
-        get_where_clause,
+        get_where_clause_with_implied_bounds,
     },
 };
 
@@ -43,7 +43,7 @@ async fn ambient_predicates_executor(
         if engine.get_symbol_kind(scope_id).await.has_where_clause() {
             predicates.extend(
                 engine
-                    .get_where_clause(scope_id)
+                    .get_where_clause_with_implied_bounds(scope_id)
                     .await
                     .predicates()
                     .map(|predicate| predicate.kind().clone()),
@@ -133,7 +133,7 @@ impl Build for SaturatedGivensKey {
         let mut conflicts = Vec::new();
         let mut required_relations = Vec::new();
 
-        for predicate in engine.get_where_clause(symbol_id).await.predicates() {
+        for predicate in engine.get_where_clause_with_implied_bounds(symbol_id).await.predicates() {
             let Some(equality) = predicate.kind().as_equality() else { continue };
             let span = predicate.span();
             let (conflicted, required) = equalities.add(equality.clone(), engine).await;
@@ -241,7 +241,9 @@ impl Build for GivensKey {
                 continue;
             }
 
-            for predicate in engine.get_where_clause(scope_id).await.predicates() {
+            for predicate in
+                engine.get_where_clause_with_implied_bounds(scope_id).await.predicates()
+            {
                 if predicate.kind().is_equality() {
                     continue;
                 }

@@ -1,5 +1,3 @@
-//! Computes Drop recipes before any concrete nominal dictionary is selected.
-
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Query, StableHash, executor, program::Registration, storage::intern::Interned,
@@ -32,18 +30,11 @@ use rayc_type::{
         Ty,
         application::{AdtView, View as ApplicationView},
     },
-    where_clause::get_where_clause,
+    where_clause::get_where_clause_with_implied_bounds,
 };
 
 const MAX_REQUIREMENT_PASSES: usize = 64;
 
-/// The plan of one struct or enum in the map of its target, or `None` if the
-/// map has none for it.
-///
-/// The map of a target recomputes on an edit to any struct, enum or `Drop`
-/// instance of the target. The engine then reruns every projection of it, so
-/// that only the readers of a plan that changed recompute. A projection must
-/// not panic, even for a symbol that the edit removed.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
@@ -64,9 +55,6 @@ async fn drop_plan_projection_executor(
 static DROP_PLAN_PROJECTION_EXECUTOR: Registration<Config> =
     Registration::new::<DropPlanProjection, DropPlanProjectionExecutor>();
 
-/// The public per-nominal query is only a lookup into the defining target's
-/// completed map. Foreign nominal fields can therefore request their own
-/// target's result without reentering the current target's fixed point.
 #[executor(config = Config)]
 async fn nominal_drop_plan_executor(
     &NominalDropPlan { symbol_id }: &NominalDropPlan,
@@ -79,8 +67,6 @@ async fn nominal_drop_plan_executor(
 static NOMINAL_DROP_PLAN_EXECUTOR: Registration<Config> =
     Registration::new::<NominalDropPlan, NominalDropPlanExecutor>();
 
-/// A firewall: its readers are the projections of each plan, which rerun when
-/// it changes, so that a reader of a plan recomputes only when its plan does.
 #[executor(config = Config, style = qbice::ExecutionStyle::Firewall)]
 async fn target_drop_plans_executor(
     &TargetDropPlans { target_id }: &TargetDropPlans,
@@ -89,9 +75,6 @@ async fn target_drop_plans_executor(
     let mut plans = FxHashMap::default();
     let mut adt_ids = Vec::new();
 
-    // Reserve a plan slot for every local struct and enum before inspecting
-    // any fields or payloads. These empty generated plans are the starting
-    // approximation.
     for &id in engine.get_all_adt_ids(target_id).await.iter() {
         let body = match engine.get_symbol_kind(target_id.make_global(id)).await {
             SymbolKind::Enum => GeneratedDropBody::Enum(Vec::new()),
@@ -105,15 +88,10 @@ async fn target_drop_plans_executor(
             engine.intern(DropPlan::Generated(GeneratedDropPlan::new(Vec::new(), body))),
         );
     }
-    // In-place updates expose earlier results to later constructors. Fix the
-    // traversal order so requirement positions do not depend on hash iteration.
     adt_ids.sort_unstable();
 
     let explicit = explicit_drop_instances(engine, target_id).await;
 
-    // An explicit implementation replaces generation. Multiple or unsupported
-    // implementations become plan errors, so field derivation cannot pick one
-    // by accident.
     for (&id, instances) in &explicit {
         if !plans.contains_key(&id) {
             continue;
@@ -135,24 +113,12 @@ async fn target_drop_plans_executor(
         plans.insert(id, engine.intern(plan));
     }
 
-    // A linear struct or enum never gets a Drop plan, not even from an
-    // explicit instance (which is rejected where the instance is declared).
-    // Fields and payloads of a linear type then fail generation for their
-    // enclosing types.
     for &id in &adt_ids {
         if engine.is_linear_type(target_id.make_global(id)).await {
             plans.insert(id, engine.intern(DropPlan::Linear));
         }
     }
 
-    // Update each plan after building its replacement. Later constructors in
-    // the sweep can use that new result; earlier ones see it on the next sweep.
-    // The current entry stays in the map during construction so references to
-    // the same nominal constructor can still inspect its old requirements.
-    // Requirements only grow, and field recipes are rebuilt until an entire
-    // sweep makes no changes. The map remains private until the query returns.
-    // A chain can need one pass per nominal constructor. Keep additional fuel
-    // for requirements that propagate through several constructors per cycle.
     let pass_limit =
         adt_ids.len().saturating_mul(MAX_REQUIREMENT_PASSES).max(MAX_REQUIREMENT_PASSES);
 
@@ -197,9 +163,6 @@ async fn target_drop_plans_executor(
 static TARGET_DROP_PLANS_EXECUTOR: Registration<Config> =
     Registration::new::<TargetDropPlans, TargetDropPlansExecutor>();
 
-/// Groups the source-written Drop instances of `target_id` by the struct or
-/// enum in their head. The same-target rule is checked when resolving the
-/// instance head.
 async fn explicit_drop_instances(
     engine: &TrackedEngine,
     target_id: TargetID,
@@ -225,9 +188,6 @@ async fn explicit_drop_instances(
     explicit
 }
 
-/// Restricts an explicit Drop declaration to the first milestone's simple
-/// form. This lets a generated outer plan instantiate its head by matching
-/// each nominal type argument to exactly one instance type variable.
 async fn valid_explicit(
     engine: &TrackedEngine,
     instance_id: GlobalSymbolID,
@@ -307,12 +267,10 @@ async fn valid_explicit(
         return false;
     }
 
-    // The nominal declaration must already guarantee every predicate added
-    // by the explicit instance. This check guarantee there's no extraneous
-    // predicates introduced by this drop instance; TODO: broader predicate
-    // entailment belongs to a later milestone.
-    let original = engine.get_where_clause(nominal_id).await;
-    let implementation = engine.get_where_clause(instance_id).await;
+    // check that there's no extraneous predicat!
+    // TODO: The more "correct" check will be implemented later :-P
+    let original = engine.get_where_clause_with_implied_bounds(nominal_id).await;
+    let implementation = engine.get_where_clause_with_implied_bounds(instance_id).await;
     for predicate in implementation.predicates() {
         let renamed = predicate.kind().apply_subst_or_clone(&rename, engine).await;
         if !original.predicates().any(|nominal_predicate| nominal_predicate.kind() == &renamed) {
@@ -322,9 +280,6 @@ async fn valid_explicit(
     true
 }
 
-/// Rechecks every field or payload using the latest available plans.
-/// Retaining old requirements keeps their `External` indices stable across
-/// passes.
 async fn build_generated(
     engine: &TrackedEngine,
     nominal_id: GlobalSymbolID,
@@ -495,10 +450,6 @@ impl Evaluator<'_> {
 
         match plan {
             Some(DropPlan::Generated(generated)) => {
-                // Substitute the actual type arguments while borrowing the
-                // nested plan. The resulting types outlive that borrow, letting
-                // recursive resolution use `&mut self` without cloning the
-                // nested plan's recipes.
                 let subst = adt.create_subst(self.engine).await;
 
                 let mut external = Vec::with_capacity(generated.requirements().len());
@@ -518,8 +469,6 @@ impl Evaluator<'_> {
     }
 
     fn external(&mut self, ty: Interned<Ty>) -> DictionaryExpr {
-        // Reuse an existing parameter for repeated requirements such as two
-        // fields of type `t`; only new leaf requirements extend the plan.
         let index =
             self.requirements.iter().position(|requirement| requirement == &ty).unwrap_or_else(
                 || {
@@ -556,10 +505,6 @@ impl Evaluator<'_> {
             subst.insert(*id, actual.clone());
         }
 
-        // Build arguments in the declaration's parameter order. A `given`
-        // parameter recursively asks for its required Drop dictionary. A
-        // recursive nominal reference applies its generated plan using the
-        // current plan's external requirements.
         let params = self.engine.get_poly_var_map(instance_id).await;
         let mut arguments = Vec::with_capacity(params.len());
         for (id, parameter) in params.iter() {

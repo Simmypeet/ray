@@ -1,0 +1,20 @@
+# EFFECT_ROW2: intended, `~` exists only in the new effect system
+
+eff Cell['a, T]:
+    def swap(value: &'a T) -> &'a T
+
+
+def stated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Cell['a, int32]):
+    pass
+
+
+def passesParameter['b](callback: def() \ Cell['b, int32], value: &'b int32):
+    # OK: the where clause makes `'a` equal `'b`.
+    stated(callback, value)
+
+
+def passesLocal['b](callback: def() \ Cell['b, int32]):
+    let value = 1
+    # ERROR: the where clause makes `'a` equal `'b`, which `value` doesn't
+    # live for.
+    stated(callback, value.&)

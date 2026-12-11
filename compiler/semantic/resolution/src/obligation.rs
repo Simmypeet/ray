@@ -11,7 +11,8 @@ use rayc_type::{
     subst::{Subst, Substitutable},
     ty::Ty,
     where_clause::{
-        AgreementPredicate, MarkerPredicate, OutlivesPredicate, PredicateKind, get_where_clause,
+        AgreementPredicate, MarkerPredicate, OutlivesPredicate, PredicateKind,
+        get_where_clause_with_implied_bounds,
     },
 };
 
@@ -84,15 +85,12 @@ impl WfCheck {
         Self { symbol_id, subst, span }
     }
 
-    /// Returns the symbol whose where clause is checked.
     #[must_use]
     pub const fn symbol_id(&self) -> GlobalSymbolID { self.symbol_id }
 
-    /// Returns the span of the path that resolved to the symbol.
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
 
-    /// Instantiates a predicate of the checked symbol at this site.
     pub async fn instantiate(
         &self,
         predicate: &PredicateKind,
@@ -101,13 +99,8 @@ impl WfCheck {
         predicate.apply_subst_or_clone(&self.subst, engine).await
     }
 
-    /// Queries and instantiates the predicates after semantic construction has
-    /// completed.
-    ///
-    /// These are every predicate of the where clause, so a struct also
-    /// requires its inferred bounds.
     pub async fn predicate_obligations(&self, engine: &TrackedEngine) -> Vec<PredicateObligation> {
-        let where_clause = engine.get_where_clause(self.symbol_id).await;
+        let where_clause = engine.get_where_clause_with_implied_bounds(self.symbol_id).await;
         let mut obligations = Vec::new();
         for predicate in where_clause.predicates() {
             let kind = self.instantiate(predicate.kind(), engine).await;
@@ -116,10 +109,8 @@ impl WfCheck {
         obligations
     }
 
-    /// Queries and instantiates only the implied predicates of the checked
-    /// symbol, which hold wherever its path is well-formed.
     pub async fn implied_predicates(&self, engine: &TrackedEngine) -> Vec<PredicateKind> {
-        let where_clause = engine.get_where_clause(self.symbol_id).await;
+        let where_clause = engine.get_where_clause_with_implied_bounds(self.symbol_id).await;
         let mut implied = Vec::new();
         for predicate in where_clause.predicates().filter(|predicate| !predicate.is_declared()) {
             implied.push(self.instantiate(predicate.kind(), engine).await);

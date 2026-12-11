@@ -25,7 +25,7 @@ use rayc_type::{
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{Ty, TyKind, application::View as ApplicationView, effect_row::EffectRow2},
-    where_clause::get_where_clause,
+    where_clause::get_where_clause_with_implied_bounds,
 };
 
 use super::diagnostic::{Compatibility, Diagnostic, Mismatch};
@@ -61,8 +61,8 @@ async fn check_where_clause(
         return false;
     }
 
-    let trait_clause = engine.get_where_clause(trait_member_id).await;
-    let instance_clause = engine.get_where_clause(instance_member_id).await;
+    let trait_clause = engine.get_where_clause_with_implied_bounds(trait_member_id).await;
+    let instance_clause = engine.get_where_clause_with_implied_bounds(instance_member_id).await;
     let mut substed_trait_predicates = Vec::new();
     for predicate in trait_clause.declared() {
         substed_trait_predicates.push(
