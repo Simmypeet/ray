@@ -52,8 +52,6 @@ pub enum Diagnostic {
     MissingTraitTypeDeclaration(MissingTraitTypeDeclaration),
     ExpectedValueType(ExpectedValueType),
     UnsupportedCallableType(UnsupportedCallableType),
-    RequiresNewEffectSystem(RequiresNewEffectSystem),
-    OpaqueEffectRowNotLast(OpaqueEffectRowNotLast),
     TooManyGivenArguments(TooManyGivenArguments),
     TraitRefCheck(TraitRefCheck),
     PathSegmentNotFound(PathSegmentNotFound),
@@ -850,65 +848,6 @@ impl Explain for UnsupportedCallableType {
             .message(
                 "callable syntax is only supported as a complete parameter type on ordinary \
                  definitions",
-            )
-            .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
-            .build()
-    }
-}
-
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    StableHash,
-    Encode,
-    Decode,
-    Identifiable,
-    Codable,
-)]
-pub struct RequiresNewEffectSystem {
-    span: RelativeSpan,
-}
-
-impl Explain for RequiresNewEffectSystem {
-    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
-        Explanation::builder()
-            .message("`-` and `~` on effect rows requires the new effect system")
-            .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
-            .build()
-    }
-}
-
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    StableHash,
-    Encode,
-    Decode,
-    Identifiable,
-    Codable,
-)]
-pub struct OpaqueEffectRowNotLast {
-    span: RelativeSpan,
-}
-
-impl Explain for OpaqueEffectRowNotLast {
-    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
-        Explanation::builder()
-            .message(
-                "only the last term of an effect row can be an opaque row without the new effect \
-                 system",
             )
             .primary_highlight(Highlight::new(engine.to_absolute_span(&self.span).await, None))
             .build()

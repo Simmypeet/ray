@@ -80,16 +80,6 @@ impl Resolver<'_> {
         self.handler.receive(Diagnostic::ExpectedValueType(crate::ExpectedValueType::new(span)));
     }
 
-    pub fn report_requires_new_effect_system(&mut self, span: RelativeSpan) {
-        self.handler
-            .receive(Diagnostic::RequiresNewEffectSystem(crate::RequiresNewEffectSystem { span }));
-    }
-
-    pub(crate) fn report_opaque_effect_row_not_last(&mut self, span: RelativeSpan) {
-        self.handler
-            .receive(Diagnostic::OpaqueEffectRowNotLast(crate::OpaqueEffectRowNotLast { span }));
-    }
-
     pub fn report_unsupported_callable_type(&mut self, span: RelativeSpan) {
         self.handler
             .receive(Diagnostic::UnsupportedCallableType(crate::UnsupportedCallableType { span }));

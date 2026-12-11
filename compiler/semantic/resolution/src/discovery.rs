@@ -317,8 +317,7 @@ impl Discovery<'_> {
     async fn discover_effect_row_term(&mut self, term: &EffectRowTerm) {
         match term {
             EffectRowTerm::Path(path) => {
-                let kind = TyKind::of_effect_rows(self.engine).await;
-                self.discover_path(path, kind).await;
+                self.discover_path(path, TyKind::EffectRow).await;
             }
             EffectRowTerm::Empty(_) => {}
             EffectRowTerm::Parenthesized(parenthesized) => {
@@ -376,7 +375,6 @@ impl Discovery<'_> {
         match expected {
             TyKind::Star => Some(PolyVar::new_type(name.clone(), identifier.span())),
             TyKind::EffectRow => Some(PolyVar::new_effect(name.clone(), identifier.span())),
-            TyKind::EffectRow2 => Some(PolyVar::new_effect2(name.clone(), identifier.span())),
             TyKind::Instance | TyKind::Lifetime => None,
         }
     }

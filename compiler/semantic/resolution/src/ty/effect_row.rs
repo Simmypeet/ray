@@ -14,7 +14,7 @@ use rayc_type::{
     refined::LifetimeErasable,
     ty::{
         Ty, TyKind,
-        effect_row::{EffectLabel, EffectRow2, Guard, LabelOrType},
+        effect_row::{EffectLabel, EffectRow, Guard, LabelOrType},
     },
     where_clause::AgreementPredicate,
 };
@@ -31,17 +31,14 @@ pub(super) enum RowPath {
 /// A term of a row as written, with the labels it excludes.
 #[derive(Clone)]
 struct RowTerm {
-    span: RelativeSpan,
     path: RowPath,
     exclusions: Guard,
 }
 
 impl RowTerm {
-    const fn new(span: RelativeSpan, path: RowPath) -> Self {
-        Self { span, path, exclusions: Guard::new() }
-    }
+    const fn new(path: RowPath) -> Self { Self { path, exclusions: Guard::new() } }
 
-    /// This term with its exclusions, as `EffectRow2::new_effect_row` takes it.
+    /// This term with its exclusions, as `EffectRow::new_effect_row` takes it.
     fn into_term(self) -> (LabelOrType, Guard) {
         let term = match self.path {
             RowPath::Label(label) => LabelOrType::Label((*label).clone()),
@@ -59,27 +56,21 @@ struct Join {
 }
 
 impl RowPath {
-    /// The row of `kind` this path stands for on its own.
-    pub(super) async fn into_row(self, kind: TyKind, engine: &TrackedEngine) -> Interned<Ty> {
-        match (self, kind) {
-            (Self::Row(ty), _) => ty,
-            (Self::Label(label), TyKind::EffectRow2) => {
-                EffectRow2::new_effect_row(
+    pub(super) async fn into_row(self, engine: &TrackedEngine) -> Interned<Ty> {
+        match self {
+            Self::Row(ty) => ty,
+            Self::Label(label) => {
+                EffectRow::new_effect_row(
                     [(LabelOrType::Label((*label).clone()), Guard::new())],
                     engine,
                 )
                 .await
-            }
-            (Self::Label(label), TyKind::EffectRow) => Ty::new_effect_row([label], None, engine),
-            (Self::Label(_), TyKind::Star | TyKind::Instance | TyKind::Lifetime) => {
-                unreachable!("{kind:?} is not an effect row kind")
             }
         }
     }
 }
 
 impl Environment<'_> {
-    /// The row of `terms[index]` alone, built once.
     async fn term_row(
         &self,
         terms: &[RowTerm],
@@ -91,71 +82,53 @@ impl Environment<'_> {
         }
 
         let term = terms[index].clone().into_term();
-        let row = EffectRow2::new_effect_row([term], self.engine()).await;
+        let row = EffectRow::new_effect_row([term], self.engine()).await;
         rows[index] = Some(row.clone());
         row
     }
 }
 
 impl Resolver<'_> {
-    /// Resolves effect-row syntax relative to this resolver's site.
     #[must_use]
     pub async fn resolve_effect_row(
         &mut self,
         env: &Environment<'_>,
         syntax: &EffectRowSyntax,
     ) -> Interned<Ty> {
-        let kind = TyKind::of_effect_rows(env.engine()).await;
-
         // an incomplete row already has a parser diagnostic
         if syntax.term().is_none() {
-            return env.new_error_type(kind);
+            return env.new_error_type(TyKind::EffectRow);
         }
 
         let mut terms = Vec::new();
         let mut joins = Vec::new();
-        self.collect_row_terms(env, syntax, kind, &mut terms, &mut joins).await;
+        self.collect_row_terms(env, syntax, &mut terms, &mut joins).await;
 
-        match kind {
-            TyKind::EffectRow2 => {
-                self.require_agreements(env, &terms, joins).await;
-                let terms = terms.into_iter().map(RowTerm::into_term);
-                EffectRow2::new_effect_row(terms, env.engine()).await
-            }
-            TyKind::EffectRow => self.new_legacy_effect_row(env, terms),
-            TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
-                unreachable!("{kind:?} is not an effect row kind")
-            }
-        }
+        self.require_agreements(env, &terms, joins).await;
+        let terms = terms.into_iter().map(RowTerm::into_term);
+        EffectRow::new_effect_row(terms, env.engine()).await
     }
 
-    /// Appends the terms of `syntax`, read left to right at one precedence:
-    /// `+` appends, and `- L` guards every term before it with `L`.
     async fn collect_row_terms(
         &mut self,
         env: &Environment<'_>,
         syntax: &EffectRowSyntax,
-        kind: TyKind,
         terms: &mut Vec<RowTerm>,
         joins: &mut Vec<Join>,
     ) {
         let start = terms.len();
-        self.collect_row_term(env, syntax.term(), syntax.span(), kind, terms, joins).await;
+        self.collect_row_term(env, syntax.term(), terms, joins).await;
 
         for operation in syntax.operations() {
             match operation {
                 EffectRowOperation::Union(union) => {
                     let middle = terms.len();
-                    self.collect_row_term(env, union.term(), union.span(), kind, terms, joins)
-                        .await;
+                    self.collect_row_term(env, union.term(), terms, joins).await;
                     joins.push(Join {
                         span: union.plus().map_or_else(|| union.span(), |plus| plus.span()),
                         left: start..middle,
                         right: middle..terms.len(),
                     });
-                }
-                EffectRowOperation::Exclusion(exclusion) if kind == TyKind::EffectRow => {
-                    self.report_requires_new_effect_system(exclusion.span());
                 }
                 EffectRowOperation::Exclusion(exclusion) => {
                     let Some(path) = exclusion.label() else { continue };
@@ -173,32 +146,28 @@ impl Resolver<'_> {
         &mut self,
         env: &Environment<'_>,
         term: Option<EffectRowTerm>,
-        span: RelativeSpan,
-        kind: TyKind,
         terms: &mut Vec<RowTerm>,
         joins: &mut Vec<Join>,
     ) {
         match term {
             Some(EffectRowTerm::Path(path)) => {
-                let resolved = self.resolve_row_path(env, &path, kind).await;
-                terms.push(RowTerm::new(path.span(), resolved));
+                let resolved = self.resolve_row_path(env, &path, TyKind::EffectRow).await;
+                terms.push(RowTerm::new(resolved));
             }
             Some(EffectRowTerm::Parenthesized(parenthesized)) => {
                 if let Some(row) = parenthesized.effect_row() {
-                    Box::pin(self.collect_row_terms(env, &row, kind, terms, joins)).await;
+                    Box::pin(self.collect_row_terms(env, &row, terms, joins)).await;
                 } else {
-                    let error = RowPath::Row(env.new_error_type(kind));
-                    terms.push(RowTerm::new(parenthesized.span(), error));
+                    let error = RowPath::Row(env.new_error_type(TyKind::EffectRow));
+                    terms.push(RowTerm::new(error));
                 }
             }
             Some(EffectRowTerm::Empty(_)) => {}
             // an incomplete term already has a parser diagnostic
-            None => terms.push(RowTerm::new(span, RowPath::Row(env.new_error_type(kind)))),
+            None => terms.push(RowTerm::new(RowPath::Row(env.new_error_type(TyKind::EffectRow)))),
         }
     }
 
-    /// Requires the agreement of each pair of entries a `+` joins that may
-    /// disagree, once every term has its final guard.
     async fn require_agreements(
         &mut self,
         env: &Environment<'_>,
@@ -227,34 +196,6 @@ impl Resolver<'_> {
         }
     }
 
-    /// Builds a row of the old effect system, where only the last term may be
-    /// opaque.
-    fn new_legacy_effect_row(
-        &mut self,
-        env: &Environment<'_>,
-        terms: Vec<RowTerm>,
-    ) -> Interned<Ty> {
-        let last = terms.len().checked_sub(1);
-        let mut labels = Vec::new();
-        let mut tail = None;
-
-        for (index, term) in terms.into_iter().enumerate() {
-            match term.path {
-                RowPath::Label(label) => labels.push(label),
-                RowPath::Row(ty) if Some(index) == last => tail = Some(ty),
-                RowPath::Row(ty) => {
-                    if !ty.is_error() {
-                        self.report_opaque_effect_row_not_last(term.span);
-                    }
-                }
-            }
-        }
-
-        Ty::new_effect_row(labels, tail, env.engine())
-    }
-
-    /// Resolves the label `path` names; a path that names no effect is
-    /// reported.
     async fn resolve_effect_label(
         &mut self,
         env: &Environment<'_>,
@@ -264,8 +205,6 @@ impl Resolver<'_> {
         Some(env.new_effect_label(resolution.symbol_id(), resolution.args().clone()))
     }
 
-    /// Resolves a path in a row's term position, where an effect stands for
-    /// its own label.
     pub(super) async fn resolve_row_path(
         &mut self,
         env: &Environment<'_>,

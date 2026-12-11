@@ -33,9 +33,4 @@ pub trait GenInferWithSpan: Send + Sync {
         impl_self_ty: Interned<Ty>,
         span: RelativeSpan,
     );
-
-    /// Generates an unconstrained effect-row inference at the supplied span.
-    fn gen_effect_row_infer(&mut self, span: RelativeSpan) -> Interned<Ty> {
-        self.gen_infer(TyKind::EffectRow, InferenceConstraint::Any, span)
-    }
 }

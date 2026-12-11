@@ -53,7 +53,7 @@ impl Resolver<'_> {
             && let TypeSyntax::Path(path) = syntax
         {
             let row_path = Box::pin(self.resolve_row_path(env, path, expected_kind)).await;
-            return row_path.into_row(expected_kind, env.engine()).await;
+            return row_path.into_row(env.engine()).await;
         }
 
         let ty = Box::pin(self.synthesize_type_term(env, syntax, expected_kind)).await;
