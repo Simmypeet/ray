@@ -1,0 +1,65 @@
+# EFFECT_ROW2: intended, `+` on opaque rows and `~` exist only in the new effect system
+eff Tick[t]:
+    def tick() -> ()
+
+eff Log:
+    def log(value: int32) -> ()
+
+
+def joinsRows[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) -> () where (e ~ f):
+    pass
+
+
+# OK: the closures' rows are known once inferred, and their labels differ.
+def callDistinct[t]():
+    joinsRows(() -> Tick[t].tick(), () -> Log.log(1))
+
+
+# ERROR: nothing states that `Tick[t]` and `Tick[u]` agree.
+def callUnstated[t, u]():
+    joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+
+
+# OK: the where clause states it.
+def callStated[t, u]() where (Tick[t] ~ Tick[u]):
+    joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+
+
+trait Joins[e: Effect, f: Effect]:
+    def join() -> ()
+
+
+inst Joined[e: Effect, f: Effect] for Joins[e, f] where (e ~ f):
+    def join() -> ():
+        pass
+
+
+def needsJoin[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) given (Joins[e, f]) -> ():
+    pass
+
+
+# OK: the instance's where clause holds once the rows are inferred.
+def instanceDistinct[t]():
+    needsJoin(() -> Tick[t].tick(), () -> Log.log(1))
+
+
+# ERROR: the instance requires `Tick[t] ~ Tick[u]`, which nothing states.
+def instanceUnstated[t, u]():
+    needsJoin(() -> Tick[t].tick(), () -> Tick[u].tick())
+
+
+struct Tagged[r: Effect]:
+    value: int32
+
+
+def annotated[t, u]():
+    let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+
+
+# OK: labels of one shape agree.
+def annotatedSame[t]():
+    let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
+
+
+def main() -> ():
+    return ()

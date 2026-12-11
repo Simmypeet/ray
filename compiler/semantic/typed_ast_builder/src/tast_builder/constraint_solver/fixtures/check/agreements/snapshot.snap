@@ -1,0 +1,184 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # EFFECT_ROW2: intended, `+` on opaque rows and `~` exist only in the new effect system
+ 2 │ eff Tick[t]:
+ 3 │     def tick() -> ()
+ 4 │
+ 5 │ eff Log:
+ 6 │     def log(value: int32) -> ()
+ 7 │
+ 8 │
+ 9 │ def joinsRows[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) -> () where (e ~ f):
+   │                                                                                          ^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆   ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:9:90
+   ┆   │
+   ┆ 9 │ def joinsRows[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) -> () where (e ~ f):
+   ┆   ╰╴                                                                                         ━━━━━
+   ┆
+10 │     pass
+11 │
+12 │
+13 │ # OK: the closures' rows are known once inferred, and their labels differ.
+14 │ def callDistinct[t]():
+15 │     joinsRows(() -> Tick[t].tick(), () -> Log.log(1))
+16 │
+17 │
+18 │ # ERROR: nothing states that `Tick[t]` and `Tick[u]` agree.
+19 │ def callUnstated[t, u]():
+20 │     joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+21 │
+22 │
+23 │ # OK: the where clause states it.
+24 │ def callStated[t, u]() where (Tick[t] ~ Tick[u]):
+   │                               ^^^^^^^^^^^^^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:24:31
+   ┆    │
+   ┆ 24 │ def callStated[t, u]() where (Tick[t] ~ Tick[u]):
+   ┆    ╰╴                              ━━━━━━━━━━━━━━━━━
+   ┆
+25 │     joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+26 │
+27 │
+28 │ trait Joins[e: Effect, f: Effect]:
+29 │     def join() -> ()
+30 │
+31 │
+32 │ inst Joined[e: Effect, f: Effect] for Joins[e, f] where (e ~ f):
+   │                                                          ^^^^^
+   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:32:58
+   ┆    │
+   ┆ 32 │ inst Joined[e: Effect, f: Effect] for Joins[e, f] where (e ~ f):
+   ┆    ╰╴                                                         ━━━━━
+   ┆
+33 │     def join() -> ():
+34 │         pass
+35 │
+36 │
+37 │ def needsJoin[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) given (Joins[e, f]) -> ():
+38 │     pass
+39 │
+40 │
+41 │ # OK: the instance's where clause holds once the rows are inferred.
+42 │ def instanceDistinct[t]():
+43 │     needsJoin(() -> Tick[t].tick(), () -> Log.log(1))
+44 │
+45 │
+46 │ # ERROR: the instance requires `Tick[t] ~ Tick[u]`, which nothing states.
+47 │ def instanceUnstated[t, u]():
+48 │     needsJoin(() -> Tick[t].tick(), () -> Tick[u].tick())
+49 │
+50 │
+51 │ struct Tagged[r: Effect]:
+52 │     value: int32
+53 │
+54 │
+55 │ # ERROR: the annotation joins `Tick[t]` and `Tick[u]`, which nothing states
+56 │ # agree.
+57 │ def annotated[t, u]():
+58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+59 │
+60 │
+61 │ # OK: labels of one shape agree.
+62 │ def annotatedSame[t]():
+63 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
+64 │
+65 │
+66 │ def main() -> ():
+67 │     return ()
+
+══════ EFFECT_ROW2_INTENDED ══════
+ 1 │ # EFFECT_ROW2: intended, `+` on opaque rows and `~` exist only in the new effect system
+ 2 │ eff Tick[t]:
+ 3 │     def tick() -> ()
+ 4 │
+ 5 │ eff Log:
+ 6 │     def log(value: int32) -> ()
+ 7 │
+ 8 │
+ 9 │ def joinsRows[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) -> () where (e ~ f):
+10 │     pass
+11 │
+12 │
+13 │ # OK: the closures' rows are known once inferred, and their labels differ.
+14 │ def callDistinct[t]():
+15 │     joinsRows(() -> Tick[t].tick(), () -> Log.log(1))
+16 │
+17 │
+18 │ # ERROR: nothing states that `Tick[t]` and `Tick[u]` agree.
+19 │ def callUnstated[t, u]():
+20 │     joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+   │     ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.joinsRows` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:20:5
+   ┆    │
+   ┆ 20 │     joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+   ┆    ╰╴    ━━━━━━━━━ `Tick[t]` must agree with `Tick[u]`
+   ┆
+21 │
+22 │
+23 │ # OK: the where clause states it.
+24 │ def callStated[t, u]() where (Tick[t] ~ Tick[u]):
+25 │     joinsRows(() -> Tick[t].tick(), () -> Tick[u].tick())
+26 │
+27 │
+28 │ trait Joins[e: Effect, f: Effect]:
+29 │     def join() -> ()
+30 │
+31 │
+32 │ inst Joined[e: Effect, f: Effect] for Joins[e, f] where (e ~ f):
+33 │     def join() -> ():
+34 │         pass
+35 │
+36 │
+37 │ def needsJoin[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) given (Joins[e, f]) -> ():
+38 │     pass
+39 │
+40 │
+41 │ # OK: the instance's where clause holds once the rows are inferred.
+42 │ def instanceDistinct[t]():
+43 │     needsJoin(() -> Tick[t].tick(), () -> Log.log(1))
+44 │
+45 │
+46 │ # ERROR: the instance requires `Tick[t] ~ Tick[u]`, which nothing states.
+47 │ def instanceUnstated[t, u]():
+48 │     needsJoin(() -> Tick[t].tick(), () -> Tick[u].tick())
+   │     ^^^^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Joined` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:48:5
+   ┆    │
+   ┆ 48 │     needsJoin(() -> Tick[t].tick(), () -> Tick[u].tick())
+   ┆    ╰╴    ━━━━━━━━━ `Tick[t]` must agree with `Tick[u]`
+   ┆
+49 │
+50 │
+51 │ struct Tagged[r: Effect]:
+52 │     value: int32
+53 │
+54 │
+55 │ # ERROR: the annotation joins `Tick[t]` and `Tick[u]`, which nothing states
+56 │ # agree.
+57 │ def annotated[t, u]():
+58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+   │                                ^
+   ┆ [error][resolution::effect_rows_may_not_agree]: the effect rows `Tick[t]` and `Tick[u]` may not agree
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/agreements/main.ray:58:32
+   ┆    │
+   ┆ 58 │     let tagged: Tagged[Tick[t] + Tick[u]] = Tagged{value=1}
+   ┆    │                                ━ joining them requires `Tick[t] ~ Tick[u]`
+   ┆    │
+   ┆    ╰ help: consider adding `where (Tick[t] ~ Tick[u])`
+   ┆
+59 │
+60 │
+61 │ # OK: labels of one shape agree.
+62 │ def annotatedSame[t]():
+63 │     let tagged: Tagged[Tick[t] + Tick[t]] = Tagged{value=1}
+64 │
+65 │
+66 │ def main() -> ():
+67 │     return ()
