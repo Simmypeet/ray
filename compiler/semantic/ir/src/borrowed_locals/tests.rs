@@ -45,6 +45,7 @@ impl FunctionBuilder {
             scope_id,
             self.ty.clone(),
             test_span(),
+            None,
         ))
     }
 

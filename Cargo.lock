@@ -2063,6 +2063,7 @@ dependencies = [
  "rayc_source_file",
  "rayc_symbol",
  "rayc_type",
+ "rayc_typed_ast",
  "tokio",
 ]
 

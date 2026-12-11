@@ -31,8 +31,8 @@ impl ConstraintCollector<'_> {
         // - `typeof(value) <: r`;
         // - the dictionary of the `handle` implements `Coroutine[c]`;
         // - `Coroutine[c].Return <: ty`;
-        // - `Coroutine[c].Effect = {handled labels | forwarded effect}`, with
-        //   the arguments of the labels related invariantly. (legacy EffectRow)
+        // - `Coroutine[c].Effect = {handled labels | forwarded effect}`, with the
+        //   arguments of the labels related invariantly. (legacy EffectRow)
         // - the forwarded effect is performed in the effect of this function.
         let (resume_ty, coroutine_ty) = self.continuation_arguments(handle);
 

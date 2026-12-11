@@ -9,6 +9,7 @@ use rayc_type::{
     signature::get_effect_row,
     ty::{Ty, application::ClosureID},
 };
+use rayc_typed_ast::typed_variable::ExplicitTypeAnnotation;
 
 use super::{IRContext, IRFunction, IRFunctionID};
 use crate::{
@@ -412,8 +413,15 @@ impl IRFunctionMap {
         scope_id: ScopeID,
         ty: Interned<Ty>,
         span: RelativeSpan,
+        explicit_type_annotation: Option<ExplicitTypeAnnotation>,
     ) -> IRVariableID {
-        self.get_function_mut(function_id).create_variable_in_scope(scope_id, ty, span, false)
+        self.get_function_mut(function_id).create_variable_in_scope(
+            scope_id,
+            ty,
+            span,
+            explicit_type_annotation,
+            false,
+        )
     }
 
     /// Creates a temporary in `scope_id`: a variable which gives a place to a
@@ -426,7 +434,7 @@ impl IRFunctionMap {
         ty: Interned<Ty>,
         span: RelativeSpan,
     ) -> IRVariableID {
-        self.get_function_mut(function_id).create_variable_in_scope(scope_id, ty, span, true)
+        self.get_function_mut(function_id).create_variable_in_scope(scope_id, ty, span, None, true)
     }
 
     pub fn push_expression(

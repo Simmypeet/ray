@@ -4,6 +4,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
+use rayc_typed_ast::typed_variable::ExplicitTypeAnnotation;
 
 use crate::{
     address::{Address, Local},
@@ -238,9 +239,16 @@ impl IRFunction {
         scope_id: ScopeID,
         ty: Interned<Ty>,
         span: RelativeSpan,
+        explicit_type_annotation: Option<ExplicitTypeAnnotation>,
         is_temporary: bool,
     ) -> IRVariableID {
-        let variable_id = self.variable_map.insert_variable(ty, span, scope_id, is_temporary);
+        let variable_id = self.variable_map.insert_variable(
+            ty,
+            span,
+            explicit_type_annotation,
+            scope_id,
+            is_temporary,
+        );
         self.scope_map.register_variable(scope_id, variable_id);
         variable_id
     }

@@ -778,25 +778,27 @@ async fn rigid_projections_differing_in_lifetimes_relate_them_invariantly() {
     );
 }
 
-// input: ?'l = '?0
+// input: ?'l = '?0, then ?'l <: '?0
 // premise: ?'l is a lifetime inference variable
-// output: no substitution; ?'l: '?0 and '?0: ?'l
+// output: the invariant relation binds ?'l := '?0; the covariant one only
+//         derives ?'l: '?0
 #[tokio::test]
-async fn lifetime_inference_is_never_bound() {
+async fn lifetime_inference_is_bound_only_invariantly() {
     let engine = rayc_qbice::create_minimal_engine().await;
     let mut solver = Solver::without_givens(engine.clone()).await;
-    let var_ty = engine.intern(Ty::Inference(solver.new_inference(TyKind::Lifetime)));
+    let var = solver.new_inference(TyKind::Lifetime);
+    let var_ty = engine.intern(Ty::Inference(var));
     let a = region(0, &engine);
 
-    let step = entail(&mut solver, &TyRelate::new_invariant(var_ty.clone(), a.clone())).await;
+    let invariant = entail(&mut solver, &TyRelate::new_invariant(var_ty.clone(), a.clone())).await;
+    let covariant =
+        entail(&mut solver, &TyRelate::new(var_ty.clone(), a.clone(), Variance::Covariant)).await;
 
     assert_eq!(
-        step,
-        Ok((
-            Step::Derived(Vec::new()),
-            constraints([outlives_of(&var_ty, &a), outlives_of(&a, &var_ty)])
-        ))
+        invariant,
+        Ok((Step::Subst(Subst::new_singleton(var, a.clone())), OutlivesConstraints::new()))
     );
+    assert_eq!(covariant, Ok((Step::Derived(Vec::new()), constraints([outlives_of(&var_ty, &a)]))));
 }
 
 // input: ?t <: ?u, then ?t <: ?n

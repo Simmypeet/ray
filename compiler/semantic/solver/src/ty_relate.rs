@@ -175,15 +175,14 @@ enum VariableKind {
 }
 
 impl VariableKind {
-    /// Returns the kind of variable a lifetime is bound as by some matching, if
-    /// any.
-    const fn of_matched_lifetime(ty: &Ty) -> Option<Self> {
+    /// Returns the kind of variable a lifetime-kinded type is, if any.
+    const fn of_lifetime(ty: &Ty) -> Option<Self> {
         match ty {
+            Ty::Inference(_) => Some(Self::Inference),
             Ty::PolyVar(_) => Some(Self::Poly),
             Ty::Lifetime(Lifetime::External(_)) => Some(Self::External),
             Ty::Lifetime(Lifetime::Static | Lifetime::Erased | Lifetime::Region(_))
             | Ty::Application(_)
-            | Ty::Inference(_)
             | Ty::SelfInstance(_)
             | Ty::EffectRow2(_)
             | Ty::EffectRow(_) => None,
@@ -250,8 +249,8 @@ impl Solver {
             return Ok(Entailment::new(Step::Derived(Vec::new())));
         }
 
-        // Relating two lifetimes never binds anything: it only produces
-        // outlives constraints, even under invariance.
+        // Relating two lifetimes only produces outlives constraints, unless
+        // it binds a matched lifetime or an invariant inference variable.
         if self.is_outlives_relation(relate, relate_env).await {
             let outlives = match self.lifetime_mode() {
                 LifetimeMode::Tracked => OutlivesConstraints::from_relation(
@@ -379,8 +378,6 @@ impl Solver {
         }
     }
 
-    /// Returns whether `relate` relates two lifetimes by outlives constraints
-    /// rather than binding one through matching.
     async fn is_outlives_relation(
         &self,
         relate: &TyRelate,
@@ -392,9 +389,17 @@ impl Solver {
             return false;
         }
 
-        let is_matched = VariableKind::of_matched_lifetime(relate.lesser())
-            .is_some_and(|kind| can_bind(relate_env, TyRelatingSide::Lesser, kind));
-        !is_matched
+        let binds_variable = relate.variance() == Variance::Invariant
+            && [
+                (relate.lesser(), TyRelatingSide::Lesser),
+                (relate.greater(), TyRelatingSide::Greater),
+            ]
+            .into_iter()
+            .any(|(ty, side)| {
+                VariableKind::of_lifetime(ty).is_some_and(|kind| can_bind(relate_env, side, kind))
+            });
+
+        !binds_variable
     }
 
     /// Relates the representatives of two rows that are the same up to

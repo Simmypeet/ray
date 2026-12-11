@@ -2,6 +2,7 @@ use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::Ty;
+use rayc_typed_ast::typed_variable::ExplicitTypeAnnotation;
 
 use crate::{
     scope::ScopeID,
@@ -19,6 +20,7 @@ pub struct IRVariable {
     ty: Interned<Ty>,
     span: RelativeSpan,
     scope_id: ScopeID,
+    explicit_type_annotation: Option<ExplicitTypeAnnotation>,
 
     /// The position of this variable among its function's variables, in the
     /// order they were declared. Later declarations are dropped first.
@@ -63,11 +65,19 @@ impl IRVariableMap {
         &mut self,
         ty: Interned<Ty>,
         span: RelativeSpan,
+        explicit_type_annotation: Option<ExplicitTypeAnnotation>,
         scope_id: ScopeID,
         is_temporary: bool,
     ) -> IRVariableID {
         let declaration_order = self.variables.len();
-        self.variables.insert(IRVariable { ty, span, scope_id, declaration_order, is_temporary })
+        self.variables.insert(IRVariable {
+            ty,
+            span,
+            scope_id,
+            explicit_type_annotation,
+            declaration_order,
+            is_temporary,
+        })
     }
 
     #[must_use]
