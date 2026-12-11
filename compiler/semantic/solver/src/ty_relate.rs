@@ -6,7 +6,7 @@ use rayc_type::{
     ty::{
         Ty,
         application::Application,
-        effect_row::{EffectRow2, Matching},
+        effect_row::{EffectRow, Matching},
         lifetime::Lifetime,
     },
     variance::Variance,
@@ -15,7 +15,6 @@ use rayc_type::{
 use crate::solver::{LifetimeMode, Solver, TyRelatingEnvironment};
 
 mod binding;
-mod effect_row;
 mod generalize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,25 +25,9 @@ pub enum DerivationRule {
         argument_index: usize,
     },
 
-    /// Relates what is left of two effect rows, once their labels are matched,
-    /// onto their tails.
-    EffectRowTailMatching,
-
     /// Relates the generalization that an inference variable was bound to
     /// back to the type it was generalized from; see [`Step::Generalized`].
     Generalization,
-}
-
-impl DerivationRule {
-    /// Returns whether a constraint derived from relating two effect rows still
-    /// relates rows, rather than a type that has to match exactly.
-    #[must_use]
-    pub const fn stays_on_effect_row(self) -> bool {
-        match self {
-            Self::EffectRowTailMatching | Self::Generalization => true,
-            Self::TypeApplicationMatching | Self::EffectLabelArgumentMatching { .. } => false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -64,15 +47,6 @@ impl DerivedConstraint {
         variance: Variance,
     ) -> Self {
         Self::new(DerivationRule::TypeApplicationMatching, TyRelate::new(lesser, greater, variance))
-    }
-
-    #[must_use]
-    pub const fn new_effect_row_tail_matching(
-        lesser: Interned<Ty>,
-        greater: Interned<Ty>,
-        variance: Variance,
-    ) -> Self {
-        Self::new(DerivationRule::EffectRowTailMatching, TyRelate::new(lesser, greater, variance))
     }
 
     #[must_use]
@@ -184,7 +158,6 @@ impl VariableKind {
             Ty::Lifetime(Lifetime::Static | Lifetime::Erased | Lifetime::Region(_))
             | Ty::Application(_)
             | Ty::SelfInstance(_)
-            | Ty::EffectRow2(_)
             | Ty::EffectRow(_) => None,
         }
     }
@@ -301,18 +274,10 @@ impl Solver {
                 }
             }
 
-            // Effect rows use exact Koka-style row unification: labels are
-            // neither deduplicated nor accepted through subeffect inclusion,
-            // and open rows are rewritten to a shared tail. Only the
-            // lifetimes in matched labels are related by the variance.
+            // Rows relate only when the same up to lifetimes, which relate
+            // invariantly; rows still being inferred go to the flow solver.
             (Ty::EffectRow(lesser), Ty::EffectRow(greater)) => {
-                self.entail_effect_row_relate(lesser, greater, variance).await.map(Step::Derived)
-            }
-
-            // Until the flow solver, two such rows relate only when they are
-            // the same up to lifetimes, which relate invariantly.
-            (Ty::EffectRow2(lesser), Ty::EffectRow2(greater)) => {
-                Self::match_effect_rows2(lesser, greater)
+                Self::match_effect_rows(lesser, greater)
             }
 
             // A head variable that top-level matching may bind is bound first,
@@ -404,7 +369,9 @@ impl Solver {
 
     /// Relates the representatives of two rows that are the same up to
     /// lifetimes.
-    fn match_effect_rows2(lesser: &EffectRow2, greater: &EffectRow2) -> Result<Step, Error> {
+    fn match_effect_rows(lesser: &EffectRow, greater: &EffectRow) -> Result<Step, Error> {
+        // TODO: I think the correct thing to do here is to call Cover.flow
+        // on both sides
         let mut derived = Vec::new();
         for matching in lesser.matchings(greater).ok_or(Error::Conflicted)? {
             match matching {

@@ -6,7 +6,7 @@ use rayc_type::{
     ty::{
         Ty, TyKind,
         args::Args,
-        effect_row::{EffectLabel, EffectRow2, LabelOrType},
+        effect_row::{EffectLabel, EffectRow, LabelOrType},
         inference::Inference,
     },
     variance::Variance,
@@ -69,19 +69,6 @@ impl Solver {
                 }
 
                 Ty::EffectRow(row) => {
-                    let mut labels = Vec::with_capacity(row.labels().len());
-                    for label in row.labels() {
-                        labels.push(self.generalize_effect_label(var, label, ambient).await?);
-                    }
-                    let tail = match row.tail() {
-                        Some(tail) => Some(self.generalize(var, tail, ambient).await?),
-                        None => None,
-                    };
-
-                    Ok(Ty::new_effect_row(labels, tail, self.engine()))
-                }
-
-                Ty::EffectRow2(row) => {
                     let mut terms = Vec::new();
                     for (generator, guard) in row.entries() {
                         let term = match generator.clone().into_label_or_type() {
@@ -103,7 +90,7 @@ impl Solver {
                         terms.push((term, guard.clone()));
                     }
 
-                    Ok(EffectRow2::new_effect_row(terms, self.engine()).await)
+                    Ok(EffectRow::new_effect_row(terms, self.engine()).await)
                 }
             }
         })

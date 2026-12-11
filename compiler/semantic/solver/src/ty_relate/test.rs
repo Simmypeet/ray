@@ -1,19 +1,17 @@
 use std::{collections::HashMap, sync::Arc};
 
 use qbice::storage::intern::Interned;
-use rayc_lexical::tree::{OffsetMode, RelativeLocation, RelativeSpan};
 use rayc_qbice::{Engine, InMemoryFactory, PrecomputedExecutor, TrackedEngine};
 use rayc_symbol::{GlobalSymbolID, SymbolID};
 use rayc_target::TargetID;
 use rayc_type::{
     constraint::outlives::OutlivesConstraints,
-    poly_var::{GlobalPolyVarID, PolyVar, PolyVarMap},
     subst::{Subst, Substitutable},
     ty::{
-        Integer, Mutability, Primitive, Ty, TyKind, args::Args, effect_row::EffectLabel,
-        inference::Inference, lifetime::Lifetime,
+        Integer, Mutability, Primitive, Ty, TyKind, args::Args, inference::Inference,
+        lifetime::Lifetime,
     },
-    variance::{Variance, VarianceKey, VarianceMap},
+    variance::Variance,
     where_clause::OutlivesPredicate,
 };
 
@@ -35,48 +33,6 @@ async fn entail_step(solver: &mut Solver, relate: &TyRelate) -> Result<Step, Err
     let (step, outlives) = entail(solver, relate).await?;
     assert!(outlives.is_empty(), "the step should require no outlives constraint");
     Ok(step)
-}
-
-fn effect_label(id: u128, engine: &TrackedEngine) -> Interned<EffectLabel> {
-    effect_label_with_args(id, [], engine)
-}
-
-fn effect_label_with_args(
-    id: u128,
-    args: impl IntoIterator<Item = Interned<Ty>>,
-    engine: &TrackedEngine,
-) -> Interned<EffectLabel> {
-    let symbol_id = TargetID::TEST.make_global(SymbolID::from_u128(id));
-    engine.intern(EffectLabel::new(symbol_id, Args::new(args, engine)))
-}
-
-async fn engine_with_effect_poly_var() -> (TrackedEngine, GlobalPolyVarID) {
-    let mut engine = Engine::new_with(
-        qbice::serialize::Plugin::default(),
-        InMemoryFactory,
-        qbice::stable_hash::SeededStableHasherBuilder::new(0),
-    )
-    .await
-    .unwrap();
-    let parent_id = TargetID::TEST.make_global(SymbolID::from_u128(0));
-    let location = RelativeLocation {
-        offset: 0,
-        mode: OffsetMode::Start,
-        relative_to: rayc_arena::ID::new(0),
-    };
-    let mut poly_vars = PolyVarMap::new();
-    let id = poly_vars
-        .insert(PolyVar::new_effect(engine.intern_unsized("p"), RelativeSpan {
-            start: location,
-            end: location,
-            source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
-        }))
-        .id();
-    engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        rayc_type::poly_var::Key { symbol_id: parent_id },
-        engine.intern(poly_vars),
-    )]))));
-    (Arc::new(engine).tracked().await, GlobalPolyVarID::new(parent_id, id))
 }
 
 /// Creates an engine that knows `members` as associated types of kind
@@ -141,284 +97,6 @@ async fn inference_binds_to_error_of_its_kind() {
             Ok(Step::Subst(Subst::new_singleton(inference, error)))
         );
     }
-}
-
-async fn solve(
-    solver: &mut Solver,
-    constraint: TyRelate,
-    engine: &TrackedEngine,
-) -> Result<Subst, Error> {
-    let mut pending = vec![constraint];
-    let mut subst = Subst::new_empty();
-
-    while let Some(constraint) = pending.pop() {
-        let constraint = constraint.apply_subst_or_clone(&subst, engine).await;
-        match entail_step(solver, &constraint).await? {
-            Step::Subst(new_subst) => subst.compose(&new_subst, engine).await,
-            Step::Generalized { subst: new_subst, derived } => {
-                subst.compose(&new_subst, engine).await;
-                pending.extend(derived.into_iter().map(|x| x.ty_relate));
-            }
-            Step::Derived(constraints) => {
-                pending.extend(constraints.into_iter().map(|x| x.ty_relate));
-            }
-            Step::NoProgress => panic!("effect-row constraint should make progress"),
-        }
-    }
-
-    Ok(subst)
-}
-
-// input: {IO, Exn} <: {Exn, IO}
-// premise: different effect constructors commute
-// output: {}
-#[tokio::test]
-async fn closed_effect_rows_match_independent_of_label_order() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let exn = effect_label(2, &engine);
-    let lesser = Ty::new_effect_row([io.clone(), exn.clone()], None, &engine);
-    let greater = Ty::new_effect_row([exn, io], None, &engine);
-    let mut solver = Solver::without_givens(engine).await;
-
-    let step = entail_step(&mut solver, &TyRelate::new_invariant(lesser, greater)).await;
-
-    assert_eq!(step, Ok(Step::Derived(Vec::new())));
-}
-
-// input: {Exn, Exn} <: {Exn}
-// premise: duplicate effect labels are significant
-// output: Conflicted
-#[tokio::test]
-async fn closed_effect_rows_preserve_duplicate_labels() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let exn = effect_label(1, &engine);
-    let lesser = Ty::new_effect_row([exn.clone(), exn.clone()], None, &engine);
-    let greater = Ty::new_effect_row([exn], None, &engine);
-    let mut solver = Solver::without_givens(engine).await;
-
-    let step = entail_step(&mut solver, &(TyRelate::new_invariant(lesser, greater))).await;
-
-    assert_eq!(step, Err(Error::Conflicted));
-}
-
-// input: {IO | e1} <: {State | e2}
-// premise: e1 and e2 are distinct open effect-row variables
-// output: e1 <: {State | e3}, {IO | e3} <: e2
-#[tokio::test]
-async fn open_effect_rows_share_a_fresh_common_tail() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let state = effect_label(2, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e1 = engine.intern(Ty::Inference(solver.new_inference(TyKind::EffectRow)));
-    let e2 = engine.intern(Ty::Inference(solver.new_inference(TyKind::EffectRow)));
-    let lesser = Ty::new_effect_row([io.clone()], Some(e1.clone()), &engine);
-    let greater = Ty::new_effect_row([state.clone()], Some(e2.clone()), &engine);
-
-    let step = entail_step(&mut solver, &(TyRelate::new_invariant(lesser, greater))).await;
-
-    let e3 = engine.intern(Ty::Inference(Inference::new(TyKind::EffectRow, 2)));
-    let state_remainder = Ty::new_effect_row([state], Some(e3.clone()), &engine);
-    let io_remainder = Ty::new_effect_row([io], Some(e3), &engine);
-    assert_eq!(
-        step,
-        Ok(Step::Derived(vec![
-            DerivedConstraint::new_effect_row_tail_matching(
-                e1,
-                state_remainder,
-                Variance::Invariant
-            ),
-            DerivedConstraint::new_effect_row_tail_matching(io_remainder, e2, Variance::Invariant),
-        ]))
-    );
-}
-
-// input: {IO | e1} = {Exn | e2}
-// premise: e1 and e2 are distinct open effect-row variables
-// output: e1 := {Exn | e3}, e2 := {IO | e3}
-#[tokio::test]
-async fn distinct_open_effect_rows_have_a_principal_shared_tail_substitution() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let exn = effect_label(2, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e1 = solver.new_inference(TyKind::EffectRow);
-    let e2 = solver.new_inference(TyKind::EffectRow);
-    let e1_ty = engine.intern(Ty::Inference(e1));
-    let e2_ty = engine.intern(Ty::Inference(e2));
-    let lesser = Ty::new_effect_row([io.clone()], Some(e1_ty), &engine);
-    let greater = Ty::new_effect_row([exn.clone()], Some(e2_ty), &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(lesser, greater), &engine)
-        .await
-        .expect("distinct open rows should unify through a common tail");
-
-    let e3 = engine.intern(Ty::Inference(Inference::new(TyKind::EffectRow, 2)));
-    assert_eq!(subst.get(&e1), Some(&Ty::new_effect_row([exn], Some(e3.clone()), &engine)));
-    assert_eq!(subst.get(&e2), Some(&Ty::new_effect_row([io], Some(e3), &engine)));
-}
-
-// input: {IO | e} = {IO}
-// premise: e is an open effect-row variable
-// output: e := {}
-#[tokio::test]
-async fn open_effect_row_tail_closes_when_no_labels_remain() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e = solver.new_inference(TyKind::EffectRow);
-    let e_ty = engine.intern(Ty::Inference(e));
-    let open = Ty::new_effect_row([io.clone()], Some(e_ty), &engine);
-    let closed = Ty::new_effect_row([io], None, &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(open, closed), &engine)
-        .await
-        .expect("the open tail should close");
-
-    assert_eq!(subst.get(&e), Some(&Ty::new_effect_row([], None, &engine)));
-}
-
-// input: {IO | e} = {IO, IO}
-// premise: duplicate effect labels are significant
-// output: e := {IO}
-#[tokio::test]
-async fn duplicate_effect_label_remains_in_open_tail_solution() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e = solver.new_inference(TyKind::EffectRow);
-    let e_ty = engine.intern(Ty::Inference(e));
-    let open = Ty::new_effect_row([io.clone()], Some(e_ty), &engine);
-    let duplicate = Ty::new_effect_row([io.clone(), io.clone()], None, &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(open, duplicate), &engine)
-        .await
-        .expect("the duplicate label should remain in the tail");
-
-    assert_eq!(subst.get(&e), Some(&Ty::new_effect_row([io], None, &engine)));
-}
-
-// input: e = {IO | e}
-// premise: e is an effect-row inference variable
-// output: OccursCheckFailed
-#[tokio::test]
-async fn effect_row_inference_cannot_bind_to_a_row_containing_itself() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e = solver.new_inference(TyKind::EffectRow);
-    let e_ty = engine.intern(Ty::Inference(e));
-    let recursive_row = Ty::new_effect_row([io], Some(e_ty.clone()), &engine);
-
-    let result = solve(&mut solver, TyRelate::new_invariant(e_ty, recursive_row), &engine).await;
-
-    assert_eq!(result, Err(Error::OccursCheckFailed));
-}
-
-// input: e = p
-// premise: e is unconstrained; p is a rigid effect-row variable
-// output: e := p, with no substitution for p
-#[tokio::test]
-async fn effect_inference_binds_to_rigid_effect_poly_var_without_rebinding_it() {
-    let (engine, poly) = engine_with_effect_poly_var().await;
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let e = solver.new_inference(TyKind::EffectRow);
-    let e_ty = engine.intern(Ty::Inference(e));
-    let poly_ty = Ty::new_poly_var(poly, &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(poly_ty.clone(), e_ty), &engine)
-        .await
-        .expect("an unconstrained inference should bind to a rigid variable");
-
-    assert_eq!(subst.get(&e), Some(&poly_ty));
-    assert_eq!(subst.get(&poly), None);
-}
-
-// input: {IO | p} = {IO | e}
-// premise: p is rigid; e is an effect-row inference variable
-// output: e := p
-#[tokio::test]
-async fn matching_open_effect_rows_unify_their_tails_directly() {
-    let (engine, poly) = engine_with_effect_poly_var().await;
-    let io = effect_label(1, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let inference = solver.new_inference(TyKind::EffectRow);
-    let inference_ty = engine.intern(Ty::Inference(inference));
-    let poly_ty = Ty::new_poly_var(poly, &engine);
-    let rigid_row = Ty::new_effect_row([io.clone()], Some(poly_ty.clone()), &engine);
-    let inferred_row = Ty::new_effect_row([io], Some(inference_ty), &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(rigid_row, inferred_row), &engine)
-        .await
-        .expect("matching open rows should unify their tails");
-
-    assert_eq!(subst.get(&inference), Some(&poly_ty));
-}
-
-// input: e <: {IO}
-// premise: e is an effect-row inference variable
-// output: e := {IO}
-#[tokio::test]
-async fn effect_row_inference_binds_to_an_effect_row() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let io = effect_label(1, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let inference = solver.new_inference(TyKind::EffectRow);
-    let inference_ty = engine.intern(Ty::Inference(inference));
-    let row = Ty::new_effect_row([io], None, &engine);
-
-    let step =
-        entail_step(&mut solver, &(TyRelate::new_invariant(inference_ty, row.clone()))).await;
-
-    assert_eq!(step, Ok(Step::Subst(Subst::new_singleton(inference, row))));
-}
-
-// input: {State[int32], State[bool]} = {State[bool], State[int32]}
-// premise: occurrences of the same effect constructor cannot commute
-// output: Conflicted
-#[tokio::test]
-async fn same_effect_constructor_occurrences_cannot_swap() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let int32 = Ty::new_primitive(Primitive::Integer(Integer::Int32), &engine);
-    let bool = Ty::new_primitive(Primitive::Bool, &engine);
-    let state_int32 = effect_label_with_args(1, [int32], &engine);
-    let state_bool = effect_label_with_args(1, [bool], &engine);
-    let lesser = Ty::new_effect_row([state_int32.clone(), state_bool.clone()], None, &engine);
-    let greater = Ty::new_effect_row([state_bool, state_int32], None, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-
-    let result = solve(&mut solver, TyRelate::new_invariant(lesser, greater), &engine).await;
-
-    assert_eq!(result, Err(Error::Conflicted));
-}
-
-// input: {State[?a], State[?b]} = {State[int32], State[bool]}
-// premise: same-constructor occurrences match in row order
-// output: ?a := int32, ?b := bool
-#[tokio::test]
-async fn same_effect_constructor_inferences_bind_in_occurrence_order() {
-    let engine = rayc_qbice::create_minimal_engine().await;
-    let int32 = Ty::new_primitive(Primitive::Integer(Integer::Int32), &engine);
-    let bool = Ty::new_primitive(Primitive::Bool, &engine);
-    let mut solver = Solver::without_givens(engine.clone()).await;
-    let a = solver.new_inference(TyKind::Star);
-    let b = solver.new_inference(TyKind::Star);
-    let a_ty = engine.intern(Ty::Inference(a));
-    let b_ty = engine.intern(Ty::Inference(b));
-    let state_a = effect_label_with_args(1, [a_ty], &engine);
-    let state_b = effect_label_with_args(1, [b_ty], &engine);
-    let state_int32 = effect_label_with_args(1, [int32.clone()], &engine);
-    let state_bool = effect_label_with_args(1, [bool.clone()], &engine);
-    let lesser = Ty::new_effect_row([state_a, state_b], None, &engine);
-    let greater = Ty::new_effect_row([state_int32, state_bool], None, &engine);
-
-    let subst = solve(&mut solver, TyRelate::new_invariant(lesser, greater), &engine)
-        .await
-        .expect("same-constructor occurrences should match positionally");
-
-    assert_eq!(subst.get(&a), Some(&int32));
-    assert_eq!(subst.get(&b), Some(&bool));
 }
 
 // input: ?i = this, this = this, this = another trait's self, this = I
@@ -534,39 +212,6 @@ async fn solve_with_outlives(
     Ok((subst, outlives))
 }
 
-/// Creates an engine with one effect whose single lifetime parameter has the
-/// given variance.
-async fn engine_with_lifetime_effect(variance: Variance) -> (TrackedEngine, GlobalSymbolID) {
-    let mut engine = Engine::new_with(
-        qbice::serialize::Plugin::default(),
-        InMemoryFactory,
-        qbice::stable_hash::SeededStableHasherBuilder::new(0),
-    )
-    .await
-    .unwrap();
-    let effect_id = TargetID::TEST.make_global(SymbolID::from_u128(1));
-    let location = RelativeLocation {
-        offset: 0,
-        mode: OffsetMode::Start,
-        relative_to: rayc_arena::ID::new(0),
-    };
-    let span = RelativeSpan {
-        start: location,
-        end: location,
-        source_id: TargetID::TEST.make_global(rayc_source_file::LocalSourceID::new(0, 0)),
-    };
-    let mut poly_vars = PolyVarMap::new();
-    poly_vars.insert(
-        PolyVar::new_lifetime(engine.intern_unsized("'a"), span).with_declared_variance(variance),
-    );
-    let variances = engine.intern(VarianceMap::new(&poly_vars));
-    engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        VarianceKey { symbol_id: effect_id },
-        variances,
-    )]))));
-    (Arc::new(engine).tracked().await, effect_id)
-}
-
 // input: '?0 R '?1 for each variance R
 // premise: the solver keeps outlives constraints
 // output: covariant '?0: '?1, contravariant '?1: '?0, invariant both,
@@ -645,33 +290,6 @@ async fn mutable_reference_relates_its_pointee_invariantly() {
         outlives,
         constraints([outlives_of(&r0, &r2), outlives_of(&r1, &r3), outlives_of(&r3, &r1)])
     );
-}
-
-// input: {Reader['?0]} <: {Reader['?1]} and {Log['?0]} <: {Log['?1]}
-// premise: Reader's lifetime is contravariant and Log's is covariant
-// output: '?1: '?0 for Reader, '?0: '?1 for Log
-#[tokio::test]
-async fn effect_label_arguments_relate_by_the_effect_variance() {
-    for (variance, flipped) in [(Variance::Contravariant, true), (Variance::Covariant, false)] {
-        let (engine, effect_id) = engine_with_lifetime_effect(variance).await;
-        let (a, b) = (region(0, &engine), region(1, &engine));
-        let row = |lifetime: &Interned<Ty>| {
-            let label = EffectLabel::new(effect_id, Args::new([lifetime.clone()], &engine));
-            Ty::new_effect_row([engine.intern(label)], None, &engine)
-        };
-        let mut solver = Solver::without_givens(engine.clone()).await;
-
-        let (_, outlives) = solve_with_outlives(
-            &mut solver,
-            TyRelate::new(row(&a), row(&b), Variance::Covariant),
-            &engine,
-        )
-        .await
-        .unwrap();
-
-        let expected = if flipped { outlives_of(&b, &a) } else { outlives_of(&a, &b) };
-        assert_eq!(outlives, constraints([expected]));
-    }
 }
 
 // input: ?t <: (&'?0 int32, ?u)

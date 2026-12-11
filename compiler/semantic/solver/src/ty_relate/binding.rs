@@ -98,11 +98,7 @@ impl Solver {
                 return self.bind_infer_vars(var, *ty_inference, ty, variance);
             }
 
-            Ty::PolyVar(_)
-            | Ty::SelfInstance(_)
-            | Ty::EffectRow(_)
-            | Ty::EffectRow2(_)
-            | Ty::Lifetime(_) => {
+            Ty::PolyVar(_) | Ty::SelfInstance(_) | Ty::EffectRow(_) | Ty::Lifetime(_) => {
                 if var.constraint() != InferenceConstraint::Any {
                     return Err(Error::Conflicted);
                 }

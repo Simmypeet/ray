@@ -60,8 +60,8 @@ async fn equality_without_unification_accepts_semantically_equal_types() {
     let engine = rayc_qbice::create_minimal_engine().await;
     let io = effect_label(1, &engine);
     let state = effect_label(2, &engine);
-    let left = Ty::new_effect_row([io.clone(), state.clone()], None, &engine);
-    let right = Ty::new_effect_row([state, io], None, &engine);
+    let left = Ty::new_row([io.clone(), state.clone()], None, &engine).await;
+    let right = Ty::new_row([state, io], None, &engine).await;
     let mut solver = Solver::without_givens(engine).await;
 
     assert!(solver.eq_without_unify(&left, &right).await);
