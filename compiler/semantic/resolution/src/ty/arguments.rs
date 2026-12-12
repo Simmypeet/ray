@@ -69,7 +69,14 @@ impl Environment<'_> {
             return Some(parameters.map_or(0, PolyVarMap::type_prameters_len));
         }
 
-        self.engine().get_type_parameter_list_syntax(symbol_id).await?;
+        if !self
+            .engine()
+            .get_type_parameter_list_syntax(symbol_id)
+            .await
+            .is_some_and(|list| list.declares_type_parameters())
+        {
+            return None;
+        }
 
         Some(
             parameters

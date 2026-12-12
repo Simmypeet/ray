@@ -58,7 +58,17 @@ abstract_tree::abstract_tree! {
     #{fragment = Fragment::Delimited(DelimiterKind::Bracket)}
     pub struct TypeParameterList {
         pub parameters: #[multi] TypeParameter = ast::<TypeParameter>()
-            .repeat_all_with_separator(',')
+            .repeat_with_separator_and_terminator(',', ';'),
+        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional()
+    }
+}
+
+impl TypeParameterList {
+    /// Returns whether the list declares the type parameters, rather than
+    /// only givens: `[given ...]` leaves them to be discovered.
+    #[must_use]
+    pub fn declares_type_parameters(&self) -> bool {
+        self.parameters().next().is_some() || self.given_parameter_list().is_none()
     }
 }
 
@@ -88,7 +98,6 @@ abstract_tree::abstract_tree! {
         pub eff_keyword: Keyword = expect::Keyword::Eff,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional(),
         pub body: EffectBody = ast::<EffectBody>()
     }

@@ -59,7 +59,7 @@ pub enum PolyVarOrigin {
     /// A source-addressable type/effect variable or explicitly declared
     /// dictionary.
     Source,
-    /// A nameless source dictionary, as `given (core.Drop[t])`.
+    /// A nameless source dictionary, as `given core.Drop[t]`.
     Anonymous,
     /// The fresh callable type for the value parameter at the given index.
     CallableType(usize),

@@ -12,7 +12,6 @@ use crate::{
     access_modifier::AccessModifier,
     effect::TypeParameterList,
     effect_row::EffectRowAnnotation,
-    given::GivenParameterList,
     irrefutable_pattern::IrrefutablePattern,
     statement::Block,
     r#type::{Arrow, Lifetime, Type},
@@ -38,7 +37,6 @@ abstract_tree::abstract_tree! {
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
         pub parameter_list: ParameterList = ast::<ParameterList>(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub return_type: ReturnType = ast::<ReturnType>().optional(),
         pub effect_row: EffectRowAnnotation = ast::<EffectRowAnnotation>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional()

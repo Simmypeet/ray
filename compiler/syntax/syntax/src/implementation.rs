@@ -6,8 +6,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Keyword, Passable, def::Def, effect::TypeParameterList, given::GivenParameterList,
-    r#type::Type, where_clause::WhereClause,
+    Keyword, Passable, def::Def, effect::TypeParameterList, r#type::Type, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
@@ -26,7 +25,6 @@ abstract_tree::abstract_tree! {
     pub struct Implementation {
         pub impl_keyword: Keyword = expect::Keyword::Impl,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub self_type: Type = ast::<Type>(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional(),
         pub body: ImplementationBody = ast::<ImplementationBody>()

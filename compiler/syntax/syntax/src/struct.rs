@@ -7,8 +7,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Passable, Punctuation, access_modifier::AccessModifier,
-    attribute::Attribute, effect::TypeParameterList, given::GivenParameterList, r#type::Type,
-    where_clause::WhereClause,
+    attribute::Attribute, effect::TypeParameterList, r#type::Type, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
@@ -38,7 +37,6 @@ abstract_tree::abstract_tree! {
         pub struct_keyword: Keyword = expect::Keyword::Struct,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional(),
         pub body: StructBody = ast::<StructBody>()
     }

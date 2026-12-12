@@ -1,8 +1,6 @@
 use qbice::{Decode, Encode, StableHash};
-use rayc_lexical::tree::DelimiterKind;
 use rayc_parser::{
-    abstract_tree,
-    expect::{self, Fragment},
+    abstract_tree, expect,
     parser::{ParserExt, ast},
 };
 
@@ -28,19 +26,12 @@ abstract_tree::abstract_tree! {
 }
 
 abstract_tree::abstract_tree! {
-    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-    #{fragment = Fragment::Delimited(DelimiterKind::Parenthesis)}
-    pub struct GivenParameters {
-        pub parameters: #[multi] GivenParameter = ast::<GivenParameter>()
-            .repeat_all_with_separator(',')
-    }
-}
-
-abstract_tree::abstract_tree! {
+    /// The given parameters after the `;` of a type-parameter list.
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     pub struct GivenParameterList {
         pub given_keyword: Keyword = expect::Keyword::Given,
-        pub parameters: GivenParameters = ast::<GivenParameters>()
+        pub parameters: #[multi] GivenParameter = ast::<GivenParameter>()
+            .repeat_all_with_separator(',')
     }
 }
 

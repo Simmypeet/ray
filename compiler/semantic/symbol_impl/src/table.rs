@@ -59,7 +59,6 @@ pub struct Infos {
     linear_type: Option<bool>,
     variadic: Option<bool>,
     type_parameters: Option<Option<TypeParameterList>>,
-    given_parameter_list: Option<Option<GivenParameterList>>,
     where_clause: Option<Option<WhereClause>>,
     instance_trait: Option<Option<SyntaxPath>>,
     negative_marker_implementation: Option<bool>,
@@ -541,11 +540,10 @@ impl Table {
         }
 
         if let Some(type_parameters) = info.type_parameters {
-            self.syntaxes.type_parameters.insert(symbol_id, type_parameters);
-        }
-
-        if let Some(given_parameter_list) = info.given_parameter_list {
+            let given_parameter_list =
+                type_parameters.as_ref().and_then(TypeParameterList::given_parameter_list);
             self.syntaxes.given_parameter_lists.insert(symbol_id, given_parameter_list);
+            self.syntaxes.type_parameters.insert(symbol_id, type_parameters);
         }
 
         if let Some(where_clause) = info.where_clause {

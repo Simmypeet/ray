@@ -98,7 +98,6 @@ impl Table {
                 .name(ident.kind.0.clone())
                 .span(ident.span)
                 .type_parameters(r#struct.type_parameters())
-                .given_parameter_list(r#struct.given_parameter_list())
                 .where_clause(r#struct.where_clause())
                 .struct_body(r#struct.body())
                 .linear_type(linear)
@@ -135,7 +134,6 @@ impl Table {
                     .name(name.clone())
                     .span(ident.span)
                     .type_parameters(signature.type_parameters())
-                    .given_parameter_list(signature.given_parameter_list())
                     .where_clause(signature.where_clause())
                     .linear_type(linear)
                     .build(),
@@ -264,7 +262,6 @@ impl Table {
                 .name(engine.intern_unsized("[marker implementation]"))
                 .span(implementation.span())
                 .type_parameters(implementation.type_parameters())
-                .given_parameter_list(implementation.given_parameter_list())
                 .where_clause(implementation.where_clause())
                 .negative_marker_implementation(implementation.negation().is_some())
                 .marker_implementation_marker(implementation.marker())
@@ -311,7 +308,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(signature.type_parameters())
                 .parameter_list(parameters)
-                .given_parameter_list(signature.given_parameter_list())
                 .where_clause(signature.where_clause())
                 .return_type(signature.return_type())
                 .effect_row(signature.effect_row())
@@ -430,7 +426,6 @@ impl Table {
                     .name(name.clone())
                     .span(ident.span)
                     .type_parameters(effect.type_parameters())
-                    .given_parameter_list(effect.given_parameter_list())
                     .where_clause(effect.where_clause())
                     .build(),
                 engine,
@@ -485,7 +480,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(signature.type_parameters())
                 .parameter_list(parameters)
-                .given_parameter_list(signature.given_parameter_list())
                 .where_clause(signature.where_clause())
                 .return_type(signature.return_type())
                 .effect_row(signature.effect_row())
@@ -516,7 +510,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(ty.type_parameters())
                 .kind_ascription(ty.kind_ascription())
-                .given_parameter_list(ty.given_parameter_list())
                 .where_clause(ty.where_clause())
                 .type_definition(ty.r#type())
                 .build(),
@@ -545,7 +538,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(ty.type_parameters())
                 .kind_ascription(ty.kind_ascription())
-                .given_parameter_list(ty.given_parameter_list())
                 .where_clause(ty.where_clause())
                 .build(),
             engine,
@@ -575,7 +567,6 @@ impl Table {
                     .name(name.clone())
                     .span(ident.span)
                     .type_parameters(r#trait.type_parameters())
-                    .given_parameter_list(r#trait.given_parameter_list())
                     .where_clause(r#trait.where_clause())
                     .build(),
                 engine,
@@ -625,7 +616,6 @@ impl Table {
                     .name(name.clone())
                     .span(implementation.span())
                     .type_parameters(implementation.type_parameters())
-                    .given_parameter_list(implementation.given_parameter_list())
                     .where_clause(implementation.where_clause())
                     .impl_type(implementation.self_type())
                     .build(),
@@ -677,7 +667,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(signature.type_parameters())
                 .parameter_list(parameters)
-                .given_parameter_list(signature.given_parameter_list())
                 .where_clause(signature.where_clause())
                 .return_type(signature.return_type())
                 .effect_row(signature.effect_row())
@@ -711,7 +700,6 @@ impl Table {
                     .name(name.clone())
                     .span(ident.span)
                     .type_parameters(instance.type_parameters())
-                    .given_parameter_list(instance.given_parameter_list())
                     .where_clause(instance.where_clause())
                     .instance_trait(instance.trait_reference())
                     .build(),
@@ -775,7 +763,6 @@ impl Table {
                 .span(ident.span)
                 .type_parameters(signature.type_parameters())
                 .parameter_list(parameters)
-                .given_parameter_list(signature.given_parameter_list())
                 .where_clause(signature.where_clause())
                 .return_type(signature.return_type())
                 .effect_row(signature.effect_row())

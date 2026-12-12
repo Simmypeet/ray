@@ -283,9 +283,7 @@ async fn insert_given_parameters(
     storage: &mut Vec<Diagnostic>,
     obligations: &mut Vec<Obligation>,
 ) {
-    if let Some(given_parameters) = engine.get_given_parameter_list_syntax(site).await
-        && let Some(given_parameters) = given_parameters.parameters()
-    {
+    if let Some(given_parameters) = engine.get_given_parameter_list_syntax(site).await {
         for parameter in given_parameters.parameters() {
             let env = Environment::builder()
                 .engine(engine)
@@ -429,7 +427,11 @@ async fn function_poly_vars(
     // An explicit type-parameter list declares every named
     // variable, so only elided lifetimes are discovered after it.
     // Without one, parameter types introduce their variables.
-    if engine.get_type_parameter_list_syntax(symbol_id).await.is_some() {
+    if engine
+        .get_type_parameter_list_syntax(symbol_id)
+        .await
+        .is_some_and(|list| list.declares_type_parameters())
+    {
         let poly_vars = declare_type_parameters(
             engine,
             symbol_id,

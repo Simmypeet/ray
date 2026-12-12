@@ -237,7 +237,7 @@ async fn built_in_drop_takes_precedence_over_lexical_given() {
         &tracked,
     );
 
-    // The site declares `given (intDrop: Drop[int32])`.
+    // The site declares `given intDrop: Drop[int32]`.
     let mut site_params = PolyVarMap::new();
     let _ = site_params.insert(PolyVar::new_instance(
         engine.intern_unsized("intDrop"),

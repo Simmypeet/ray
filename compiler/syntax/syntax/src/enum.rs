@@ -8,7 +8,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Passable, access_modifier::AccessModifier, attribute::Attribute,
-    effect::TypeParameterList, given::GivenParameterList, r#type::Type, where_clause::WhereClause,
+    effect::TypeParameterList, r#type::Type, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
@@ -44,7 +44,6 @@ abstract_tree::abstract_tree! {
         pub enum_keyword: Keyword = expect::Keyword::Enum,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional()
     }
 }

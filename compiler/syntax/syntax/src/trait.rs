@@ -7,8 +7,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Passable, access_modifier::AccessModifier, def::DefSignature,
-    effect::TypeParameterList, given::GivenParameterList, kind::KindAscription,
-    where_clause::WhereClause,
+    effect::TypeParameterList, kind::KindAscription, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
@@ -18,7 +17,6 @@ abstract_tree::abstract_tree! {
         pub type_keyword: Keyword = expect::Keyword::Type,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub kind_ascription: KindAscription = ast::<KindAscription>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional()
     }
@@ -58,7 +56,6 @@ abstract_tree::abstract_tree! {
         pub trait_keyword: Keyword = expect::Keyword::Trait,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>(),
-        pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional(),
         pub body: TraitBody = ast::<TraitBody>()
     }

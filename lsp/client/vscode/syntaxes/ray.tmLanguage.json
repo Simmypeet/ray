@@ -16,7 +16,6 @@
     { "include": "#marker-declaration" },
     { "include": "#type-declaration" },
     { "include": "#where-clause" },
-    { "include": "#given-parameters" },
     { "include": "#let-statement" },
     { "include": "#closure-parameters" },
     { "include": "#handle-clause" },
@@ -95,7 +94,7 @@
       ]
     },
     "def-signature": {
-      "comment": "`[extern] def name(params) given (...) -> T \\ effects where (...)`. Also covers trait members, effect operations, and handler operations.",
+      "comment": "`[extern] def name[a; given ...](params) -> T \\ effects where (...)`. Also covers trait members, effect operations, and handler operations.",
       "begin": "\\b(?:(extern)\\s+)?(def)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
       "beginCaptures": {
         "1": { "name": "storage.modifier.extern.ray" },
@@ -105,8 +104,8 @@
       "end": "$",
       "patterns": [
         { "include": "#comments" },
+        { "include": "#type-parameters" },
         { "include": "#parameter-list" },
-        { "include": "#given-parameters" },
         { "include": "#where-clause" },
         { "include": "#type-content" }
       ]
@@ -152,16 +151,12 @@
       ]
     },
     "given-parameters": {
-      "comment": "`given (name: Trait[...], ...)`",
-      "begin": "\\b(given)\\s*(\\()",
+      "comment": "`given name: Trait[...], ...` ending a type parameter list.",
+      "begin": "\\b(given)\\b",
       "beginCaptures": {
-        "1": { "name": "keyword.other.given.ray" },
-        "2": { "name": "punctuation.definition.parameters.begin.ray" }
+        "1": { "name": "keyword.other.given.ray" }
       },
-      "end": "\\)",
-      "endCaptures": {
-        "0": { "name": "punctuation.definition.parameters.end.ray" }
-      },
+      "end": "(?=\\])",
       "patterns": [
         { "include": "#comments" },
         {
@@ -170,13 +165,14 @@
             "1": { "name": "variable.parameter.given.ray" },
             "2": { "name": "punctuation.separator.colon.ray" }
           },
-          "end": "(?=[,)])",
+          "end": "(?=[,\\]])",
           "patterns": [{ "include": "#type-content" }]
         },
         {
           "name": "punctuation.separator.comma.ray",
           "match": ","
-        }
+        },
+        { "include": "#type-content" }
       ]
     },
     "where-clause": {
@@ -200,7 +196,7 @@
       ]
     },
     "type-parameters": {
-      "comment": "Declaration type parameter list directly following a declaration's name (or `impl`): `[a, e: Effect]`.",
+      "comment": "Declaration type parameter list directly following a declaration's name (or `impl`): `[a, e: Effect; given s: Show[a]]`.",
       "begin": "\\G(\\[)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.bracket.begin.ray" }
@@ -211,7 +207,12 @@
       },
       "patterns": [
         { "include": "#comments" },
+        { "include": "#given-parameters" },
         { "include": "#kind-ascription" },
+        {
+          "name": "punctuation.separator.semicolon.ray",
+          "match": ";"
+        },
         {
           "name": "entity.name.type.parameter.ray",
           "match": "[_\\p{L}][_\\p{L}\\p{N}]*"
@@ -351,7 +352,6 @@
       "patterns": [
         { "include": "#comments" },
         { "include": "#type-parameters" },
-        { "include": "#given-parameters" },
         { "include": "#where-clause" },
         {
           "begin": "^[ \\t]+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(:)",
@@ -378,7 +378,6 @@
       "patterns": [
         { "include": "#comments" },
         { "include": "#type-parameters" },
-        { "include": "#given-parameters" },
         { "include": "#where-clause" },
         {
           "name": "punctuation.separator.colon.ray",
@@ -396,7 +395,6 @@
       "patterns": [
         { "include": "#comments" },
         { "include": "#type-parameters" },
-        { "include": "#given-parameters" },
         { "include": "#where-clause" },
         {
           "name": "punctuation.separator.colon.ray",
@@ -405,7 +403,7 @@
       ]
     },
     "instance-declaration": {
-      "comment": "`inst Name[a] for Trait[a] given (...) where (...):`",
+      "comment": "`inst Name[a; given ...] for Trait[a] where (...):`",
       "begin": "\\b(inst)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
       "beginCaptures": {
         "1": { "name": "storage.type.instance.ray" },
@@ -419,7 +417,6 @@
           "name": "keyword.other.for.ray",
           "match": "\\bfor\\b"
         },
-        { "include": "#given-parameters" },
         { "include": "#where-clause" },
         { "include": "#type-content" }
       ]
@@ -464,7 +461,6 @@
       "patterns": [
         { "include": "#comments" },
         { "include": "#type-parameters" },
-        { "include": "#given-parameters" },
         { "include": "#kind-ascription" },
         { "include": "#where-clause" },
         {

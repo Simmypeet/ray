@@ -450,7 +450,10 @@ impl FailureExplanation {
                 // A requirement on a type variable can be passed in by the
                 // caller; one on a concrete type cannot.
                 if goal.contains_poly_var() {
-                    self.help = Some(format!("add `given ({})`", goal.display(engine).await));
+                    self.help = Some(format!(
+                        "add `given {}` to the type-parameter list",
+                        goal.display(engine).await
+                    ));
                 }
             }
             Leaf::UndeterminedParameter(parameter) => {

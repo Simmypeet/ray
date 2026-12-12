@@ -26,7 +26,7 @@ use rayc_syntax::{
     Identifier,
     def::{Callable, ParameterEntry, ParameterList, ParameterType, SelfParameter},
     effect_row::{EffectRow as EffectRowSyntax, EffectRowOperation, EffectRowTerm},
-    given::{GivenArguments, GivenParameterList, GivenParameters},
+    given::{GivenArguments, GivenParameterList},
     path::{Path, PathRoot, PathSegment},
     r#type::{Lifetime as LifetimeSyntax, Type as TypeSyntax},
 };
@@ -98,12 +98,12 @@ pub async fn discover_elided_lifetimes(
 ///
 /// Discovery runs before the given parameters are resolved: a given
 /// parameter's trait reference can mention the variables being discovered, as
-/// `s` in `given (s: Show[a])` mentions `a`. Discovery needs only the trait,
+/// `s` in `[a; given s: Show[a]]` mentions `a`. Discovery needs only the trait,
 /// which the trait path names without its arguments. With it, a member of the
 /// dictionary resolves while discovering. In
 ///
 /// ```ray
-/// def run(handler: Handler[d.Row[r]]) given (d: Scoped) -> int32
+/// def run[given d: Scoped](handler: Handler[d.Row[r]]) -> int32
 /// ```
 ///
 /// `d.Row` is the `Row` of `Scoped`, so `r` takes the kind of its parameter.
@@ -123,11 +123,7 @@ impl GivenTraits {
     ) -> Self {
         let mut traits = FxHashMap::default();
 
-        for parameter in given_parameters
-            .and_then(GivenParameterList::parameters)
-            .iter()
-            .flat_map(GivenParameters::parameters)
-        {
+        for parameter in given_parameters.into_iter().flat_map(GivenParameterList::parameters) {
             // An anonymous parameter cannot be referred to, so discovery
             // never needs its trait.
             let (Some(name), Some(trait_reference)) =

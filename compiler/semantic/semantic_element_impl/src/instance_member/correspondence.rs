@@ -71,9 +71,14 @@ impl PairingStyle {
         if engine.get_symbol_kind(instance_member_id).await != SymbolKind::InstanceDef {
             return Ok(Self::Sequence);
         }
-        let trait_explicit = engine.get_type_parameter_list_syntax(trait_member_id).await.is_some();
-        let instance_explicit =
-            engine.get_type_parameter_list_syntax(instance_member_id).await.is_some();
+        let trait_explicit = engine
+            .get_type_parameter_list_syntax(trait_member_id)
+            .await
+            .is_some_and(|list| list.declares_type_parameters());
+        let instance_explicit = engine
+            .get_type_parameter_list_syntax(instance_member_id)
+            .await
+            .is_some_and(|list| list.declares_type_parameters());
         if trait_explicit && instance_explicit {
             return Ok(Self::Sequence);
         }
