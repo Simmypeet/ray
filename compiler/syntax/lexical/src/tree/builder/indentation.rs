@@ -1,187 +1,206 @@
-use std::ops::Range;
-
 use rayc_qbice::Interner;
-use rayc_source_file::AbsoluteSpan;
+use rayc_source_file::{AbsoluteSpan, ByteIndex};
 
-use super::Builder;
+use super::{
+    Builder, Fragments, Scope, unflatten_span, unwrap_into_new_line, unwrap_into_punctuation,
+};
 use crate::{
     error::{
         self, AvailableIndentation, ExpectIndentation, InvalidIndentation,
         InvalidNewIndentationLevel,
     },
-    tree::{FragmentKind, Indentation},
+    token::{self, NewLine, Punctuation},
+    tree::{FragmentKind, Indentation, Node, RelativeLocation},
 };
 
 const TAB_INDENT_SIZE: usize = 4;
 
 /// A block opened by a `:` before a new line, which is not closed yet.
-#[derive(Debug)]
 pub(super) struct OpenBlock {
-    /// The indentation of the lines of the block, set by its first line.
-    size: Option<usize>,
-    colon_span: AbsoluteSpan,
+    colon: Punctuation<RelativeLocation>,
+    new_line: NewLine<RelativeLocation>,
 
-    /// The index of the `:` in [`Builder::nodes`].
-    colon_index: usize,
+    /// The indentation of the lines of the block, set by its first line.
+    size: usize,
+    nodes: Vec<Node>,
 }
 
 impl<I: Interner> Builder<'_, I> {
-    pub(super) fn open_indentation_block(&mut self) {
-        let colon_index = self.nodes.len() - 2;
-        let colon = self.nodes[colon_index].as_leaf().unwrap().span;
+    /// Pushes `new_line`, the blank lines after it and the next line.
+    pub(super) fn push_new_line(&mut self, new_line: token::Kind<RelativeLocation>) {
+        let colon = self.scopes.current_mut().nodes_mut().pop_if(|x| x.is_colon());
 
-        self.blocks.push(OpenBlock {
-            size: None,
-            colon_span: AbsoluteSpan::new(colon.start.offset, colon.end.offset, colon.source_id),
-            colon_index,
-        });
+        let mut blank_lines = Vec::new();
+        let first_non_line_token = loop {
+            match self.next_token() {
+                Some(token) if token.kind.is_new_line() => blank_lines.push(Node::Leaf(token)),
+                token => break token,
+            }
+        };
+
+        let line_starts_block = if let Some(colon) = colon {
+            let colon = unwrap_into_punctuation(colon.into_leaf().unwrap());
+            self.open_block(
+                colon,
+                unwrap_into_new_line(new_line),
+                blank_lines,
+                first_non_line_token.as_ref(),
+            )
+        } else {
+            let nodes = self.scopes.current_mut().nodes_mut();
+            nodes.push(Node::Leaf(new_line));
+            nodes.extend(blank_lines);
+
+            false
+        };
+
+        let Some(mut line) = first_non_line_token else {
+            return;
+        };
+
+        if !line_starts_block {
+            self.start_line(&mut line);
+        }
+
+        self.push_token(line);
     }
 
-    pub(super) fn start_line(&mut self, indentation: Option<AbsoluteSpan>, span: AbsoluteSpan) {
-        let size = self.indentation_size_of(indentation);
+    /// Opens the block of `colon`; returns whether `line` is its first line.
+    fn open_block(
+        &mut self,
+        colon: Punctuation<RelativeLocation>,
+        new_line: NewLine<RelativeLocation>,
+        blank_lines: Vec<Node>,
+        first_non_line_token: Option<&token::Kind<RelativeLocation>>,
+    ) -> bool {
+        let mut block = OpenBlock { colon, new_line, size: 0, nodes: blank_lines };
+        let size = first_non_line_token.and_then(|x| self.first_line_size(x, block.colon_span()));
+        let line_start = first_non_line_token
+            .map_or(self.source_file().len_bytes(), |x| x.start_location().offset);
 
+        let scope = self.scopes.current_mut();
+
+        if let Some(size) = size {
+            block.size = size;
+            scope.blocks.push(block);
+
+            true
+        } else {
+            // the block is left without a line
+            scope.blocks.push(block);
+            scope.close_blocks(1, line_start, &mut self.fragments);
+
+            false
+        }
+    }
+
+    /// The indentation of `line` if it can be the first line of a block.
+    fn first_line_size(
+        &self,
+        line: &token::Kind<RelativeLocation>,
+        colon_span: AbsoluteSpan,
+    ) -> Option<usize> {
+        // the closing delimiter closes the block too
+        if line.kind.closed_delimiter().is_some() {
+            return None;
+        }
+
+        let size = self.indentation_size_of(line);
+        let span = unflatten_span(line.span);
+        let enclosing = self.scopes.current().blocks.last();
+
+        if size == 0 {
+            self.handler().receive(error::Error::ExpectIndentation(ExpectIndentation {
+                span,
+                indentation_start: colon_span,
+            }));
+            None
+        } else if let Some(enclosing) = enclosing
+            && size <= enclosing.size
+        {
+            self.handler().receive(error::Error::InvalidNewIndentationLevel(
+                InvalidNewIndentationLevel {
+                    span,
+                    previous_indentation_span: enclosing.colon_span(),
+                    latest_indentation: enclosing.size,
+                    found_indentation: size,
+                },
+            ));
+            None
+        } else {
+            Some(size)
+        }
+    }
+
+    /// Places the line starting with `token` in its block.
+    fn start_line(&mut self, token: &mut token::Kind<RelativeLocation>) {
+        // a line starting with a closing delimiter is placed in no block
+        if token.kind.closed_delimiter().is_some() {
+            return;
+        }
+
+        let size = self.indentation_size_of(token);
         if self.is_continuation_line(size) {
-            self.join_continuation_line();
+            self.scopes.current_mut().join_continuation_line(token);
             return;
         }
 
-        if self.blocks_in_scope().is_empty() {
-            return;
-        }
-
-        if self.blocks.last().unwrap().size.is_none() && self.start_block(size, span) {
-            return;
-        }
-
-        self.close_blocks_outside(size, span);
+        self.close_blocks_outside(size, unflatten_span(token.span), token.start_location().offset);
     }
 
-    fn blocks_in_scope(&self) -> Range<usize> {
-        self.delimiters.last().map_or(0, |x| x.indentation_block_depth)..self.blocks.len()
-    }
-
-    fn indentation_size_of(&self, indentation: Option<AbsoluteSpan>) -> usize {
-        indentation.map_or(0, |x| {
+    fn indentation_size_of(&self, token: &token::Kind<RelativeLocation>) -> usize {
+        token.prior_insignificant.map_or(0, |x| {
             self.source_file()
-                .chars_range(x.start..x.end)
+                .chars_range(x.start.offset..x.end.offset)
                 .map(|x| if x == '\t' { TAB_INDENT_SIZE } else { 1 })
                 .sum()
         })
     }
 
     fn is_continuation_line(&self, size: usize) -> bool {
-        let scope = self.blocks_in_scope();
+        let block_size = match self.scopes.current().blocks.last() {
+            Some(block) => block.size,
 
-        let block_size = if scope.is_empty() {
             // the parser ignores new lines in a delimiter anyway
-            if !self.delimiters.is_empty() {
-                return false;
-            }
+            None if self.scopes.in_delimiter() => return false,
 
-            0
-        } else {
-            // a block without a size yet is started by this line
-            let Some(size) = self.blocks[scope.end - 1].size else {
-                return false;
-            };
-
-            size
+            None => 0,
         };
 
         size > block_size
     }
 
-    fn join_continuation_line(&mut self) {
-        let token_index = self.nodes.len() - 1;
-        let first_new_line = self.nodes[..token_index]
-            .iter()
-            .rposition(|x| !x.is_new_line())
-            .map_or(0, |index| index + 1);
-
-        let start = *self.nodes[first_new_line].as_leaf().unwrap().start_location();
-        self.nodes.drain(first_new_line..token_index);
-
-        let token = self.nodes.last_mut().unwrap().as_leaf_mut().unwrap();
-        token.prior_insignificant.as_mut().expect("a deeper line is indented").start = start;
-    }
-
-    fn start_block(&mut self, size: usize, span: AbsoluteSpan) -> bool {
-        let block = self.blocks.last().unwrap();
-        let enclosing = self.blocks[self.blocks_in_scope()]
-            .iter()
-            .rev()
-            .find_map(|x| Some((x.size?, x.colon_span)));
-
-        if size == 0 {
-            self.handler().receive(error::Error::ExpectIndentation(ExpectIndentation {
-                span,
-                indentation_start: block.colon_span,
-            }));
-        } else if let Some((enclosing_size, enclosing_colon)) = enclosing
-            && size <= enclosing_size
-        {
-            self.handler().receive(error::Error::InvalidNewIndentationLevel(
-                InvalidNewIndentationLevel {
-                    span,
-                    previous_indentation_span: enclosing_colon,
-                    latest_indentation: enclosing_size,
-                    found_indentation: size,
-                },
-            ));
-        } else {
-            self.blocks.last_mut().unwrap().size = Some(size);
-            return true;
-        }
-
-        self.close_empty_block();
-        false
-    }
-
-    fn close_blocks_outside(&mut self, size: usize, span: AbsoluteSpan) {
-        let scope = self.blocks_in_scope();
+    fn close_blocks_outside(&mut self, size: usize, span: AbsoluteSpan, line_start: ByteIndex) {
+        let scope = self.scopes.current();
 
         let count = if size == 0 || self.is_out_of_delimiter_blocks(size) {
-            scope.len()
-        } else if let Some((index, closest_size)) = self.closest_block(size) {
+            scope.blocks.len()
+        } else if let Some((index, closest_size)) = scope.closest_block(size) {
             // the line stays in the closest block
             if closest_size != size {
                 self.report_invalid_indentation(size, span);
             }
 
-            scope.end - index - 1
+            scope.blocks.len() - index - 1
         } else {
-            // no block has a line to match against yet
             0
         };
 
-        self.close_indentation_blocks(count);
+        self.scopes.current_mut().close_blocks(count, line_start, &mut self.fragments);
     }
 
     fn is_out_of_delimiter_blocks(&self, size: usize) -> bool {
-        self.delimiters.last().is_some_and(|delimiter| {
-            self.blocks
-                .get(delimiter.indentation_block_depth)
-                .and_then(|x| x.size)
-                .is_some_and(|outermost| size < outermost)
-        })
-    }
-
-    fn closest_block(&self, size: usize) -> Option<(usize, usize)> {
-        self.blocks
-            .iter()
-            .enumerate()
-            .skip(self.blocks_in_scope().start)
-            .rev()
-            .filter_map(|(index, block)| Some((index, block.size?)))
-            .min_by_key(|(_, block_size)| block_size.abs_diff(size))
+        self.scopes.in_delimiter()
+            && self.scopes.current().blocks.first().is_some_and(|outermost| size < outermost.size)
     }
 
     fn report_invalid_indentation(&self, size: usize, span: AbsoluteSpan) {
-        let available_indentations = self.blocks[self.blocks_in_scope()]
+        let available_indentations = self
+            .scopes
+            .current()
+            .blocks
             .iter()
-            .filter_map(|x| {
-                Some(AvailableIndentation { colon_span: x.colon_span, indentation_size: x.size? })
-            })
+            .map(|x| AvailableIndentation { colon_span: x.colon_span(), indentation_size: x.size })
             .collect();
 
         self.handler().receive(error::Error::InvalidIndentation(InvalidIndentation {
@@ -190,69 +209,74 @@ impl<I: Interner> Builder<'_, I> {
             available_indentations,
         }));
     }
+}
 
-    pub(super) fn close_indentation_blocks(&mut self, count: usize) {
-        self.close_blocks_before(count, self.nodes.len() - 1);
+impl Scope {
+    fn join_continuation_line(&mut self, token: &mut token::Kind<RelativeLocation>) {
+        let new_lines = self.take_trailing_new_lines();
+        let first = new_lines.first().expect("a line follows a new line");
+        let start = *first.as_leaf().unwrap().start_location();
+
+        token.prior_insignificant.as_mut().expect("a deeper line is indented").start = start;
     }
 
-    pub(super) fn close_every_block(&mut self) {
-        self.close_blocks_before(self.blocks.len(), self.nodes.len());
+    fn closest_block(&self, size: usize) -> Option<(usize, usize)> {
+        self.blocks
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(index, block)| (index, block.size))
+            .min_by_key(|(_, block_size)| block_size.abs_diff(size))
     }
 
-    fn close_blocks_before(&mut self, count: usize, limit: usize) {
+    pub(super) fn close_every_block(&mut self, next_start: ByteIndex, fragments: &mut Fragments) {
+        self.close_blocks(self.blocks.len(), next_start, fragments);
+    }
+
+    /// Closes the innermost `count` blocks; `next_start` is where the token
+    /// after them starts.
+    fn close_blocks(&mut self, count: usize, next_start: ByteIndex, fragments: &mut Fragments) {
         if count == 0 {
             return;
         }
 
         // the new lines after the last line of a block are outside of it
-        let mut end_index = self.nodes[..limit]
-            .iter()
-            .rposition(|x| !x.is_new_line())
-            .expect("the colon of a block is before it")
-            + 1;
+        let new_lines = self.take_trailing_new_lines();
+        let end =
+            new_lines.first().map_or(next_start, |x| x.as_leaf().unwrap().start_location().offset);
 
         for _ in 0..count {
-            let colon_index = self.close_innermost_block(end_index);
-
-            // the enclosing block ends right after this one
-            end_index = colon_index + 1;
+            let node = self.blocks.pop().unwrap().close(end, fragments);
+            self.nodes_mut().push(node);
         }
+
+        self.nodes_mut().extend(new_lines);
     }
+}
 
-    fn close_empty_block(&mut self) {
-        let colon_index = self.blocks.last().unwrap().colon_index;
-        self.close_innermost_block(colon_index + 2);
-    }
+impl OpenBlock {
+    const fn colon_span(&self) -> AbsoluteSpan { unflatten_span(self.colon.span) }
 
-    fn close_innermost_block(&mut self, end_index: usize) -> usize {
-        let block = self.blocks.pop().unwrap();
-
-        // a block without a line still holds its `:` and new line
-        let end_index = end_index.max(block.colon_index + 2);
-
-        // the node after a branch starts at its end, which its locations are
-        // relative to
-        let end = self
-            .nodes
-            .get(end_index)
-            .map_or(self.source_file().len_bytes(), |x| x.flat_start(&self.arena));
-
-        let mut nodes = self.nodes.drain(block.colon_index..end_index);
-        let colon = nodes.next().unwrap().into_punctuation();
-        let new_line = nodes.next().unwrap().into_new_line();
-        let nodes = nodes.collect();
-
-        let start = colon.start_location().offset;
+    fn close(self, end: ByteIndex, fragments: &mut Fragments) -> Node {
+        let start = self.colon.start_location().offset;
         let indentation =
-            Indentation { indentation_size: block.size.unwrap_or(0), colon, new_line };
-        self.insert_fragment(
-            block.colon_index,
-            FragmentKind::Indentation(indentation),
-            nodes,
-            start,
-            end,
-        );
+            Indentation { indentation_size: self.size, colon: self.colon, new_line: self.new_line };
 
-        block.colon_index
+        fragments.insert(FragmentKind::Indentation(indentation), self.nodes, start, end)
+    }
+}
+
+impl Scope {
+    /// The nodes that the next token goes to.
+    pub(super) fn nodes_mut(&mut self) -> &mut Vec<Node> {
+        self.blocks.last_mut().map_or(&mut self.nodes, |x| &mut x.nodes)
+    }
+
+    /// Splits off the new lines ending the innermost open branch.
+    fn take_trailing_new_lines(&mut self) -> Vec<Node> {
+        let nodes = self.nodes_mut();
+        let start = nodes.iter().rposition(|x| !x.is_new_line()).map_or(0, |x| x + 1);
+
+        nodes.split_off(start)
     }
 }
