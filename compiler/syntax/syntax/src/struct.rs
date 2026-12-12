@@ -40,6 +40,6 @@ abstract_tree::abstract_tree! {
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),
         pub given_parameter_list: GivenParameterList = ast::<GivenParameterList>().optional(),
         pub where_clause: WhereClause = ast::<WhereClause>().optional(),
-        pub body: StructBody = ast::<StructBody>().optional()
+        pub body: StructBody = ast::<StructBody>()
     }
 }

@@ -57,6 +57,6 @@ abstract_tree::abstract_tree! {
         pub attributes: #[multi] Attribute = ast::<Attribute>().line().repeat(),
         pub access_modifier: AccessModifier = ast::<AccessModifier>().optional(),
         pub signature: EnumSignature = ast::<EnumSignature>(),
-        pub body: EnumBody = ast::<EnumBody>().optional()
+        pub body: EnumBody = ast::<EnumBody>()
     }
 }

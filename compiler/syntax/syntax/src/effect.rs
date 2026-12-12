@@ -7,7 +7,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Identifier, Keyword, Punctuation,
+    Identifier, Keyword, Passable, Punctuation,
     access_modifier::AccessModifier,
     def::{ParameterList, ReturnType},
     given::GivenParameterList,
@@ -76,8 +76,8 @@ abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Indentation}
     pub struct EffectBody {
-        pub operation_signatures: #[multi] OperationSignature
-            = ast::<OperationSignature>().line().repeat_all()
+        pub operation_signatures: #[multi] Passable<OperationSignature>
+            = ast::<Passable<OperationSignature>>().line().repeat_all()
     }
 }
 

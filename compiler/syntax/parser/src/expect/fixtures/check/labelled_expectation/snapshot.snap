@@ -80,7 +80,7 @@ expression: snapshot
 25 │ trait Shape[a]:
 26 │     = int32
    │     ^
-   ┆ [error][parser::unexpected_syntax]: unexpected `=` punctuation, expected trait member
+   ┆ [error][parser::unexpected_syntax]: unexpected `=` punctuation, expected trait member or `pass` keyword
    ┆    ╭▸ compiler/syntax/parser/src/expect/fixtures/check/labelled_expectation/main.ray:26:5
    ┆    │
    ┆ 26 │     = int32
@@ -90,7 +90,7 @@ expression: snapshot
 28 │ inst ShapeInt32 for Shape[int32]:
 29 │     = int32
    │     ^
-   ┆ [error][parser::unexpected_syntax]: unexpected `=` punctuation, expected instance member
+   ┆ [error][parser::unexpected_syntax]: unexpected `=` punctuation, expected instance member or `pass` keyword
    ┆    ╭▸ compiler/syntax/parser/src/expect/fixtures/check/labelled_expectation/main.ray:29:5
    ┆    │
    ┆ 29 │     = int32

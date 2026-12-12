@@ -6,7 +6,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Identifier, Keyword, Punctuation, access_modifier::AccessModifier, def::Def,
+    Identifier, Keyword, Passable, Punctuation, access_modifier::AccessModifier, def::Def,
     effect::TypeParameterList, given::GivenParameterList, kind::KindAscription, path::Path,
     r#type::Type, where_clause::WhereClause,
 };
@@ -49,7 +49,8 @@ abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Indentation}
     pub struct InstanceBody {
-        pub definitions: #[multi] InstanceMember = ast::<InstanceMember>().line().repeat_all()
+        pub definitions: #[multi] Passable<InstanceMember>
+            = ast::<Passable<InstanceMember>>().line().repeat_all()
     }
 }
 

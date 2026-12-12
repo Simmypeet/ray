@@ -6,15 +6,16 @@ use rayc_parser::{
 };
 
 use crate::{
-    Keyword, def::Def, effect::TypeParameterList, given::GivenParameterList, r#type::Type,
-    where_clause::WhereClause,
+    Keyword, Passable, def::Def, effect::TypeParameterList, given::GivenParameterList,
+    r#type::Type, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Indentation}
     pub struct ImplementationBody {
-        pub definitions: #[multi] Def = ast::<Def>().line().repeat_all()
+        pub definitions: #[multi] Passable<Def>
+            = ast::<Passable<Def>>().line().repeat_all()
     }
 }
 

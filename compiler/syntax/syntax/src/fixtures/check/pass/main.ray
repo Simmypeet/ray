@@ -1,0 +1,31 @@
+pass
+
+module Inner:
+    pass
+
+struct Empty:
+    pass
+
+enum Never:
+    pass
+
+eff Silent:
+    pass
+
+trait Marker[]:
+    pass
+
+inst MarkerImpl for Marker:
+    pass
+
+impl Empty:
+    pass
+
+def noop() -> ():
+    pass
+
+def notAnExpression() -> ():
+    let value = pass
+
+def notAParameter(pass) -> ():
+    pass

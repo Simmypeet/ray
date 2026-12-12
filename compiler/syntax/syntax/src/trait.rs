@@ -6,7 +6,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Identifier, Keyword, access_modifier::AccessModifier, def::DefSignature,
+    Identifier, Keyword, Passable, access_modifier::AccessModifier, def::DefSignature,
     effect::TypeParameterList, given::GivenParameterList, kind::KindAscription,
     where_clause::WhereClause,
 };
@@ -47,7 +47,7 @@ abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Indentation}
     pub struct TraitBody {
-        pub definitions: #[multi] TraitMember = ast::<TraitMember>().line().repeat_all()
+        pub definitions: #[multi] Passable<TraitMember> = ast::<Passable<TraitMember>>().line().repeat_all()
     }
 }
 

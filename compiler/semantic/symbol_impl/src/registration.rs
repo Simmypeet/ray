@@ -440,7 +440,7 @@ impl Table {
         // an operation is accessible wherever its effect is
         let mut effect_members = member_builder.child(effect_id, name);
         if let Some(body) = effect.body() {
-            for operation in body.operation_signatures() {
+            for operation in body.operation_signatures().filter_map(Passable::into_option) {
                 self.register_effect_operation(
                     &mut effect_members,
                     operation.clone(),
@@ -584,7 +584,7 @@ impl Table {
 
         let mut trait_members = member_builder.child(trait_id, name);
         if let Some(body) = r#trait.body() {
-            for definition in body.definitions() {
+            for definition in body.definitions().filter_map(Passable::into_option) {
                 match definition {
                     TraitMember::Definition(signature) => {
                         self.register_trait_def(&mut trait_members, signature.clone(), engine)
@@ -635,7 +635,7 @@ impl Table {
 
         let mut impl_members = member_builder.child(impl_id, name);
         if let Some(body) = implementation.body() {
-            for def in body.definitions() {
+            for def in body.definitions().filter_map(Passable::into_option) {
                 self.register_impl_def(&mut impl_members, def, engine).await;
             }
         }
@@ -721,7 +721,7 @@ impl Table {
 
         let mut instance_members = member_builder.child(instance_id, name);
         if let Some(body) = instance.body() {
-            for instance_def in body.definitions() {
+            for instance_def in body.definitions().filter_map(Passable::into_option) {
                 match instance_def {
                     InstanceMember::Definition(definition) => {
                         self.register_instance_def(
