@@ -6,6 +6,7 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
+use rayc_probe::{PROBES, Probe, Value};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_resolution::{
     Obligation, environment::Environment, lifetime::LifetimeElision, resolver::Resolver,
@@ -276,6 +277,34 @@ async fn where_clause_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static WHERE_CLAUSE_EXECUTOR: Registration<Config> =
     Registration::new::<Key, WhereClauseExecutor>();
+
+#[distributed_slice(PROBES)]
+static WHERE_CLAUSE_PROBE: Probe = Probe::new("where_clause", |engine, symbol_id| {
+    Box::pin(probe_predicates(engine, symbol_id, PredicateOrigin::Declared))
+});
+
+#[distributed_slice(PROBES)]
+static IMPLIED_BOUNDS_PROBE: Probe = Probe::new("implied_bounds", |engine, symbol_id| {
+    Box::pin(probe_predicates(engine, symbol_id, PredicateOrigin::Implied))
+});
+
+async fn probe_predicates(
+    engine: &TrackedEngine,
+    symbol_id: GlobalSymbolID,
+    origin: PredicateOrigin,
+) -> Option<Value> {
+    if !engine.get_symbol_kind(symbol_id).await.has_where_clause() {
+        return None;
+    }
+
+    let where_clause = engine.query(&Key { symbol_id }).await;
+    let mut predicates = Vec::new();
+    for predicate in where_clause.predicates().filter(|predicate| predicate.origin() == origin) {
+        predicates.push(Value::text(predicate.kind().to_string(engine).await));
+    }
+
+    Some(Value::list(predicates))
+}
 
 /// Returns the requirements for naming the head of a marker implementation,
 /// which the implementation assumes instead of spelling out.

@@ -226,6 +226,29 @@ impl PredicateKind {
     }
 }
 
+impl PredicateKind {
+    pub async fn to_string(&self, engine: &TrackedEngine) -> String {
+        match self {
+            Self::AssociatedTypeEquality(equality) => {
+                let left = equality.left().display(engine).await;
+                let right = equality.right().display(engine).await;
+                format!("{left} = {right}")
+            }
+            Self::Marker(predicate) => {
+                let implementor = predicate.implementor().display(engine).await;
+                let marker = engine.get_qualified_name(predicate.marker_id()).await;
+                format!("{implementor}: {marker}")
+            }
+            Self::Outlives(predicate) => predicate.display(engine).await,
+            Self::Agreement(predicate) => {
+                let left = predicate.left().display(engine).await;
+                let right = predicate.right().display(engine).await;
+                format!("{left} ~ {right}")
+            }
+        }
+    }
+}
+
 impl TyFoldable for PredicateKind {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
         match self {

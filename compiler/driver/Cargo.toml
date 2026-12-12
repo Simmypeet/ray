@@ -19,6 +19,7 @@ rayc_hash = { path = "../base/hash" }
 rayc_symbol = { path = "../semantic/symbol" }
 rayc_symbol_impl = { path = "../semantic/symbol_impl" }
 rayc_semantic_element = { path = "../semantic/semantic_element" }
+rayc_probe = { path = "../semantic/probe" }
 rayc_type = { path = "../semantic/type" }
 rayc_check = { path = "../semantic/check" }
 rayc_qbice.path = "../base/qbice"

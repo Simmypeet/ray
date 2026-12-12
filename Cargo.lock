@@ -1980,6 +1980,7 @@ dependencies = [
  "rayc_ir_builder",
  "rayc_lexical_impl",
  "rayc_mono_ir_builder",
+ "rayc_probe",
  "rayc_project",
  "rayc_qbice",
  "rayc_semantic_element",
@@ -2231,6 +2232,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rayc_probe"
+version = "0.1.0-beta.2"
+dependencies = [
+ "linkme",
+ "rayc_qbice",
+ "rayc_symbol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rayc_project"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -2303,6 +2315,7 @@ dependencies = [
  "rayc_handler",
  "rayc_hash",
  "rayc_lexical",
+ "rayc_probe",
  "rayc_qbice",
  "rayc_resolution",
  "rayc_semantic_element",

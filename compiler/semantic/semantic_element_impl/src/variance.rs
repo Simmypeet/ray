@@ -1,23 +1,3 @@
-//! The variance of struct, enum and `eff` parameters.
-//!
-//! The variance of a struct parameter is the join of the variances of its
-//! occurrences in the struct's field types, and that of an enum parameter is
-//! the join of its occurrences in the variants' payload types. A value of an
-//! enum holds one payload at a time, but every variant counts, since any of
-//! them may be the one held. The variance of an `eff` parameter
-//! comes from its operation signatures: a `perform` calls the handler, so
-//! parameter types start covariant and the return type starts contravariant.
-//!
-//! Structs and enums can be recursive and mutually recursive, and they and
-//! effects can mention each other: an operation signature can name a struct,
-//! and a struct can name an effect row inside a closure type. So every struct,
-//! enum and `eff` in a target is computed together as one fixed point that
-//! starts every parameter at bivariant.
-//!
-//! A parameter can instead declare its variance, as in `+t`, `-t` or `=t`.
-//! Its variance is then fixed to the declared one, and every use of it must
-//! be within that variance; see [`VarianceMismatch`].
-
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
@@ -26,6 +6,7 @@ use qbice::{
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
+use rayc_probe::{PROBES, Probe, Value};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_semantic_element::{
     parameter::get_parameter_map, struct_body::get_struct_body,
@@ -64,9 +45,6 @@ struct VariancesKey {
     target_id: TargetID,
 }
 
-/// A firewall: its readers are the projections of each owner's variances,
-/// which rerun when it changes, so that a reader of the variances of an owner
-/// recomputes only when those do.
 #[executor(config = Config, style = qbice::ExecutionStyle::Firewall)]
 async fn variances_executor(
     &VariancesKey { target_id }: &VariancesKey,
@@ -126,11 +104,6 @@ static VARIANCES_EXECUTOR: Registration<Config> =
 
 /// The variances of one struct, enum or `eff` in the map of its target, or
 /// `None` if the map has none for it.
-///
-/// The map of a target recomputes on an edit to any struct, enum or `eff` of
-/// the target. The engine then reruns every projection of it, so that only the
-/// readers of variances that changed recompute. A projection must not panic,
-/// even for a symbol that the edit removed.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
@@ -151,6 +124,23 @@ async fn variance_projection_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static VARIANCE_PROJECTION_EXECUTOR: Registration<Config> =
     Registration::new::<VarianceProjection, VarianceProjectionExecutor>();
+
+#[distributed_slice(PROBES)]
+static VARIANCE_PROBE: Probe =
+    Probe::new("variance", |engine, symbol_id| Box::pin(probe_variance(engine, symbol_id)));
+
+async fn probe_variance(engine: &TrackedEngine, symbol_id: GlobalSymbolID) -> Option<Value> {
+    if !engine.get_symbol_kind(symbol_id).await.has_variance_map() {
+        return None;
+    }
+
+    let poly_vars = engine.get_poly_var_map(symbol_id).await;
+    let variances = engine.get_variance(symbol_id).await;
+
+    Some(Value::record(poly_vars.iter().zip(variances.iter()).map(|((_, poly_var), variance)| {
+        (poly_var.name().to_string(), Value::text(variance.name()))
+    })))
+}
 
 #[executor(config = Config)]
 async fn variance_executor(
