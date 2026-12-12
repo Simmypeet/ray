@@ -1,6 +1,0 @@
-[package]
-name        = "new-effect-system"
-description = "A toy type and effect checker for Ray: effect rows as handler records"
-version     = "0.1.0"
-flix        = "0.75.1"
-authors     = ["Simmypeet"]
