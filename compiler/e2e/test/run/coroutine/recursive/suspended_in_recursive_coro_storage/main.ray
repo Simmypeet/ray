@@ -27,7 +27,7 @@ def abandoned() -> int32:
 
 # Answers the first `Ask` by dropping the continuation, so the coroutine stays
 # suspended there until its storage ends.
-def abandon(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 where (co.Return = int32, co.Effect = Ask):
+def abandon[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
         case Ask.ask() resume _: abandoned()
 
@@ -47,7 +47,7 @@ def descend(n: int32) -> int32 \ Ask + Tell:
 
 
 # `Tell` is never performed, so this only forwards `Ask`.
-def forward(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask + Tell):
+def forward[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask + Tell):
     return handle k(value):
         case Tell.tell() resume _: 0
 

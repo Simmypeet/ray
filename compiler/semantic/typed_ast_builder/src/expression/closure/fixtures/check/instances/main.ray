@@ -1,11 +1,11 @@
 eff Read[]:
     def read() -> int32
 
-def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
     return d.call(value, args)
 
 # The built-in instance of a closure is found before this global one.
-inst Fallback[f] for core.Def[f] given (drop: core.Drop[f]):
+inst Fallback[f; given drop: core.Drop[f]] for core.Def[f]:
     type Args = bool
     type Return = bool
     type Effect = {}
@@ -29,10 +29,10 @@ def effectful() -> int32 \ Read:
 trait Callable[f]:
     type Result
 
-inst FromDef[f] for Callable[f] given (d: core.Def[f]) where (d.Args = ()):
+inst FromDef[f; given d: core.Def[f]] for Callable[f] where (d.Args = ()):
     type Result = d.Return
 
-def nested(value: f, result: c.Result) given (c: Callable[f], drop: core.Drop[f]) -> c.Result:
+def nested[given c: Callable[f], drop: core.Drop[f]](value: f, result: c.Result) -> c.Result:
     return result
 
 # OK: the instance satisfies the given of another instance.
@@ -54,7 +54,7 @@ def effectMismatch() -> int32:
 trait Def[f]:
     type Return
 
-def local(value: f) given (d: Def[f], drop: core.Drop[f]) -> ():
+def local[given d: Def[f], drop: core.Drop[f]](value: f) -> ():
     return ()
 
 # ERROR: a closure has a built-in instance of `core.Def` only.

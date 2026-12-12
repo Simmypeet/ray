@@ -10,7 +10,7 @@ expression: snapshot
  6 │ impl['a, t] Fizz for &'a t     where(t: Fizz)
  7 │
  8 │
- 9 │ pub def requireFizz(value: a) given(_: core.Drop[a]) where(a: Fizz):
+ 9 │ pub def requireFizz[given _: core.Drop[a]](value: a) where(a: Fizz):
 10 │     pass
 11 │
 12 │

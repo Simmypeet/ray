@@ -19,7 +19,7 @@ expression: snapshot
 15 │     return limit
 16 │
 17 │
-18 │ def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
+18 │ def echo[t; given _: core.Drop[t]](value: t) -> t \ Yield[int32]:
 19 │     Yield.yield(1)
 20 │     return value
 21 │
@@ -28,7 +28,7 @@ expression: snapshot
 24 │     return value
 25 │
 26 │
-27 │ def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+27 │ def keep[given _: core.Drop[c]](k: core.Continuation[r, c]):
 28 │     let held = k
 29 │
 30 │

@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def get() -> s
  3 │
  4 │
- 5 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+ 5 │ def withPolyState[given drop: core.Drop[s]](arg: s) -> () \ State[s]:
  6 │     return ()
  7 │
  8 │

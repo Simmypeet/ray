@@ -45,7 +45,7 @@ expression: snapshot
 41 │
 42 │
 43 │ # OK: a given equality reduces the effect of an abstract instance to `{}`.
-44 │ def acrossPureGivenCall(value: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = (), d.Effect = {}):
+44 │ def acrossPureGivenCall[given d: core.Def[f], _: core.Drop[f]](value: f) -> () where (d.Args = (), d.Return = (), d.Effect = {}):
 45 │     let opened = make()
 46 │     d.call(value, ())
 47 │     close(opened)
@@ -53,7 +53,7 @@ expression: snapshot
 49 │
 50 │ # ERROR: the effect of an abstract instance stays a projection, which may
 51 │ # hold an effect.
-52 │ def acrossAbstractCall(value: f) given (d: core.Def[f], _: core.Drop[f]) -> () \ d.Effect where (d.Args = (), d.Return = ()):
+52 │ def acrossAbstractCall[given d: core.Def[f], _: core.Drop[f]](value: f) -> () \ d.Effect where (d.Args = (), d.Return = ()):
 53 │     let opened = make()
    │         ^^^^^^
    ┆ [error][memory::unsatisfied_drop_predicate]: no implicit instance found: `core.Drop[Handle]`

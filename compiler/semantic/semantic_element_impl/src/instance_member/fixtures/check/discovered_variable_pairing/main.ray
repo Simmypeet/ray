@@ -50,11 +50,11 @@ trait Container[]:
     type Item[t]
 
 trait Project[]:
-    def get(item: *d.Item[a]) given (d: Container) -> int32
+    def get[given d: Container](item: *d.Item[a]) -> int32
 
 # OK: `a` pairs with `x` through the projection's arguments.
 inst ProjectDiscovered for Project:
-    def get(item: *d.Item[x]) given (d: Container) -> int32:
+    def get[given d: Container](item: *d.Item[x]) -> int32:
         return 0
 
 def main() -> int32:

@@ -1,7 +1,7 @@
 trait Show[a]:
     def show(value: a) -> int32
 
-def needShow(value: a) given (s: Show[a]) -> int32:
+def needShow[given s: Show[a]](value: a) -> int32:
     return s.show(value)
 
 def main() -> int32:

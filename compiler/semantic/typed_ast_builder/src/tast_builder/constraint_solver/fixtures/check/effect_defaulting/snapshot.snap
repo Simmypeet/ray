@@ -5,7 +5,7 @@ expression: snapshot
 1 │ trait Show[a]:
 2 │     def show(value: a) -> int32
 3 │
-4 │ def needShow(value: a) given (s: Show[a]) -> int32:
+4 │ def needShow[given s: Show[a]](value: a) -> int32:
 5 │     return s.show(value)
 6 │
 7 │ def main() -> int32:

@@ -74,13 +74,13 @@ expression: snapshot
    ┆
 29 │     return 0
 30 │
-31 │ def dictionary(value: dict) given (dict: Container) -> int32:
-   │                       ^^^^
+31 │ def dictionary[given dict: Container](value: dict) -> int32:
+   │                                              ^^^^
    ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
-   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:31:23
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/invalid/main.ray:31:46
    ┆    │
-   ┆ 31 │ def dictionary(value: dict) given (dict: Container) -> int32:
-   ┆    ╰╴                      ━━━━ expected a value type, found an instance
+   ┆ 31 │ def dictionary[given dict: Container](value: dict) -> int32:
+   ┆    ╰╴                                             ━━━━ expected a value type, found an instance
    ┆
 32 │     return 0
 33 │

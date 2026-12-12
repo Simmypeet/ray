@@ -69,7 +69,7 @@ expression: snapshot
 36 │     type Item['x]
 37 │
 38 │
-39 │ def projected['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> s.Item['b]:
+39 │ def projected['a, 'b; given s: Source[int32]](item: s.Item['a]) -> s.Item['b]:
 40 │     # ERROR: the closure gives back its argument, whose type is a projection
 41 │     # that nothing reduces. The lifetimes of the projection are those of the
 42 │     # closure type, and the arguments of a projection are invariant.
@@ -102,7 +102,7 @@ expression: snapshot
    ┆
 46 │
 47 │
-48 │ def projectedSameLifetime['a](item: s.Item['a]) given (s: Source[int32]) -> s.Item['a]:
+48 │ def projectedSameLifetime['a; given s: Source[int32]](item: s.Item['a]) -> s.Item['a]:
 49 │     # OK: the argument and the result have the same lifetime.
 50 │     let local = item
 51 │     let same = (value) -> value

@@ -5,13 +5,13 @@ trait Contract[e: Effect]:
     type Value
     type Effects: Effect
     type Extend[r: Effect]: Effect
-    def use(callback: f) given (d: core.Def[f], drop: core.Drop[f]) -> int32 where (d.Args = (), d.Return = int32, d.Effect = this.Effects)
+    def use[given d: core.Def[f], drop: core.Drop[f]](callback: f) -> int32 where (d.Args = (), d.Return = int32, d.Effect = this.Effects)
 
 inst Concrete for Contract[IO]:
     type Value = int32
     type Effects = IO
     type Extend[r: Effect] = IO + r
-    def use(callback: f) given (d: core.Def[f], drop: core.Drop[f]) -> int32 where (d.Args = (), d.Return = int32, d.Effect = Concrete.Effects):
+    def use[given d: core.Def[f], drop: core.Drop[f]](callback: f) -> int32 where (d.Args = (), d.Return = int32, d.Effect = Concrete.Effects):
         return 0
 
 trait Forward[e: Effect]:
@@ -20,16 +20,16 @@ trait Forward[e: Effect]:
 inst Forwarded for Forward[Concrete.Effects]:
     type Effects: Effect = Concrete.Extend[{}]
 
-def opaque(callback: def() -> int32 \ i.Effects) given (i: Contract[{}]) -> int32:
+def opaque[given i: Contract[{}]](callback: def() -> int32 \ i.Effects) -> int32:
     return 0
 
-def tail(callback: def() -> int32 \ IO + i.Effects) given (i: Contract[{}]) -> int32:
+def tail[given i: Contract[{}]](callback: def() -> int32 \ IO + i.Effects) -> int32:
     return 0
 
 def concrete(callback: def() -> int32 \ Forwarded.Effects) -> int32:
     return 0
 
-def constrained(callback: def() -> int32 \ i.Effects) given (i: Contract[{}]) -> int32 where (i.Effects = {}):
+def constrained[given i: Contract[{}]](callback: def() -> int32 \ i.Effects) -> int32 where (i.Effects = {}):
     return 0
 
 def main() -> int32:

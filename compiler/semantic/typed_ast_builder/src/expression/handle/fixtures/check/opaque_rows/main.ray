@@ -7,11 +7,8 @@ eff Ask:
 
 
 # ERROR: `co.Effect` does not reduce here, so no label is visible in it.
-def opaqueAssociated(
+def opaqueAssociated[given co: core.Coroutine[c], core.Drop[c]](
     k: core.Continuation[(), c]
-) given (
-    co: core.Coroutine[c], 
-    core.Drop[c]
 ) -> () \ co.Effect where (co.Return = ()):
     handle k():
         case Yield[int32].yield(value) resume next:
@@ -19,11 +16,8 @@ def opaqueAssociated(
 
 
 # ERROR: `Ask` is handled, but `Yield[int32]` may only be in the row variable.
-def opaqueTail[c, rest: Effect](
+def opaqueTail[c, rest: Effect; given co: core.Coroutine[c], core.Drop[c]](
     k: core.Continuation[(), c]
-) given (
-    co: core.Coroutine[c], 
-    core.Drop[c]
 ) -> () \ rest where (co.Return = (), co.Effect = Ask + rest):
     handle k():
         case Yield[int32].yield(value) resume next:
@@ -31,11 +25,8 @@ def opaqueTail[c, rest: Effect](
 
 
 # OK: a visible label is handled, and the opaque rest is forwarded as a whole.
-def visibleHead[c, rest: Effect](
+def visibleHead[c, rest: Effect; given co: core.Coroutine[c], core.Drop[c]](
     k: core.Continuation[(), c]
-) given (
-    co: core.Coroutine[c],
-    core.Drop[c]
 ) -> int32 \ rest where (co.Return = (), co.Effect = Ask + rest):
     return handle k():
         case Ask.ask() resume next: 1
@@ -43,10 +34,8 @@ def visibleHead[c, rest: Effect](
 
 
 # OK: without a clause, an opaque row is forwarded as a whole.
-def forwardAll(
+def forwardAll[given co: core.Coroutine[c]](
     k: core.Continuation[(), c]
-) given (
-    co: core.Coroutine[c]
 ) -> int32 \ co.Effect where (co.Return = ()):
     return handle k():
         case return x: 0

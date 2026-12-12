@@ -17,7 +17,7 @@ def keep[t](x: t) -> t \ Yield[int32]:
 
 
 # OK: the given tells how to drop it.
-def keepWithDrop[t](x: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
+def keepWithDrop[t; given _: core.Drop[t]](x: t) -> t \ Yield[int32]:
     Yield.yield(1)
     return x
 
@@ -36,7 +36,7 @@ def aroundCallback(x: t, callback: def() -> () \ effects) -> t \ effects:
 
 
 # OK: the same, with the given.
-def aroundCallbackWithDrop(x: t, callback: def() -> () \ effects) given (_: core.Drop[t]) -> t \ effects:
+def aroundCallbackWithDrop[given _: core.Drop[t]](x: t, callback: def() -> () \ effects) -> t \ effects:
     callback()
     return x
 

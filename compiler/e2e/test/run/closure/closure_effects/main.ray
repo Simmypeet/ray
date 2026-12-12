@@ -1,10 +1,10 @@
-def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
     return d.call(value, args)
 
 eff Identity[t]:
     def apply(value: t) -> t
 
-def call(value: f) given (d: core.Def[f]) -> int32 \ Identity[int32] where (d.Args = (), d.Return = int32, d.Effect = Identity[int32]):
+def call[given d: core.Def[f]](value: f) -> int32 \ Identity[int32] where (d.Args = (), d.Return = int32, d.Effect = Identity[int32]):
     return invoke(value, ())
 
 def main() -> int32:

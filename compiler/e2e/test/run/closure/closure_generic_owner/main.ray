@@ -1,4 +1,4 @@
-def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
     return d.call(value, args)
 
 def use(value: a) -> a:

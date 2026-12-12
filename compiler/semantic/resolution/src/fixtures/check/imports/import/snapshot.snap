@@ -31,7 +31,7 @@ expression: snapshot
 27 │         return double(area(square))
 28 │
 29 │
-30 │ def keep[t](value: t) given (_: Drop[t]) -> t where (t: Plain):
+30 │ def keep[t; given _: Drop[t]](value: t) -> t where (t: Plain):
 31 │     return value
 32 │
 33 │

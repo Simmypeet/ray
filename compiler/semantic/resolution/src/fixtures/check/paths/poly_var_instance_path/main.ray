@@ -5,7 +5,7 @@ inst EqInt for Eq[int32]:
     def equals(lhs: &'x int32, rhs: &'y int32) -> bool:
         return lhs.* == rhs.*
 
-def equalsSelf(value: &a) given (equality: Eq[a]) -> bool:
+def equalsSelf[given equality: Eq[a]](value: &a) -> bool:
     return equality.equals(value, value)
 
 def concreteEquals(lhs: &int32, rhs: &int32) -> bool:

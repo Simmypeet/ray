@@ -16,7 +16,7 @@ def make() -> Handle:
 def close(opened: Handle):
     core.NoDrop { value = move opened }
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 # OK: every linear value is consumed exactly once.

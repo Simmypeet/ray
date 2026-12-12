@@ -18,11 +18,11 @@ def call_new_frame() -> int32 \ Ask:
 # A call of a continuation has no child frame: the continuation only points
 # to a frame that something else owns. Its operand is held across the
 # suspension instead, as a value of the variant, beside `extra`.
-def call_continuation(k: core.Continuation[r, c], value: r, extra: int32) given (co: core.Coroutine[c]) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask):
+def call_continuation[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, extra: int32) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask):
     return k(value) + extra
 
 
 # Neither has a `handle` that forwards an operation.
-def forward_handle(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask + Tell):
+def forward_handle[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 \ Ask where (co.Return = int32, co.Effect = Ask + Tell):
     return handle k(value):
         case Tell.tell() resume _: 0

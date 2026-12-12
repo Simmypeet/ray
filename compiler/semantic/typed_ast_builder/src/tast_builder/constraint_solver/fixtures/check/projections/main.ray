@@ -11,16 +11,16 @@ inst Concrete for Source:
 def nested(value: (Concrete.Item, bool)) -> (bool, Concrete.Item):
     return value
 
-def contextual(value: d.Item) given (d: Source) -> bool where (d.Item = Concrete.Identity[int32]):
+def contextual[given d: Source](value: d.Item) -> bool where (d.Item = Concrete.Identity[int32]):
     return value
 
-def opaque(value: d.Item) given (d: Source) -> bool:
+def opaque[given d: Source](value: d.Item) -> bool:
     return value
 
 trait Missing[a]:
     type Item
 
-def requires(value: a) given (m: Missing[a], drop: core.Drop[a]) -> bool:
+def requires[given m: Missing[a], drop: core.Drop[a]](value: a) -> bool:
     return true
 
 def missing(value: Concrete.Item) -> bool:
@@ -31,7 +31,7 @@ trait Convert[]:
     def convert(value: this.Item) -> this.Item
 
 # ERROR: `i.Item` and `j.Item` come from distinct givens.
-def distinct(value: i.Item) given (i: Convert, j: Convert) -> j.Item:
+def distinct[given i: Convert, j: Convert](value: i.Item) -> j.Item:
     return value
 
 def main() -> int32:

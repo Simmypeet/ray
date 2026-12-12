@@ -23,7 +23,7 @@ struct Holding['a]:
 struct Tagged[t]:
     value: t
 
-inst TaggedDrop[t] for core.Drop[Tagged[t]] given (inner: core.Drop[t]):
+inst TaggedDrop[t; given inner: core.Drop[t]] for core.Drop[Tagged[t]]:
     def drop(self: Tagged[t]):
         inner.drop(self.value)
 

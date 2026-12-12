@@ -10,15 +10,15 @@ trait Pong[a]:
 struct Ball:
     value: int32
 
-inst PingFromPong[a] for Ping[a] given (pong: Pong[a]):
+inst PingFromPong[a; given pong: Pong[a]] for Ping[a]:
     def ping() -> int32:
         return 0
 
-inst PongFromPing[a] for Pong[a] given (ping: Ping[a]):
+inst PongFromPing[a; given ping: Ping[a]] for Pong[a]:
     def pong() -> int32:
         return 0
 
-def ping(value: a) given (d: Ping[a], drop: core.Drop[a]) -> int32:
+def ping[given d: Ping[a], drop: core.Drop[a]](value: a) -> int32:
     return 0
 
 # ERROR: `Ping[Ball]` needs `Pong[Ball]`, which needs `Ping[Ball]` again.
@@ -37,23 +37,23 @@ trait Top[a]:
 trait Other[a]:
     def other() -> int32
 
-inst MidOne[a] for Mid[a] given (x: Base[a]):
+inst MidOne[a; given x: Base[a]] for Mid[a]:
     def mid() -> int32:
         return 0
 
-inst TopA[a] for Top[a] given (x: Mid[a]):
+inst TopA[a; given x: Mid[a]] for Top[a]:
     def top() -> int32:
         return 0
 
-inst TopB[a] for Top[a] given (y: Other[a]):
+inst TopB[a; given y: Other[a]] for Top[a]:
     def top() -> int32:
         return 0
 
-inst OtherOne[a] for Other[a] given (x: Mid[a]):
+inst OtherOne[a; given x: Mid[a]] for Other[a]:
     def other() -> int32:
         return 0
 
-def top(value: a) given (d: Top[a], drop: core.Drop[a]) -> int32:
+def top[given d: Top[a], drop: core.Drop[a]](value: a) -> int32:
     return 0
 
 # ERROR: `TopB` reaches `Mid[Ball]` again, which fails on `Base[Ball]` as before.

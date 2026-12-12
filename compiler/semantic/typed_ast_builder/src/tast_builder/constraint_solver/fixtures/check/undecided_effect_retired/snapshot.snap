@@ -13,7 +13,7 @@ expression: snapshot
  9 │ inst AnyRunner[f] for Runner[f]:
 10 │     type Eff = {}
 11 │
-12 │ def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
+12 │ def launch[given r: Runner[f], drop: core.Drop[f]](callback: f) -> () \ r.Eff:
 13 │     return ()
 14 │
 15 │ def main() -> ():

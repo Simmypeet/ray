@@ -17,11 +17,11 @@ def oneTuple(fn: def((int32, int32)) -> int32) -> int32:
 def defaults(fn: def()):
     return fn()
 
-def explicit(fn: def(int32) -> int32, value: a) given (callable: Def[a], second: Def[a], drop: core.Drop[a]) -> int32:
+def explicit[given callable: Def[a], second: Def[a], drop: core.Drop[a]](fn: def(int32) -> int32, value: a) -> int32:
     let checked = callable.identity(second.identity(value))
     return fn(21)
 
-def manual(fn: f, x: a) given (d: core.Def[f]) -> int32 where (d.Args = (a,), d.Return = int32, d.Effect = {}):
+def manual[given d: core.Def[f]](fn: f, x: a) -> int32 where (d.Args = (a,), d.Return = int32, d.Effect = {}):
     return fn(x)
 
 def hygiene(fn: def(int32) -> int32 \ callable, value: a) -> a \ callable:

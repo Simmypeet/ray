@@ -16,7 +16,7 @@ expression: snapshot
 12 │     def yield()
 13 │
 14 │
-15 │ pub def requireFizz(value: a) given(_: core.Drop[a]) where(a: Fizz):
+15 │ pub def requireFizz[given _: core.Drop[a]](value: a) where(a: Fizz):
 16 │     pass
 17 │
 18 │
@@ -29,17 +29,17 @@ expression: snapshot
 25 │         return 0
 26 │
 27 │
-28 │ pub def savedYield[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+28 │ pub def savedYield[a; given defA: Default[a], dropA: core.Drop[a]]() -> a \ Yield:
 29 │     let fst = defA.default()
 30 │     Yield.yield()
 31 │     return fst
 32 │
 33 │
-34 │ pub def callee[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+34 │ pub def callee[a; given defA: Default[a], dropA: core.Drop[a]]() -> a \ Yield:
 35 │     return savedYield[a]()
 36 │
 37 │
-38 │ pub def forwarded[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+38 │ pub def forwarded[a; given defA: Default[a], dropA: core.Drop[a]]() -> a \ Yield:
 39 │     let fst = defA.default()
 40 │     return run:
 41 │         Yield.yield()
@@ -50,7 +50,7 @@ expression: snapshot
 46 │             Yield.yield()
 47 │
 48 │
-49 │ pub def handled[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a:
+49 │ pub def handled[a; given defA: Default[a], dropA: core.Drop[a]]() -> a:
 50 │     let fst = defA.default()
 51 │     return run:
 52 │         Yield.yield()
@@ -60,12 +60,12 @@ expression: snapshot
 56 │             pass
 57 │
 58 │
-59 │ def yieldAndReturn(a: a) given (_: core.Drop[a]) -> a \ Yield:
+59 │ def yieldAndReturn[given _: core.Drop[a]](a: a) -> a \ Yield:
 60 │     Yield.yield()
 61 │     return a
 62 │
 63 │
-64 │ pub def closure[a]() given(defA: Default[a], dropA: core.Drop[a]) -> a \ Yield:
+64 │ pub def closure[a; given defA: Default[a], dropA: core.Drop[a]]() -> a \ Yield:
 65 │     let value = defA.default()
 66 │     let closure = () -> yieldAndReturn(value)
 67 │     return closure()

@@ -5,10 +5,10 @@ inst EqInt for Eq[int32]:
     def equals(lhs: int32, rhs: int32) -> bool:
         return lhs == rhs
 
-def mixed(lhs: a, rhs: a) given (Eq[a], named: Eq[a]) -> bool:
+def mixed[given Eq[a], named: Eq[a]](lhs: a, rhs: a) -> bool:
     return named.equals(lhs, rhs)
 
-def underscores() given (_: Eq[int32], _: Eq[int32]) -> bool:
+def underscores[given _: Eq[int32], _: Eq[int32]]() -> bool:
     return true
 
 # OK: anonymous givens are passed by position.
@@ -24,5 +24,5 @@ def anonymousByName() -> bool:
     return underscores[given _ = EqInt]()
 
 # ERROR: nor of a value.
-def anonymousIsNotAName(value: a) given (Eq[a]) -> bool:
+def anonymousIsNotAName[given Eq[a]](value: a) -> bool:
     return _.equals(value, value)

@@ -11,7 +11,7 @@ expression: snapshot
  7 │         return value
  8 │
  9 │
-10 │ def throughGiven(value: a) given (dictionary: Transform[int32]) -> a:
+10 │ def throughGiven[given dictionary: Transform[int32]](value: a) -> a:
 11 │     return dictionary.transform[bool](value)
    │                                ^^^^^^
    ┆ [error][resolution::explicit_type_arguments_not_allowed]: explicit type arguments are not allowed for a definition

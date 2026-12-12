@@ -43,7 +43,7 @@ expression: snapshot
 39 │ def inferred(value: int32) -> int32:
 40 │     return Identity.identity(value)
 41 │
-42 │ def lexical(value: a) given (dictionary: Identity[a]) -> a:
+42 │ def lexical[given dictionary: Identity[a]](value: a) -> a:
 43 │     return Identity[a].identity(value)
 44 │
 45 │ trait Source[a]:

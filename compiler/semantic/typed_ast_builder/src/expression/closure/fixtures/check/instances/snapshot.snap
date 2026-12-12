@@ -5,11 +5,11 @@ expression: snapshot
  1 │ eff Read[]:
  2 │     def read() -> int32
  3 │
- 4 │ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+ 4 │ def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
  5 │     return d.call(value, args)
  6 │
  7 │ # The built-in instance of a closure is found before this global one.
- 8 │ inst Fallback[f] for core.Def[f] given (drop: core.Drop[f]):
+ 8 │ inst Fallback[f; given drop: core.Drop[f]] for core.Def[f]:
  9 │     type Args = bool
 10 │     type Return = bool
 11 │     type Effect = {}
@@ -33,10 +33,10 @@ expression: snapshot
 29 │ trait Callable[f]:
 30 │     type Result
 31 │
-32 │ inst FromDef[f] for Callable[f] given (d: core.Def[f]) where (d.Args = ()):
+32 │ inst FromDef[f; given d: core.Def[f]] for Callable[f] where (d.Args = ()):
 33 │     type Result = d.Return
 34 │
-35 │ def nested(value: f, result: c.Result) given (c: Callable[f], drop: core.Drop[f]) -> c.Result:
+35 │ def nested[given c: Callable[f], drop: core.Drop[f]](value: f, result: c.Result) -> c.Result:
 36 │     return result
 37 │
 38 │ # OK: the instance satisfies the given of another instance.
@@ -82,7 +82,7 @@ expression: snapshot
 54 │ trait Def[f]:
 55 │     type Return
 56 │
-57 │ def local(value: f) given (d: Def[f], drop: core.Drop[f]) -> ():
+57 │ def local[given d: Def[f], drop: core.Drop[f]](value: f) -> ():
 58 │     return ()
 59 │
 60 │ # ERROR: a closure has a built-in instance of `core.Def` only.
@@ -110,7 +110,7 @@ expression: snapshot
    ┆ 70 │     () -> value
    ┆    │ ━━━━━━━━━━━━━━━
    ┆    │
-   ┆    ╰ help: add `given (core.Drop[a])`
+   ┆    ╰ help: add `given core.Drop[a]` to the type-parameter list
    ┆ [note]: dropping the closure drops a value it captures, of type `a`
    ┆ [note]: no instance of `core.Drop[a]` exists
    ┆

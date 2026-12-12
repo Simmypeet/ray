@@ -25,7 +25,7 @@ expression: snapshot
 21 │         Yield.yield(self.count)
 22 │         return self.count
 23 │
-24 │ def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+24 │ def generator[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c]) where (
 25 │     co.Return = int32,
 26 │     co.Effect = Yield[int32],
 27 │ ):
@@ -36,7 +36,7 @@ expression: snapshot
 32 │
 33 │ # ERROR: a field is not called as a method, even without a method of its
 34 │ # name.
-35 │ def callField(holder: Callbacks[f]) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+35 │ def callField[given d: core.Def[f], _: core.Drop[f]](holder: Callbacks[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
 36 │     return holder.callback(1)
    │                   ^^^^^^^^
    ┆ [error][typed_ast_builder::no_such_method]: no method named `callback` for type `Callbacks[f]`
@@ -50,7 +50,7 @@ expression: snapshot
 37 │
 38 │ # OK: a method of the same name as a field wins; `(holder.other)(1)`
 39 │ # calls the field.
-40 │ def methodWins(holder: Callbacks[f]) given (d: core.Def[f], _: core.Drop[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
+40 │ def methodWins[given d: core.Def[f], _: core.Drop[f]](holder: Callbacks[f]) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):
 41 │     return holder.other() + (holder.other)(1)
 42 │
 43 │ # OK: a coroutine of a method call.

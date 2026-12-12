@@ -51,7 +51,7 @@ expression: snapshot
    ┆ 32 │     forget(value, if condition:
    ┆    │            ━━━━━ this value is dropped when it goes out of scope
    ┆    │
-   ┆    ╰ help: add `given (core.Drop[a])`
+   ┆    ╰ help: add `given core.Drop[a]` to the type-parameter list
    ┆
 33 │         return 0
 34 │     else:
@@ -59,7 +59,7 @@ expression: snapshot
 36 │     return 1
 37 │
 38 │ # OK: a supplied dictionary lets the temporary be dropped.
-39 │ def genericTemporaryWithDrop(value: a, condition: bool) given (drop: core.Drop[a]) -> int32:
+39 │ def genericTemporaryWithDrop[given drop: core.Drop[a]](value: a, condition: bool) -> int32:
 40 │     forget(value, if condition:
 41 │         return 0
 42 │     else:

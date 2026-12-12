@@ -8,10 +8,10 @@ inst BoolEqual for Equal[bool]:
     type Value = bool
 
 trait Container[]:
-    type Item[a] given (eq: Equal[a])
+    type Item[a; given eq: Equal[a]]
 
 inst Concrete for Container:
-    type Item[a] given (eq: Equal[a]) = a
+    type Item[a; given eq: Equal[a]] = a
 
 def missing(value: Concrete.Item[int32]) -> int32:
     return 0

@@ -22,7 +22,7 @@ def wrongValue(value: Valid.Effects) -> int32:
 def wrongEffect(callback: def() -> int32 \ Valid.Value) -> int32:
     return 0
 
-def wrongEquality() given (i: Contract) -> int32 where (i.Effects = int32):
+def wrongEquality[given i: Contract]() -> int32 where (i.Effects = int32):
     return 0
 
 # Failed effect arguments should emit only the lookup error, not a kind mismatch.

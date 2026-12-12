@@ -6,7 +6,7 @@ expression: snapshot
  2 │     type Item
  3 │
  4 │ # Both operands are resolved, including unknown associated members and types.
- 5 │ def missing(value: int32) given (c: Container) -> int32 where (
+ 5 │ def missing[given c: Container](value: int32) -> int32 where (
  6 │     c.Missing = Unknown,
    │       ^^^^^^^
    │                 ^^^^^^^

@@ -24,7 +24,7 @@ inst PairDrop for core.Drop[Pair]:
         close(self.second)
         close(self.first)
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 def main() -> int32:

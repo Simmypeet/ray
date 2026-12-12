@@ -27,11 +27,11 @@ inst Flipped for Flip:
         return first
 
 
-def explicitly(value: int32, flag: &bool) given (choose: Choose) -> int32:
+def explicitly[given choose: Choose](value: int32, flag: &bool) -> int32:
     return choose.pick['_, int32, bool](value, flag)
 
 
-def implicitly(value: int32, flag: &bool) given (choose: Choose) -> int32:
+def implicitly[given choose: Choose](value: int32, flag: &bool) -> int32:
     return choose.pick(value, flag)
 
 
@@ -39,7 +39,7 @@ def identity[a](value: a) -> a:
     return value
 
 
-def throughFlip(value: int32, flag: &bool) given (flip: Flip) -> int32:
+def throughFlip[given flip: Flip](value: int32, flag: &bool) -> int32:
     return flip.flip(value, flag)
 
 

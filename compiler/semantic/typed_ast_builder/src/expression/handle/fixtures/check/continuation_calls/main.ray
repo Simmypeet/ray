@@ -21,7 +21,7 @@ def pure(value: int32) -> int32:
 
 # OK: invoking a continuation runs the coroutine to completion. It returns
 # what the coroutine returns and performs what the coroutine performs.
-def finish(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> co.Return \ co.Effect:
+def finish[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> co.Return \ co.Effect:
     return k(value)
 
 

@@ -3,7 +3,7 @@ struct Holder['a]:
 
 impl['a] !core.Copy for Holder['a]
 
-def consume(x: t) given(_: core.Drop[t]):
+def consume[given _: core.Drop[t]](x: t):
     let _ = x
 
 def repointMutableWhileReborrowed(a: &mut int32, b: &mut int32):

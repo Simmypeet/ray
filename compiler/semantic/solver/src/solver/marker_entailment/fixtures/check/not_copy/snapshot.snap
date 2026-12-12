@@ -10,7 +10,7 @@ expression: snapshot
  6 │     Yield.yield(1)
  7 │
  8 │
- 9 │ def requireCopy(value: a) given (_: core.Drop[a]) where (a: core.Copy):
+ 9 │ def requireCopy[given _: core.Drop[a]](value: a) where (a: core.Copy):
 10 │     pass
 11 │
 12 │

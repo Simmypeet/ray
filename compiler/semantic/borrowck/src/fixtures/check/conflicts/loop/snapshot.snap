@@ -17,7 +17,7 @@ expression: snapshot
 13 │     core.NoDrop{value=x}
 14 │
 15 │
-16 │ def consume(_: t) given (_: core.Drop[t]):
+16 │ def consume[given _: core.Drop[t]](_: t):
 17 │     pass
 18 │
 19 │

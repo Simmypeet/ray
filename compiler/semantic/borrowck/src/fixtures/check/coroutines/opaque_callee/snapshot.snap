@@ -12,7 +12,7 @@ expression: snapshot
  8 │
  9 │ # ERROR: the coroutine is dropped at the end of the function, and that drop
 10 │ # may use the borrow of `x`.
-11 │ def assignedWhileHeld[t](source: t) given (r: Reader[t], _: core.Drop[t]):
+11 │ def assignedWhileHeld[t; given r: Reader[t], _: core.Drop[t]](source: t):
 12 │     let mut x = 1
 13 │     let k = coro r.read(source, x.&)
 14 │     x = 2
@@ -31,7 +31,7 @@ expression: snapshot
 15 │
 16 │
 17 │ # OK: the storage of the coroutine ends with the block, before the assignment.
-18 │ def heldInBlock[t](source: t) given (r: Reader[t], _: core.Drop[t]):
+18 │ def heldInBlock[t; given r: Reader[t], _: core.Drop[t]](source: t):
 19 │     let mut x = 1
 20 │     if true:
 21 │         let k = coro r.read(source, x.&)

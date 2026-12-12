@@ -6,7 +6,7 @@ expression: snapshot
  2 │     type Item['x]
  3 │
  4 │
- 5 │ def reborrowed['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> &'b int32 where (
+ 5 │ def reborrowed['a, 'b; given s: Source[int32]](item: s.Item['a]) -> &'b int32 where (
  6 │     s.Item['b] = &'b int32,
  7 │ ):
  8 │     # ERROR: `item` is only known to be a reference through the equality of
@@ -32,7 +32,7 @@ expression: snapshot
    ┆
 12 │
 13 │
-14 │ def reborrowedEqualLifetimes['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> &'b int32 where (
+14 │ def reborrowedEqualLifetimes['a, 'b; given s: Source[int32]](item: s.Item['a]) -> &'b int32 where (
 15 │     s.Item['b] = &'b int32,
 16 │     'a: 'b,
 17 │     'b: 'a,
@@ -41,14 +41,14 @@ expression: snapshot
 20 │     return item.*.&
 21 │
 22 │
-23 │ def reborrowedSameLifetime['b](item: s.Item['b]) given (s: Source[int32]) -> &'b int32 where (
+23 │ def reborrowedSameLifetime['b; given s: Source[int32]](item: s.Item['b]) -> &'b int32 where (
 24 │     s.Item['b] = &'b int32,
 25 │ ):
 26 │     # OK: the equality is about the type of `item` itself.
 27 │     return item.*.&
 28 │
 29 │
-30 │ def loaded['a, 'b](item: s.Item['a]) given (s: Source[int32]) -> &'b int32 where (
+30 │ def loaded['a, 'b; given s: Source[int32]](item: s.Item['a]) -> &'b int32 where (
 31 │     s.Item['b] = &'b &'b int32,
 32 │ ):
 33 │     # ERROR: the inner reference is read out of `item` as a `&'b &'b int32`.
@@ -72,14 +72,14 @@ expression: snapshot
    ┆
 35 │
 36 │
-37 │ def loadedSameLifetime['b](item: s.Item['b]) given (s: Source[int32]) -> &'b int32 where (
+37 │ def loadedSameLifetime['b; given s: Source[int32]](item: s.Item['b]) -> &'b int32 where (
 38 │     s.Item['b] = &'b &'b int32,
 39 │ ):
 40 │     # OK: the equality is about the type of `item` itself.
 41 │     return item.*
 42 │
 43 │
-44 │ def stored['a, 'b](item: s.Item['a], value: &'b int32) given (s: Source[int32]) where (
+44 │ def stored['a, 'b; given s: Source[int32]](item: s.Item['a], value: &'b int32) where (
 45 │     s.Item['b] = &'b mut &'b int32,
 46 │ ):
 47 │     # ERROR: the value is written through `item` as a `&'b mut &'b int32`.
@@ -103,7 +103,7 @@ expression: snapshot
    ┆
 49 │
 50 │
-51 │ def storedSameLifetime['b](item: s.Item['b], value: &'b int32) given (s: Source[int32]) where (
+51 │ def storedSameLifetime['b; given s: Source[int32]](item: s.Item['b], value: &'b int32) where (
 52 │     s.Item['b] = &'b mut &'b int32,
 53 │ ):
 54 │     # OK: the equality is about the type of `item` itself.

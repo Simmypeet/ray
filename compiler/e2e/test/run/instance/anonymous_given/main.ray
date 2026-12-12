@@ -9,7 +9,7 @@ inst BoolIdentity for Identity[bool]:
     def identity(value: bool) -> bool:
         return value
 
-pub def choose(cond: bool, trueVal: int32, falseVal: int32) given(Identity[int32], Identity[bool]) -> int32:
+pub def choose[given Identity[int32], Identity[bool]](cond: bool, trueVal: int32, falseVal: int32) -> int32:
     return if Identity.identity(cond): Identity.identity(trueVal) else: Identity.identity(falseVal)
 
 def main() -> int32:

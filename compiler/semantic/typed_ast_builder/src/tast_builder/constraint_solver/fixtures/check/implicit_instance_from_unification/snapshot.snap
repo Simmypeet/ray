@@ -11,37 +11,37 @@ expression: snapshot
  7 │         pass
  8 │
  9 │
-10 │ pub struct WithDict[a] given(SomeTrait[a]):
+10 │ pub struct WithDict[a; given SomeTrait[a]]:
 11 │     val: a
 12 │
 13 │
-14 │ def takeWithDict(val: WithDict[a; given g]) given(core.Drop[a], g: SomeTrait[a]):
+14 │ def takeWithDict[given core.Drop[a], g: SomeTrait[a]](val: WithDict[a; given g]):
 15 │     pass
 16 │
 17 │
-18 │ def makeWithDict(val: a) given(g: SomeTrait[a]) -> WithDict[a; given g]:
+18 │ def makeWithDict[given g: SomeTrait[a]](val: a) -> WithDict[a; given g]:
 19 │     return WithDict[given g]{val=val}
 20 │
 21 │
 22 │ # OK: the argument's type binds `g` to `Global[a]`, so `lex` is not resolved.
-23 │ def fromArgument(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+23 │ def fromArgument[given lex: SomeTrait[a], core.Drop[a]](val: a):
 24 │     let withDict = WithDict[given Global[a]]{val=val}
 25 │     takeWithDict(withDict)
 26 │
 27 │
 28 │ # OK: the expected type binds the given of `makeWithDict` to `Global[a]`.
-29 │ def fromExpectedType(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+29 │ def fromExpectedType[given lex: SomeTrait[a], core.Drop[a]](val: a):
 30 │     let withDict: WithDict[a; given Global[a]] = makeWithDict(val)
 31 │     takeWithDict(withDict)
 32 │
 33 │
 34 │ # OK: nothing binds either given, so both resolve to `lex`.
-35 │ def fallback(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+35 │ def fallback[given lex: SomeTrait[a], core.Drop[a]](val: a):
 36 │     takeWithDict(WithDict{val=val})
 37 │
 38 │
 39 │ # ERROR: an explicit given is not replaced by the one the argument carries.
-40 │ def explicitGiven(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+40 │ def explicitGiven[given lex: SomeTrait[a], core.Drop[a]](val: a):
 41 │     let withDict = WithDict[given Global[a]]{val=val}
 42 │     takeWithDict[given g = lex](withDict)
    │                                 ^^^^^^^^
@@ -70,7 +70,7 @@ expression: snapshot
 59 │         return Point{x=value}
 60 │
 61 │
-62 │ def get(value: t) given(getter: Getter[t]) -> getter.Out:
+62 │ def get[given getter: Getter[t]](value: t) -> getter.Out:
 63 │     return getter.get(value)
 64 │
 65 │

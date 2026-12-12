@@ -14,14 +14,14 @@ expression: snapshot
 10 │         return value
 11 │
 12 │ # Abstract projections remain valid with generic arguments and arbitrary RHS types.
-13 │ def valid(value: a) given (c: Container, drop: core.Drop[a]) -> int32 where (
+13 │ def valid[given c: Container, drop: core.Drop[a]](value: a) -> int32 where (
 14 │     c.Item = (a, bool),
 15 │     c.Generic[a] = Concrete[a].Item,
 16 │ ):
 17 │     return 0
 18 │
 19 │ # Concrete projections are not opaque.
-20 │ def invalid(value: a) given (c: Container, drop: core.Drop[a]) -> int32 where (
+20 │ def invalid[given c: Container, drop: core.Drop[a]](value: a) -> int32 where (
 21 │     int32 = c.Item,
    │     ^^^^^
    │                    ^

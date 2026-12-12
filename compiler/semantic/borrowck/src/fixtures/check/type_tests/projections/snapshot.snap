@@ -7,58 +7,50 @@ expression: snapshot
  3 │
  4 │
  5 │ # Gives back `anchor`, and requires `s.Item['x]: 'a` of its callers.
- 6 │ def pickItem['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (s: Source[int32]) -> &'a int32 where (
+ 6 │ def pickItem['a, 'x; given s: Source[int32]](anchor: &'a int32, item: &s.Item['x]) -> &'a int32 where (
  7 │     s.Item['x]: 'a,
  8 │ ):
  9 │     return anchor
 10 │
 11 │
-12 │ def projectionUndeclared['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (
-13 │     s: Source[int32],
-14 │ ) -> &'a int32:
-15 │     # ERROR: nothing states `s.Item['x]: 'a`.
-16 │     return pickItem(anchor, item)
+12 │ def projectionUndeclared['a, 'x; given s: Source[int32]](anchor: &'a int32, item: &s.Item['x]) -> &'a int32:
+13 │     # ERROR: nothing states `s.Item['x]: 'a`.
+14 │     return pickItem(anchor, item)
    │            ^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][borrowck::type_may_not_live_long_enough]: the type `s.Item['x]` may not live long enough
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/type_tests/projections/main.ray:16:12
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/type_tests/projections/main.ray:14:12
    ┆    │
-   ┆ 16 │     return pickItem(anchor, item)
+   ┆ 14 │     return pickItem(anchor, item)
    ┆    │            ━━━━━━━━━━━━━━━━━━━━━━ this requires `s.Item['x]` to outlive `'a`
    ┆    │
    ┆    ╰ help: consider adding `s.Item['x]: 'a` to the where clause
    ┆
-17 │
-18 │
-19 │ def projectionDeclared['a, 'x](anchor: &'a int32, item: &s.Item['x]) given (
-20 │     s: Source[int32],
-21 │ ) -> &'a int32 where (s.Item['x]: 'a):
-22 │     # OK: passing `item` makes the lifetime argument of the projection `'x`,
-23 │     # which the where clause is about.
-24 │     return pickItem(anchor, item)
-25 │
+15 │
+16 │
+17 │ def projectionDeclared['a, 'x; given s: Source[int32]](anchor: &'a int32, item: &s.Item['x]) -> &'a int32 where (s.Item['x]: 'a):
+18 │     # OK: passing `item` makes the lifetime argument of the projection `'x`,
+19 │     # which the where clause is about.
+20 │     return pickItem(anchor, item)
+21 │
+22 │
+23 │ def projectionOtherLifetime['a, 'x, 'y; given s: Source[int32]](anchor: &'a int32, item: &s.Item['x]) -> &'a int32 where (s.Item['y]: 'a):
+24 │     # ERROR: the where clause is about `s.Item['y]`, which is another type.
+25 │     return pickItem(anchor, item)
+   │            ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::type_may_not_live_long_enough]: the type `s.Item['x]` may not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/type_tests/projections/main.ray:25:12
+   ┆    │
+   ┆ 25 │     return pickItem(anchor, item)
+   ┆    │            ━━━━━━━━━━━━━━━━━━━━━━ this requires `s.Item['x]` to outlive `'a`
+   ┆    │
+   ┆    ╰ help: consider adding `s.Item['x]: 'a` to the where clause
+   ┆
 26 │
-27 │ def projectionOtherLifetime['a, 'x, 'y](anchor: &'a int32, item: &s.Item['x]) given (
-28 │     s: Source[int32],
-29 │ ) -> &'a int32 where (s.Item['y]: 'a):
-30 │     # ERROR: the where clause is about `s.Item['y]`, which is another type.
-31 │     return pickItem(anchor, item)
-   │            ^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error][borrowck::type_may_not_live_long_enough]: the type `s.Item['x]` may not live long enough
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/type_tests/projections/main.ray:31:12
-   ┆    │
-   ┆ 31 │     return pickItem(anchor, item)
-   ┆    │            ━━━━━━━━━━━━━━━━━━━━━━ this requires `s.Item['x]` to outlive `'a`
-   ┆    │
-   ┆    ╰ help: consider adding `s.Item['x]: 'a` to the where clause
-   ┆
+27 │
+28 │ def projectionEqualLifetimes['a, 'x, 'y; given s: Source[int32]](anchor: &'a int32, item: &s.Item['x]) -> &'a int32 where (s.Item['y]: 'a, 'x: 'y, 'y: 'x):
+29 │     # OK: `'x` and `'y` outlive each other, so they are the same lifetime.
+30 │     return pickItem(anchor, item)
+31 │
 32 │
-33 │
-34 │ def projectionEqualLifetimes['a, 'x, 'y](anchor: &'a int32, item: &s.Item['x]) given (
-35 │     s: Source[int32],
-36 │ ) -> &'a int32 where (s.Item['y]: 'a, 'x: 'y, 'y: 'x):
-37 │     # OK: `'x` and `'y` outlive each other, so they are the same lifetime.
-38 │     return pickItem(anchor, item)
-39 │
-40 │
-41 │ def main():
-42 │     pass
+33 │ def main():
+34 │     pass

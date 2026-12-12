@@ -10,7 +10,7 @@ struct Ordered['x, 'y] where ('x: 'y):
     value: int32
 
 
-trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
+trait Probe['y; given c: Effects] where (c.Row ~ Sink['y]):
     # ERROR: at this site the trait's agreement joins two `Sink`s, which
     # requires `'x` and `'y` stated equal
     def unstated['x]() -> () where (c.Row = Sink['x])

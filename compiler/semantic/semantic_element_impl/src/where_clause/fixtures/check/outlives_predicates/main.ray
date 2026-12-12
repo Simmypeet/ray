@@ -8,11 +8,11 @@ def forms['a, 'b, t, e: Effect]() -> () where ('a: 'b, t: 'a, e: 'a, int32: 'a):
     return ()
 
 # OK: a dictionary can be bounded by a lifetime.
-def dictionary['a, t]() given (project: Project[t]) -> () where (project: 'a):
+def dictionary['a, t; given project: Project[t]]() -> () where (project: 'a):
     return ()
 
 # OK: a projection can be bounded by a lifetime.
-def projection['a, t]() given (project: Project[t]) -> () where (project.Out: 'a):
+def projection['a, t; given project: Project[t]]() -> () where (project.Out: 'a):
     return ()
 
 # OK: a marker implementation assumes the requirements of its head, so the

@@ -20,10 +20,10 @@ expression: snapshot
 16 │
 17 │ impl !Fancy for Point
 18 │
-19 │ struct Map[k] given (h: Hasher[k]):
+19 │ struct Map[k; given h: Hasher[k]]:
 20 │     key: k
 21 │
-22 │ impl[k] given (h: Hasher[k]) Map[k; given h]:
+22 │ impl[k; given h: Hasher[k]] Map[k; given h]:
 23 │     def new(key: k) -> Map[k; given h]:
 24 │         return Map { key = key }
 25 │

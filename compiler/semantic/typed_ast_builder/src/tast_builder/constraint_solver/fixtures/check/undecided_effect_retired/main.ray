@@ -9,7 +9,7 @@ trait Runner[f]:
 inst AnyRunner[f] for Runner[f]:
     type Eff = {}
 
-def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
+def launch[given r: Runner[f], drop: core.Drop[f]](callback: f) -> () \ r.Eff:
     return ()
 
 def main() -> ():

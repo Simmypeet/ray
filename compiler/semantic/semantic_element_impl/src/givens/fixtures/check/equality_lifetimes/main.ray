@@ -2,50 +2,50 @@ trait Container[]:
     type Item
     type Out['x]
 
-def same['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
+def same['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32):
     return value
 
-def same_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32, 'a: 'b, 'b: 'a):
+def same_stated['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Item = &'a int32, c.Item = &'b int32, 'a: 'b, 'b: 'a):
     return value
 
-def component['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
+def component['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Item = (&'a int32, bool), c.Item = (&'b int32, bool)):
     return value
 
-def unrelated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Item = &'a int32):
+def unrelated['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Item = &'a int32):
     return value
 
-def projected['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
+def projected['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32):
     return value
 
-def projected_stated['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32, 'a: 'b, 'b: 'a):
+def projected_stated['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = &'b int32, 'a: 'b, 'b: 'a):
     return value
 
-def through_equality['a, 'b](value: &'b int32) given (c: Container) -> &'a int32 where (c.Item = &'b int32, c.Item: 'a):
+def through_equality['a, 'b; given c: Container](value: &'b int32) -> &'a int32 where (c.Item = &'b int32, c.Item: 'a):
     return value
 
-def same_fact['a, 'b](value: c.Item) given (c: Container) -> () where (c.Item = &'b int32, c.Item: 'a):
+def same_fact['a, 'b; given c: Container](value: c.Item) -> () where (c.Item = &'b int32, c.Item: 'a):
     requires_outlives['a, c.Item](value)
     return ()
 
-def projected_outlives['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
+def projected_outlives['a, 'b, 'x; given c: Container](value: &'b int32) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x):
     return value
 
-def projected_outlives_stated['a, 'b, 'x](value: &'b int32) given (c: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a):
+def projected_outlives_stated['a, 'b, 'x; given c: Container](value: &'b int32) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a):
     return value
 
-def assumed_rule['a, 'b](value: &'a int32) given (c: Container, d: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
+def assumed_rule['a, 'b; given c: Container, d: Container](value: &'a int32) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, d.Item: 'b, 'b: 'a):
     return value
 
-def promoted_given['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a, d.Item = &'a int32, d.Item = &'x int32, 'x: 'a):
+def promoted_given['a, 'b, 'x; given c: Container, d: Container](value: &'a int32) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b]: 'x, 'a: 'b, 'b: 'a, d.Item = &'a int32, d.Item = &'x int32, 'x: 'a):
     return value
 
-def promoted_rule['a, 'b, 'x](value: &'a int32) given (c: Container, d: Container, e: Container) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, 'a: 'b, 'b: 'a, d.Item: 'x, e.Item = &'a int32, e.Item = &'x int32, 'x: 'a):
+def promoted_rule['a, 'b, 'x; given c: Container, d: Container, e: Container](value: &'a int32) -> &'x int32 where (c.Out['a] = &'a int32, c.Out['b] = d.Item, 'a: 'b, 'b: 'a, d.Item: 'x, e.Item = &'a int32, e.Item = &'x int32, 'x: 'a):
     return value
 
-def self_justifying['a, 'b](value: &'a int32) given (c: Container) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
+def self_justifying['a, 'b; given c: Container](value: &'a int32) -> &'b int32 where (c.Out['a] = &'a int32, c.Out['b]: 'b, 'b: 'a):
     return value
 
-def requires_outlives['a, t](value: t) given (d: core.Drop[t]) -> () where (t: 'a):
+def requires_outlives['a, t; given d: core.Drop[t]](value: t) -> () where (t: 'a):
     return ()
 
 def main() -> int32:

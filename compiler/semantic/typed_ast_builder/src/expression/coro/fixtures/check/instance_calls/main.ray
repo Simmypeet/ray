@@ -11,35 +11,35 @@ trait Sink[t]:
 
 
 trait Mapper[t]:
-    def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
+    def map[given _: core.Drop[u]](self: t, value: u) -> u \ Yield[int32]
 
 
 inst Doubler for Mapper[int32]:
-    def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
+    def map[given _: core.Drop[v]](self: int32, value: v) -> v \ Yield[int32]:
         Yield.yield(self * 2)
         return value
 
 
 # The associated types of the coroutine of a call through an instance come
 # from the signature of the trait method.
-def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+def generator[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c]) where (
     co.Return = int32,
     co.Effect = Yield[int32],
 ):
     let held = k
 
 
-def resultOf(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> co.Return:
+def resultOf[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c]) -> co.Return:
     return resultOf(k)
 
 
 # OK: the instance is a given, so the callee is not known yet.
-def throughGiven[t](source: t) given (s: Source[t], _: core.Drop[t]):
+def throughGiven[t; given s: Source[t], _: core.Drop[t]](source: t):
     generator(coro s.next(source))
 
 
 # ERROR: `put` returns `()`, not `int32`.
-def wrongReturn[t](source: t) given (s: Sink[t], _: core.Drop[t]):
+def wrongReturn[t; given s: Sink[t], _: core.Drop[t]](source: t):
     generator(coro s.put(source))
 
 
@@ -52,7 +52,7 @@ def sameType():
 
 
 # OK: a generic function, instantiated with a concrete instance.
-def generic[t, u](source: t, value: u) given (m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]) -> u:
+def generic[t, u; given m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]](source: t, value: u) -> u:
     return resultOf(coro m.map(source, value))
 
 

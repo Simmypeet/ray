@@ -9,23 +9,23 @@ expression: snapshot
  5 │     def equals(lhs: a, rhs: a) -> bool
  6 │
  7 │ trait Mapper[a]:
- 8 │     def map(value: b, fallback: a) given (equality: Eq[b]) -> b
+ 8 │     def map[given equality: Eq[b]](value: b, fallback: a) -> b
  9 │
 10 │ # OK: the implementation renames its variable and its given.
 11 │ inst IntMapper for Mapper[int32]:
-12 │     def map(value: c, fallback: int32) given (comparison: Eq[c]) -> c:
+12 │     def map[given comparison: Eq[c]](value: c, fallback: int32) -> c:
 13 │         return value
 14 │
 15 │ trait Container[a]:
-16 │     type Item[b] given (relation: Relation[a, b])
+16 │     type Item[b; given relation: Relation[a, b]]
 17 │
 18 │ # OK: likewise for an associated type.
 19 │ inst IntContainer for Container[int32]:
-20 │     type Item[c] given (renamed: Relation[int32, c]) = c
+20 │     type Item[c; given renamed: Relation[int32, c]] = c
 21 │
 22 │ trait Constrained[a]:
-23 │     def keep(value: *b) given (drop: core.Drop[b]) -> *b
-24 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
+23 │     def keep[given drop: core.Drop[b]](value: *b) -> *b
+24 │     def constraints[given first: Relation[a, bool], second: Relation[a, int32]]() -> ()
 25 │
 26 │ # ERROR: `keep` has no given for the trait's, and each given of `constraints`
 27 │ # requires another trait reference.
@@ -35,33 +35,33 @@ expression: snapshot
    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `keep`: given parameter count mismatch
    ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/given_pairing/main.ray:29:9
    ┆    │
-   ┆ 23 │     def keep(value: *b) given (drop: core.Drop[b]) -> *b
+   ┆ 23 │     def keep[given drop: core.Drop[b]](value: *b) -> *b
    ┆    │         ──── the corresponding trait declaration is here
    ┆    ‡
    ┆ 29 │     def keep(value: *b) -> *b:
    ┆    ╰╴        ━━━━ expected 1 given parameters, found 0
    ┆
 30 │         return value
-31 │     def constraints() given (first: Relation[bool, int32], second: Relation[bool, bool]) -> ():
-   │                              ^^^^^
-   │                                                            ^^^^^^
+31 │     def constraints[given first: Relation[bool, int32], second: Relation[bool, bool]]() -> ():
+   │                           ^^^^^
+   │                                                         ^^^^^^
    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `constraints`: instance parameter at polymorphic position 1 trait reference mismatch
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/given_pairing/main.ray:31:30
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/given_pairing/main.ray:31:27
    ┆    │
-   ┆ 24 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
-   ┆    │                              ───── the corresponding trait declaration is here
+   ┆ 24 │     def constraints[given first: Relation[a, bool], second: Relation[a, int32]]() -> ()
+   ┆    │                           ───── the corresponding trait declaration is here
    ┆    ‡
-   ┆ 31 │     def constraints() given (first: Relation[bool, int32], second: Relation[bool, bool]) -> ():
-   ┆    ╰╴                             ━━━━━ expected `main.Relation[int32, bool]`, found `main.Relation[bool, int32]`
+   ┆ 31 │     def constraints[given first: Relation[bool, int32], second: Relation[bool, bool]]() -> ():
+   ┆    ╰╴                          ━━━━━ expected `main.Relation[int32, bool]`, found `main.Relation[bool, int32]`
    ┆
    ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `constraints`: instance parameter at polymorphic position 2 trait reference mismatch
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/given_pairing/main.ray:31:60
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/check/given_pairing/main.ray:31:57
    ┆    │
-   ┆ 24 │     def constraints() given (first: Relation[a, bool], second: Relation[a, int32]) -> ()
-   ┆    │                                                        ────── the corresponding trait declaration is here
+   ┆ 24 │     def constraints[given first: Relation[a, bool], second: Relation[a, int32]]() -> ()
+   ┆    │                                                     ────── the corresponding trait declaration is here
    ┆    ‡
-   ┆ 31 │     def constraints() given (first: Relation[bool, int32], second: Relation[bool, bool]) -> ():
-   ┆    ╰╴                                                           ━━━━━━ expected `main.Relation[int32, int32]`, found `main.Relation[bool, bool]`
+   ┆ 31 │     def constraints[given first: Relation[bool, int32], second: Relation[bool, bool]]() -> ():
+   ┆    ╰╴                                                        ━━━━━━ expected `main.Relation[int32, int32]`, found `main.Relation[bool, bool]`
    ┆
 32 │         return ()
 33 │

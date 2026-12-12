@@ -26,11 +26,11 @@ impl Missing:
 struct Box[a]:
     value: a
 
-struct Keyed[k] given (s: Show[k]):
+struct Keyed[k; given s: Show[k]]:
     key: k
 
 # OK: the self type mentions every parameter, the given one too.
-impl[k] given (s: Show[k]) Keyed[k; given s]:
+impl[k; given s: Show[k]] Keyed[k; given s]:
     def show(&self) -> int32:
         return 0
 
@@ -40,7 +40,7 @@ impl[a, b, 'x] Box[a]:
         return 0
 
 # ERROR: neither is the given `s`.
-impl[a] given (s: Show[a]) Box[a]:
+impl[a; given s: Show[a]] Box[a]:
     def second() -> int32:
         return 0
 
@@ -48,7 +48,7 @@ trait Container[t]:
     type Item
 
 # ERROR: an associated type does not name the implementation's type.
-impl[t] given (c: Container[t]) Box[c.Item]:
+impl[t; given c: Container[t]] Box[c.Item]:
     def third() -> int32:
         return 0
 

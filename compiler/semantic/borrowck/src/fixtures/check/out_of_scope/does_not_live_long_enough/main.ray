@@ -1,4 +1,4 @@
-def consume(x: t) given(_: core.Drop[t]):
+def consume[given _: core.Drop[t]](x: t):
     let _ = x
 
 def storedPastScope():

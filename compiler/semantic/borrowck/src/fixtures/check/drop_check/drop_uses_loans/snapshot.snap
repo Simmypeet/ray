@@ -27,7 +27,7 @@ expression: snapshot
 23 │ struct Tagged[t]:
 24 │     value: t
 25 │
-26 │ inst TaggedDrop[t] for core.Drop[Tagged[t]] given (inner: core.Drop[t]):
+26 │ inst TaggedDrop[t; given inner: core.Drop[t]] for core.Drop[Tagged[t]]:
 27 │     def drop(self: Tagged[t]):
 28 │         inner.drop(self.value)
 29 │

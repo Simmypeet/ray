@@ -51,11 +51,11 @@ expression: snapshot
 26 │ struct Box[a]:
 27 │     value: a
 28 │
-29 │ struct Keyed[k] given (s: Show[k]):
+29 │ struct Keyed[k; given s: Show[k]]:
 30 │     key: k
 31 │
 32 │ # OK: the self type mentions every parameter, the given one too.
-33 │ impl[k] given (s: Show[k]) Keyed[k; given s]:
+33 │ impl[k; given s: Show[k]] Keyed[k; given s]:
 34 │     def show(&self) -> int32:
 35 │         return 0
 36 │
@@ -79,13 +79,13 @@ expression: snapshot
 40 │         return 0
 41 │
 42 │ # ERROR: neither is the given `s`.
-43 │ impl[a] given (s: Show[a]) Box[a]:
-   │                ^
+43 │ impl[a; given s: Show[a]] Box[a]:
+   │               ^
    ┆ [error][semantic_element_impl::unconstrained_impl_parameter]: `s` is not used in the implementation's type
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:43:16
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:43:15
    ┆    │
-   ┆ 43 │ impl[a] given (s: Show[a]) Box[a]:
-   ┆    ╰╴               ━ every parameter of an `impl` must occur in its self type
+   ┆ 43 │ impl[a; given s: Show[a]] Box[a]:
+   ┆    ╰╴              ━ every parameter of an `impl` must occur in its self type
    ┆
 44 │     def second() -> int32:
 45 │         return 0
@@ -94,13 +94,13 @@ expression: snapshot
 48 │     type Item
 49 │
 50 │ # ERROR: an associated type does not name the implementation's type.
-51 │ impl[t] given (c: Container[t]) Box[c.Item]:
-   │                                 ^^^^^^^^^^^
+51 │ impl[t; given c: Container[t]] Box[c.Item]:
+   │                                ^^^^^^^^^^^
    ┆ [error][semantic_element_impl::associated_type_in_impl_type]: an `impl` type cannot mention an associated type
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:51:33
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implementation/fixtures/check/impl_types/main.ray:51:32
    ┆    │
-   ┆ 51 │ impl[t] given (c: Container[t]) Box[c.Item]:
-   ┆    ╰╴                                ━━━━━━━━━━━ name the type it stands for instead
+   ┆ 51 │ impl[t; given c: Container[t]] Box[c.Item]:
+   ┆    ╰╴                               ━━━━━━━━━━━ name the type it stands for instead
    ┆
 52 │     def third() -> int32:
 53 │         return 0

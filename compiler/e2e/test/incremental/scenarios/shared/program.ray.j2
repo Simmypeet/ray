@@ -81,11 +81,11 @@ def identity(value: a) -> a:
     return value
 
 
-def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
     return d.call(value, args)
 
 
-def scored(value: t) given (s: Score[t]) -> int32:
+def scored[given s: Score[t]](value: t) -> int32:
     return s.score(identity(value))
 
 

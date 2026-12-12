@@ -54,13 +54,13 @@ expression: snapshot
    ┆
 23 │     return 0
 24 │
-25 │ def wrongEquality() given (i: Contract) -> int32 where (i.Effects = int32):
-   │                                                                     ^^^^^
+25 │ def wrongEquality[given i: Contract]() -> int32 where (i.Effects = int32):
+   │                                                                    ^^^^^
    ┆ [error][resolution::type_kind_mismatch]: type kind mismatch
-   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:25:69
+   ┆    ╭▸ compiler/semantic/resolution/src/fixtures/check/associated_types/associated_kind_invalid/main.ray:25:68
    ┆    │
-   ┆ 25 │ def wrongEquality() given (i: Contract) -> int32 where (i.Effects = int32):
-   ┆    ╰╴                                                                    ━━━━━ expected an effect row, found a value type
+   ┆ 25 │ def wrongEquality[given i: Contract]() -> int32 where (i.Effects = int32):
+   ┆    ╰╴                                                                   ━━━━━ expected an effect row, found a value type
    ┆
 26 │     return 0
 27 │

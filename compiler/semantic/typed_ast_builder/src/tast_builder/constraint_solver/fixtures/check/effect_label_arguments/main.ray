@@ -40,7 +40,7 @@ def argumentsMeetInBodyOtherOrder() -> int32 \ Uses[Ask + Wide]:
     return wider() + narrow()
 
 
-def takesCallback(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask + Wide):
+def takesCallback[given d: core.Def[f], _: core.Drop[f]](callable: f) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask + Wide):
     return ()
 
 
@@ -55,7 +55,7 @@ def wholeRow() -> int32 \ Ask + Wide:
 
 # ERROR: a row in the type of a callable is a part of that type, so it is not
 # enough for it to be a part of the required row.
-def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
+def callableRowDiffers[given d: core.Def[f], _: core.Drop[f]](callable: f) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
     return takesCallback(callable)
 
 

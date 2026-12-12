@@ -2,7 +2,7 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ def consume(_: t) given (_: core.Drop[t]):
+ 1 │ def consume[given _: core.Drop[t]](_: t):
  2 │     pass
  3 │
  4 │
@@ -26,14 +26,14 @@ expression: snapshot
 22 │         return value.*
 23 │
 24 │
-25 │ inst WrapNested[t] for Wrap[(t,)] given (inner: Wrap[t]):
+25 │ inst WrapNested[t; given inner: Wrap[t]] for Wrap[(t,)]:
 26 │     type Out = inner.Out
 27 │
 28 │     def wrap(value: (t,)) -> inner.Out:
 29 │         return inner.wrap(value.0)
 30 │
 31 │
-32 │ def wrap(value: t) given (w: Wrap[t]) -> w.Out:
+32 │ def wrap[given w: Wrap[t]](value: t) -> w.Out:
 33 │     return w.wrap(value)
 34 │
 35 │

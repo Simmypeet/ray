@@ -72,13 +72,13 @@ expression: snapshot
 30 │         core.NoDrop { value = move self }
 31 │         return
 32 │
-33 │ inst ItemDrop for core.Drop[c.Item] given (c: Convert[int32]):
-   │                   ^^^^^^^^^^^^^^^^^
+33 │ inst ItemDrop[given c: Convert[int32]] for core.Drop[c.Item]:
+   │                                            ^^^^^^^^^^^^^^^^^
    ┆ [error][semantic_element_impl::non_nominal_drop_implementation]: Drop instance must be declared for a struct or enum type
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/drop_instances/main.ray:33:19
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/check/drop_instances/main.ray:33:44
    ┆    │
-   ┆ 33 │ inst ItemDrop for core.Drop[c.Item] given (c: Convert[int32]):
-   ┆    ╰╴                  ━━━━━━━━━━━━━━━━━ expected `Drop[SomeStruct[...]]`, found an associated type
+   ┆ 33 │ inst ItemDrop[given c: Convert[int32]] for core.Drop[c.Item]:
+   ┆    ╰╴                                           ━━━━━━━━━━━━━━━━━ expected `Drop[SomeStruct[...]]`, found an associated type
    ┆
 34 │     def drop(self: c.Item):
 35 │         core.NoDrop { value = move self }

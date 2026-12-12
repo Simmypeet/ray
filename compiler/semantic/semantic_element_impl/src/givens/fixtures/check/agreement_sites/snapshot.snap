@@ -14,13 +14,13 @@ expression: snapshot
 10 │     value: int32
 11 │
 12 │
-13 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
-   │                                           ^^^^^^^^^^^^^^^^
+13 │ trait Probe['y; given c: Effects] where (c.Row ~ Sink['y]):
+   │                                          ^^^^^^^^^^^^^^^^
    ┆ [error][semantic_element_impl::unstated_lifetime_relation]: where-clause predicate relates lifetimes that the where clause doesn't
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_sites/main.ray:13:43
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/givens/fixtures/check/agreement_sites/main.ray:13:42
    ┆    │
-   ┆ 13 │ trait Probe['y] given (c: Effects) where (c.Row ~ Sink['y]):
-   ┆    │                                           ━━━━━━━━━━━━━━━━ this agreement requires `'x: 'y` and `'y: 'x`
+   ┆ 13 │ trait Probe['y; given c: Effects] where (c.Row ~ Sink['y]):
+   ┆    │                                          ━━━━━━━━━━━━━━━━ this agreement requires `'x: 'y` and `'y: 'x`
    ┆    │
    ┆    ╰ help: add `'x: 'y` and `'y: 'x` to the where clause
    ┆

@@ -7,7 +7,7 @@ expression: snapshot
  3 │     Nothing
  4 │
  5 │
- 6 │ def consume(_: t) given (_: core.Drop[t]):
+ 6 │ def consume[given _: core.Drop[t]](_: t):
  7 │     pass
  8 │
  9 │

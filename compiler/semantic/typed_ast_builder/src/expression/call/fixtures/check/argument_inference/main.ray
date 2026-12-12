@@ -39,7 +39,7 @@ def global() -> int32:
 def inferred(value: int32) -> int32:
     return Identity.identity(value)
 
-def lexical(value: a) given (dictionary: Identity[a]) -> a:
+def lexical[given dictionary: Identity[a]](value: a) -> a:
     return Identity[a].identity(value)
 
 trait Source[a]:

@@ -7,7 +7,7 @@ inst TransformInt for Transform[int32]:
         return value
 
 
-def throughGiven(value: a) given (dictionary: Transform[int32]) -> a:
+def throughGiven[given dictionary: Transform[int32]](value: a) -> a:
     return dictionary.transform[bool](value)
 
 

@@ -6,7 +6,7 @@ def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
 
 
-def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+def keep[given _: core.Drop[c]](k: core.Continuation[r, c]):
     let held = k
 
 

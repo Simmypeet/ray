@@ -12,11 +12,11 @@ expression: snapshot
  8 │     return ()
  9 │
 10 │ # OK: a dictionary can be bounded by a lifetime.
-11 │ def dictionary['a, t]() given (project: Project[t]) -> () where (project: 'a):
+11 │ def dictionary['a, t; given project: Project[t]]() -> () where (project: 'a):
 12 │     return ()
 13 │
 14 │ # OK: a projection can be bounded by a lifetime.
-15 │ def projection['a, t]() given (project: Project[t]) -> () where (project.Out: 'a):
+15 │ def projection['a, t; given project: Project[t]]() -> () where (project.Out: 'a):
 16 │     return ()
 17 │
 18 │ # OK: a marker implementation assumes the requirements of its head, so the

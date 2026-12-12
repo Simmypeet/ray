@@ -10,11 +10,8 @@ def invoke(callback: def(int32) -> int32, value: int32) -> int32:
 def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
     return (callback)(value)
 
-def invokeChained(
+def invokeChained[given first: core.Def[f], second: core.Def[first.Return]](
     callback: f
-) given (
-    first: core.Def[f], 
-    second: core.Def[first.Return]
 ) -> bool where (
     first.Args = (int32,), 
     first.Effect = {}, 

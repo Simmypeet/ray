@@ -14,7 +14,7 @@ expression: snapshot
 10 │ struct Guard[t] where (t: Send):
 11 │     value: t
 12 │
-13 │ inst GuardDrop[t] for core.Drop[Guard[t]] given (inner: core.Drop[t]) where (t: Send):
+13 │ inst GuardDrop[t; given inner: core.Drop[t]] for core.Drop[Guard[t]] where (t: Send):
 14 │     def drop(self: Guard[t]):
 15 │         inner.drop(self.value)
 16 │

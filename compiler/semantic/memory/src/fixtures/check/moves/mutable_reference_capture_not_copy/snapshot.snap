@@ -2,7 +2,7 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+ 1 │ def invoke[given d: core.Def[f]](value: f, args: d.Args) -> d.Return \ d.Effect:
  2 │     return d.call(value, args)
  3 │
  4 │ def main() -> int32:

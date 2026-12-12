@@ -9,7 +9,7 @@ expression: snapshot
  5 │     def equals(lhs: &'x int32, rhs: &'y int32) -> bool:
  6 │         return lhs.* == rhs.*
  7 │
- 8 │ def equalsSelf(value: &a) given (equality: Eq[a]) -> bool:
+ 8 │ def equalsSelf[given equality: Eq[a]](value: &a) -> bool:
  9 │     return equality.equals(value, value)
 10 │
 11 │ def concreteEquals(lhs: &int32, rhs: &int32) -> bool:

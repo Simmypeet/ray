@@ -49,10 +49,10 @@ expression: snapshot
 45 │ # OK: `d` is this definition's own dictionary, so `r` instantiates the
 46 │ # effect-row parameter of `Rows.Row` and is an effect variable. `d`'s trait
 47 │ # reference mentions `a`, which is discovered from the first parameter.
-48 │ def ownGiven(value: *a, handler: Handler[d.Row[r]]) given (d: Rows[a]) -> int32:
+48 │ def ownGiven[given d: Rows[a]](value: *a, handler: Handler[d.Row[r]]) -> int32:
 49 │     return 0
 50 │
-51 │ def ownGivenCallable(callback: def() -> int32 \ d.Row[r]) given (d: Rows[int32]) -> int32:
+51 │ def ownGivenCallable[given d: Rows[int32]](callback: def() -> int32 \ d.Row[r]) -> int32:
 52 │     return 0
 53 │
 54 │ # ERROR: a bare name in a lifetime position does not introduce a variable.

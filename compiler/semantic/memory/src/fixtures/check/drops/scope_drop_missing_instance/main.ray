@@ -4,7 +4,7 @@ def ignore(value: a) -> int32:
     return 0
 
 # A supplied dictionary lets the parameter be dropped.
-def ignoreWithDrop(value: a) given (drop: core.Drop[a]) -> int32:
+def ignoreWithDrop[given drop: core.Drop[a]](value: a) -> int32:
     return 0
 
 # A moved parameter is not dropped, so it needs no dictionary.

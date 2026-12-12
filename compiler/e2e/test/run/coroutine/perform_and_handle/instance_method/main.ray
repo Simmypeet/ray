@@ -14,7 +14,7 @@ inst CountFrom for Source[int32]:
 
 
 # A coroutine of a call through an instance runs the instance's method.
-def driven[t](source: t) given (s: Source[t], _: core.Drop[t]) -> int32:
+def driven[t; given s: Source[t], _: core.Drop[t]](source: t) -> int32:
     let mut total = 0
     let mut k = coro s.next(source)
     while true:

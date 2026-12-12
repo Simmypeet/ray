@@ -9,14 +9,14 @@ expression: snapshot
  5 │     type Value = (a, b)
  6 │
  7 │ trait Container[a]:
- 8 │     type Item[b] given (relation: Relation[a, b])
- 9 │     type Copy given (same: Container[a])
+ 8 │     type Item[b; given relation: Relation[a, b]]
+ 9 │     type Copy[given same: Container[a]]
 10 │     def identity(value: this.Item[a; given RelationImpl[a, a]]) -> this.Item[a; given RelationImpl[a, a]]
 11 │     def copy(value: this.Copy[given this]) -> this.Copy[given this]
 12 │
 13 │ inst Concrete[a] for Container[a]:
-14 │     type Item[b] given (relation: Relation[a, b]) = (a, b)
-15 │     type Copy given (same: Container[a]) = a
+14 │     type Item[b; given relation: Relation[a, b]] = (a, b)
+15 │     type Copy[given same: Container[a]] = a
 16 │     def identity(value: (a, a)) -> (a, a):
 17 │         return value
 18 │     def copy(value: a) -> a:
@@ -25,10 +25,10 @@ expression: snapshot
 21 │ def nested(value: Concrete[int32].Item[(b, b); given RelationImpl[int32, (b, b)]]) -> (int32, (b, b)):
 22 │     return value
 23 │
-24 │ def abstract(value: i.Item[int32; given RelationImpl[int32, int32]]) given (i: Container[int32]) -> i.Item[int32; given RelationImpl[int32, int32]]:
+24 │ def abstract[given i: Container[int32]](value: i.Item[int32; given RelationImpl[int32, int32]]) -> i.Item[int32; given RelationImpl[int32, int32]]:
 25 │     return i.identity(value)
 26 │
-27 │ def dependent(value: i.Item[int32; given RelationImpl[int32, int32]]) given (i: Container[int32], relation: Relation[i.Item[int32; given RelationImpl[int32, int32]], int32]) -> i.Item[int32; given RelationImpl[int32, int32]]:
+27 │ def dependent[given i: Container[int32], relation: Relation[i.Item[int32; given RelationImpl[int32, int32]], int32]](value: i.Item[int32; given RelationImpl[int32, int32]]) -> i.Item[int32; given RelationImpl[int32, int32]]:
 28 │     return value
 29 │
 30 │ def main() -> int32:

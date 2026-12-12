@@ -30,11 +30,11 @@ expression: snapshot
 19 │     return returnType(anchor, value, witness)
 20 │
 21 │ # OK: a given's trait arguments imply their own well-formedness, `t: 'a`.
-22 │ def givenArguments['a, t](witness: *Witness['a, t]) given (project: Project[&'a t]) -> ():
+22 │ def givenArguments['a, t; given project: Project[&'a t]](witness: *Witness['a, t]) -> ():
 23 │     return ()
 24 │
 25 │ # OK: a type in a where clause implies its own well-formedness, `'b: 'a`.
-26 │ def whereClause['a, 'b, t](witness: *Witness['a, &'b int32]) given (project: Project[t]) -> () where (
+26 │ def whereClause['a, 'b, t; given project: Project[t]](witness: *Witness['a, &'b int32]) -> () where (
 27 │     project.Out = &'a &'b int32,
 28 │ ):
 29 │     return ()

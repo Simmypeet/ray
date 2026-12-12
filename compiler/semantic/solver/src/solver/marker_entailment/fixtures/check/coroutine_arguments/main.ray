@@ -6,7 +6,7 @@ impl['a, t] Fizz for &'a mut t where(t: Fizz)
 impl['a, t] Fizz for &'a t     where(t: Fizz)
 
 
-pub def requireFizz(value: a) given(_: core.Drop[a]) where(a: Fizz):
+pub def requireFizz[given _: core.Drop[a]](value: a) where(a: Fizz):
     pass
 
 

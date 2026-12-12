@@ -76,11 +76,11 @@ expression: snapshot
 50 │     type Item[t]
 51 │
 52 │ trait Project[]:
-53 │     def get(item: *d.Item[a]) given (d: Container) -> int32
+53 │     def get[given d: Container](item: *d.Item[a]) -> int32
 54 │
 55 │ # OK: `a` pairs with `x` through the projection's arguments.
 56 │ inst ProjectDiscovered for Project:
-57 │     def get(item: *d.Item[x]) given (d: Container) -> int32:
+57 │     def get[given d: Container](item: *d.Item[x]) -> int32:
 58 │         return 0
 59 │
 60 │ def main() -> int32:

@@ -7,10 +7,10 @@ inst BoolBox for Box[int32]:
 trait Leaf[a]:
     type Value
 
-inst LeafFromBox[a] for Leaf[a] given (box: Box[a]) where (box.Item = a):
+inst LeafFromBox[a; given box: Box[a]] for Leaf[a] where (box.Item = a):
     type Value = a
 
-def acceptsLeaf(value: a) given (leaf: Leaf[a]) -> a:
+def acceptsLeaf[given leaf: Leaf[a]](value: a) -> a:
     return value
 
 # ERROR: the only instance of `Leaf[int32]` requires `box.Item = int32`, and

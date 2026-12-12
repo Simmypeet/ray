@@ -13,7 +13,7 @@ def push[t](v: &mut Vector[t], x: t):
     core.NoDrop{value=x}
 
 
-def consume(_: t) given (_: core.Drop[t]):
+def consume[given _: core.Drop[t]](_: t):
     pass
 
 

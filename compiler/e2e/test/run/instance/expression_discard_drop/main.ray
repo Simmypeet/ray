@@ -18,7 +18,7 @@ def identity(value: a) -> a:
 
 # The discarded value has a polymorphic type, so it is dropped with the given
 # dictionary supplied by the caller.
-def discardPoly(value: a) given (drop: core.Drop[a]):
+def discardPoly[given drop: core.Drop[a]](value: a):
     identity(value)
 
 def main() -> int32:

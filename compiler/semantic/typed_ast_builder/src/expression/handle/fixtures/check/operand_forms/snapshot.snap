@@ -148,7 +148,7 @@ expression: snapshot
 74 │
 75 │
 76 │ # ERROR: a `handle` performs what it does not handle.
-77 │ def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
+77 │ def forward[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> int32 where (co.Return = int32):
 78 │     return handle k()
    │            ^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `co.Effect` cannot be introduced into `{}`

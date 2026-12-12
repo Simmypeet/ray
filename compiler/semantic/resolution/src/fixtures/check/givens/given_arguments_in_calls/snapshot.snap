@@ -20,7 +20,7 @@ expression: snapshot
 16 │     def less(lhs: bool, rhs: bool) -> bool:
 17 │         return false
 18 │
-19 │ def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+19 │ def accepts[given equality: Eq[a], drop: core.Drop[a]](value: a) -> bool:
 20 │     return true
 21 │
 22 │ # ERROR: an instance of another trait.
@@ -35,7 +35,7 @@ expression: snapshot
    ┆
 25 │
 26 │ # ERROR: a given of another trait.
-27 │ def wrongPolyVar(value: a) given (ordering: Ord[a], drop: core.Drop[a]) -> bool:
+27 │ def wrongPolyVar[given ordering: Ord[a], drop: core.Drop[a]](value: a) -> bool:
 28 │     return accepts[given ordering](value)
    │                          ^^^^^^^^
    ┆ [error][resolution::given_argument_not_implemented]: given argument `ordering` does not implement `main.Eq[a]`
@@ -48,14 +48,14 @@ expression: snapshot
 30 │ def valid(value: int32) -> bool:
 31 │     return accepts[given EqInt](value)
 32 │
-33 │ def validPolyVar(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+33 │ def validPolyVar[given equality: Eq[a], drop: core.Drop[a]](value: a) -> bool:
 34 │     return accepts[given equality](value)
 35 │
 36 │ trait Member[a]:
-37 │     def check() given (equality: Eq[a]) -> bool
+37 │     def check[given equality: Eq[a]]() -> bool
 38 │
 39 │ inst IntMember for Member[int32]:
-40 │     def check() given (equality: Eq[int32]) -> bool:
+40 │     def check[given equality: Eq[int32]]() -> bool:
 41 │         return true
 42 │
 43 │ def validInstanceMember() -> bool:
@@ -72,11 +72,11 @@ expression: snapshot
    ┆    ╰╴                                 ━━━━━━
    ┆
 49 │
-50 │ def validPolyVarMember() given (member: Member[int32]) -> bool:
+50 │ def validPolyVarMember[given member: Member[int32]]() -> bool:
 51 │     return member.check[given EqInt]()
 52 │
 53 │ # ERROR: so does the given's trait.
-54 │ def invalidPolyVarMember() given (member: Member[int32]) -> bool:
+54 │ def invalidPolyVarMember[given member: Member[int32]]() -> bool:
 55 │     return member.check[given EqBool]()
    │                               ^^^^^^
    ┆ [error][resolution::given_argument_not_implemented]: given argument `main.EqBool` does not implement `main.Eq[int32]`

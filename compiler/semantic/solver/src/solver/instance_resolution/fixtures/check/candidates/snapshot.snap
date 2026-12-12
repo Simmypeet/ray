@@ -19,15 +19,15 @@ expression: snapshot
 15 │ struct Item:
 16 │     value: int32
 17 │
-18 │ inst ByLeft[a] for Render[a] given (left: Left[a]):
+18 │ inst ByLeft[a; given left: Left[a]] for Render[a]:
 19 │     def render() -> int32:
 20 │         return 0
 21 │
-22 │ inst ByRight[a] for Render[a] given (right: Right[a]):
+22 │ inst ByRight[a; given right: Right[a]] for Render[a]:
 23 │     def render() -> int32:
 24 │         return 0
 25 │
-26 │ def render(value: a) given (d: Render[a], drop: core.Drop[a]) -> int32:
+26 │ def render[given d: Render[a], drop: core.Drop[a]](value: a) -> int32:
 27 │     return 0
 28 │
 29 │ # ERROR: both heads match `Render[Item]`, and neither given has an instance.
@@ -42,39 +42,39 @@ expression: snapshot
    ┆ [note]: `main.ByRight` matches `main.Render[Item]`, but needs `main.Right[Item]`, which has no instance
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:22:6
    ┆    │
-   ┆ 22 │ inst ByRight[a] for Render[a] given (right: Right[a]):
+   ┆ 22 │ inst ByRight[a; given right: Right[a]] for Render[a]:
    ┆    ╰╴     ━━━━━━━
    ┆ [note]: `main.ByLeft` matches `main.Render[Item]`, but needs `main.Left[Item]`, which has no instance
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:18:6
    ┆    │
-   ┆ 18 │ inst ByLeft[a] for Render[a] given (left: Left[a]):
+   ┆ 18 │ inst ByLeft[a; given left: Left[a]] for Render[a]:
    ┆    ╰╴     ━━━━━━
    ┆
 32 │
 33 │ trait Many[a]:
 34 │     def many() -> int32
 35 │
-36 │ inst ManyA[a] for Many[a] given (x: Left[a]):
+36 │ inst ManyA[a; given x: Left[a]] for Many[a]:
 37 │     def many() -> int32:
 38 │         return 0
 39 │
-40 │ inst ManyB[a] for Many[a] given (x: Right[a]):
+40 │ inst ManyB[a; given x: Right[a]] for Many[a]:
 41 │     def many() -> int32:
 42 │         return 0
 43 │
-44 │ inst ManyC[a] for Many[a] given (x: Fifth[a]):
+44 │ inst ManyC[a; given x: Fifth[a]] for Many[a]:
 45 │     def many() -> int32:
 46 │         return 0
 47 │
-48 │ inst ManyD[a] for Many[a] given (x: Render[a]):
+48 │ inst ManyD[a; given x: Render[a]] for Many[a]:
 49 │     def many() -> int32:
 50 │         return 0
 51 │
-52 │ inst ManyE[a] for Many[a] given (x: Left[a], y: Right[a]):
+52 │ inst ManyE[a; given x: Left[a], y: Right[a]] for Many[a]:
 53 │     def many() -> int32:
 54 │         return 0
 55 │
-56 │ def many(value: a) given (d: Many[a], drop: core.Drop[a]) -> int32:
+56 │ def many[given d: Many[a], drop: core.Drop[a]](value: a) -> int32:
 57 │     return 0
 58 │
 59 │ # ERROR: five heads match, so only the first four are explained.
@@ -89,22 +89,22 @@ expression: snapshot
    ┆ [note]: `main.ManyD` matches `main.Many[Item]`, but needs `main.Render[Item]`, which has no instance that applies
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:48:6
    ┆    │
-   ┆ 48 │ inst ManyD[a] for Many[a] given (x: Render[a]):
+   ┆ 48 │ inst ManyD[a; given x: Render[a]] for Many[a]:
    ┆    ╰╴     ━━━━━
    ┆ [note]: `main.ManyA` matches `main.Many[Item]`, but needs `main.Left[Item]`, which has no instance
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:36:6
    ┆    │
-   ┆ 36 │ inst ManyA[a] for Many[a] given (x: Left[a]):
+   ┆ 36 │ inst ManyA[a; given x: Left[a]] for Many[a]:
    ┆    ╰╴     ━━━━━
    ┆ [note]: `main.ManyC` matches `main.Many[Item]`, but needs `main.Fifth[Item]`, which has no instance
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:44:6
    ┆    │
-   ┆ 44 │ inst ManyC[a] for Many[a] given (x: Fifth[a]):
+   ┆ 44 │ inst ManyC[a; given x: Fifth[a]] for Many[a]:
    ┆    ╰╴     ━━━━━
    ┆ [note]: `main.ManyE` matches `main.Many[Item]`, but needs `main.Left[Item]`, which has no instance
    ┆    ╭▸ compiler/semantic/solver/src/solver/instance_resolution/fixtures/check/candidates/main.ray:52:6
    ┆    │
-   ┆ 52 │ inst ManyE[a] for Many[a] given (x: Left[a], y: Right[a]):
+   ┆ 52 │ inst ManyE[a; given x: Left[a], y: Right[a]] for Many[a]:
    ┆    ╰╴     ━━━━━
    ┆ [note]: and 1 more candidate
    ┆

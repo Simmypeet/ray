@@ -21,12 +21,12 @@ expression: snapshot
    ┆ 12 │     let k = coro hold(value)
    ┆    │             ━━━━━━━━━━━━━━━━ the arguments of this coroutine are dropped if it is never resumed
    ┆    │
-   ┆    ╰ help: add `given (core.Drop[t])`
+   ┆    ╰ help: add `given core.Drop[t]` to the type-parameter list
    ┆
 13 │
 14 │
 15 │ # OK: the given tells how to drop the argument.
-16 │ def provided[t](value: t) given (_: core.Drop[t]):
+16 │ def provided[t; given _: core.Drop[t]](value: t):
 17 │     let k = coro hold(value)
 18 │
 19 │

@@ -13,11 +13,11 @@ inst LoggedDrop for core.Drop[Logged]:
 def make(message: cstr) -> Logged:
     return Logged { message = message }
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 # The polymorphic capture is dropped with the dictionary supplied by the caller.
-def discardCapture(value: a) given (drop: core.Drop[a]):
+def discardCapture[given drop: core.Drop[a]](value: a):
     () -> value
 
 def main() -> int32:

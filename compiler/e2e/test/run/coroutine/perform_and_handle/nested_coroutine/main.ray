@@ -10,7 +10,7 @@ def innermost() -> int32 \ Inner:
     return Inner.inner(1) + Inner.inner(2)
 
 
-def driveInner(k: core.Continuation[r, c], value: r, total: int32) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Inner):
+def driveInner[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, total: int32) -> int32 where (co.Return = int32, co.Effect = Inner):
     return handle k(value):
         case Inner.inner(value) resume next: driveInner(next, value * 2, total + value)
         case return result: result + total
@@ -24,7 +24,7 @@ def middle() -> int32 \ Outer:
     return first + inner + Outer.outer(0)
 
 
-def driveOuter(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Outer):
+def driveOuter[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Outer):
     return handle k(value):
         case Outer.outer(value) resume next: driveOuter(next, value + 15)
 

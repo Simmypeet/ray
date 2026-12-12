@@ -15,7 +15,7 @@ def countTo(limit: int32) -> int32 \ Yield[int32]:
     return limit
 
 
-def echo[t](value: t) given (_: core.Drop[t]) -> t \ Yield[int32]:
+def echo[t; given _: core.Drop[t]](value: t) -> t \ Yield[int32]:
     Yield.yield(1)
     return value
 
@@ -24,7 +24,7 @@ def pure(value: int32) -> int32:
     return value
 
 
-def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+def keep[given _: core.Drop[c]](k: core.Continuation[r, c]):
     let held = k
 
 

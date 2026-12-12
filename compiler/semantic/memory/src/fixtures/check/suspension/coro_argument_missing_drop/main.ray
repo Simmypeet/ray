@@ -13,7 +13,7 @@ def missing[t](value: t):
 
 
 # OK: the given tells how to drop the argument.
-def provided[t](value: t) given (_: core.Drop[t]):
+def provided[t; given _: core.Drop[t]](value: t):
     let k = coro hold(value)
 
 

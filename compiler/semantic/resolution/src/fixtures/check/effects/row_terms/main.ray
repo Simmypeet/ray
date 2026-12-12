@@ -33,7 +33,7 @@ def lone(tagged: Tagged[Ask]) -> Tagged[{} + Ask]:
 
 
 # OK: a row in type position
-def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+def drive[c, e: Effect; given co: core.Coroutine[c]]() -> () where (co.Effect = Ask + e):
     return ()
 
 

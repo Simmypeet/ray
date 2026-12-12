@@ -15,15 +15,15 @@ trait Fifth[a]:
 struct Item:
     value: int32
 
-inst ByLeft[a] for Render[a] given (left: Left[a]):
+inst ByLeft[a; given left: Left[a]] for Render[a]:
     def render() -> int32:
         return 0
 
-inst ByRight[a] for Render[a] given (right: Right[a]):
+inst ByRight[a; given right: Right[a]] for Render[a]:
     def render() -> int32:
         return 0
 
-def render(value: a) given (d: Render[a], drop: core.Drop[a]) -> int32:
+def render[given d: Render[a], drop: core.Drop[a]](value: a) -> int32:
     return 0
 
 # ERROR: both heads match `Render[Item]`, and neither given has an instance.
@@ -33,27 +33,27 @@ def test(item: Item) -> int32:
 trait Many[a]:
     def many() -> int32
 
-inst ManyA[a] for Many[a] given (x: Left[a]):
+inst ManyA[a; given x: Left[a]] for Many[a]:
     def many() -> int32:
         return 0
 
-inst ManyB[a] for Many[a] given (x: Right[a]):
+inst ManyB[a; given x: Right[a]] for Many[a]:
     def many() -> int32:
         return 0
 
-inst ManyC[a] for Many[a] given (x: Fifth[a]):
+inst ManyC[a; given x: Fifth[a]] for Many[a]:
     def many() -> int32:
         return 0
 
-inst ManyD[a] for Many[a] given (x: Render[a]):
+inst ManyD[a; given x: Render[a]] for Many[a]:
     def many() -> int32:
         return 0
 
-inst ManyE[a] for Many[a] given (x: Left[a], y: Right[a]):
+inst ManyE[a; given x: Left[a], y: Right[a]] for Many[a]:
     def many() -> int32:
         return 0
 
-def many(value: a) given (d: Many[a], drop: core.Drop[a]) -> int32:
+def many[given d: Many[a], drop: core.Drop[a]](value: a) -> int32:
     return 0
 
 # ERROR: five heads match, so only the first four are explained.

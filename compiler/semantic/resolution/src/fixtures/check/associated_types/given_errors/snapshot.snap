@@ -12,10 +12,10 @@ expression: snapshot
  8 │     type Value = bool
  9 │
 10 │ trait Container[]:
-11 │     type Item[a] given (eq: Equal[a])
+11 │     type Item[a; given eq: Equal[a]]
 12 │
 13 │ inst Concrete for Container:
-14 │     type Item[a] given (eq: Equal[a]) = a
+14 │     type Item[a; given eq: Equal[a]] = a
 15 │
 16 │ def missing(value: Concrete.Item[int32]) -> int32:
    │                             ^^^^^^^^^^^

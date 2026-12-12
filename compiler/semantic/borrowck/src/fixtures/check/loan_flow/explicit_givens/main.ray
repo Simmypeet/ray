@@ -1,4 +1,4 @@
-def consume(_: t) given (_: core.Drop[t]):
+def consume[given _: core.Drop[t]](_: t):
     pass
 
 
@@ -22,14 +22,14 @@ inst WrapValue['a] for Wrap[&'a int32]:
         return value.*
 
 
-inst WrapNested[t] for Wrap[(t,)] given (inner: Wrap[t]):
+inst WrapNested[t; given inner: Wrap[t]] for Wrap[(t,)]:
     type Out = inner.Out
 
     def wrap(value: (t,)) -> inner.Out:
         return inner.wrap(value.0)
 
 
-def wrap(value: t) given (w: Wrap[t]) -> w.Out:
+def wrap[given w: Wrap[t]](value: t) -> w.Out:
     return w.wrap(value)
 
 

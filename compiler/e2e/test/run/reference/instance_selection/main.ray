@@ -14,7 +14,7 @@ inst RefValue['a] for Value[Ref['a]]:
     def value(input: Ref['a]) -> int32:
         return input.value.*
 
-def read(input: a) given (dictionary: Value[a]) -> int32:
+def read[given dictionary: Value[a]](input: a) -> int32:
     return dictionary.value(input)
 
 def main() -> int32:

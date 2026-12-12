@@ -7,7 +7,7 @@ expression: snapshot
  3 │
  4 │ impl !core.Copy for Token
  5 │
- 6 │ def consume(x: t) given(_: core.Drop[t]):
+ 6 │ def consume[given _: core.Drop[t]](x: t):
  7 │     let _ = x
  8 │
  9 │ def captureMutablyWhileShared():

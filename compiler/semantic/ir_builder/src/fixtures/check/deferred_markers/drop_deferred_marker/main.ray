@@ -10,7 +10,7 @@ impl['a, t] Send for &'a t     where (t: Send)
 struct Guard[t] where (t: Send):
     value: t
 
-inst GuardDrop[t] for core.Drop[Guard[t]] given (inner: core.Drop[t]) where (t: Send):
+inst GuardDrop[t; given inner: core.Drop[t]] for core.Drop[Guard[t]] where (t: Send):
     def drop(self: Guard[t]):
         inner.drop(self.value)
 

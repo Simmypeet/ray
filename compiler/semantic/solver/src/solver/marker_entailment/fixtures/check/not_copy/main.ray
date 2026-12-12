@@ -6,7 +6,7 @@ def numbers() -> () \ Yield[int32]:
     Yield.yield(1)
 
 
-def requireCopy(value: a) given (_: core.Drop[a]) where (a: core.Copy):
+def requireCopy[given _: core.Drop[a]](value: a) where (a: core.Copy):
     pass
 
 

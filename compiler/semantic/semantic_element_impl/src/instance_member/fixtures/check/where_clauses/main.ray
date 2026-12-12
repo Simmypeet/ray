@@ -1,10 +1,10 @@
 trait Box[a]:
     type Item
 
-trait Inherited[a] given (outer: Box[a]) where (outer.Item = a):
+trait Inherited[a; given outer: Box[a]] where (outer.Item = a):
     type Assoc
-    type Related[b] given (box: Box[b]) where (box.Item = b)
-    def equivalent(value: b) given (first: Box[b], second: Box[b]) -> b where (
+    type Related[b; given box: Box[b]] where (box.Item = b)
+    def equivalent[given first: Box[b], second: Box[b]](value: b) -> b where (
         first.Item = b,
         second.Item = first.Item,
         first.Item = b,
@@ -13,12 +13,12 @@ trait Inherited[a] given (outer: Box[a]) where (outer.Item = a):
     def concrete(value: a) -> a where (this.Assoc = a)
 
 # OK: the where clauses are equivalent to the trait's.
-inst GenericContract[a] for Inherited[a; given outer] given (outer: Box[a]) where (
+inst GenericContract[a; given outer: Box[a]] for Inherited[a; given outer] where (
     outer.Item = a,
 ):
     type Assoc = a
-    type Related[c] given (renamed: Box[c]) where (renamed.Item = c) = c
-    def equivalent(value: c) given (alpha: Box[c], beta: Box[c]) -> c where (
+    type Related[c; given renamed: Box[c]] where (renamed.Item = c) = c
+    def equivalent[given alpha: Box[c], beta: Box[c]](value: c) -> c where (
         alpha.Item = beta.Item,
         beta.Item = c,
     ):
@@ -29,37 +29,37 @@ inst GenericContract[a] for Inherited[a; given outer] given (outer: Box[a]) wher
         return value
 
 trait Contract[]:
-    type MissingType[a] given (box: Box[a]) where (box.Item = a)
-    def missingPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+    type MissingType[a; given box: Box[a]] where (box.Item = a)
+    def missingPartial[given left: Box[a], right: Box[a]](value: a) -> a where (
         left.Item = a,
         right.Item = a,
     )
-    def extraPartial(value: a) given (left: Box[a], right: Box[a]) -> a where (
+    def extraPartial[given left: Box[a], right: Box[a]](value: a) -> a where (
         left.Item = a,
     )
-    def replaced(value: a) given (box: Box[a], drop: core.Drop[a]) -> a where (box.Item = a)
-    def brokenTrait(value: a) given (box: Box[a]) -> a where (
+    def replaced[given box: Box[a], drop: core.Drop[a]](value: a) -> a where (box.Item = a)
+    def brokenTrait[given box: Box[a]](value: a) -> a where (
         box.Missing = Unknown,
     )
-    def brokenInstance(value: a) given (box: Box[a]) -> a
+    def brokenInstance[given box: Box[a]](value: a) -> a
 
 # ERROR: the where clauses differ from the trait's.
 inst BadContract for Contract:
-    type MissingType[b] given (box: Box[b]) = b
-    def missingPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+    type MissingType[b; given box: Box[b]] = b
+    def missingPartial[given left: Box[b], right: Box[b]](value: b) -> b where (
         left.Item = b,
     ):
         return value
-    def extraPartial(value: b) given (left: Box[b], right: Box[b]) -> b where (
+    def extraPartial[given left: Box[b], right: Box[b]](value: b) -> b where (
         left.Item = b,
         right.Item = b,
     ):
         return value
-    def replaced(value: b) given (box: Box[b], drop: core.Drop[b]) -> bool where (box.Item = bool):
+    def replaced[given box: Box[b], drop: core.Drop[b]](value: b) -> bool where (box.Item = bool):
         return true
-    def brokenTrait(value: b) given (box: Box[b]) -> b:
+    def brokenTrait[given box: Box[b]](value: b) -> b:
         return value
-    def brokenInstance(value: b) given (box: Box[b]) -> b where (
+    def brokenInstance[given box: Box[b]](value: b) -> b where (
         box.Missing = Unknown,
     ):
         return value

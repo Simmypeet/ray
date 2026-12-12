@@ -16,10 +16,10 @@ struct Point:
 
 impl !Fancy for Point
 
-struct Map[k] given (h: Hasher[k]):
+struct Map[k; given h: Hasher[k]]:
     key: k
 
-impl[k] given (h: Hasher[k]) Map[k; given h]:
+impl[k; given h: Hasher[k]] Map[k; given h]:
     def new(key: k) -> Map[k; given h]:
         return Map { key = key }
 

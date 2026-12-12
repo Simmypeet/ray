@@ -74,5 +74,5 @@ def callOfFunctionWithClauses():
 
 
 # ERROR: a `handle` performs what it does not handle.
-def forward(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32):
+def forward[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> int32 where (co.Return = int32):
     return handle k()

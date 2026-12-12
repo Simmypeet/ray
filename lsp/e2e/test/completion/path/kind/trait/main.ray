@@ -5,5 +5,5 @@ trait Shape[t]:
 struct Point:
   x: int32
 
-def measure(value: t) given (shape: Sh<cursor>[t]) -> int32:
+def measure[given shape: Sh<cursor>[t]](value: t) -> int32:
   return 0

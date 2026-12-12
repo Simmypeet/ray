@@ -27,7 +27,7 @@ module report:
         return double(area(square))
 
 
-def keep[t](value: t) given (_: Drop[t]) -> t where (t: Plain):
+def keep[t; given _: Drop[t]](value: t) -> t where (t: Plain):
     return value
 
 

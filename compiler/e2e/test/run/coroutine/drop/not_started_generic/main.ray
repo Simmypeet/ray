@@ -16,13 +16,13 @@ eff Ask:
     def ask() -> int32
 
 
-def hold[t](value: t) given (_: core.Drop[t]) -> int32 \ Ask:
+def hold[t; given _: core.Drop[t]](value: t) -> int32 \ Ask:
     return Ask.ask()
 
 
 # The `coro` drops the argument with the `Drop[t]` that `create` received, which
 # is the one of `Noisy` once `create` is instantiated.
-def create[t](value: t) given (_: core.Drop[t]):
+def create[t; given _: core.Drop[t]](value: t):
     if true:
         let k = coro hold(value)
         printf("created\n")

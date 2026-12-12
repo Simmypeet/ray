@@ -6,7 +6,7 @@ inst AddValue for core.Def[int32]:
     def call(fn: int32, a: (int32, int32)) -> int32 \ {}:
         return fn + a.0 + a.1
 
-def invoke(value: f, a: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+def invoke[given d: core.Def[f]](value: f, a: d.Args) -> d.Return \ d.Effect:
     return d.call(value, a)
 
 def main() -> int32:

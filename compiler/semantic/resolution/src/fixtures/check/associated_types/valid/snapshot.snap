@@ -16,7 +16,7 @@ expression: snapshot
 12 │     def convert(value: bool) -> bool:
 13 │         return value
 14 │
-15 │ def generic(value: i.Item) given (i: Convert[int32]) -> i.Item:
+15 │ def generic[given i: Convert[int32]](value: i.Item) -> i.Item:
 16 │     return i.convert(value)
 17 │
 18 │ def main() -> int32:

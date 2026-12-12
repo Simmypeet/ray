@@ -20,7 +20,7 @@ expression: snapshot
 16 │ def close(opened: Handle):
 17 │     core.NoDrop { value = move opened }
 18 │
-19 │ def dispose(value: a) given (drop: core.Drop[a]):
+19 │ def dispose[given drop: core.Drop[a]](value: a):
 20 │     drop.drop(value)
 21 │
 22 │ # OK: every linear value is consumed exactly once.

@@ -14,92 +14,89 @@ expression: snapshot
 10 │ def invokeParenthesized(callback: def(int32) -> int32, value: int32) -> int32:
 11 │     return (callback)(value)
 12 │
-13 │ def invokeChained(
+13 │ def invokeChained[given first: core.Def[f], second: core.Def[first.Return]](
 14 │     callback: f
-15 │ ) given (
-16 │     first: core.Def[f],
-17 │     second: core.Def[first.Return]
-18 │ ) -> bool where (
-19 │     first.Args = (int32,),
-20 │     first.Effect = {},
-21 │     second.Args = (int32,),
-22 │     second.Return = bool,
-23 │     second.Effect = {}
-24 │ ):
-25 │     return callback(1)(2)
+15 │ ) -> bool where (
+16 │     first.Args = (int32,),
+17 │     first.Effect = {},
+18 │     second.Args = (int32,),
+19 │     second.Return = bool,
+20 │     second.Effect = {}
+21 │ ):
+22 │     return callback(1)(2)
+23 │
+24 │ def invokeGlobal() -> int32:
+25 │     return global(3)
 26 │
-27 │ def invokeGlobal() -> int32:
-28 │     return global(3)
-29 │
-30 │ # OK: the forms of a callable type.
-31 │ def zero(callback: def()):
-32 │     return callback()
+27 │ # OK: the forms of a callable type.
+28 │ def zero(callback: def()):
+29 │     return callback()
+30 │
+31 │ def omitted(callback: def(int32)):
+32 │     return callback(1)
 33 │
-34 │ def omitted(callback: def(int32)):
-35 │     return callback(1)
+34 │ def explicit(callback: def(int32, bool,) -> float32) -> float32:
+35 │     return callback(1, true)
 36 │
-37 │ def explicit(callback: def(int32, bool,) -> float32) -> float32:
-38 │     return callback(1, true)
+37 │ def polymorphic(callback: def(a, b) -> b, value: a, other: b) -> b:
+38 │     return callback(value, other)
 39 │
-40 │ def polymorphic(callback: def(a, b) -> b, value: a, other: b) -> b:
-41 │     return callback(value, other)
-42 │
-43 │ # ERROR: the callable takes two arguments.
-44 │ def invokeCount(callback: def(int32, bool) -> int32) -> int32:
-45 │     return callback(1)
+40 │ # ERROR: the callable takes two arguments.
+41 │ def invokeCount(callback: def(int32, bool) -> int32) -> int32:
+42 │     return callback(1)
    │            ^^^^^^^^^^^
    ┆ [error][typed_ast_builder::mismatched_indirect_argument_count]: callable expects 2 arguments, but 1 were provided
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:45:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:42:12
    ┆    │
-   ┆ 45 │     return callback(1)
+   ┆ 42 │     return callback(1)
    ┆    ╰╴           ━━━━━━━━━━━
    ┆
-46 │
-47 │ # ERROR: the argument has the wrong type.
-48 │ def invokeType(callback: def(int32) -> int32) -> int32:
-49 │     return callback(true)
+43 │
+44 │ # ERROR: the argument has the wrong type.
+45 │ def invokeType(callback: def(int32) -> int32) -> int32:
+46 │     return callback(true)
    │                     ^^^^
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `int32`, but found `bool`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:49:21
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:46:21
    ┆    │
-   ┆ 49 │     return callback(true)
+   ┆ 46 │     return callback(true)
    ┆    ╰╴                    ━━━━
    ┆
+47 │
+48 │ def callback(value: int32) -> int32:
+49 │     return value
 50 │
-51 │ def callback(value: int32) -> int32:
-52 │     return value
-53 │
-54 │ # ERROR: the parameter shadows the function, and an `int32` is not callable.
-55 │ def shadowed(callback: int32) -> int32:
-56 │     # TODO: It currently reports lots of errors, mainly it's about the
-57 │     # `no implicit instance found: ...` then chained by loads of "type mismatch"
-58 │     # and "undecided effect"
-59 │     return callback(1)
+51 │ # ERROR: the parameter shadows the function, and an `int32` is not callable.
+52 │ def shadowed(callback: int32) -> int32:
+53 │     # TODO: It currently reports lots of errors, mainly it's about the
+54 │     # `no implicit instance found: ...` then chained by loads of "type mismatch"
+55 │     # and "undecided effect"
+56 │     return callback(1)
    │            ^^^^^^^^^^^
    │                    ^^^
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `int32`, but found `{any}.Return`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:59:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:56:12
    ┆    │
-   ┆ 59 │     return callback(1)
+   ┆ 56 │     return callback(1)
    ┆    ╰╴           ━━━━━━━━━━━
    ┆
    ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Def[int32]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:59:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:56:12
    ┆    │
-   ┆ 59 │     return callback(1)
+   ┆ 56 │     return callback(1)
    ┆    ╰╴           ━━━━━━━━━━━
    ┆
    ┆ [error][typed_ast_builder::undecided_effect]: cannot infer whether effect `{any}.Effect` is allowed in `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:59:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:56:12
    ┆    │
-   ┆ 59 │     return callback(1)
+   ┆ 56 │     return callback(1)
    ┆    │            ━━━━━━━━━━━ the effects here are not known well enough
    ┆    │
    ┆    ╰ help: consider writing the type arguments of the effects explicitly
    ┆
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `{any}.Args`, but found `(int32)`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:59:20
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/call/fixtures/check/indirect_calls/main.ray:56:20
    ┆    │
-   ┆ 59 │     return callback(1)
+   ┆ 56 │     return callback(1)
    ┆    ╰╴                   ━━━
    ┆

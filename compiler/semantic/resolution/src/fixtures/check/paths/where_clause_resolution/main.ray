@@ -2,7 +2,7 @@ trait Container[]:
     type Item
 
 # Both operands are resolved, including unknown associated members and types.
-def missing(value: int32) given (c: Container) -> int32 where (
+def missing[given c: Container](value: int32) -> int32 where (
     c.Missing = Unknown,
     c.Item = MissingType,
 ):

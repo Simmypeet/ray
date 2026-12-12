@@ -32,7 +32,7 @@ expression: snapshot
 18 │
 19 │
 20 │ # ERROR: so does invoking it.
-21 │ def invokeTwice(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> () \ co.Effect where (co.Return = ()):
+21 │ def invokeTwice[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () \ co.Effect where (co.Return = ()):
 22 │     k(())
 23 │     k(())
    │     ^

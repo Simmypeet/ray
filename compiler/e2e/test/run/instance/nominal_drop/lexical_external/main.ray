@@ -15,10 +15,10 @@ inst LoggedDrop for core.Drop[Logged]:
 struct Box[a]:
     value: a
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
-def disposeBox(value: Box[a]) given (drop: core.Drop[a]):
+def disposeBox[given drop: core.Drop[a]](value: Box[a]):
     dispose(value)
 
 def main() -> int32:

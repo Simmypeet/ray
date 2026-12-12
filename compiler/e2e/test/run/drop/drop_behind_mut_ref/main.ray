@@ -11,7 +11,7 @@ inst WrapperDrop for core.Drop[Wrapper]:
         core.NoDrop { value = move self }
 
 
-pub def assign(ref_mut: &mut t, value: t) given (_: core.Drop[t]):
+pub def assign[given _: core.Drop[t]](ref_mut: &mut t, value: t):
     # should drop the old value before assigning the new one
     ref_mut.* = value
 

@@ -27,7 +27,7 @@ expression: snapshot
 23 │ #
 24 │ # OK: `get` is answered with an `int32` and `set` with `()`, so the driver
 25 │ # is generic over `r` and recurses.
-26 │ def drive(k: core.Continuation[r, c], value: r, state: int32) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = State[int32]):
+26 │ def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, state: int32) -> int32 where (co.Return = int32, co.Effect = State[int32]):
 27 │     return handle k(value):
 28 │         case State[int32].get() resume k1: drive(k1, state, state)
 29 │         case State[int32].set(value) resume k2: drive(k2, (), value)
@@ -85,7 +85,7 @@ expression: snapshot
 60 │                     return 0
 61 │
 62 │ # ERROR: invoking a continuation takes the value it waits for.
-63 │ def wrongInvoke(k: core.Continuation[int32, c]) given (co: core.Coroutine[c]) -> co.Return \ co.Effect:
+63 │ def wrongInvoke[given co: core.Coroutine[c]](k: core.Continuation[int32, c]) -> co.Return \ co.Effect:
 64 │     return k(true)
    │              ^^^^
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `int32`, but found `bool`

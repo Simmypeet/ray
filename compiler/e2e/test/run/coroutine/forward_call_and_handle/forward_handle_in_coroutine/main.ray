@@ -18,14 +18,14 @@ def body() -> int32 \ Inner + Outer:
 # A coroutine that handles `Inner` and forwards `Outer` as a yield of its own.
 # The continuation is kept in its frame while the operation is handled further
 # out, and `Inner.inner` resumes with a member `Outer` has no use for.
-def driveInner(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 \ Outer where (co.Return = int32, co.Effect = Inner + Outer):
+def driveInner[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 \ Outer where (co.Return = int32, co.Effect = Inner + Outer):
     return handle k(value):
         case Inner.inner() resume next: finish(next, 7)
 
 
 # `finish` is another function, since a coroutine cannot store its own frame
 # yet. `body` performs `Inner` only once, so this clause never runs.
-def finish(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c], _: core.Drop[c]) -> int32 \ Outer where (co.Return = int32, co.Effect = Inner + Outer):
+def finish[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 \ Outer where (co.Return = int32, co.Effect = Inner + Outer):
     return handle k(value):
         case Inner.inner() resume _: 0
 
@@ -35,7 +35,7 @@ def wrapper(extra: int32) -> int32 \ Outer:
     return result + extra
 
 
-def driveOuter(k: core.Continuation[r, c], value: r) given (co: core.Coroutine[c]) -> int32 where (co.Return = int32, co.Effect = Outer):
+def driveOuter[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Outer):
     return handle k(value):
         case Outer.outer(value) resume next: driveOuter(next, value + 10)
 

@@ -37,7 +37,7 @@ expression: snapshot
 33 │
 34 │
 35 │ # OK: a row in type position
-36 │ def drive[c, e: Effect]() given (co: core.Coroutine[c]) -> () where (co.Effect = Ask + e):
+36 │ def drive[c, e: Effect; given co: core.Coroutine[c]]() -> () where (co.Effect = Ask + e):
 37 │     return ()
 38 │
 39 │

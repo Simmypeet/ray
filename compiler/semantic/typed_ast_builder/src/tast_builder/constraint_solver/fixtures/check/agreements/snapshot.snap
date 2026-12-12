@@ -44,7 +44,7 @@ expression: snapshot
 33 │         pass
 34 │
 35 │
-36 │ def needsJoin[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) given (Joins[e, f]) -> ():
+36 │ def needsJoin[e: Effect, f: Effect; given Joins[e, f]](a: def() -> () \ e, b: def() -> () \ f) -> ():
 37 │     pass
 38 │
 39 │

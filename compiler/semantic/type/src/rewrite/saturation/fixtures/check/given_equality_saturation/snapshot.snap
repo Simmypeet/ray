@@ -13,14 +13,14 @@ expression: snapshot
  9 │     def log()
 10 │
 11 │ # A given's left side reduces by another given.
-12 │ def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
+12 │ def nested_left[given c: Container](value: c.Generic[c.Item]) -> bool where (
 13 │     c.Item = int32,
 14 │     c.Generic[c.Item] = bool,
 15 │ ):
 16 │     return value
 17 │
 18 │ # Givens sharing a left side equate their right sides.
-19 │ def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
+19 │ def shared_left[given c: Container, d: Container](value: c.Item, other: d.Item) -> int32 where (
 20 │     c.Item = d.Item,
 21 │     c.Item = int32,
 22 │ ):
@@ -28,14 +28,14 @@ expression: snapshot
 24 │     return other
 25 │
 26 │ # Equal type constructors equate their arguments.
-27 │ def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
+27 │ def decomposed[given c: Container, d: Container](value: d.Item) -> bool where (
 28 │     c.Item = (int32, d.Item),
 29 │     c.Item = (int32, bool),
 30 │ ):
 31 │     return value
 32 │
 33 │ # Rows with the same labels equate their tails.
-34 │ def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
+34 │ def rows[given c: Effects, e: Effects, f: Effects](callback: def() \ e.Row) \ f.Row where (
 35 │     c.Row = Log + e.Row,
    │                         ^
    ┆ [error][semantic_element_impl::conflicting_equality]: conflicting type equality in where clause

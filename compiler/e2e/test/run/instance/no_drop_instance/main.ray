@@ -10,7 +10,7 @@ inst LoggedDrop for core.Drop[Logged]:
         # Consume `self` without dropping it again.
         core.NoDrop { value = move self }
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 def main() -> int32:

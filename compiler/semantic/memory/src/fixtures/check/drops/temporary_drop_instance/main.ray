@@ -36,7 +36,7 @@ def genericTemporary(value: a, condition: bool) -> int32:
     return 1
 
 # OK: a supplied dictionary lets the temporary be dropped.
-def genericTemporaryWithDrop(value: a, condition: bool) given (drop: core.Drop[a]) -> int32:
+def genericTemporaryWithDrop[given drop: core.Drop[a]](value: a, condition: bool) -> int32:
     forget(value, if condition:
         return 0
     else:

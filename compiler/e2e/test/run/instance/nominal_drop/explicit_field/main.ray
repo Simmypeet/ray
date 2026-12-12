@@ -13,7 +13,7 @@ inst LoggedDrop for core.Drop[Logged]:
 struct Tagged[t]:
     value: t
 
-inst TaggedDrop[t] for core.Drop[Tagged[t]] given (inner: core.Drop[t]):
+inst TaggedDrop[t; given inner: core.Drop[t]] for core.Drop[Tagged[t]]:
     def drop(self: Tagged[t]):
         puts("tagged")
         inner.drop(self.value)
@@ -23,7 +23,7 @@ inst TaggedDrop[t] for core.Drop[Tagged[t]] given (inner: core.Drop[t]):
 struct Holder:
     tagged: Tagged[Logged]
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 def main() -> int32:

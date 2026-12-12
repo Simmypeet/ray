@@ -7,37 +7,37 @@ pub inst Global[a] for SomeTrait[a]:
         pass
 
 
-pub struct WithDict[a] given(SomeTrait[a]):
+pub struct WithDict[a; given SomeTrait[a]]:
     val: a
 
 
-def takeWithDict(val: WithDict[a; given g]) given(core.Drop[a], g: SomeTrait[a]):
+def takeWithDict[given core.Drop[a], g: SomeTrait[a]](val: WithDict[a; given g]):
     pass
 
 
-def makeWithDict(val: a) given(g: SomeTrait[a]) -> WithDict[a; given g]:
+def makeWithDict[given g: SomeTrait[a]](val: a) -> WithDict[a; given g]:
     return WithDict[given g]{val=val}
 
 
 # OK: the argument's type binds `g` to `Global[a]`, so `lex` is not resolved.
-def fromArgument(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+def fromArgument[given lex: SomeTrait[a], core.Drop[a]](val: a):
     let withDict = WithDict[given Global[a]]{val=val}
     takeWithDict(withDict)
 
 
 # OK: the expected type binds the given of `makeWithDict` to `Global[a]`.
-def fromExpectedType(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+def fromExpectedType[given lex: SomeTrait[a], core.Drop[a]](val: a):
     let withDict: WithDict[a; given Global[a]] = makeWithDict(val)
     takeWithDict(withDict)
 
 
 # OK: nothing binds either given, so both resolve to `lex`.
-def fallback(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+def fallback[given lex: SomeTrait[a], core.Drop[a]](val: a):
     takeWithDict(WithDict{val=val})
 
 
 # ERROR: an explicit given is not replaced by the one the argument carries.
-def explicitGiven(val: a) given(lex: SomeTrait[a], core.Drop[a]):
+def explicitGiven[given lex: SomeTrait[a], core.Drop[a]](val: a):
     let withDict = WithDict[given Global[a]]{val=val}
     takeWithDict[given g = lex](withDict)
 
@@ -59,7 +59,7 @@ inst PointGetter for Getter[int32]:
         return Point{x=value}
 
 
-def get(value: t) given(getter: Getter[t]) -> getter.Out:
+def get[given getter: Getter[t]](value: t) -> getter.Out:
     return getter.get(value)
 
 

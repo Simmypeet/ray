@@ -15,35 +15,35 @@ expression: snapshot
 11 │
 12 │
 13 │ trait Mapper[t]:
-14 │     def map(self: t, value: u) given (_: core.Drop[u]) -> u \ Yield[int32]
+14 │     def map[given _: core.Drop[u]](self: t, value: u) -> u \ Yield[int32]
 15 │
 16 │
 17 │ inst Doubler for Mapper[int32]:
-18 │     def map(self: int32, value: v) given (_: core.Drop[v]) -> v \ Yield[int32]:
+18 │     def map[given _: core.Drop[v]](self: int32, value: v) -> v \ Yield[int32]:
 19 │         Yield.yield(self * 2)
 20 │         return value
 21 │
 22 │
 23 │ # The associated types of the coroutine of a call through an instance come
 24 │ # from the signature of the trait method.
-25 │ def generator(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) where (
+25 │ def generator[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c]) where (
 26 │     co.Return = int32,
 27 │     co.Effect = Yield[int32],
 28 │ ):
 29 │     let held = k
 30 │
 31 │
-32 │ def resultOf(k: core.Continuation[r, c]) given (co: core.Coroutine[c], _: core.Drop[c]) -> co.Return:
+32 │ def resultOf[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c]) -> co.Return:
 33 │     return resultOf(k)
 34 │
 35 │
 36 │ # OK: the instance is a given, so the callee is not known yet.
-37 │ def throughGiven[t](source: t) given (s: Source[t], _: core.Drop[t]):
+37 │ def throughGiven[t; given s: Source[t], _: core.Drop[t]](source: t):
 38 │     generator(coro s.next(source))
 39 │
 40 │
 41 │ # ERROR: `put` returns `()`, not `int32`.
-42 │ def wrongReturn[t](source: t) given (s: Sink[t], _: core.Drop[t]):
+42 │ def wrongReturn[t; given s: Sink[t], _: core.Drop[t]](source: t):
 43 │     generator(coro s.put(source))
    │     ^^^^^^^^^
    ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.generator` is not satisfied
@@ -63,7 +63,7 @@ expression: snapshot
 52 │
 53 │
 54 │ # OK: a generic function, instantiated with a concrete instance.
-55 │ def generic[t, u](source: t, value: u) given (m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]) -> u:
+55 │ def generic[t, u; given m: Mapper[t], dt: core.Drop[t], du: core.Drop[u]](source: t, value: u) -> u:
 56 │     return resultOf(coro m.map(source, value))
 57 │
 58 │

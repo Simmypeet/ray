@@ -5,7 +5,7 @@ inst BadBoolBox for Box[bool]:
     type Item = int32
 
 trait Recursive[]:
-    type Value[a] given (box: Box[a]) where (
+    type Value[a; given box: Box[a]] where (
         box.Item = this.Value[bool; given BadBoolBox],
     )
 

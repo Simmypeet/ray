@@ -12,7 +12,7 @@ inst BoolConvert for Convert[int32]:
     def convert(value: bool) -> bool:
         return value
 
-def generic(value: i.Item) given (i: Convert[int32]) -> i.Item:
+def generic[given i: Convert[int32]](value: i.Item) -> i.Item:
     return i.convert(value)
 
 def main() -> int32:

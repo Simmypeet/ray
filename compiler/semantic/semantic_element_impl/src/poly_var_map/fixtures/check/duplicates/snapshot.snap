@@ -55,16 +55,16 @@ expression: snapshot
    ┆
 13 │
 14 │     # ERROR: a given parameter cannot shadow the trait's `a`.
-15 │     def named(x: int32) given (a: Show) -> int32
-   │                                ^
+15 │     def named[given a: Show](x: int32) -> int32
+   │                     ^
    ┆ [error][semantic_element_impl::duplicate_poly_var]: duplicate polymorphic variable `a`
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/duplicates/main.ray:15:32
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/duplicates/main.ray:15:21
    ┆    │
    ┆  8 │ trait Outer[a, 'l, e: Effect]:
    ┆    │             ─ the original polymorphic variable is here
    ┆    ‡
-   ┆ 15 │     def named(x: int32) given (a: Show) -> int32
-   ┆    ╰╴                               ━ this polymorphic variable is duplicated
+   ┆ 15 │     def named[given a: Show](x: int32) -> int32
+   ┆    ╰╴                    ━ this polymorphic variable is duplicated
    ┆
 16 │
 17 │     # OK: an implicit variable reuses the trait's `a` instead of shadowing it.
@@ -87,16 +87,16 @@ expression: snapshot
 24 │     type Row[r: Effect] = r
 25 │
 26 │     # ERROR: a given parameter cannot shadow the instance's `a`.
-27 │     def named(x: int32) given (a: Show) -> int32:
-   │                                ^
+27 │     def named[given a: Show](x: int32) -> int32:
+   │                     ^
    ┆ [error][semantic_element_impl::duplicate_poly_var]: duplicate polymorphic variable `a`
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/duplicates/main.ray:27:32
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/poly_var_map/fixtures/check/duplicates/main.ray:27:21
    ┆    │
    ┆ 20 │ inst Impl[a] for Outer[a, 'static, {}]:
    ┆    │           ─ the original polymorphic variable is here
    ┆    ‡
-   ┆ 27 │     def named(x: int32) given (a: Show) -> int32:
-   ┆    ╰╴                               ━ this polymorphic variable is duplicated
+   ┆ 27 │     def named[given a: Show](x: int32) -> int32:
+   ┆    ╰╴                    ━ this polymorphic variable is duplicated
    ┆
 28 │         return 0
 29 │

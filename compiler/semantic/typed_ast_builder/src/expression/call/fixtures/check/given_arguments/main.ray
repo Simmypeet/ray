@@ -9,7 +9,7 @@ inst EqBool for Eq[bool]:
     def equals(lhs: bool, rhs: bool) -> bool:
         return lhs == rhs
 
-def accepts(value: a) given (equality: Eq[a], drop: core.Drop[a]) -> bool:
+def accepts[given equality: Eq[a], drop: core.Drop[a]](value: a) -> bool:
     return true
 
 inst GenericEq[a] for Eq[a]:
@@ -36,7 +36,7 @@ def validLiteral() -> bool:
 def inferredGeneric(value: int32) -> bool:
     return accepts[given GenericEq](value)
 
-eff Reader[a] given (equality: Eq[a]):
+eff Reader[a; given equality: Eq[a]]:
     def read() -> a
 
 def requireBool(callback: def() -> () \ Reader[int32; given EqBool]):
@@ -64,7 +64,7 @@ inst IntBox for Box[int32]:
 inst BoolBox for Box[int32]:
     type Item = bool
 
-def acceptsBox(value: a) given (box: Box[a]) -> a where (box.Item = a):
+def acceptsBox[given box: Box[a]](value: a) -> a where (box.Item = a):
     return value
 
 # ERROR: `BoolBox` does not satisfy the where clause of `acceptsBox`.

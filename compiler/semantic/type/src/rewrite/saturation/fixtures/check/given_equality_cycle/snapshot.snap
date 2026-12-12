@@ -6,7 +6,7 @@ expression: snapshot
  2 │     type Item
  3 │
  4 │ # The second equality is trivial once the first is a rule.
- 5 │ def cycle(value: c.Item) given (c: Container, d: Container) -> d.Item where (
+ 5 │ def cycle[given c: Container, d: Container](value: c.Item) -> d.Item where (
  6 │     c.Item = d.Item,
  7 │     d.Item = c.Item,
  8 │ ):

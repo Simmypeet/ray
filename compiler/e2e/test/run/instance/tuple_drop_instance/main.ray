@@ -10,21 +10,15 @@ inst LoggedDrop for core.Drop[Logged]:
         # Consume `self` without dropping it again.
         core.NoDrop { value = move self }
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 # The tuple Drop is built-in; the opaque element `a` uses the lexical
 # dictionary, and `bool` stays a no-op.
-def disposePair(value: (a, bool)) given (drop: core.Drop[a]):
+def disposePair[given drop: core.Drop[a]](value: (a, bool)):
     dispose(value)
 
-def disposeNested(value: (a, (b, c, d), e)) given (
-    firstDrop: core.Drop[a],
-    secondDrop: core.Drop[b],
-    thirdDrop: core.Drop[c],
-    fourthDrop: core.Drop[d],
-    fifthDrop: core.Drop[e],
-):
+def disposeNested[given firstDrop: core.Drop[a], secondDrop: core.Drop[b], thirdDrop: core.Drop[c], fourthDrop: core.Drop[d], fifthDrop: core.Drop[e]](value: (a, (b, c, d), e)):
     dispose(value)
 
 def main() -> int32:

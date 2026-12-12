@@ -33,7 +33,7 @@ inst Joined[e: Effect, f: Effect] for Joins[e, f] where (e ~ f):
         pass
 
 
-def needsJoin[e: Effect, f: Effect](a: def() -> () \ e, b: def() -> () \ f) given (Joins[e, f]) -> ():
+def needsJoin[e: Effect, f: Effect; given Joins[e, f]](a: def() -> () \ e, b: def() -> () \ f) -> ():
     pass
 
 

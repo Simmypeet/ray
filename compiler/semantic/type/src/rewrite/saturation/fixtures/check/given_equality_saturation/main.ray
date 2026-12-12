@@ -9,14 +9,14 @@ eff Log:
     def log()
 
 # A given's left side reduces by another given.
-def nested_left(value: c.Generic[c.Item]) given (c: Container) -> bool where (
+def nested_left[given c: Container](value: c.Generic[c.Item]) -> bool where (
     c.Item = int32,
     c.Generic[c.Item] = bool,
 ):
     return value
 
 # Givens sharing a left side equate their right sides.
-def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container) -> int32 where (
+def shared_left[given c: Container, d: Container](value: c.Item, other: d.Item) -> int32 where (
     c.Item = d.Item,
     c.Item = int32,
 ):
@@ -24,14 +24,14 @@ def shared_left(value: c.Item, other: d.Item) given (c: Container, d: Container)
     return other
 
 # Equal type constructors equate their arguments.
-def decomposed(value: d.Item) given (c: Container, d: Container) -> bool where (
+def decomposed[given c: Container, d: Container](value: d.Item) -> bool where (
     c.Item = (int32, d.Item),
     c.Item = (int32, bool),
 ):
     return value
 
 # Rows with the same labels equate their tails.
-def rows(callback: def() \ e.Row) given (c: Effects, e: Effects, f: Effects) \ f.Row where (
+def rows[given c: Effects, e: Effects, f: Effects](callback: def() \ e.Row) \ f.Row where (
     c.Row = Log + e.Row,
     c.Row = Log + f.Row,
 ):

@@ -10,7 +10,7 @@ expression: snapshot
  6 │     Yield.yield(1)
  7 │
  8 │
- 9 │ def keep(k: core.Continuation[r, c]) given (_: core.Drop[c]):
+ 9 │ def keep[given _: core.Drop[c]](k: core.Continuation[r, c]):
 10 │     let held = k
 11 │
 12 │

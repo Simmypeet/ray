@@ -28,7 +28,7 @@ def method(value: Concrete.identity) -> int32:
 def bare(value: Concrete) -> int32:
     return 0
 
-def dictionary(value: dict) given (dict: Container) -> int32:
+def dictionary[given dict: Container](value: dict) -> int32:
     return 0
 
 def main() -> int32:

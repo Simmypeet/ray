@@ -18,7 +18,7 @@ def handleTwice():
 
 
 # ERROR: so does invoking it.
-def invokeTwice(k: core.Continuation[(), c]) given (co: core.Coroutine[c]) -> () \ co.Effect where (co.Return = ()):
+def invokeTwice[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () \ co.Effect where (co.Return = ()):
     k(())
     k(())
 

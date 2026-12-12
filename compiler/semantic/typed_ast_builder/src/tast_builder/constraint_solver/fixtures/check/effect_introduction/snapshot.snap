@@ -6,7 +6,7 @@ expression: snapshot
  2 │     def get() -> s
  3 │
  4 │
- 5 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+ 5 │ def withPolyState[given drop: core.Drop[s]](arg: s) -> () \ State[s]:
  6 │     return ()
  7 │
  8 │
@@ -65,9 +65,9 @@ expression: snapshot
 40 │
 41 │
 42 │ # OK: `i.Assoc` is `B`, so the callback's row is a part of the function's.
-43 │ pub def composeTest(
+43 │ pub def composeTest[given i: EffWithAssoc](
 44 │     param: def() \ A + i.Assoc
-45 │ ) given (i: EffWithAssoc) \ A + B + C where (i.Assoc = B):
+45 │ ) \ A + B + C where (i.Assoc = B):
 46 │     param()
 47 │     C.c()
 48 │
@@ -106,7 +106,7 @@ expression: snapshot
 67 │     def executeSomething() \ this.Assoc
 68 │
 69 │ # OK: a method performs its associated effect, named by the given.
-70 │ def testAssoc(param: a) given (i: TraitAssocEff[a], drop: core.Drop[a]) \ i.Assoc:
+70 │ def testAssoc[given i: TraitAssocEff[a], drop: core.Drop[a]](param: a) \ i.Assoc:
 71 │     i.executeSomething()
 72 │
 73 │

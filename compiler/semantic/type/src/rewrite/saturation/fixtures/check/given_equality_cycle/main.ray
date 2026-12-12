@@ -2,7 +2,7 @@ trait Container[]:
     type Item
 
 # The second equality is trivial once the first is a rule.
-def cycle(value: c.Item) given (c: Container, d: Container) -> d.Item where (
+def cycle[given c: Container, d: Container](value: c.Item) -> d.Item where (
     c.Item = d.Item,
     d.Item = c.Item,
 ):

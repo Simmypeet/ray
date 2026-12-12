@@ -18,7 +18,7 @@ struct Record:
     b: (Logged, Logged)
     c: Logged
 
-def dispose(value: a) given (drop: core.Drop[a]):
+def dispose[given drop: core.Drop[a]](value: a):
     drop.drop(value)
 
 def main() -> int32:
