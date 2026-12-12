@@ -1,0 +1,20 @@
+[package]
+name = "rayc_fixture"
+description = "shared harness for the compiler's co-located fixtures"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rayc_diagnostic = { path = "../base/diagnostic" }
+rayc_driver = { path = "../driver" }
+rayc_target = { path = "../base/target" }
+dunce = { workspace = true }
+stacker = { workspace = true }
+tokio = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

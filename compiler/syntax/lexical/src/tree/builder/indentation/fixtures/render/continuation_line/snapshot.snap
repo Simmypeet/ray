@@ -1,0 +1,60 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ # A line indented deeper than its block continues the previous line, unless
+ 2 │ # a `:` opens a block before it.
+ 3 │ marker Shiny
+ 4 │
+ 5 │ def twice(self: int32) -> int32:
+ 6 │     return self * 2
+ 7 │
+ 8 │ # OK: every line of the chain is deeper than the block, and comments and
+ 9 │ # blank lines between them are skipped.
+10 │ def chain(value: int32) -> int32:
+11 │     return value
+12 │         .twice()
+13 │         # a comment between the lines
+14 │         .twice()
+15 │
+16 │         .twice()
+17 │
+18 │ # OK: a signature continues on deeper lines, the body's block included.
+19 │ def header(value: t)
+20 │     -> t
+21 │     where (t: Shiny):
+22 │     return value
+23 │
+24 │ # OK: a line continues past the depth of its own block.
+25 │ def nested(value: int32) -> int32:
+26 │     if value == 0:
+27 │         return value
+28 │             .twice()
+29 │     return value
+30 │
+31 │ # ERROR: a line at the depth of its block starts a new statement.
+32 │ def sameDepth(value: int32) -> int32:
+33 │     let result = value
+34 │     .twice()
+   │     ^
+   ┆ [error][parser::unexpected_syntax]: unexpected `.` punctuation, expected statement or `pass` keyword
+   ┆    ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/render/continuation_line/main.ray:34:5
+   ┆    │
+   ┆ 34 │     .twice()
+   ┆    ╰╴    ━
+   ┆
+35 │     return result
+36 │
+37 │ # ERROR: the chain ends at the first line back at the depth of its block.
+38 │ def mixed(value: int32) -> int32:
+39 │     let result = value
+40 │         .twice()
+41 │     .twice()
+   │     ^
+   ┆ [error][parser::unexpected_syntax]: unexpected `.` punctuation, expected statement or `pass` keyword
+   ┆    ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/render/continuation_line/main.ray:41:5
+   ┆    │
+   ┆ 41 │     .twice()
+   ┆    ╰╴    ━
+   ┆
+42 │     return result

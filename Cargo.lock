@@ -2008,6 +2008,7 @@ dependencies = [
  "qbice",
  "rayc_diagnostic",
  "rayc_driver",
+ "rayc_fixture",
  "rayc_target",
  "serde",
  "similar",
@@ -2028,6 +2029,19 @@ dependencies = [
  "proc-macro2 1.0.106",
  "quote 1.0.44",
  "syn 2.0.114",
+]
+
+[[package]]
+name = "rayc_fixture"
+version = "0.1.0-beta.2"
+dependencies = [
+ "dunce",
+ "rayc_diagnostic",
+ "rayc_driver",
+ "rayc_target",
+ "stacker",
+ "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ similar = { workspace = true }
 rayc_driver = { path = "../driver" }
 rayc_target = { path = "../base/target/" }
 rayc_diagnostic = { path = "../base/diagnostic" }
+rayc_fixture = { path = "../fixture" }
 clap = { workspace = true }
 termcolor = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "time"] }
@@ -32,6 +33,10 @@ walkdir = { workspace = true }
 [[test]]
 name = "check_e2e"
 path = "test/check/mod.rs"
+
+[[test]]
+name = "render_e2e"
+path = "test/render/mod.rs"
 
 [[test]]
 name = "run_e2e"

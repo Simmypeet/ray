@@ -7,3 +7,4 @@ struct Point:
 pub def main():
   let point = Point { x = 1, y = 2 }
   let flag: bool = point.
+#                        ^ ERROR unexpected new line, expected identifier, `.` punctuation, or `( ... )` block

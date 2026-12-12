@@ -1,306 +1,286 @@
 #![allow(missing_docs)]
 
-use std::{ops::Range, path::Path};
+//! Checks a fixture's diagnostics against the annotations written below the
+//! lines they point at. `RAYC_BLESS=1` rewrites the annotations instead.
 
-use insta::assert_snapshot;
-use rayc_driver::{
-    Session,
-    term::{ReportTerm, render_plain},
+use std::{fmt::Write as _, ops::Range, path::Path};
+
+use rayc_fixture::{
+    Colocated, Diagnostic, Lines,
+    annotation::{Annotation, Placement},
 };
-use rayc_target::{Arguments, Input};
-use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[test_generator::test_resources("compiler/**/fixtures/check/**/main.ray")]
 fn colocated(resource: &str) {
-    run(resource, |file_path| {
-        Colocated::new(file_path).validate();
-        test(file_path);
+    rayc_fixture::run(resource, |file_path| {
+        let fixture = Colocated::new(file_path, "check");
+        fixture.validate(|line| Annotation::parse(line).is_none());
+
+        if std::env::var_os("RAYC_BLESS").is_some() {
+            bless(file_path, fixture.source().to_owned());
+        } else {
+            let source = Source::new(file_path, fixture.source());
+            let diagnostics = rayc_fixture::check(file_path);
+            let comparison = source.compare(&diagnostics);
+            if let Some(report) = comparison.report(&source) {
+                panic!("{report}");
+            }
+        }
     });
 }
 
-/// Runs `test` on the fixture at `resource` from the workspace root.
-fn run(resource: &str, test: impl FnOnce(&Path)) {
-    stacker::maybe_grow(3 * 1024 * 1024, 8 * 1024 * 1024, || {
-        let _ = tracing_subscriber::registry()
-            .with(
-                tracing_subscriber::fmt::layer()
-                    .with_thread_ids(true)
-                    .with_thread_names(true)
-                    .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
-                    .with_filter(
-                        EnvFilter::try_from_env("RAYC_LOG").unwrap_or_else(|_| "ERROR".into()),
-                    ),
-            )
-            .try_init();
+/// How many times bless rewrites a fixture before giving up, as a diagnostic
+/// at the end of file moves with the annotations appended after it.
+const BLESS_ROUNDS: usize = 3;
 
-        std::env::set_current_dir(env!("RAYC_CARGO_WORKSPACE_DIR")).unwrap();
+fn bless(file_path: &Path, mut text: String) {
+    for _ in 0..BLESS_ROUNDS {
+        let source = Source::new(file_path, &text);
+        let diagnostics = rayc_fixture::check(file_path);
+        let comparison = source.compare(&diagnostics);
+        if comparison.report(&source).is_none() {
+            return;
+        }
 
-        test(Path::new(resource));
-    });
+        let blessed = comparison.bless(&source);
+        std::fs::write(file_path, &blessed).unwrap();
+        text = blessed;
+    }
+
+    panic!("`{}` still differs after {BLESS_ROUNDS} rounds of bless", file_path.display());
 }
 
-/// The prefix of a co-located fixture's directives.
-const FIXTURE: &str = "# FIXTURE:";
+/// Where a diagnostic's primary highlight is in the fixture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Anchor {
+    Columns {
+        line: usize,
+        columns: Range<usize>,
+    },
 
-/// The directive letting a co-located fixture exceed [`MAX_LINES`].
-const LONG: &str = "# FIXTURE: long,";
+    /// On an annotation, such as the end of file, so placed on the line the
+    /// annotation is below.
+    Line(usize),
 
-/// The most lines a co-located fixture has without [`LONG`].
-const MAX_LINES: usize = 80;
+    /// In another file or nowhere.
+    File,
+}
 
-/// A fixture beside the code it tests.
-struct Colocated<'a> {
+impl Anchor {
+    /// Whether an annotation at `self` accepts a diagnostic at `actual`.
+    fn accepts(&self, actual: &Self) -> bool {
+        match self {
+            Self::Columns { .. } | Self::File => self == actual,
+            Self::Line(line) => {
+                matches!(actual, Self::Columns { line: actual, .. } | Self::Line(actual) if actual == line)
+            }
+        }
+    }
+}
+
+/// An annotation and where it's written.
+struct Expectation {
+    /// The 0-indexed line the annotation is written on.
+    line: usize,
+    anchor: Anchor,
+    annotation: Annotation,
+}
+
+/// A fixture's source and the annotations in it.
+struct Source<'a> {
     file_path: &'a Path,
-    source: String,
+    lines: Lines<'a>,
+    is_annotation: Vec<bool>,
+    expectations: Vec<Expectation>,
 }
 
-impl<'a> Colocated<'a> {
-    fn new(file_path: &'a Path) -> Self {
-        Self { file_path, source: std::fs::read_to_string(file_path).unwrap() }
-    }
+impl<'a> Source<'a> {
+    fn new(file_path: &'a Path, text: &'a str) -> Self {
+        let lines = Lines::new(text);
+        let mut is_annotation = Vec::new();
+        let mut expectations = Vec::new();
 
-    fn validate(&self) {
-        self.validate_placement();
-        self.validate_size();
-    }
+        // the lines an annotation may point at, the nearest last
+        let mut targets = Vec::new();
+        for (index, line) in lines.iter().enumerate() {
+            let Some(parsed) = Annotation::parse(line) else {
+                is_annotation.push(false);
+                targets.push(index);
+                continue;
+            };
 
-    /// Keeps fixtures inside a crate's source tree, next to their module.
-    fn validate_placement(&self) {
-        let components = self
-            .file_path
-            .components()
-            .filter_map(|component| component.as_os_str().to_str())
-            .collect::<Vec<_>>();
-        let fixtures = components
-            .windows(2)
-            .position(|window| window == ["fixtures", "check"])
-            .expect("the glob only matches `fixtures/check/`");
+            let fail =
+                |message: &str| -> ! { panic!("{}:{}: {message}", file_path.display(), index + 1) };
+            let (placement, annotation) = parsed.unwrap_or_else(|message| fail(&message));
+            let target = |up: usize| {
+                targets.len().checked_sub(up).map_or_else(
+                    || fail("the annotation points above the first line"),
+                    |target| targets[target],
+                )
+            };
+            let anchor = match placement {
+                Placement::Carets(columns) => Anchor::Columns { line: target(1), columns },
+                Placement::Up(count) => Anchor::Line(target(count)),
+                Placement::File => Anchor::File,
+            };
 
-        assert!(
-            components[..fixtures].contains(&"src"),
-            "`{}` must be under a crate's `src/`",
-            self.file_path.display(),
-        );
-    }
-
-    fn validate_size(&self) {
-        let mut long = false;
-        for directive in
-            self.source.lines().map(str::trim_start).filter(|line| line.starts_with(FIXTURE))
-        {
-            let reason = directive.strip_prefix(LONG).map(str::trim);
-            assert!(
-                reason.is_some_and(|reason| !reason.is_empty()),
-                "unknown directive `{directive}`; expected `{LONG} <reason>`"
-            );
-            long = true;
+            is_annotation.push(true);
+            expectations.push(Expectation { line: index, anchor, annotation });
         }
 
-        let lines = self.source.lines().count();
-        match (lines <= MAX_LINES, long) {
-            (true, true) => panic!("the fixture has {lines} lines; remove `{LONG}`"),
-            (false, false) => panic!(
-                "the fixture has {lines} lines, over {MAX_LINES}; split it, or add `{LONG} \
-                 <reason>`"
-            ),
-            (true, false) | (false, true) => {}
-        }
+        Self { file_path, lines, is_annotation, expectations }
     }
-}
 
-/// Checks the fixture on a runtime of its own.
-fn check_blocking(file_path: &Path) -> Vec<Diagnostic> {
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_stack_size(
-            // in the debug build, the stack size of the future is not
-            // optimized well, so we need a larger stack size
-            {
-                #[cfg(debug_assertions)]
-                {
-                    8 * 1024 * 1024 // 8MB stack for debug build
-                }
-                #[cfg(not(debug_assertions))]
-                {
-                    2 * 1024 * 1024 // 2MB stack default
-                }
-            },
-        )
-        .build()
-        .expect("Failed to create Tokio runtime")
-        .block_on(check(file_path))
-}
+    fn anchor(&self, diagnostic: &Diagnostic) -> Anchor {
+        let Some((line, columns)) = diagnostic.span().and_then(|span| self.lines.anchor(span))
+        else {
+            return Anchor::File;
+        };
+        if !self.is_annotation[line] {
+            return Anchor::Columns { line, columns };
+        }
 
-/// The rewrites applied to a rendered fixture before it's compared.
-const FILTERS: [(&str, &str); 3] = [
-    // windows paths to unix paths
-    (r"\\\\?([\w\d.])", "/$1"),
-    (r"\r\n", "\n"),
-    // a generic IO error message
-    (r": [^(\r\n:]*\(os error (\d+)\)", ": general IO error (os error $1)"),
-];
+        (0..line).rev().find(|line| !self.is_annotation[*line]).map_or(Anchor::File, Anchor::Line)
+    }
 
-/// A rendered diagnostic with the byte range of its primary highlight in the
-/// fixture, or `None` when it points at another file or nowhere.
-struct Diagnostic {
-    span: Option<Range<usize>>,
-    text: String,
-}
+    /// Pairs the annotations with the diagnostics, each used at most once.
+    fn compare<'d>(&self, diagnostics: &'d [Diagnostic]) -> Comparison<'d> {
+        let anchors =
+            diagnostics.iter().map(|diagnostic| self.anchor(diagnostic)).collect::<Vec<_>>();
+        let mut used = vec![false; diagnostics.len()];
+        let mut matched = vec![false; self.expectations.len()];
 
-/// Checks the fixture and renders every diagnostic of the `check` query, its
-/// notes included.
-async fn check(file_path: &Path) -> Vec<Diagnostic> {
-    let input =
-        Input::builder().path(file_path.to_path_buf()).target_seed(0).verify_ir(true).build();
-    let arguments = Arguments::new_check(input);
+        // the longer messages first, so a shorter one can't take their
+        // diagnostic
+        let mut order = (0..self.expectations.len()).collect::<Vec<_>>();
+        order.sort_by_key(|index| {
+            std::cmp::Reverse(self.expectations[*index].annotation.message().len())
+        });
 
-    let mut err_writer = Vec::new();
-    let session = Session::new(&arguments, &mut ReportTerm::new(&mut err_writer, false))
-        .await
-        .unwrap_or_else(|| panic!("{}", String::from_utf8_lossy(&err_writer)));
-
-    let source_map = session.source_map().await;
-    let fixture_path = dunce::canonicalize(file_path).unwrap();
-
-    session
-        .check()
-        .await
-        .iter()
-        .map(|diagnostic| {
-            let span = diagnostic.primary_highlight().and_then(|highlight| {
-                let span = highlight.span();
-                let source_file = source_map.0.get(&span.source_id)?;
-
-                (dunce::canonicalize(source_file.path()).ok()? == fixture_path)
-                    .then_some(span.start..span.end)
+        for index in order {
+            let expectation = &self.expectations[index];
+            let found = (0..diagnostics.len()).find(|candidate| {
+                let diagnostic = &diagnostics[*candidate];
+                !used[*candidate]
+                    && expectation.anchor.accepts(&anchors[*candidate])
+                    && expectation.annotation.matches(diagnostic.severity(), diagnostic.message())
             });
 
-            let text = render_plain(diagnostic, &source_map);
-            Diagnostic { span, text: with_code(text.trim_end(), diagnostic.code()) }
-        })
-        .collect()
-}
+            if let Some(found) = found {
+                used[found] = true;
+                matched[index] = true;
+            }
+        }
 
-/// Shows the diagnostic's code after its severity, which the CLI hides from
-/// users while the fixtures assert it.
-fn with_code(text: &str, code: &str) -> String {
-    let (severity, rest) =
-        text.split_once(']').expect("a rendered diagnostic starts with its severity");
-
-    format!("{severity}][{code}]{rest}")
-}
-
-/// Renders the fixture source with every diagnostic placed right below the
-/// line it points at, so the snapshot reads without the `main.ray` beside it.
-/// The line is underlined with `^` where the primary highlight points at, up to
-/// the end of the line when the highlight spans further. Diagnostics pointing
-/// at other files or nowhere follow the source.
-fn render(source: &str, diagnostics: &[Diagnostic]) -> String {
-    use std::fmt::Write;
-
-    // the byte offset each line starts at, with the line without its break
-    let source_lines = source
-        .split_inclusive('\n')
-        .scan(0, |start, line| {
-            let line_start = *start;
-            *start += line.len();
-            Some((line_start, line.trim_end_matches(['\n', '\r'])))
-        })
-        .collect::<Vec<_>>();
-    let width = source_lines.len().to_string().len();
-
-    // the 0-indexed line a diagnostic is anchored to and the character columns
-    // it underlines there; diagnostics past the end of the fixture, such as at
-    // its end of file, are anchored past the end of its last line
-    let anchor = |diagnostic: &Diagnostic| {
-        let span = diagnostic.span.as_ref()?;
-        let index =
-            source_lines.partition_point(|(start, _)| *start <= span.start).checked_sub(1)?;
-        let (line_start, line) = source_lines[index];
-
-        let column = |byte: usize| {
-            line.get(..byte - line_start)
-                .map_or(line.chars().count(), |prefix| prefix.chars().count())
-        };
-        let start = column(span.start);
-        let end = column(span.end.max(span.start)).max(start + 1);
-
-        Some((index, start..end))
-    };
-    let anchors = diagnostics.iter().map(anchor).collect::<Vec<_>>();
-
-    let mut rendered = String::new();
-    for (index, (_, source_line)) in source_lines.iter().enumerate() {
-        let number = index + 1;
-        writeln!(rendered, "{}", format!("{number:>width$} │ {source_line}").trim_end()).unwrap();
-
-        let anchored = diagnostics
+        let unexpected = diagnostics
             .iter()
-            .zip(&anchors)
-            .filter_map(|(diagnostic, anchor)| {
-                anchor
-                    .clone()
-                    .filter(|(line, _)| *line == index)
-                    .map(|(_, columns)| (diagnostic, columns))
-            })
-            .collect::<Vec<_>>();
+            .zip(anchors)
+            .zip(used)
+            .filter(|(_, used)| !used)
+            .map(|((diagnostic, anchor), _)| (anchor, diagnostic))
+            .collect();
 
-        // underline each distinct highlight once, in the order of the
-        // diagnostics
-        let mut underlines = Vec::<Range<usize>>::new();
-        for (_, columns) in &anchored {
-            if !underlines.contains(columns) {
-                underlines.push(columns.clone());
-            }
-        }
-        for columns in underlines {
-            writeln!(
-                rendered,
-                "{:width$} │ {}{}",
-                "",
-                " ".repeat(columns.start),
-                "^".repeat(columns.len())
-            )
-            .unwrap();
-        }
-
-        // the diagnostics follow the underlines directly, padded with an
-        // empty gutter line between and below them
-        for (diagnostic, _) in anchored {
-            for line in diagnostic.text.lines() {
-                writeln!(rendered, "{}", format!("{:width$} ┆ {line}", "").trim_end()).unwrap();
-            }
-            writeln!(rendered, "{:width$} ┆", "").unwrap();
-        }
+        Comparison { matched, unexpected }
     }
-
-    let others = diagnostics
-        .iter()
-        .zip(&anchors)
-        .filter(|(_, anchor)| anchor.is_none())
-        .map(|(diagnostic, _)| diagnostic);
-    for (index, diagnostic) in others.enumerate() {
-        rendered.push_str(if index == 0 { "\nother diagnostics:\n" } else { "\n" });
-        writeln!(rendered, "{}", diagnostic.text).unwrap();
-    }
-
-    rendered
 }
 
-fn test(file_path: &Path) {
-    let source = std::fs::read_to_string(file_path).unwrap();
-    let snapshot = render(&source, &check_blocking(file_path));
+/// The annotations of a fixture against its diagnostics.
+struct Comparison<'d> {
+    /// Whether each expectation found its diagnostic.
+    matched: Vec<bool>,
+    unexpected: Vec<(Anchor, &'d Diagnostic)>,
+}
 
-    let mut settings = insta::Settings::clone_current();
-    for (pattern, replacement) in FILTERS {
-        settings.add_filter(pattern, replacement);
+impl Comparison<'_> {
+    /// Describes every mismatch, or `None` when there's none.
+    fn report(&self, source: &Source) -> Option<String> {
+        let missing =
+            source.expectations.iter().zip(&self.matched).filter(|(_, matched)| !**matched);
+        if missing.clone().next().is_none() && self.unexpected.is_empty() {
+            return None;
+        }
+
+        let mut report = format!(
+            "`{}` doesn't match its annotations; rerun with RAYC_BLESS=1 to accept its \
+             diagnostics\n",
+            source.file_path.display()
+        );
+        let lines = source.lines.iter().collect::<Vec<_>>();
+
+        for (expectation, _) in missing {
+            let number = expectation.line + 1;
+            write!(report, "\nmissing at line {number}:\n  {}\n", lines[expectation.line]).unwrap();
+        }
+
+        for (anchor, diagnostic) in &self.unexpected {
+            let (line, written) = Self::annotate(anchor, diagnostic);
+            match line {
+                Some(line) => {
+                    write!(report, "\nunexpected below line {}:\n  {}\n", line + 1, lines[line])
+                }
+                None => write!(report, "\nunexpected in another file or nowhere:\n"),
+            }
+            .unwrap();
+            writeln!(report, "  {written}").unwrap();
+            for rendered in diagnostic.text().lines() {
+                writeln!(report, "    {rendered}").unwrap();
+            }
+        }
+
+        Some(report)
     }
 
-    let full_path = std::fs::canonicalize(file_path).unwrap();
-    settings.set_snapshot_path(full_path.parent().unwrap());
-    settings.set_prepend_module_to_snapshot(false);
-    settings.remove_snapshot_suffix();
-    let _guard = settings.bind_to_scope();
+    /// The line an annotation of `diagnostic` goes below, if any, and its text.
+    fn annotate(anchor: &Anchor, diagnostic: &Diagnostic) -> (Option<usize>, String) {
+        let annotation = Annotation::new(diagnostic.severity(), diagnostic.message());
+        let (line, placement) = match anchor {
+            Anchor::Columns { line, columns } if columns.start > 0 => {
+                (Some(*line), Placement::Carets(columns.clone()))
+            }
+            Anchor::Columns { line, .. } | Anchor::Line(line) => (Some(*line), Placement::Up(1)),
+            Anchor::File => (None, Placement::File),
+        };
 
-    assert_snapshot!("snapshot", snapshot);
+        (line, annotation.format(&placement))
+    }
+
+    /// Keeps the annotations that matched as written, drops the rest, and
+    /// annotates each unexpected diagnostic below its line, or at the end.
+    fn bless(&self, source: &Source) -> String {
+        let mut added = vec![Vec::new(); source.lines.iter().count()];
+        let mut at_end = Vec::new();
+        for (anchor, diagnostic) in &self.unexpected {
+            match Self::annotate(anchor, diagnostic) {
+                (Some(line), written) => added[line].push(written),
+                (None, written) => at_end.push(written),
+            }
+        }
+
+        let mut kept = source.expectations.iter().zip(&self.matched);
+        let mut blessed = String::new();
+
+        // the annotations added below a line follow the ones already there
+        let mut pending: &[String] = &[];
+        for (index, line) in source.lines.iter().enumerate() {
+            if source.is_annotation[index] {
+                let (expectation, matched) = kept.next().expect("an annotation per line");
+                debug_assert_eq!(expectation.line, index);
+                if *matched {
+                    writeln!(blessed, "{line}").unwrap();
+                }
+                continue;
+            }
+
+            for written in pending {
+                writeln!(blessed, "{written}").unwrap();
+            }
+            writeln!(blessed, "{line}").unwrap();
+            pending = &added[index];
+        }
+        for written in pending.iter().chain(&at_end) {
+            writeln!(blessed, "{written}").unwrap();
+        }
+
+        blessed
+    }
 }

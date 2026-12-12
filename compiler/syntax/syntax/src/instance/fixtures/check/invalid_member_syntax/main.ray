@@ -5,6 +5,7 @@ inst ServiceImpl for Service:
     type Item = int32
 
     extern def invoke() -> c_int:
+#   ^^^^^^ ERROR unexpected `extern` keyword, expected instance member or `pass` keyword
         return 0
 
 trait MissingBody[]:
@@ -12,3 +13,4 @@ trait MissingBody[]:
 
 inst MissingBodyImpl for MissingBody:
     def invoke() -> c_int
+#                        ^ ERROR unexpected new line, expected `\` punctuation, `where` keyword, or indentation block

@@ -3,13 +3,18 @@
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
-    path::{Component, Path},
+    num::NonZeroUsize,
+    path::{Component, Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 // links every diagnostic crate, so all codes are registered
 use rayc_driver as _;
 
-/// Snapshots the codes no check fixture asserts, so a review sees the list
+/// Snapshots the codes no fixture asserts, so a review sees the list
 /// grow or shrink.
 #[test]
 fn untested_codes() {
@@ -49,41 +54,104 @@ fn registered_codes() -> BTreeMap<String, Vec<&'static str>> {
     codes
 }
 
-/// Each code asserted by a check snapshot with the first snapshot asserting it.
+/// Each code asserted by a fixture with the first fixture asserting it.
 fn tested_codes(compiler: &Path) -> BTreeMap<String, String> {
-    let mut codes = BTreeMap::new();
-
-    let mut snapshots = walkdir::WalkDir::new(compiler)
+    let mut fixtures = walkdir::WalkDir::new(compiler)
         .into_iter()
         .map(|entry| entry.expect("the compiler directory is readable").into_path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "snap"))
-        .filter(|path| is_check_fixture(path.strip_prefix(compiler).unwrap()))
+        .filter_map(|path| {
+            let harness = Harness::of(path.strip_prefix(compiler).unwrap())?;
+            Some((path, harness))
+        })
         .collect::<Vec<_>>();
-    snapshots.sort();
+    fixtures.sort();
 
-    for path in snapshots {
-        let snapshot = std::fs::read_to_string(&path).expect("a snapshot is readable");
+    let mut codes = BTreeMap::new();
+    for ((path, _), asserted) in fixtures.iter().zip(asserted_codes(&fixtures)) {
         let name = path.strip_prefix(compiler).unwrap().display().to_string();
-
-        for code in snapshot.lines().filter_map(asserted_code) {
-            codes.entry(code.to_owned()).or_insert_with(|| name.clone());
+        for code in asserted {
+            codes.entry(code).or_insert_with(|| name.clone());
         }
     }
 
     codes
 }
 
-/// Whether a path relative to `compiler/` is in a check fixture.
-fn is_check_fixture(path: &Path) -> bool {
-    let components = path
-        .components()
-        .filter_map(|component| match component {
-            Component::Normal(name) => name.to_str(),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
+/// The codes each fixture asserts, checking the check fixtures in parallel.
+fn asserted_codes(fixtures: &[(PathBuf, Harness)]) -> Vec<Vec<String>> {
+    let next = AtomicUsize::new(0);
+    let asserted = Mutex::new(vec![Vec::new(); fixtures.len()]);
+    let workers = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
 
-    components.windows(2).any(|window| window == ["fixtures", "check"])
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                // a check runs on this thread, which needs a debug build's
+                // stack
+                .stack_size(16 * 1024 * 1024)
+                .spawn_scoped(scope, || {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some((path, harness)) = fixtures.get(index) else { break };
+                        let codes = harness.asserted_codes(path);
+                        asserted.lock().unwrap()[index] = codes;
+                    }
+                })
+                .unwrap();
+        }
+    });
+
+    asserted.into_inner().unwrap()
+}
+
+/// The harness running a fixture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Harness {
+    /// Its snapshot shows every code.
+    Render,
+
+    /// Its annotations don't show codes, but assert every diagnostic.
+    Check,
+}
+
+impl Harness {
+    /// The harness of the fixture file at a path relative to `compiler/`.
+    fn of(path: &Path) -> Option<Self> {
+        let components = path
+            .components()
+            .filter_map(|component| match component {
+                Component::Normal(name) => name.to_str(),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        let harness = components.windows(2).find_map(|window| match window {
+            ["fixtures", "render"] => Some(Self::Render),
+            ["fixtures", "check"] => Some(Self::Check),
+            _ => None,
+        })?;
+        let file_name = match harness {
+            Self::Render => "snapshot.snap",
+            Self::Check => "main.ray",
+        };
+
+        (components.last() == Some(&file_name)).then_some(harness)
+    }
+
+    fn asserted_codes(self, path: &Path) -> Vec<String> {
+        match self {
+            Self::Render => std::fs::read_to_string(path)
+                .expect("a snapshot is readable")
+                .lines()
+                .filter_map(asserted_code)
+                .map(str::to_owned)
+                .collect(),
+            Self::Check => rayc_fixture::check(path)
+                .iter()
+                .map(|diagnostic| diagnostic.code().to_owned())
+                .collect(),
+        }
+    }
 }
 
 /// The code of a diagnostic's title line, written `[severity][owner::name]`

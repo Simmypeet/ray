@@ -42,6 +42,7 @@ members = [
     "compiler/codegen/c3",
 
     "compiler/e2e",
+    "compiler/fixture",
 
     "compiler/corelib",
     "compiler/driver",

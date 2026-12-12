@@ -1,0 +1,35 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ eff Ask:
+ 2 │     def ask() -> int32
+ 3 │
+ 4 │
+ 5 │ trait Runner[t]:
+ 6 │     def act[e: Effect]() -> () \ Ask + e
+ 7 │     def bare[e: Effect]() -> () \ e
+ 8 │
+ 9 │
+10 │ inst IntRunner for Runner[int32]:
+11 │     # OK: rows conform when each covers the other
+12 │     def act[e: Effect]() -> () \ (e - Ask) + Ask:
+13 │         return ()
+14 │
+15 │     # ERROR: `e + Ask` has an `Ask` that `e` may not have
+16 │     def bare[e: Effect]() -> () \ e + Ask:
+   │                                 ^^^^^^^^^
+   ┆ [error][semantic_element_impl::instance_member_mismatch]: instance member `bare`: effect row mismatch
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/instance_member/fixtures/render/row_conformance/main.ray:16:33
+   ┆    │
+   ┆  7 │     def bare[e: Effect]() -> () \ e
+   ┆    │                                 ─── the corresponding trait declaration is here
+   ┆    ‡
+   ┆ 16 │     def bare[e: Effect]() -> () \ e + Ask:
+   ┆    ╰╴                                ━━━━━━━━━ expected `e`, found `Ask + e`
+   ┆
+17 │         return ()
+18 │
+19 │
+20 │ def main() -> int32:
+21 │     return 0

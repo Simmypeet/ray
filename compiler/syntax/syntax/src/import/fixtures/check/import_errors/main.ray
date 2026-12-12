@@ -1,11 +1,17 @@
 # A malformed import is reported on its own line and parsing continues with
 # the next import and then the module members.
 import
+#     ^ ERROR unexpected new line, expected identifier, `super` keyword, `target` keyword, `this` keyword, or `( ... )` block
 from core
+#        ^ ERROR unexpected new line, expected `.` punctuation, `import` keyword, or `[ ... ]` block
 import core.Drop core.Copy
+#                ^^^^ ERROR unexpected `core` identifier, expected `,` punctuation, `.` punctuation, new line, `as` keyword, or `[ ... ]` block
 from core import (NoDrop Copy)
+#                        ^^^^ ERROR unexpected `Copy` identifier, expected `,` punctuation, `.` punctuation, `as` keyword, or `[ ... ]` block
 import core.Drop as
+#                  ^ ERROR unexpected new line, expected identifier
 from core import (Drop as 1, Copy)
+#                         ^ ERROR unexpected numeric literal, expected identifier
 import core.Coroutine
 
 pub def main():
@@ -13,3 +19,4 @@ pub def main():
 
 # Imports are only accepted at the top of the module's content.
 import core.Copy
+#~^ ERROR unexpected `import` keyword, expected module member or `pass` keyword

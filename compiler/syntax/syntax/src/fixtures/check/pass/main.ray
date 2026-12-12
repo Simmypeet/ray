@@ -26,6 +26,8 @@ def noop() -> ():
 
 def notAnExpression() -> ():
     let value = pass
+#               ^^^^ ERROR unexpected `pass` keyword, expected expression
 
 def notAParameter(pass) -> ():
+#                 ^^^^ ERROR unexpected `pass` keyword, expected pattern, `self` identifier, `&` punctuation, or `.` punctuation
     pass

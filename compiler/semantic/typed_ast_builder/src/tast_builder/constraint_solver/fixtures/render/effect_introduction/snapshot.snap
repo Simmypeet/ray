@@ -1,0 +1,114 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
+ 4 │
+ 5 │ def withPolyState[given drop: core.Drop[s]](arg: s) -> () \ State[s]:
+ 6 │     return ()
+ 7 │
+ 8 │
+ 9 │ # ERROR: each call introduces its own instantiation of `State`.
+10 │ def instantiations() -> ():
+11 │     let varBool = true
+12 │     let varInt = 42
+13 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+   │                       ^^^^^^^^^^^^^^^^^^^^^
+   │                                                    ^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State[int32]` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/effect_introduction/main.ray:13:23
+   ┆    │
+   ┆ 13 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+   ┆    ╰╴                      ━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `State[bool]` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/effect_introduction/main.ray:13:52
+   ┆    │
+   ┆ 13 │     let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+   ┆    ╰╴                                                   ━━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+14 │     return ()
+15 │
+16 │
+17 │ # ERROR: the opaque row `a` is not a part of `b`.
+18 │ def compose(
+19 │     left: def() -> () \ a,
+20 │     right: def() -> () \ b,
+21 │ ) -> () \ b:
+22 │     let result = (left(), right())
+   │                   ^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `a` cannot be introduced into `b`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/effect_introduction/main.ray:22:19
+   ┆    │
+   ┆ 22 │     let result = (left(), right())
+   ┆    ╰╴                  ━━━━━━ this expression introduces an incompatible effect
+   ┆
+23 │     return ()
+24 │
+25 │
+26 │ pub trait EffWithAssoc[]:
+27 │     pub type Assoc: Effect
+28 │
+29 │
+30 │ pub eff A:
+31 │     def a()
+32 │
+33 │
+34 │ pub eff B:
+35 │     def b()
+36 │
+37 │
+38 │ pub eff C:
+39 │     def c()
+40 │
+41 │
+42 │ # OK: `i.Assoc` is `B`, so the callback's row is a part of the function's.
+43 │ pub def composeTest[given i: EffWithAssoc](
+44 │     param: def() \ A + i.Assoc
+45 │ ) \ A + B + C where (i.Assoc = B):
+46 │     param()
+47 │     C.c()
+48 │
+49 │
+50 │ eff Perform:
+51 │     def perform()
+52 │
+53 │ # ERROR: an effect in a branch or a loop body is an effect of the function.
+54 │ def effectInIf(condition: bool) -> ():
+55 │     if condition:
+56 │         Perform.perform()
+   │         ^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Perform` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/effect_introduction/main.ray:56:9
+   ┆    │
+   ┆ 56 │         Perform.perform()
+   ┆    ╰╴        ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+57 │     return ()
+58 │
+59 │ def effectInWhile() -> ():
+60 │     while false:
+61 │         Perform.perform()
+   │         ^^^^^^^^^^^^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Perform` cannot be introduced into `{}`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/effect_introduction/main.ray:61:9
+   ┆    │
+   ┆ 61 │         Perform.perform()
+   ┆    ╰╴        ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
+   ┆
+62 │     return ()
+63 │
+64 │ trait TraitAssocEff[a]:
+65 │     type Assoc: Effect
+66 │
+67 │     def executeSomething() \ this.Assoc
+68 │
+69 │ # OK: a method performs its associated effect, named by the given.
+70 │ def testAssoc[given i: TraitAssocEff[a], drop: core.Drop[a]](param: a) \ i.Assoc:
+71 │     i.executeSomething()
+72 │
+73 │
+74 │ def main() -> ():
+75 │     return ()

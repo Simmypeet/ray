@@ -10,8 +10,8 @@ conventions, and make the scenario understandable without tracing its setup code
 
 Do not use this skill to decide that a change needs unit coverage. Apply the
 `test-strategy` skill first unless the programmer explicitly requested a unit test.
-If that selection points to `check_e2e`, `run_e2e`, or no new test, do not add a
-unit test.
+If that selection points to `check_e2e`, `render_e2e`, `run_e2e`, or no new
+test, do not add a unit test.
 
 ## Workflow
 

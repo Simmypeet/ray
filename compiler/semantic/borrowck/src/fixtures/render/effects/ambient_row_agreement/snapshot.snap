@@ -1,0 +1,110 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Counter:
+ 5 │     def tick() -> int32
+ 6 │
+ 7 │
+ 8 │ def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
+ 9 │     # OK: the closure performs `e` and `Sink['a]`, which the where clause
+10 │     # states agree.
+11 │     let both = () -> (callback(), Sink.put(value))
+12 │
+13 │
+14 │ def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+15 │     let value = 1
+16 │     # ERROR: `e` only agrees with `Sink['a]`, so the closure puts a
+17 │     # `&'a int32`, which `value` doesn't live for.
+18 │     let both = () -> (callback(), Sink.put(value.&))
+   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/render/effects/ambient_row_agreement/main.ray:18:15
+   ┆    │
+   ┆ 15 │     let value = 1
+   ┆    │         ───── this variable goes out of scope while it is still borrowed
+   ┆    ‡
+   ┆ 18 │     let both = () -> (callback(), Sink.put(value.&))
+   ┆    ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ borrowed value does not live long enough, by a capture
+   ┆
+19 │
+20 │
+21 │ def closureUnstated['a, e: Effect](callback: def() \ e, value: &'a int32):
+22 │     # ERROR: nothing states that `e` agrees with `Sink`.
+23 │     let both = () -> (callback(), Sink.put(value))
+   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::effects_may_not_agree]: the effects `Sink['_]` and `e` may not agree
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/render/effects/ambient_row_agreement/main.ray:23:15
+   ┆    │
+   ┆ 23 │     let both = () -> (callback(), Sink.put(value))
+   ┆    │               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ this may perform both `Sink['_]` and `e`
+   ┆    │
+   ┆    ╰ help: consider adding `Sink['_] ~ e` to the where clause
+   ┆
+24 │
+25 │
+26 │ def closurePlain[e: Effect](callback: def() \ e):
+27 │     # OK: `Counter` has no lifetimes, so it agrees with any row.
+28 │     let both = () -> (callback(), Counter.tick())
+29 │
+30 │
+31 │ def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+32 │     let value = 1
+33 │     # ERROR: the inner closure requires its `Sink` to be `Sink['a]`, which
+34 │     # the outer closure passes on to this function.
+35 │     let outer = () -> () -> (callback(), Sink.put(value.&))
+   │                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/render/effects/ambient_row_agreement/main.ray:35:16
+   ┆    │
+   ┆ 32 │     let value = 1
+   ┆    │         ───── this variable goes out of scope while it is still borrowed
+   ┆    ‡
+   ┆ 35 │     let outer = () -> () -> (callback(), Sink.put(value.&))
+   ┆    ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ borrowed value does not live long enough, by a capture
+   ┆
+36 │
+37 │
+38 │ def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
+39 │     # OK: the body performs `e` and `Sink['a]`, which the where clause states
+40 │     # agree.
+41 │     run:
+42 │         callback()
+43 │         Sink.put(value)
+44 │     with Sink['a]:
+45 │         def put(value):
+46 │             pass
+47 │
+48 │
+49 │ def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
+50 │     let value = 1
+51 │     # ERROR: `e` only agrees with `Sink['a]`, so the body puts a `&'a int32`,
+52 │     # which `value` doesn't live for.
+53 │     run:
+   │     ^^^^
+   ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/render/effects/ambient_row_agreement/main.ray:53:5
+   ┆    │
+   ┆ 50 │       let value = 1
+   ┆    │           ───── this variable goes out of scope while it is still borrowed
+   ┆    ‡
+   ┆ 53 │ ┏     run:
+   ┆ 54 │ ┃         callback()
+   ┆ 55 │ ┃         Sink.put(value.&)
+   ┆ 56 │ ┃     with Sink:
+   ┆ 57 │ ┃         def put(value):
+   ┆ 58 │ ┃             pass
+   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ borrowed value does not live long enough, by a capture
+   ┆
+54 │         callback()
+55 │         Sink.put(value.&)
+56 │     with Sink:
+57 │         def put(value):
+58 │             pass
+59 │
+60 │
+61 │ def main():
+62 │     pass

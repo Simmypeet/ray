@@ -6,3 +6,4 @@ module geometry:
 
 struct Holder:
   point: geometry.
+#                 ^ ERROR unexpected new line, expected identifier

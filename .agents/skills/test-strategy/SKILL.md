@@ -40,12 +40,35 @@ and running a Ray program, including stdout, stderr, or its exit code.
 Put a check fixture beside the module whose rule decides it, at
 `<crate>/src/<module>/fixtures/check/<name>/`, not beside the module that only
 reports the diagnostic. Follow a nearby fixture's layout and keep it at 80 lines
-or fewer. Each case contains `main.ray` and an Insta `snapshot.snap`. Run the
-narrowest applicable target:
+or fewer, annotation-only lines not counted. Each case is a `main.ray` that
+asserts every diagnostic with an annotation below the line it points at:
+
+```ray
+    return value
+#          ^^^^^ ERROR mismatched types in return expression
+#~^ ERROR on the line above, for a span at its first column
+#~? ERROR in another file or nowhere
+```
+
+An annotation matches a diagnostic of its severity (`ERROR`, `WARN`, or `NOTE`)
+at its carets, or on its line for `#~^`, whose primary message contains its
+text. `#~^^` points two lines up, skipping annotations. Write annotations with
+`RAYC_BLESS=1`, which writes the full message, then shorten a message to the
+part under test if it's long.
+
+Use a render fixture at `fixtures/render/<name>/` only when how a diagnostic
+reads is the contract: its labels, notes, help, and wording. It snapshots every
+diagnostic fully rendered in an Insta `snapshot.snap`. Keep about one per
+diagnostic code, beside the code that builds it. To move a render fixture to
+check, `git mv` it, delete its `snapshot.snap`, and bless it.
+
+Run the narrowest applicable target:
 
 ```sh
-cargo test -p rayc_e2e --test check_e2e
-cargo test -p rayc_e2e --test run_e2e
+cargo nextest run -p rayc_e2e --test check_e2e
+RAYC_BLESS=1 cargo nextest run -p rayc_e2e --test check_e2e
+cargo nextest run -p rayc_e2e --test render_e2e
+cargo nextest run -p rayc_e2e --test run_e2e
 ```
 
 Prefer a small source program and its externally visible result over assertions

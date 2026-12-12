@@ -1,0 +1,29 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ trait Box[a]:
+ 2 │     type Item
+ 3 │
+ 4 │ inst IntBox for Box[int32]:
+ 5 │     type Item = int32
+ 6 │
+ 7 │ trait HasValue[a]:
+ 8 │     type Value[given box: Box[a]] where (box.Item = a)
+ 9 │
+10 │ def semanticGood[given has: HasValue[int32], box: Box[int32], drop: core.Drop[has.Value[given box]]](value: has.Value[given box]) -> int32 where (box.Item = int32):
+11 │     return 0
+12 │
+13 │ def semanticBad[given has: HasValue[int32], box: Box[int32]](value: has.Value[given box]) -> int32:
+   │                                                                         ^^^^^^^^^^^^^^^^
+   ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.HasValue.Value` is not satisfied
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/obligation/fixtures/render/named_where_clauses/main.ray:13:73
+   ┆    │
+   ┆ 13 │ def semanticBad[given has: HasValue[int32], box: Box[int32]](value: has.Value[given box]) -> int32:
+   ┆    ╰╴                                                                        ━━━━━━━━━━━━━━━━ `box.Item` must equal `int32`
+   ┆
+14 │     core.NoDrop { value = move value }
+15 │     return 0
+16 │
+17 │ def main() -> int32:
+18 │     return 0

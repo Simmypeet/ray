@@ -1,2 +1,3 @@
 trait Service[]:
     extern def invoke() -> c_int
+#   ^^^^^^ ERROR unexpected `extern` keyword, expected trait member or `pass` keyword
