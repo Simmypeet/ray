@@ -1,0 +1,9 @@
+trait Show[a]:
+    def show(value: a) -> int32
+
+def needShow[given s: Show[a]](value: a) -> int32:
+    return s.show(value)
+
+def main() -> int32:
+    return needShow(() -> 1)
+#          ^^^^^^^^ ERROR no implicit instance found: `main.Show[<closure>() -> int32 \ {}]`

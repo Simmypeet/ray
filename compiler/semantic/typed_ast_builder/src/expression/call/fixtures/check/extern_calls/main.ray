@@ -1,0 +1,11 @@
+extern def printf(format: cstr, ...) -> c_int
+
+def main() -> int32:
+    printf()
+#   ^^^^^^^^ ERROR function `main.printf` expects 1 arguments, but 0 were provided
+    printf("tuple = %d\n", (1, 2))
+    printf("embedded\0nul")
+#          ^^^^^^^^^^^^^^^ ERROR a C string literal must not contain an embedded NUL byte
+    let value: c_int = false
+#                      ^^^^^ ERROR mismatched types in variable assignment: expected `c_int`, but found `bool`
+    return 0

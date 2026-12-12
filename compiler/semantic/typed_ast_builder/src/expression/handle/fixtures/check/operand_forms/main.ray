@@ -1,0 +1,95 @@
+# TODO: a clause's label doesn't take its arguments from the coroutine yet
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+eff Ask:
+    def ask() -> int32
+    def tell(value: int32) -> ()
+
+
+def numbers() -> () \ Yield[int32]:
+    Yield.yield(1)
+
+
+def make() -> int32:
+    return 1
+
+
+# OK: a `coro` operand starts the coroutine it creates.
+def started():
+    handle coro numbers():
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
+        case Yield.yield(value) resume k:
+#                        ^^^^^ ERROR[1] type annotation required
+#                        ^^^^^ [1] cannot infer the type of `value`
+            pass
+
+
+# OK: the outermost call is the resume, whatever gives the continuation, and
+# a call without an argument resumes with `()`.
+def parenthesized():
+    handle (coro numbers())():
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
+        case Yield.yield(value) resume k:
+#                        ^^^^^ ERROR[2] type annotation required
+#                        ^^^^^ [2] cannot infer the type of `value`
+            pass
+
+
+# OK: so does a call with `()`.
+def explicitUnit():
+    let con = coro numbers()
+    handle con(()):
+        # TODO(EffectRow2): this cuases the "type annotation required" error, 
+        # because of the current limitation of effect inference
+        case Yield.yield(value) resume k:
+#                        ^^^^^ ERROR[3] type annotation required
+#                        ^^^^^ [3] cannot infer the type of `value`
+            pass
+
+
+# OK: without clauses, a `handle` invokes the continuation.
+def noClause() -> () \ Yield[int32]:
+    handle coro numbers()
+
+
+# ERROR: a `handle` resumes a continuation, so its operand is a call.
+def notCall():
+    let con = coro numbers()
+    handle con:
+#          ^^^ ERROR[4] `handle` expects the call of a continuation
+#          ^^^ [4] this does not resume a continuation
+        case Yield[int32].yield(value) resume k:
+            pass
+
+
+# ERROR: `make` is a function, not a continuation.
+def callOfFunction():
+    handle make()
+#          ^^^^^^ ERROR[5] `handle` expects the call of a continuation
+#          ^^^^^^ [5] this does not resume a continuation
+
+
+# ERROR: `make` is a function, not a continuation.
+def callOfFunctionWithClauses():
+    handle make():
+#          ^^^^^^ ERROR[6] `handle` expects the call of a continuation
+#          ^^^^^^ [6] this does not resume a continuation
+        # ERROR: `Ask.tell` has no clause.
+        case Ask.ask() resume k:
+#            ^^^^^^^ ERROR[7] missing clause for effect operation `main.Ask.tell`
+#            ^^^^^^^ [7] add a clause for `main.Ask.tell`
+            # ERROR: `value` is not a name in scope.
+            let x = value
+#                   ^^^^^ ERROR unbound name `value`
+        case return x:
+            pass
+
+
+# ERROR: a `handle` performs what it does not handle.
+def forward[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> int32 where (co.Return = int32):
+    return handle k()
+#          ^^^^^^^^^^ ERROR[8] effect `co.Effect` cannot be introduced into `{}`
+#          ^^^^^^^^^^ [8] this expression introduces an incompatible effect

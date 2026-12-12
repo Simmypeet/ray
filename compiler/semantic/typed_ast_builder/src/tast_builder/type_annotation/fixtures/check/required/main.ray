@@ -1,0 +1,68 @@
+def identity(value: a) -> a:
+#                   - [2] type parameter declared here
+#                   - [4] type parameter declared here
+    return value
+
+def make[a]() -> int32:
+#        - [5] type parameter declared here
+    return 0
+
+struct Phantom[a]:
+#              - [6] type parameter declared here
+    x: int32
+
+def unusedClosureParameter() -> ():
+    let closure = (x) -> 1
+#                  ^ ERROR[1] type annotation required
+#                  ^ [1] cannot infer the type of `x`
+
+# A call site is reported before a binding, so the unknown parameter type is
+# reported as the type parameter of the call.
+def polymorphicClosureParameter() -> ():
+    let closure = (x) -> identity(x)
+#                        ^^^^^^^^^^^ ERROR[2] type annotation required
+#                        ^^^^^^^^^^^ [2] cannot infer the type parameter `a` of `main.identity`
+
+def uninitializedVariable() -> ():
+    let value
+#       ^^^^^ ERROR[3] type annotation required
+#       ^^^^^ [3] cannot infer the type of `value`
+
+# Only the first call site of an unknown type is reported.
+def uninitializedVariableThroughCalls() -> ():
+    let value
+    let copy = identity(identity(value))
+#                       ^^^^^^^^^^^^^^^ ERROR[4] type annotation required
+#                       ^^^^^^^^^^^^^^^ [4] cannot infer the type parameter `a` of `main.identity`
+
+# The type parameter flows into no value, so it is reported at the call.
+def unusedTypeParameter() -> int32:
+    return make()
+#          ^^^^^^ ERROR[5] type annotation required
+#          ^^^^^^ [5] cannot infer the type parameter `a` of `main.make`
+
+# A struct initialization is an instantiation site, like a call.
+def unknownStructArgument() -> ():
+    let wrapped = Phantom { x = 1 }
+#                 ^^^^^^^^^^^^^^^^^ ERROR[6] type annotation required
+#                 ^^^^^^^^^^^^^^^^^ [6] cannot infer the type parameter `a` of `main.Phantom`
+
+# Explicit type arguments determine every type parameter.
+def explicitTypeArguments() -> int32:
+    let wrapped = Phantom[bool] { x = 1 }
+    return make[bool]()
+
+# A closure parameter that the body constrains needs no annotation.
+def inferredClosureParameter() -> ():
+    let closure = (x) -> x + 1
+
+# A variable that a later assignment constrains needs no annotation.
+def assignedVariable() -> ():
+    let mut value
+    value = true
+
+# The type of an errored expression is unknown because of the error, which
+# is reported alone.
+def unboundName() -> ():
+    let value = missing
+#               ^^^^^^^ ERROR unbound name `missing`

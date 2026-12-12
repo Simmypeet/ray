@@ -1,0 +1,33 @@
+eff E:
+    def value() -> int32
+
+def pure(fn: def() -> int32) -> int32:
+    return 0
+
+def effectful(fn: def() -> int32 \ E) -> int32:
+    return 0
+
+def unused(fn: def(int32) -> bool) -> int32:
+    return 0
+
+# ERROR: the closure returns an `int32`, not a `bool`.
+def recursive(fn: def(int32) -> bool, depth: int32) -> int32:
+    return recursive((x) -> x + 1, depth - 1)
+#          ^^^^^^^^^ ERROR[1] where-clause obligation for `main.recursive` is not satisfied
+#          ^^^^^^^^^ [1] `int32` must equal `bool`
+
+# ERROR: `pure` allows no effect, `effectful` requires `E`, and the closure
+# given to `unused` returns an `int32`.
+def main() -> int32:
+    let a = pure(() -> E.value())
+#           ^^^^ ERROR[2] where-clause obligation for `main.pure` is not satisfied
+#           ^^^^ [2] `E` must equal `{}`
+    let closure = () -> 42
+    let checked = pure(closure)
+#                 ^^^^ ERROR[3] where-clause obligation for `main.pure` is not satisfied
+#                 ^^^^ [3] `E` must equal `{}`
+    let b = effectful(closure)
+    let ignored = unused((x) -> x + 1)
+#                 ^^^^^^ ERROR[4] where-clause obligation for `main.unused` is not satisfied
+#                 ^^^^^^ [4] `int32` must equal `bool`
+    return a + b

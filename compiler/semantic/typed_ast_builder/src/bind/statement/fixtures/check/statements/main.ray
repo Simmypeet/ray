@@ -1,0 +1,30 @@
+# ERROR: `break` and `continue` need a loop.
+def outsideLoop() -> int32:
+    break
+#   ^^^^^ ERROR `break` can only be used inside a loop
+    continue
+#   ^^^^^^^^ ERROR `continue` can only be used inside a loop
+    return 0
+
+# OK: a bare `return` returns `()`.
+def unitReturn() -> ():
+    return
+
+def valueReturn() -> int32:
+    return 1
+
+# ERROR: so it does not fit an `int32`.
+def mismatchedUnitReturn() -> int32:
+    return
+#   ^^^^^^ ERROR mismatched types in return expression: expected `int32`, but found `()`
+
+def identity(value: a) -> a:
+    return value
+
+# No Drop dictionary is available for the discarded `a`.
+def discardPoly(value: a):
+    identity(value)
+#   ^^^^^^^^^^^^^^^ ERROR no implicit instance found: `core.Drop[a]`
+
+def main() -> int32:
+    return 0

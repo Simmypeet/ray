@@ -1,0 +1,31 @@
+eff Handled:
+    def first()
+    def second()
+
+eff BodyResidual:
+    def perform()
+
+eff FirstHandlerResidual:
+    def perform()
+
+eff SecondHandlerResidual:
+    def perform()
+
+# ERROR: what the body performs beyond `Handled`, and what the handlers
+# perform, stay in the effect of `test`, which allows none.
+def test() -> ():
+    run:
+#   ^^^^ ERROR[1] effect `FirstHandlerResidual + BodyResidual + SecondHandlerResidual` cannot be introduced into `{}`
+#   ^^^^ [1] this expression introduces an incompatible effect
+        Handled.first()
+        BodyResidual.perform()
+#       ---------------------- [1] effect `BodyResidual` introduced here
+    with Handled:
+        def first():
+            FirstHandlerResidual.perform()
+#           ------------------------------ [1] effect `FirstHandlerResidual` introduced here
+        def second():
+            SecondHandlerResidual.perform()
+#           ------------------------------- [1] effect `SecondHandlerResidual` introduced here
+
+    return ()

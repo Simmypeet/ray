@@ -1,0 +1,36 @@
+def suffixOutOfRange() -> uint8:
+    return 256u8
+#          ^^^^^ ERROR the numeric literal `256` does not fit in type `uint8`, whose maximum value is 255
+
+def inferredOutOfRange() -> int8:
+    let value: int8 = 128
+#                     ^^^ ERROR the numeric literal `128` does not fit in type `int8`, whose maximum value is 127
+    return value
+
+def defaultOutOfRange() -> int32:
+    return 2147483648
+#          ^^^^^^^^^^ ERROR the numeric literal `2147483648` does not fit in type `int32`, whose maximum value is 2147483647
+
+def inRange() -> int64:
+    return 9223372036854775807i64
+
+def mismatchedSuffixes() -> int8:
+    return 1i8 + 1u8
+#                ^^^ ERROR mismatched types in binary operation: expected `int8`, but found `uint8`
+
+def mismatchedAnnotation() -> int16:
+    let value: int16 = 1i32
+#                      ^^^^ ERROR mismatched types in variable assignment: expected `int16`, but found `int32`
+    return value
+
+def mismatchedEquality() -> bool:
+    return 1usize == 1isize
+#                    ^^^^^^ ERROR mismatched types in binary operation: expected `usize`, but found `isize`
+
+def exceedsEveryInteger() -> uint64:
+    return 340282366920938463463374607431768211456u64
+#          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR the numeric literal `340282366920938463463374607431768211456` is too large to fit in any numeric type
+
+def exceedsFloat() -> float32:
+    return 340282366920938463463374607431768211456
+#          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR the numeric literal `340282366920938463463374607431768211456` is too large to fit in any numeric type

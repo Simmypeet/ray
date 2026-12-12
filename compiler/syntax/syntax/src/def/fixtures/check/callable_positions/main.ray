@@ -19,7 +19,8 @@ def components(pair: (def(int32),), pointer: *def(int32)):
     return ()
 
 def arguments[given d: Holder[def(int32)], drop: core.Drop[a]](value: a):
-#                      ^^^^^^ ERROR type inference is not allowed for `Holder` here
+#                      ^^^^^^ ERROR[1] type inference is not allowed for `Holder` here
+#                      ^^^^^^ [1] expected 1 type arguments
 #                             ^^^ ERROR unexpected `def` keyword, expected type, `]` punctuation, or `given` keyword
     return ()
 

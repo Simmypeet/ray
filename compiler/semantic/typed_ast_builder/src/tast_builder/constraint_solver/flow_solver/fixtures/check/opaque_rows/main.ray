@@ -1,0 +1,62 @@
+eff Log:
+    def log(value: int32) -> ()
+
+eff Net:
+    def send() -> ()
+
+def both(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+    a()
+    b()
+
+def shared(a: def() -> () \ e, b: def() -> () \ e) -> () \ e:
+    a()
+    b()
+
+def onlyLog(callback: def() -> () \ Log) -> () \ Log:
+    callback()
+
+# OK: `e` and `f` each take one closure's row, so `logs` stays `Log`.
+def separate() -> () \ Log + Net:
+    let logs = () -> Log.log(1)
+    let sends = () -> Net.send()
+    both(logs, sends)
+    onlyLog(logs)
+
+# ERROR: one variable for both closures makes their rows equal, so `logs`
+# becomes `Log + Net`.
+def equated() -> () \ Log + Net:
+    let logs = () -> Log.log(1)
+    shared(logs, () -> Net.send())
+    onlyLog(logs)
+#   ^^^^^^^ ERROR[1] where-clause obligation for `main.onlyLog` is not satisfied
+#   ^^^^^^^ [1] `Log + Net` must equal `Log`
+
+# ERROR: `both` performs `Net`, from `f`, which the row doesn't allow.
+def leaks() -> () \ Log:
+    both(() -> Log.log(1), () -> Net.send())
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR[2] effect `Log + Net` cannot be introduced into `Log`
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ [2] this expression introduces an incompatible effect
+#                                ---------- [2] effect `Net` introduced here
+
+# OK: a closure calling both performs `e + f`, with the rows kept apart.
+def nested(a: def() -> () \ e, b: def() -> () \ f) -> () \ e + f:
+    let c = () -> both(a, b)
+    c()
+
+# ERROR: `f` is no part of `e`
+def narrow(a: def() -> () \ e, b: def() -> () \ f) -> () \ e where (e ~ f):
+    both(a, b)
+#   ^^^^^^^^^^ ERROR[3] effect `e + f` cannot be introduced into `e`
+#   ^^^^^^^^^^ [3] this expression introduces an incompatible effect
+
+def joined(a: def() -> () \ e + f) -> () \ e + f:
+    a()
+
+# ERROR: the closure's `Log` could go to `e` or to `f`, so no row is least.
+def ambiguous() -> () \ Log:
+    joined(() -> Log.log(1))
+#   ^^^^^^ ERROR[4] cannot infer whether effect `Log` is allowed in `{any} + {any}`
+#   ^^^^^^ [4] the effects here are not known well enough
+
+def main() -> ():
+    return ()

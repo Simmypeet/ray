@@ -21,19 +21,25 @@ struct UsesCell['b, =u]:
 
 # ERROR: `t` is used invariantly through `&mut`.
 struct Exclusive['a, +t]:
+#                     - [1] `t` is declared covariant here
     value: &'a mut t
-#   ^^^^^ ERROR `t` is declared covariant but used invariantly
+#   ^^^^^ ERROR[1] `t` is declared covariant but used invariantly
+#   ^^^^^ [1] field `value` uses `t` invariantly
 
 # ERROR: only the field that uses `t` invariantly is reported.
 struct OneField['a, +t]:
+#                    - [2] `t` is declared covariant here
     first: &'a t
     second: &'a mut t
-#   ^^^^^^ ERROR `t` is declared covariant but used invariantly
+#   ^^^^^^ ERROR[2] `t` is declared covariant but used invariantly
+#   ^^^^^^ [2] field `second` uses `t` invariantly
 
 # ERROR: `t` is invariant in `Cell`.
 struct ThroughCell['a, +t]:
+#                       - [3] `t` is declared covariant here
     cell: Cell['a, t]
-#   ^^^^ ERROR `t` is declared covariant but used invariantly
+#   ^^^^ ERROR[3] `t` is declared covariant but used invariantly
+#   ^^^^ [3] field `cell` uses `t` invariantly
 
 # OK: an operation parameter is covariant, and a return type contravariant.
 eff Log[+'a, -'b]:
@@ -41,9 +47,13 @@ eff Log[+'a, -'b]:
 
 # ERROR: the variances are reversed.
 eff Reversed[-'a, +'b]:
+#             -- [4] `'a` is declared contravariant here
+#                  -- [5] `'b` is declared covariant here
     def log(message: &'a int32) -> &'b int32
-#           ^^^^^^^^^^^^^^^^^^ ERROR `'a` is declared contravariant but used covariantly
-#                               ^^^^^^^^^^^^ ERROR `'b` is declared covariant but used contravariantly
+#           ^^^^^^^^^^^^^^^^^^ ERROR[4] `'a` is declared contravariant but used covariantly
+#           ^^^^^^^^^^^^^^^^^^ [4] a parameter of operation `log` uses `'a` covariantly
+#                               ^^^^^^^^^^^^ ERROR[5] `'b` is declared covariant but used contravariantly
+#                               ^^^^^^^^^^^^ [5] the return type of operation `log` uses `'b` contravariantly
 
 # OK: every payload uses `'a` and `t` covariantly, and a variant without a
 # payload uses nothing.
@@ -57,14 +67,18 @@ struct Slot[=t]:
 
 # ERROR: `t` is used invariantly through `Slot`, but only by `Exclusive`.
 enum Access[+t]:
+#            - [6] `t` is declared covariant here
     Shared(t)
     Exclusive(Slot[t])
-#             ^^^^^^^ ERROR `t` is declared covariant but used invariantly
+#             ^^^^^^^ ERROR[6] `t` is declared covariant but used invariantly
+#             ^^^^^^^ [6] the payload of variant `Exclusive` uses `t` invariantly
 
 # ERROR: `t` is invariant in `Slot`.
 enum ThroughEnum[-t]:
+#                 - [7] `t` is declared contravariant here
     Wrapped(Slot[t])
-#           ^^^^^^^ ERROR `t` is declared contravariant but used invariantly
+#           ^^^^^^^ ERROR[7] `t` is declared contravariant but used invariantly
+#           ^^^^^^^ [7] the payload of variant `Wrapped` uses `t` invariantly
 
 # OK: `Maybe`'s declared variance is used where `Maybe` is used.
 struct UsesMaybe['b, +u]:
@@ -72,8 +86,10 @@ struct UsesMaybe['b, +u]:
 
 # ERROR: `u` is used covariantly through `Maybe`.
 struct UsesMaybeContravariantly[-u]:
+#                                - [8] `u` is declared contravariant here
     maybe: Maybe['static, u]
-#   ^^^^^ ERROR `u` is declared contravariant but used covariantly
+#   ^^^^^ ERROR[8] `u` is declared contravariant but used covariantly
+#   ^^^^^ [8] field `maybe` uses `u` covariantly
 
 def main() -> ():
     return ()

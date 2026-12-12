@@ -1,0 +1,85 @@
+eff State[s]:
+    def get() -> s
+
+
+def withPolyState[given drop: core.Drop[s]](arg: s) -> () \ State[s]:
+    return ()
+
+
+# ERROR: each call introduces its own instantiation of `State`.
+def instantiations() -> ():
+    let varBool = true
+    let varInt = 42
+    let conflict = (((withPolyState(varInt), ()), (withPolyState(varBool), ())))
+#                     ^^^^^^^^^^^^^^^^^^^^^ ERROR[1] effect `State[int32]` cannot be introduced into `{}`
+#                     ^^^^^^^^^^^^^^^^^^^^^ [1] this expression introduces an incompatible effect
+#                                                  ^^^^^^^^^^^^^^^^^^^^^^ ERROR[2] effect `State[bool]` cannot be introduced into `{}`
+#                                                  ^^^^^^^^^^^^^^^^^^^^^^ [2] this expression introduces an incompatible effect
+    return ()
+
+
+# ERROR: the opaque row `a` is not a part of `b`.
+def compose(
+    left: def() -> () \ a,
+    right: def() -> () \ b,
+) -> () \ b:
+    let result = (left(), right())
+#                 ^^^^^^ ERROR[3] effect `a` cannot be introduced into `b`
+#                 ^^^^^^ [3] this expression introduces an incompatible effect
+    return ()
+
+
+pub trait EffWithAssoc[]:
+    pub type Assoc: Effect
+
+
+pub eff A:
+    def a()
+
+
+pub eff B:
+    def b()
+
+
+pub eff C:
+    def c()
+
+
+# OK: `i.Assoc` is `B`, so the callback's row is a part of the function's.
+pub def composeTest[given i: EffWithAssoc](
+    param: def() \ A + i.Assoc
+) \ A + B + C where (i.Assoc = B):
+    param()
+    C.c()
+
+
+eff Perform:
+    def perform()
+
+# ERROR: an effect in a branch or a loop body is an effect of the function.
+def effectInIf(condition: bool) -> ():
+    if condition:
+        Perform.perform()
+#       ^^^^^^^^^^^^^^^^^ ERROR[4] effect `Perform` cannot be introduced into `{}`
+#       ^^^^^^^^^^^^^^^^^ [4] this expression introduces an incompatible effect
+    return ()
+
+def effectInWhile() -> ():
+    while false:
+        Perform.perform()
+#       ^^^^^^^^^^^^^^^^^ ERROR[5] effect `Perform` cannot be introduced into `{}`
+#       ^^^^^^^^^^^^^^^^^ [5] this expression introduces an incompatible effect
+    return ()
+
+trait TraitAssocEff[a]:
+    type Assoc: Effect
+
+    def executeSomething() \ this.Assoc
+
+# OK: a method performs its associated effect, named by the given.
+def testAssoc[given i: TraitAssocEff[a], drop: core.Drop[a]](param: a) \ i.Assoc:
+    i.executeSomething()
+
+
+def main() -> ():
+    return ()

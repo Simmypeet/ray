@@ -4,7 +4,7 @@ pub mod annotation;
 
 use std::{ops::Range, path::Path};
 
-use rayc_diagnostic::Severity;
+use rayc_diagnostic::{ByteIndex, Highlight, Severity};
 use rayc_driver::{
     Session,
     term::{ReportTerm, render_plain},
@@ -115,10 +115,29 @@ impl<'a> Colocated<'a> {
 #[derive(Debug)]
 pub struct Diagnostic {
     span: Option<Range<usize>>,
+    label: Option<String>,
     severity: Severity,
     code: String,
     message: String,
+    related: Vec<Related>,
     text: String,
+}
+
+/// A secondary highlight of a [`Diagnostic`].
+#[derive(Debug)]
+pub struct Related {
+    span: Option<Range<usize>>,
+    label: Option<String>,
+}
+
+impl Related {
+    /// The byte range it highlights in the fixture, or `None` when it's in
+    /// another file.
+    #[must_use]
+    pub const fn span(&self) -> Option<&Range<usize>> { self.span.as_ref() }
+
+    #[must_use]
+    pub fn label(&self) -> Option<&str> { self.label.as_deref() }
 }
 
 impl Diagnostic {
@@ -126,6 +145,10 @@ impl Diagnostic {
     /// it points at another file or nowhere.
     #[must_use]
     pub const fn span(&self) -> Option<&Range<usize>> { self.span.as_ref() }
+
+    /// The label of its primary highlight.
+    #[must_use]
+    pub fn label(&self) -> Option<&str> { self.label.as_deref() }
 
     #[must_use]
     pub const fn severity(&self) -> Severity { self.severity }
@@ -135,6 +158,9 @@ impl Diagnostic {
 
     #[must_use]
     pub fn message(&self) -> &str { &self.message }
+
+    #[must_use]
+    pub fn related(&self) -> &[Related] { &self.related }
 
     /// The whole diagnostic, rendered as the CLI shows it, with its code.
     #[must_use]
@@ -175,20 +201,32 @@ async fn check_async(file_path: &Path) -> Vec<Diagnostic> {
         .await
         .iter()
         .map(|diagnostic| {
-            let span = diagnostic.primary_highlight().and_then(|highlight| {
+            let in_fixture = |highlight: &Highlight<ByteIndex>| {
                 let span = highlight.span();
                 let source_file = source_map.0.get(&span.source_id)?;
 
                 (dunce::canonicalize(source_file.path()).ok()? == fixture_path)
                     .then_some(span.start..span.end)
-            });
+            };
+            let related = diagnostic
+                .related()
+                .iter()
+                .map(|highlight| Related {
+                    span: in_fixture(highlight),
+                    label: highlight.message().map(str::to_owned),
+                })
+                .collect();
 
             let text = render_plain(diagnostic, &source_map);
             Diagnostic {
-                span,
+                span: diagnostic.primary_highlight().and_then(in_fixture),
+                label: diagnostic
+                    .primary_highlight()
+                    .and_then(|highlight| highlight.message().map(str::to_owned)),
                 severity: diagnostic.severity(),
                 code: diagnostic.code().to_owned(),
                 message: diagnostic.message().to_owned(),
+                related,
                 text: with_code(text.trim_end(), diagnostic.code()),
             }
         })

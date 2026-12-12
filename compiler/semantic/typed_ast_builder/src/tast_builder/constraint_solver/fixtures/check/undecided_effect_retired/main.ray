@@ -1,0 +1,21 @@
+# TODO: `undecided_effect` repeats the unsolved `t` of `Ping` that
+# `type_annotation_required` already reports; report it once.
+eff Ping[t]:
+#        - [2] type parameter declared here
+    def ping() -> ()
+
+trait Runner[f]:
+    type Eff: Effect
+
+inst AnyRunner[f] for Runner[f]:
+    type Eff = {}
+
+def launch[given r: Runner[f], drop: core.Drop[f]](callback: f) -> () \ r.Eff:
+    return ()
+
+def main() -> ():
+    launch(() -> Ping.ping())
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR[1] cannot infer whether effect `{any}.Eff` is allowed in `{}`
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^ [1] the effects here are not known well enough
+#                ^^^^^^^^^^^ ERROR[2] type annotation required
+#                ^^^^^^^^^^^ [2] cannot infer the type parameter `t` of `main.Ping`

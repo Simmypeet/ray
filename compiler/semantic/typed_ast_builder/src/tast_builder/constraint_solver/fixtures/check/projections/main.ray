@@ -1,0 +1,43 @@
+# A projection is shown normalized, and distinct givens give distinct
+# projections.
+trait Source[]:
+    type Item
+    type Identity[a]
+
+inst Concrete for Source:
+    type Item = Concrete.Identity[int32]
+    type Identity[a] = a
+
+def nested(value: (Concrete.Item, bool)) -> (bool, Concrete.Item):
+    return value
+#          ^^^^^ ERROR mismatched types in return expression: expected `(bool, int32)`, but found `(int32, bool)`
+
+def contextual[given d: Source](value: d.Item) -> bool where (d.Item = Concrete.Identity[int32]):
+    return value
+#          ^^^^^ ERROR mismatched types in return expression: expected `bool`, but found `int32`
+
+def opaque[given d: Source](value: d.Item) -> bool:
+    return value
+#          ^^^^^ ERROR mismatched types in return expression: expected `bool`, but found `d.Item`
+
+trait Missing[a]:
+    type Item
+
+def requires[given m: Missing[a], drop: core.Drop[a]](value: a) -> bool:
+    return true
+
+def missing(value: Concrete.Item) -> bool:
+    return requires(value)
+#          ^^^^^^^^ ERROR no implicit instance found: `main.Missing[int32]`
+
+trait Convert[]:
+    type Item
+    def convert(value: this.Item) -> this.Item
+
+# ERROR: `i.Item` and `j.Item` come from distinct givens.
+def distinct[given i: Convert, j: Convert](value: i.Item) -> j.Item:
+    return value
+#          ^^^^^ ERROR mismatched types in return expression: expected `j.Item`, but found `i.Item`
+
+def main() -> int32:
+    return 0

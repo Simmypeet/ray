@@ -1,0 +1,48 @@
+module geometry:
+    pub struct Point:
+        pub x: int32
+        y: int32
+#       - [2] `y` is declared here
+#       - [3] `y` is declared here
+
+    pub def new_point(x: int32, y: int32) -> Point:
+        # A private field is accessible within the module of its struct.
+        return Point { x = x, y = y }
+
+    pub def y_of(point: Point) -> int32:
+        return point.y
+
+struct Box[a]:
+    value: a
+
+# ERROR: `Box` has no field `missing`.
+def unknown(box: Box[int32]) -> int32:
+    return box.missing
+#              ^^^^^^^ ERROR[1] struct `main.Box` has no field named `missing`
+#              ^^^^^^^ [1] unknown struct field
+
+# ERROR: an `int32` has no fields.
+def nonStruct(value: int32) -> int32:
+    return value.field
+#          ^^^^^ ERROR expected a struct type, but found `int32`
+
+# ERROR: `y` is private to `geometry`, when read and when initialized.
+def main() -> int32:
+    let point = geometry.new_point(1, 2)
+    let x = point.x
+    let y = point.y
+#                 ^ ERROR[2] field `y` of struct `main.geometry.Point` is not accessible here
+#                 ^ [2] `y` is not accessible here
+    let other = geometry.Point { x = 3, y = 4 }
+#                                       ^ ERROR[3] field `y` of struct `main.geometry.Point` is not accessible here
+#                                       ^ [3] `y` is not accessible here
+    return x + y + geometry.y_of(other)
+
+# ERROR: a tuple index past the end, and one too large for `usize`.
+def tupleIndex() -> int32:
+    let pair = (1, 2)
+    let first = pair.2
+#               ^^^^ ERROR tuple index 2 is out of bounds for tuple of length 2
+    let second = pair.18446744073709551616
+#                ^^^^ ERROR tuple index is out of bounds for tuple of length 2
+    return 0

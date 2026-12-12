@@ -1,0 +1,84 @@
+marker Shiny
+
+struct Point:
+    x: int32
+
+impl !Shiny for Point
+
+impl Point:
+    def get(&self) -> int32:
+#       --- [2] a candidate is declared here
+        return self.x
+
+# OK: an extension method declared in the calling module, on a primitive.
+def twice(self: int32) -> int32:
+    return self * 2
+
+# OK: a receiver that is a type variable extends every type.
+def identity(self: t) -> t:
+    return self
+
+def polished(self: &t) -> int32 where (t: Shiny):
+    return 0
+
+# ERROR: `self` must not be a reference to a reference.
+def deep(self: &&int32) -> int32:
+#        ^^^^^^^^^^^^^ ERROR[1] invalid `self` parameter
+#        ^^^^^^^^^^^^^ [1] `self` must be `t`, `&t` or `&mut t`, where `t` is not a reference
+    return 0
+
+module geometry:
+    pub def scaled(self: &super.Point, factor: int32) -> int32:
+        return self.x * factor
+
+    pub def get(self: &super.Point) -> int32:
+#           --- [2] a candidate is declared here
+        return 0
+
+module imported:
+    from super.geometry import scaled
+    from super.geometry import get as zero
+
+    # OK: an imported extension method, and one renamed by its import.
+    def use(point: &super.Point) -> int32:
+        return point.scaled(2) + point.zero() + point.get()
+
+module clashing:
+    from super.geometry import get
+
+    # ERROR: `get` is both the inherent method and the imported one.
+    def use(point: &super.Point) -> int32:
+        return point.get()
+#                    ^^^ ERROR[2] the method call `get` is ambiguous
+
+# OK: primitive and generic receivers.
+def primitives(value: int32) -> bool:
+    let flag = true
+    return value.twice() == 2 and flag.identity()
+
+# ERROR: an extension method's where clause is checked at each call.
+def unpolished(point: &Point) -> int32:
+    return point.polished()
+#                ^^^^^^^^ ERROR[3] `Point` does not satisfy marker `main.Shiny`
+#                ^^^^^^^^ [3] required by the where clause of `main.polished`
+
+# ERROR: `scaled` is not declared in or imported into this module.
+def notImported(point: &Point) -> int32:
+    return point.scaled(2)
+#                ^^^^^^ ERROR[4] no method named `scaled` for type `Point`
+#                ^^^^^^ [4] method not found
+
+# ERROR: no method of `Point` is named `missing`.
+def missing(point: &Point) -> int32:
+    return point.missing()
+#                ^^^^^^^ ERROR[5] no method named `missing` for type `Point`
+#                ^^^^^^^ [5] method not found
+
+# TODO: Unfortunately the type of a literal is not known yet. We'll get around to this
+def literal() -> int32:
+    return 5.twice()
+#          ^ ERROR[6] type must be known at this point
+#          ^ [6] consider annotating the explicit type for this expression
+
+def main() -> int32:
+    return 0

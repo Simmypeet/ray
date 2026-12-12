@@ -1,0 +1,19 @@
+struct Pair:
+    first: int32
+    second: bool
+#   ------ [1] field declared here
+
+def main() -> ():
+    let pair = Pair {
+#              ^^^^^^ ERROR[1] missing initialization for field `second` of struct `main.Pair`
+#              ^^^^^^ [1] this field must be initialized
+        first = 1,
+#       ----- [2] the first initialization is here
+        first = 2,
+#       ^^^^^ ERROR[2] duplicate initialization for struct field `first`
+#       ^^^^^ [2] this field is initialized more than once
+        mystery = true
+#       ^^^^^^^ ERROR[3] struct `main.Pair` has no field named `mystery`
+#       ^^^^^^^ [3] unknown struct field
+    }
+    return ()

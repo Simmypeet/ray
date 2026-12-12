@@ -52,9 +52,28 @@ asserts every diagnostic with an annotation below the line it points at:
 
 An annotation matches a diagnostic of its severity (`ERROR`, `WARN`, or `NOTE`)
 at its carets, or on its line for `#~^`, whose primary message contains its
-text. `#~^^` points two lines up, skipping annotations. Write annotations with
-`RAYC_BLESS=1`, which writes the full message, then shorten a message to the
-part under test if it's long.
+text. `#~^^` points two lines up, skipping annotations.
+
+A diagnostic's highlight labels are asserted only in a group: `ERROR[1]` for
+the diagnostic, `^ [1] <label part>` under its primary highlight when it has a
+label, and `- [1] <label part>` under each secondary highlight. A group must
+annotate every one of those highlights, in any order and anywhere in the file;
+`#~^ [1]` and `#~? [1]` may stand for either kind:
+
+```ray
+def make[a]() -> int32:
+#        - [1] type parameter declared here
+    return 0
+
+def caller() -> int32:
+    return make()
+#          ^^^^^^ ERROR[1] type annotation required
+#          ^^^^^^ [1] cannot infer the type parameter `a` of `main.make`
+```
+
+Write annotations with `RAYC_BLESS=1`, which writes the full messages and
+groups every diagnostic with a secondary highlight or a label that says more
+than its message, then shorten a message to the part under test if it's long.
 
 Use a render fixture at `fixtures/render/<name>/` only when how a diagnostic
 reads is the contract: its labels, notes, help, and wording. It snapshots every

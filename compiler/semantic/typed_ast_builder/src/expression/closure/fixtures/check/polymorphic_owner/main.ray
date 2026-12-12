@@ -1,0 +1,15 @@
+trait SomeTrait[]:
+    def someDef(value: b) -> b
+
+inst SomeInst[a] for SomeTrait[]:
+    def someDef(value: b) -> b:
+        let first = (x) -> x + 1
+        let second = () -> ((x) -> x + 2)
+        return value
+
+def ordinary[given drop: core.Drop[a]](value: a) -> a:
+#                                      ----- [1] value moved here
+    let closure = () -> value
+    return value
+#          ^^^^^ ERROR[1] use of moved value
+#          ^^^^^ [1] value used here after it was moved

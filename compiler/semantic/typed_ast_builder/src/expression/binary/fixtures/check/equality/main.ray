@@ -1,0 +1,23 @@
+def tupleEquality() -> bool:
+    return (1, 2) == (1, 2)
+#         ^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `(int32, int32)`
+#                   ^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `(int32, int32)`
+
+def stringEquality() -> bool:
+    return "hello" != "world"
+#          ^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `cstr`
+#                     ^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `cstr`
+
+def pointerEquality(value: *int32) -> bool:
+    return value == value
+#          ^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `*int32`
+#                   ^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `*int32`
+
+def closureEquality(callback: def() -> ()) -> bool:
+    return callback != callback
+#          ^^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `callable`
+#                      ^^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `callable`
+
+def mismatchedPrimitiveEquality() -> bool:
+    return true == 1
+#                  ^ ERROR mismatched types in binary operation: expected `bool`, but found `int32`

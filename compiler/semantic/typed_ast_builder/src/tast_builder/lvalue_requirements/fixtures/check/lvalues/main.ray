@@ -1,0 +1,70 @@
+# ERROR: only a place can be assigned or borrowed.
+def literal() -> ():
+    32 = 64
+#   ^^ ERROR[1] assignment requires an lvalue
+#   ^^ [1] this expression is not addressable
+    return ()
+
+def temporaryField() -> ():
+    (1, 2).0 = 3
+#~^ ERROR[2] assignment requires an lvalue
+#~^ [2] this expression is not addressable
+    return ()
+
+def referenceOfValue() -> ():
+    let a = 1.&
+#           ^ ERROR[3] reference-of operation requires an lvalue
+#           ^ [3] this expression is not addressable
+    return ()
+
+# ERROR: assignment and `&mut` need a mutable place.
+def firstCase(a: int32) -> ():
+    a = 32
+#   ^ ERROR[4] assignment requires a mutable lvalue
+#   ^ [4] this destination is immutable
+    return ()
+
+def secondCase(a: (int32, int32)) -> ():
+    a.0 = 32
+#   ^ ERROR[5] assignment requires a mutable lvalue
+#   ^ [5] this destination is immutable
+    return ()
+
+def thirdCase(a: *int32) -> ():
+    unsafe:
+        a.* = 32
+#       ^^^ ERROR[6] assignment requires a mutable lvalue
+#       ^^^ [6] this destination is immutable
+    return ()
+
+def fourthCase(a: *int32) -> ():
+    let b = unsafe: a.*.&mut
+#                   ^^^ ERROR[7] mutable reference-of operation requires a mutable lvalue
+#                   ^^^ [7] this destination is immutable
+    return ()
+
+def fifthCase(a: &int32) -> ():
+    a.* = 32
+#   ^^^ ERROR[8] assignment requires a mutable lvalue
+#   ^^^ [8] this destination is immutable
+    return ()
+
+def sixthCase(a: &int32) -> ():
+    let b = a.*.&mut
+#           ^^^ ERROR[9] mutable reference-of operation requires a mutable lvalue
+#           ^^^ [9] this destination is immutable
+    return ()
+
+# OK: every place is mutable.
+def okCase(
+    mut a: int32,
+    mut b: (int32, int32),
+    c: *mut int32,
+    d: &mut int32,
+) -> ():
+    a = 32
+    b.0 = 32
+    unsafe:
+        c.* = 32
+    d.* = 32
+    return ()

@@ -3,11 +3,11 @@
 //! Checks a fixture's diagnostics against the annotations written below the
 //! lines they point at. `RAYC_BLESS=1` rewrites the annotations instead.
 
-use std::{fmt::Write as _, ops::Range, path::Path};
+use std::{collections::BTreeMap, fmt::Write as _, ops::Range, path::Path};
 
 use rayc_fixture::{
     Colocated, Diagnostic, Lines,
-    annotation::{Annotation, Placement},
+    annotation::{Annotation, Highlight, Placement, Role},
 };
 
 #[test_generator::test_resources("compiler/**/fixtures/check/**/main.ray")]
@@ -50,7 +50,7 @@ fn bless(file_path: &Path, mut text: String) {
     panic!("`{}` still differs after {BLESS_ROUNDS} rounds of bless", file_path.display());
 }
 
-/// Where a diagnostic's primary highlight is in the fixture.
+/// Where a highlight is in the fixture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Anchor {
     Columns {
@@ -67,7 +67,7 @@ enum Anchor {
 }
 
 impl Anchor {
-    /// Whether an annotation at `self` accepts a diagnostic at `actual`.
+    /// Whether an annotation at `self` accepts a highlight at `actual`.
     fn accepts(&self, actual: &Self) -> bool {
         match self {
             Self::Columns { .. } | Self::File => self == actual,
@@ -75,6 +75,19 @@ impl Anchor {
                 matches!(actual, Self::Columns { line: actual, .. } | Self::Line(actual) if actual == line)
             }
         }
+    }
+
+    /// The line an annotation at `self` goes below, if any, and its text.
+    fn annotate(&self, annotation: &Annotation) -> (Option<usize>, String) {
+        let (line, placement) = match self {
+            Self::Columns { line, columns } if columns.start > 0 => {
+                (Some(*line), Placement::Carets(columns.clone()))
+            }
+            Self::Columns { line, .. } | Self::Line(line) => (Some(*line), Placement::Up(1)),
+            Self::File => (None, Placement::File),
+        };
+
+        (line, annotation.format(&placement))
     }
 }
 
@@ -92,6 +105,10 @@ struct Source<'a> {
     lines: Lines<'a>,
     is_annotation: Vec<bool>,
     expectations: Vec<Expectation>,
+
+    /// The label expectations of each expectation's group, for a diagnostic
+    /// in a group.
+    labels: Vec<Vec<usize>>,
 }
 
 impl<'a> Source<'a> {
@@ -99,6 +116,9 @@ impl<'a> Source<'a> {
         let lines = Lines::new(text);
         let mut is_annotation = Vec::new();
         let mut expectations = Vec::new();
+        let fail = |line: usize, message: &str| -> ! {
+            panic!("{}:{}: {message}", file_path.display(), line + 1)
+        };
 
         // the lines an annotation may point at, the nearest last
         let mut targets = Vec::new();
@@ -109,12 +129,10 @@ impl<'a> Source<'a> {
                 continue;
             };
 
-            let fail =
-                |message: &str| -> ! { panic!("{}:{}: {message}", file_path.display(), index + 1) };
-            let (placement, annotation) = parsed.unwrap_or_else(|message| fail(&message));
+            let (placement, annotation) = parsed.unwrap_or_else(|message| fail(index, &message));
             let target = |up: usize| {
                 targets.len().checked_sub(up).map_or_else(
-                    || fail("the annotation points above the first line"),
+                    || fail(index, "the annotation points above the first line"),
                     |target| targets[target],
                 )
             };
@@ -128,12 +146,46 @@ impl<'a> Source<'a> {
             expectations.push(Expectation { line: index, anchor, annotation });
         }
 
-        Self { file_path, lines, is_annotation, expectations }
+        let labels = Self::group(file_path, &expectations);
+        Self { file_path, lines, is_annotation, expectations, labels }
     }
 
-    fn anchor(&self, diagnostic: &Diagnostic) -> Anchor {
-        let Some((line, columns)) = diagnostic.span().and_then(|span| self.lines.anchor(span))
-        else {
+    /// Pairs each group's label annotations with its diagnostic.
+    fn group(file_path: &Path, expectations: &[Expectation]) -> Vec<Vec<usize>> {
+        let fail = |line: usize, message: &str| -> ! {
+            panic!("{}:{}: {message}", file_path.display(), line + 1)
+        };
+
+        let mut diagnostics = BTreeMap::new();
+        for (index, expectation) in expectations.iter().enumerate() {
+            let (Role::Diagnostic(_), Some(group)) =
+                (expectation.annotation.role(), expectation.annotation.group())
+            else {
+                continue;
+            };
+            if diagnostics.insert(group, index).is_some() {
+                fail(expectation.line, &format!("group `[{group}]` has another diagnostic"));
+            }
+        }
+
+        let mut labels = vec![Vec::new(); expectations.len()];
+        for (index, expectation) in expectations.iter().enumerate() {
+            let (Role::Label(_), Some(group)) =
+                (expectation.annotation.role(), expectation.annotation.group())
+            else {
+                continue;
+            };
+            let diagnostic = diagnostics.get(&group).unwrap_or_else(|| {
+                fail(expectation.line, &format!("group `[{group}]` has no diagnostic"))
+            });
+            labels[*diagnostic].push(index);
+        }
+
+        labels
+    }
+
+    fn anchor(&self, span: Option<&Range<usize>>) -> Anchor {
+        let Some((line, columns)) = span.and_then(|span| self.lines.anchor(span)) else {
             return Anchor::File;
         };
         if !self.is_annotation[line] {
@@ -143,52 +195,146 @@ impl<'a> Source<'a> {
         (0..line).rev().find(|line| !self.is_annotation[*line]).map_or(Anchor::File, Anchor::Line)
     }
 
+    /// The highlights a group annotates: the primary one when it has a label,
+    /// and every secondary one.
+    fn labels<'d>(&self, diagnostic: &'d Diagnostic) -> Vec<(Highlight, Anchor, Option<&'d str>)> {
+        let primary = diagnostic
+            .label()
+            .map(|label| (Highlight::Primary, self.anchor(diagnostic.span()), Some(label)));
+        let secondaries = diagnostic
+            .related()
+            .iter()
+            .map(|related| (Highlight::Secondary, self.anchor(related.span()), related.label()));
+
+        primary.into_iter().chain(secondaries).collect()
+    }
+
+    /// Whether the label expectations `labels` are exactly the labelled
+    /// highlights of `diagnostic`.
+    fn labels_match(&self, labels: &[usize], diagnostic: &Diagnostic) -> bool {
+        let actual = self.labels(diagnostic);
+        if labels.len() != actual.len() {
+            return false;
+        }
+
+        let mut taken = vec![false; actual.len()];
+        let mut order = labels.to_vec();
+        order.sort_by_key(|index| {
+            std::cmp::Reverse(self.expectations[*index].annotation.message().len())
+        });
+
+        order.into_iter().all(|index| {
+            let expectation = &self.expectations[index];
+            let found =
+                actual.iter().enumerate().position(|(candidate, (highlight, anchor, label))| {
+                    !taken[candidate]
+                        && expectation.anchor.accepts(anchor)
+                        && expectation.annotation.matches_label(*highlight, *label)
+                });
+            found.inspect(|found| taken[*found] = true).is_some()
+        })
+    }
+
     /// Pairs the annotations with the diagnostics, each used at most once.
     fn compare<'d>(&self, diagnostics: &'d [Diagnostic]) -> Comparison<'d> {
         let anchors =
-            diagnostics.iter().map(|diagnostic| self.anchor(diagnostic)).collect::<Vec<_>>();
+            diagnostics.iter().map(|diagnostic| self.anchor(diagnostic.span())).collect::<Vec<_>>();
         let mut used = vec![false; diagnostics.len()];
         let mut matched = vec![false; self.expectations.len()];
 
         // the longer messages first, so a shorter one can't take their
         // diagnostic
-        let mut order = (0..self.expectations.len()).collect::<Vec<_>>();
+        let mut order = (0..self.expectations.len())
+            .filter(|index| {
+                matches!(self.expectations[*index].annotation.role(), Role::Diagnostic(_))
+            })
+            .collect::<Vec<_>>();
         order.sort_by_key(|index| {
             std::cmp::Reverse(self.expectations[*index].annotation.message().len())
         });
 
         for index in order {
             let expectation = &self.expectations[index];
+            let in_group = expectation.annotation.group().is_some();
             let found = (0..diagnostics.len()).find(|candidate| {
                 let diagnostic = &diagnostics[*candidate];
                 !used[*candidate]
                     && expectation.anchor.accepts(&anchors[*candidate])
-                    && expectation.annotation.matches(diagnostic.severity(), diagnostic.message())
+                    && expectation
+                        .annotation
+                        .matches_diagnostic(diagnostic.severity(), diagnostic.message())
+                    && (!in_group || self.labels_match(&self.labels[index], diagnostic))
             });
 
             if let Some(found) = found {
                 used[found] = true;
                 matched[index] = true;
+                for label in &self.labels[index] {
+                    matched[*label] = true;
+                }
             }
         }
+
+        // new groups follow the ones kept
+        let mut next_group = 1 + self
+            .expectations
+            .iter()
+            .zip(&matched)
+            .filter_map(|(expectation, matched)| {
+                expectation.annotation.group().filter(|_| *matched)
+            })
+            .max()
+            .unwrap_or_default();
 
         let unexpected = diagnostics
             .iter()
             .zip(anchors)
             .zip(used)
             .filter(|(_, used)| !used)
-            .map(|((diagnostic, anchor), _)| (anchor, diagnostic))
+            .map(|((diagnostic, anchor), _)| {
+                // a label repeating the message isn't worth a group
+                let labels = self.labels(diagnostic);
+                let grouped = labels.iter().any(|(highlight, _, label)| {
+                    *highlight == Highlight::Secondary
+                        || label.is_some_and(|label| !diagnostic.message().contains(label))
+                });
+                let group = grouped.then(|| {
+                    next_group += 1;
+                    next_group - 1
+                });
+
+                let message =
+                    Annotation::diagnostic(diagnostic.severity(), group, diagnostic.message());
+                let mut annotations = vec![anchor.annotate(&message)];
+                for (group, (highlight, anchor, label)) in group
+                    .into_iter()
+                    .flat_map(|group| labels.iter().map(move |label| (group, label)))
+                {
+                    let label = Annotation::label(*highlight, group, *label);
+                    annotations.push(anchor.annotate(&label));
+                }
+
+                Unexpected { diagnostic, annotations }
+            })
             .collect();
 
         Comparison { matched, unexpected }
     }
 }
 
+/// A diagnostic no annotation matched.
+struct Unexpected<'d> {
+    diagnostic: &'d Diagnostic,
+
+    /// The annotations bless writes for it, with the line each goes below.
+    annotations: Vec<(Option<usize>, String)>,
+}
+
 /// The annotations of a fixture against its diagnostics.
 struct Comparison<'d> {
     /// Whether each expectation found its diagnostic.
     matched: Vec<bool>,
-    unexpected: Vec<(Anchor, &'d Diagnostic)>,
+    unexpected: Vec<Unexpected<'d>>,
 }
 
 impl Comparison<'_> {
@@ -212,17 +358,17 @@ impl Comparison<'_> {
             write!(report, "\nmissing at line {number}:\n  {}\n", lines[expectation.line]).unwrap();
         }
 
-        for (anchor, diagnostic) in &self.unexpected {
-            let (line, written) = Self::annotate(anchor, diagnostic);
-            match line {
-                Some(line) => {
-                    write!(report, "\nunexpected below line {}:\n  {}\n", line + 1, lines[line])
+        for unexpected in &self.unexpected {
+            report.push_str("\nunexpected:\n");
+            for (line, written) in &unexpected.annotations {
+                match line {
+                    Some(line) => writeln!(report, "  below line {}: {}", line + 1, lines[*line]),
+                    None => writeln!(report, "  in another file or nowhere:"),
                 }
-                None => write!(report, "\nunexpected in another file or nowhere:\n"),
+                .unwrap();
+                writeln!(report, "  {written}").unwrap();
             }
-            .unwrap();
-            writeln!(report, "  {written}").unwrap();
-            for rendered in diagnostic.text().lines() {
+            for rendered in unexpected.diagnostic.text().lines() {
                 writeln!(report, "    {rendered}").unwrap();
             }
         }
@@ -230,29 +376,16 @@ impl Comparison<'_> {
         Some(report)
     }
 
-    /// The line an annotation of `diagnostic` goes below, if any, and its text.
-    fn annotate(anchor: &Anchor, diagnostic: &Diagnostic) -> (Option<usize>, String) {
-        let annotation = Annotation::new(diagnostic.severity(), diagnostic.message());
-        let (line, placement) = match anchor {
-            Anchor::Columns { line, columns } if columns.start > 0 => {
-                (Some(*line), Placement::Carets(columns.clone()))
-            }
-            Anchor::Columns { line, .. } | Anchor::Line(line) => (Some(*line), Placement::Up(1)),
-            Anchor::File => (None, Placement::File),
-        };
-
-        (line, annotation.format(&placement))
-    }
-
     /// Keeps the annotations that matched as written, drops the rest, and
-    /// annotates each unexpected diagnostic below its line, or at the end.
+    /// annotates each unexpected diagnostic below its lines, or at the end.
     fn bless(&self, source: &Source) -> String {
         let mut added = vec![Vec::new(); source.lines.iter().count()];
         let mut at_end = Vec::new();
-        for (anchor, diagnostic) in &self.unexpected {
-            match Self::annotate(anchor, diagnostic) {
-                (Some(line), written) => added[line].push(written),
-                (None, written) => at_end.push(written),
+        for (line, written) in self.unexpected.iter().flat_map(|unexpected| &unexpected.annotations)
+        {
+            match line {
+                Some(line) => added[*line].push(written.as_str()),
+                None => at_end.push(written.as_str()),
             }
         }
 
@@ -260,7 +393,7 @@ impl Comparison<'_> {
         let mut blessed = String::new();
 
         // the annotations added below a line follow the ones already there
-        let mut pending: &[String] = &[];
+        let mut pending: &[&str] = &[];
         for (index, line) in source.lines.iter().enumerate() {
             if source.is_annotation[index] {
                 let (expectation, matched) = kept.next().expect("an annotation per line");

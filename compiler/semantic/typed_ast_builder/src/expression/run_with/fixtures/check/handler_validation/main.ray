@@ -1,0 +1,29 @@
+eff Operations:
+    def another_missing()
+    def missing()
+    def wrong(value: int32)
+    def duplicate()
+
+# ERROR: two operations have no handler, `wrong` misses its parameter,
+# `duplicate` is handled twice, and `extra` is no operation of the effect.
+def test() -> ():
+    let handled = run:
+        ()
+    with Operations:
+#        ^^^^^^^^^^ ERROR[1] missing handlers for effect operations `main.Operations.another_missing`, `main.Operations.missing`
+#        ^^^^^^^^^^ [1] add handlers for `main.Operations.another_missing`, `main.Operations.missing`
+        def wrong():
+#                ^^ ERROR handler for `main.Operations.wrong` expects 1 parameters, but 0 were provided
+            return ()
+        def duplicate():
+#           --------- [2] the first handler is here
+            return ()
+        def duplicate():
+#           ^^^^^^^^^ ERROR[2] duplicate handler for effect operation `duplicate`
+#           ^^^^^^^^^ [2] duplicate handler
+            return ()
+        def extra():
+#           ^^^^^ ERROR effect `main.Operations` has no operation named `extra`
+            return ()
+
+    return ()

@@ -1,0 +1,14 @@
+eff Operations:
+    def operation() -> int32
+
+# ERROR: a `with` missing its handler block fails to parse and still misses
+# every operation of the effect.
+def test() -> ():
+    let handled = run:
+        return 1
+    with Operations
+#        ^^^^^^^^^^ ERROR[1] missing handler for effect operation `main.Operations.operation`
+#        ^^^^^^^^^^ [1] add a handler for `main.Operations.operation`
+#                  ^ ERROR unexpected new line, expected `.` punctuation, indentation block, or `[ ... ]` block
+
+    return ()
