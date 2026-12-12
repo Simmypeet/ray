@@ -503,7 +503,7 @@ async fn closure_field_resolves_one_dictionary_per_capture() {
         [t.clone()],
         [],
         Ty::new_unit(&engine),
-        Ty::new_effect_row([], None, &engine),
+        Ty::new_empty_effect_row(&engine),
         captures,
         &engine,
     );

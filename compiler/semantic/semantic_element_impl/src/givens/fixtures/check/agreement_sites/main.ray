@@ -1,5 +1,3 @@
-# EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
-
 eff Sink['a]:
     def put(value: &'a int32) -> ()
 

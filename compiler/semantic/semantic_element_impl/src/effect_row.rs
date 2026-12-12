@@ -66,7 +66,7 @@ impl Build for EffectRowKey {
             .and_then(rayc_syntax::effect_row::EffectRowAnnotation::effect_row)
         {
             Some(syntax) => resolver.resolve_effect_row(&env, &syntax).await,
-            None if syntax.is_some() => Ty::new_error(TyKind::of_effect_rows(engine).await, engine),
+            None if syntax.is_some() => Ty::new_error(TyKind::EffectRow, engine),
             None => Ty::new_row([], None, engine).await,
         };
 

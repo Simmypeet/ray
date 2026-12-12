@@ -345,17 +345,8 @@ impl<'a> UseCollector<'a> {
                     );
                 }
 
-                // Each label's arguments follow its effect's variances, and
-                // the tail keeps the row's position.
-                Ty::EffectRow(row) => {
-                    for label in row.labels() {
-                        self.push_label(label, variance, &mut pending).await;
-                    }
-                    pending.extend(row.tail().map(|tail| (tail.clone(), variance)));
-                }
-
                 // An exclusion names one exact label, so its arguments are invariant.
-                Ty::EffectRow2(row) => {
+                Ty::EffectRow(row) => {
                     for (_, family) in row.families() {
                         match family.representative() {
                             Generator::Label(label) => {

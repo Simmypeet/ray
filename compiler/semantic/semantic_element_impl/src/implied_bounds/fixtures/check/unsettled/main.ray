@@ -1,5 +1,3 @@
-# EFFECT_ROW2: intended, only the new effect system infers row agreements
-
 eff State[s]:
     def get() -> s
 

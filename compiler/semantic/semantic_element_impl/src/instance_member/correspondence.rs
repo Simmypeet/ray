@@ -21,7 +21,7 @@ use rayc_type::{
     ty::{
         Ty,
         args::Args,
-        effect_row::{EffectLabel, EffectRow2, Generator},
+        effect_row::{EffectLabel, EffectRow, Generator},
         self_instance::SelfInstance,
     },
 };
@@ -234,38 +234,15 @@ impl<'a> Correspondence<'a> {
                 }
             }
             Ty::EffectRow(expected) => {
-                let Ty::EffectRow(actual) = actual else { return };
-
-                // Labels match as scoped labels, as row unification matches
-                // them; see `EffectRow::match_labels`.
-                let labels = expected.match_labels(actual);
-                for (expected, actual) in labels.matched() {
-                    for (expected, actual) in
-                        expected.structural_match(actual).into_iter().flatten()
-                    {
-                        self.pair_types(expected, actual);
-                    }
-                }
-
-                // The tails correspond only when every label matches. Otherwise
-                // one tail stands for the other row's remaining labels as
-                // well, which is not a variable to pair with.
-                if labels.is_exact()
-                    && let (Some(expected), Some(actual)) = (expected.tail(), actual.tail())
-                {
-                    self.pair_types(expected, actual);
-                }
-            }
-            Ty::EffectRow2(expected) => {
-                if let Ty::EffectRow2(actual) = actual {
-                    self.pair_effect_rows2(expected, actual);
+                if let Ty::EffectRow(actual) = actual {
+                    self.pair_effect_rows(expected, actual);
                 }
             }
             Ty::Inference(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => {}
         }
     }
 
-    fn pair_effect_rows2(&mut self, expected: &EffectRow2, actual: &EffectRow2) {
+    fn pair_effect_rows(&mut self, expected: &EffectRow, actual: &EffectRow) {
         let mut groups = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
         for (generator, _) in expected.entries() {
             if self.has_unpaired(generator, self.trait_member_id) {

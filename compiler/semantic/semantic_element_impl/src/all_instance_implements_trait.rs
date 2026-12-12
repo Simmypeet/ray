@@ -42,9 +42,8 @@ async fn all_instance_implements_trait_executor(
                 Ty::PolyVar(id) => Some(*id),
                 Ty::Application(_)
                 | Ty::Inference(_)
-                | Ty::EffectRow(_)
                 | Ty::SelfInstance(_)
-                | Ty::EffectRow2(_)
+                | Ty::EffectRow(_)
                 | Ty::Lifetime(_) => None,
             })
             .collect();
@@ -53,7 +52,7 @@ async fn all_instance_implements_trait_executor(
         // premises can be resolved. Occurrences in those premises do not count.
         let eligible = parameters.iter().all(|(id, parameter)| match parameter.kind() {
             TyKind::Instance => true,
-            TyKind::EffectRow2 | TyKind::Star | TyKind::EffectRow | TyKind::Lifetime => {
+            TyKind::EffectRow | TyKind::Star | TyKind::Lifetime => {
                 head_poly_vars.contains(&GlobalPolyVarID::new(symbol_id, id))
             }
         });

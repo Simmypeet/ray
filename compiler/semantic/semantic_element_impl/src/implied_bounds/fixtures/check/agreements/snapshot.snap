@@ -1,179 +1,74 @@
 ---
 source: compiler/e2e/test/check/mod.rs
-assertion_line: 389
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
- 2 │
- 3 │ eff State[s]:
- 4 │     def get() -> s
- 5 │
- 6 │
- 7 │ struct Tagged[r: Effect]:
- 8 │     value: int32
- 9 │
-10 │
-11 │ # OK: a struct infers the agreement its row needs, `State[s] ~ e`
-12 │ struct Open[e: Effect, s]:
-13 │     tagged: Tagged[State[s] + e]
-14 │
-15 │
-16 │ # OK: a guard doesn't count, so this infers `State[s] ~ e` too
-17 │ struct Guarded[e: Effect, s]:
-18 │     tagged: Tagged[State[s] + (e - State[s])]
-   │                                  ^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:18:34
-   ┆    │
-   ┆ 18 │     tagged: Tagged[State[s] + (e - State[s])]
-   ┆    ╰╴                                 ━━━━━━━━━━
-   ┆
-19 │
-20 │
-21 │ # OK: the struct states the agreement its row needs, which it also infers
-22 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
-   │                                            ^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:22:44
-   ┆    │
-   ┆ 22 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
-   ┆    ╰╴                                           ━━━━━
-   ┆
-23 │     tagged: Tagged[e + f]
-   │                    ^
-   ┆ [error][resolution::opaque_effect_row_not_last]: only the last term of an effect row can be an opaque row without the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:23:20
-   ┆    │
-   ┆ 23 │     tagged: Tagged[e + f]
-   ┆    ╰╴                   ━
-   ┆
-24 │
-25 │
-26 │ # A declared agreement that no row needs is not inferred
-27 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
-   │                                              ^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:27:46
-   ┆    │
-   ┆ 27 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
-   ┆    ╰╴                                             ━━━━━
-   ┆
-28 │     left: Tagged[e]
-29 │     right: Tagged[f]
-30 │
-31 │
-32 │ # OK: a signature assumes the agreements of the rows it writes
-33 │ def drain(f: def() -> () \ State[s] + e, joined: *Joined[State[s], e]) -> ():
-34 │     return ()
-35 │
-36 │
-37 │ # OK: naming `Joined` implies the agreement that its row needs
-38 │ def inferred(joined: *Joined[e, f]) -> ():
-39 │     return ()
-40 │
-41 │
-42 │ # ERROR: naming `Declared` requires an agreement that nothing states
-43 │ def unstated(declared: *Declared[e, f]) -> ():
-44 │     return ()
-45 │
-46 │
-47 │ # OK: the where clause states it
-48 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
-   │                                                    ^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:48:52
-   ┆    │
-   ┆ 48 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
-   ┆    ╰╴                                                   ━━━━━
-   ┆
-49 │     return ()
-50 │
-51 │
-52 │ # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
-53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
-   │                                             ^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:53:45
-   ┆    │
-   ┆ 53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
-   ┆    ╰╴                                            ━━━━━━━━━━
-   ┆
-54 │     return ()
-55 │
-56 │
-57 │ def main() -> int32:
-58 │     return 0
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, the `-` and `~` row operators exist only in the new effect system
- 2 │
- 3 │ eff State[s]:
- 4 │     def get() -> s
- 5 │
- 6 │
- 7 │ struct Tagged[r: Effect]:
- 8 │     value: int32
- 9 │
-10 │
-11 │ # OK: a struct infers the agreement its row needs, `State[s] ~ e`
-12 │ struct Open[e: Effect, s]:
-13 │     tagged: Tagged[State[s] + e]
-14 │
-15 │
-16 │ # OK: a guard doesn't count, so this infers `State[s] ~ e` too
-17 │ struct Guarded[e: Effect, s]:
-18 │     tagged: Tagged[State[s] + (e - State[s])]
-19 │
-20 │
-21 │ # OK: the struct states the agreement its row needs, which it also infers
-22 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
-23 │     tagged: Tagged[e + f]
-24 │
-25 │
-26 │ # A declared agreement that no row needs is not inferred
-27 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
-28 │     left: Tagged[e]
-29 │     right: Tagged[f]
-30 │
-31 │
-32 │ # OK: a signature assumes the agreements of the rows it writes
-33 │ def drain(f: def() -> () \ State[s] + e, joined: *Joined[State[s], e]) -> ():
-34 │     return ()
-35 │
-36 │
-37 │ # OK: naming `Joined` implies the agreement that its row needs
-38 │ def inferred(joined: *Joined[e, f]) -> ():
-39 │     return ()
-40 │
-41 │
-42 │ # ERROR: naming `Declared` requires an agreement that nothing states
-43 │ def unstated(declared: *Declared[e, f]) -> ():
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
+ 4 │
+ 5 │ struct Tagged[r: Effect]:
+ 6 │     value: int32
+ 7 │
+ 8 │
+ 9 │ # OK: a struct infers the agreement its row needs, `State[s] ~ e`
+10 │ struct Open[e: Effect, s]:
+11 │     tagged: Tagged[State[s] + e]
+12 │
+13 │
+14 │ # OK: a guard doesn't count, so this infers `State[s] ~ e` too
+15 │ struct Guarded[e: Effect, s]:
+16 │     tagged: Tagged[State[s] + (e - State[s])]
+17 │
+18 │
+19 │ # OK: the struct states the agreement its row needs, which it also infers
+20 │ struct Joined[e: Effect, f: Effect] where (e ~ f):
+21 │     tagged: Tagged[e + f]
+22 │
+23 │
+24 │ # A declared agreement that no row needs is not inferred
+25 │ struct Declared[e: Effect, f: Effect] where (e ~ f):
+26 │     left: Tagged[e]
+27 │     right: Tagged[f]
+28 │
+29 │
+30 │ # OK: a signature assumes the agreements of the rows it writes
+31 │ def drain(f: def() -> () \ State[s] + e, joined: *Joined[State[s], e]) -> ():
+32 │     return ()
+33 │
+34 │
+35 │ # OK: naming `Joined` implies the agreement that its row needs
+36 │ def inferred(joined: *Joined[e, f]) -> ():
+37 │     return ()
+38 │
+39 │
+40 │ # ERROR: naming `Declared` requires an agreement that nothing states
+41 │ def unstated(declared: *Declared[e, f]) -> ():
    │                         ^^^^^^^^^^^^^^
    ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Declared` is not satisfied
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:43:25
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:41:25
    ┆    │
-   ┆ 43 │ def unstated(declared: *Declared[e, f]) -> ():
+   ┆ 41 │ def unstated(declared: *Declared[e, f]) -> ():
    ┆    ╰╴                        ━━━━━━━━━━━━━━ `e` must agree with `f`
    ┆
-44 │     return ()
-45 │
-46 │
-47 │ # OK: the where clause states it
-48 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
-49 │     return ()
-50 │
-51 │
-52 │ # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
-53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+42 │     return ()
+43 │
+44 │
+45 │ # OK: the where clause states it
+46 │ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
+47 │     return ()
+48 │
+49 │
+50 │ # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
+51 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
    │                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][semantic_element_impl::unsatisfied_where_clause_obligation]: where-clause obligation for `main.Declared` is not satisfied
-   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:53:24
+   ┆    ╭▸ compiler/semantic/semantic_element_impl/src/implied_bounds/fixtures/check/agreements/main.ray:51:24
    ┆    │
-   ┆ 53 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+   ┆ 51 │ def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
    ┆    ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ `State[s]` must agree with `e - State[s]`
    ┆
-54 │     return ()
-55 │
-56 │
-57 │ def main() -> int32:
-58 │     return 0
+52 │     return ()
+53 │
+54 │
+55 │ def main() -> int32:
+56 │     return 0

@@ -219,11 +219,6 @@ impl Build for DeclaredKey {
                     }
                 }
                 Constraint::AgreementPredicate(syntax) => {
-                    if TyKind::of_effect_rows(engine).await == TyKind::EffectRow {
-                        resolver.report_requires_new_effect_system(syntax.span());
-                        continue;
-                    }
-
                     predicates.extend(resolve_agreement(&env, &mut resolver, &syntax).await);
                 }
                 Constraint::MarkerPredicate(predicate) => predicates.extend(
@@ -491,7 +486,7 @@ async fn elaborate_callable(
         if let Some(row) = annotation.effect_row() {
             resolver.resolve_effect_row(env, &row).await
         } else {
-            Ty::new_error(TyKind::of_effect_rows(engine).await, engine)
+            Ty::new_error(TyKind::EffectRow, engine)
         }
     } else {
         // If no effect row is specified, the callable has an empty effect row.

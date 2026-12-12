@@ -24,7 +24,7 @@ use rayc_type::{
     signature::{get_effect_row, get_return_type},
     subst::{Subst, Substitutable},
     trait_ref::TraitRef,
-    ty::{Ty, TyKind, application::View as ApplicationView, effect_row::EffectRow2},
+    ty::{Ty, application::View as ApplicationView, effect_row::EffectRow},
     where_clause::get_where_clause_with_implied_bounds,
 };
 
@@ -153,26 +153,17 @@ async fn types_are_incompatible(
     !solver.eq_without_unify(expected, actual).await
 }
 
-/// With `EffectRow2`, rows conform when each covers the other, which
-/// tells rows apart only by the instances they have.
+/// Rows conform when each covers the other, which tells rows apart only by
+/// the instances they have.
 async fn effect_rows_are_incompatible(
-    solver: &mut Solver,
+    solver: &Solver,
     expected: &Interned<Ty>,
     actual: &Interned<Ty>,
 ) -> bool {
-    let engine = solver.engine().clone();
-    match TyKind::of_effect_rows(&engine).await {
-        TyKind::EffectRow2 => {
-            if contains_error(expected) || contains_error(actual) {
-                return false;
-            }
-            !EffectRow2::covers_each_other(expected, actual, &engine).await
-        }
-        TyKind::EffectRow => types_are_incompatible(solver, expected, actual).await,
-        TyKind::Star | TyKind::Instance | TyKind::Lifetime => {
-            unreachable!("not an effect row kind")
-        }
+    if contains_error(expected) || contains_error(actual) {
+        return false;
     }
+    !EffectRow::covers_each_other(expected, actual, solver.engine()).await
 }
 
 async fn trait_refs_are_incompatible(
@@ -406,8 +397,7 @@ async fn conformance_executor(
         use rayc_type::associated_type_kind::get_associated_type_kind;
         if let Some(ascription) = engine.get_kind_ascription_syntax(symbol_id).await {
             let expected = engine.get_associated_type_kind(trait_member_id).await;
-            let actual =
-                crate::associated_type_kind::resolve_kind(Some(ascription.clone()), engine).await;
+            let actual = crate::associated_type_kind::resolve_kind(Some(ascription.clone()));
             if actual != expected {
                 compatibility.report_at(
                     Mismatch::AssociatedTypeKind { expected, actual },
