@@ -5,7 +5,6 @@ expression: untested
 driver::entry_point_not_definition (rayc_driver::entry_point::EntryPointError::NotDefinition)
 driver::invalid_entry_point_signature (rayc_driver::entry_point::EntryPointError::InvalidSignature)
 driver::missing_entry_point (rayc_driver::entry_point::EntryPointError::Missing)
-lexical::expect_indentation (rayc_lexical::error::ExpectIndentation)
 lexical::invalid_escape_sequence (rayc_lexical::error::InvalidEscapeSequence)
 lexical::invalid_indentation (rayc_lexical::error::InvalidIndentation)
 lexical::invalid_new_indentation_level (rayc_lexical::error::InvalidNewIndentationLevel)

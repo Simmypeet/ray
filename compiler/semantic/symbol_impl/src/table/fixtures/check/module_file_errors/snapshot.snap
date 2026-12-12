@@ -19,10 +19,8 @@ other diagnostics:
 3 │     return helper()
   ╰╴           ━━━━━━ symbol `helper` is not found
 
-[error][parser::unexpected_syntax]: unexpected new line, expected `\` punctuation, `where` keyword, or indentation block
-  ╭▸ compiler/semantic/symbol_impl/src/table/fixtures/check/module_file_errors/inner/broken.ray:9:21
-  │
-9 │   def third() -> int32
-  │ ┏━━━━━━━━━━━━━━━━━━━━━┛
-10│ ┃     return 3
-  ╰╴┗━┛
+[error][parser::unexpected_syntax]: unexpected `return` keyword, expected `\` punctuation, `where` keyword, or indentation block
+   ╭▸ compiler/semantic/symbol_impl/src/table/fixtures/check/module_file_errors/inner/broken.ray:10:5
+   │
+10 │     return 3
+   ╰╴    ━━━━━━

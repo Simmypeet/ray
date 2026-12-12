@@ -1,0 +1,48 @@
+---
+source: compiler/e2e/test/check/mod.rs
+expression: snapshot
+---
+ 1 │ # The tokens after a block whose first line is not indented keep their
+ 2 │ # locations.
+ 3 │
+ 4 │ # ERROR: the body is not indented.
+ 5 │ def first() -> int32:
+   │     ^^^^^
+   ┆ [error][ir_builder::not_all_paths_return_value]: not all paths return a value
+   ┆   ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/check/unindented_block/main.ray:5:5
+   ┆   │
+   ┆ 5 │ def first() -> int32:
+   ┆   ╰╴    ━━━━━ this function can reach its end without returning a value
+   ┆
+ 6 │ return 1
+   │ ^^^^^^
+   ┆ [error][parser::unexpected_syntax]: unexpected `return` keyword, expected new line
+   ┆   ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/check/unindented_block/main.ray:6:1
+   ┆   │
+   ┆ 6 │ return 1
+   ┆   ╰╴━━━━━━
+   ┆
+   ┆ [error][lexical::expect_indentation]: expect an indentation
+   ┆   ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/check/unindented_block/main.ray:6:1
+   ┆   │
+   ┆ 5 │ def first() -> int32:
+   ┆   │                     ─ this colon starts the indentation level
+   ┆ 6 │ return 1
+   ┆   │ ━━━━━━ this is not indented
+   ┆   │
+   ┆   ╰ help: add spaces before this to indent
+   ┆
+ 7 │
+ 8 │ # ERROR: the redefinition is reported at its name.
+ 9 │ def first() -> int32:
+   │     ^^^^^
+   ┆ [error][symbol_impl::item_redefinition]: symbol `first` is already defined in the scope `main`
+   ┆   ╭▸ compiler/syntax/lexical/src/tree/builder/indentation/fixtures/check/unindented_block/main.ray:9:5
+   ┆   │
+   ┆ 5 │ def first() -> int32:
+   ┆   │     ───── symbol `first` is already defined here
+   ┆   ‡
+   ┆ 9 │ def first() -> int32:
+   ┆   ╰╴    ━━━━━ redefinition here
+   ┆
+10 │     return 1

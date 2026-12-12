@@ -33,25 +33,6 @@ impl GeneralBranchKind {
     }
 }
 
-/// Replaces the provisional IDs of the branches of `arena`, which number them
-/// in the order they close, with IDs that depend only on where each branch
-/// is: an edit elsewhere in the file keeps them, and with them the locations
-/// of the tokens, which are relative to a branch.
-///
-/// The ID of a branch hashes:
-///
-/// - the ID of its parent, which tells it apart from the branches of other
-///   parents, so that an edit to another function or item leaves it;
-/// - its kind, and the text of the tokens of its parent before it on its line,
-///   which tells apart most branches of a parent, such as the parameter lists
-///   of `def a(...)` and `def b(...)`;
-/// - how many branches of its parent with the same kind and text before them
-///   precede it, which tells apart the rest, such as those of two lines
-///   `print(a)` in a block.
-///
-/// It does not hash the text inside the branch: editing it keeps the IDs of
-/// the branch and the branches inside it, and so the locations of the tokens
-/// inside and after it.
 pub(super) fn assign_branch_ids(
     mut arena: Arena<Branch, state::Default>,
     source: &SourceFile,
@@ -130,7 +111,6 @@ pub(super) fn assign_branch_ids(
     remapped
 }
 
-/// Replaces every branch ID in `branch` with its final ID in `final_ids`.
 fn remap_branch(branch: &mut Branch, final_ids: &FxHashMap<ID<Branch>, ID<Branch>>) {
     match &mut branch.kind {
         BranchKind::Fragment(fragment) => {

@@ -1,0 +1,42 @@
+# A line indented deeper than its block continues the previous line, unless
+# a `:` opens a block before it.
+marker Shiny
+
+def twice(self: int32) -> int32:
+    return self * 2
+
+# OK: every line of the chain is deeper than the block, and comments and
+# blank lines between them are skipped.
+def chain(value: int32) -> int32:
+    return value
+        .twice()
+        # a comment between the lines
+        .twice()
+
+        .twice()
+
+# OK: a signature continues on deeper lines, the body's block included.
+def header(value: t)
+    -> t
+    where (t: Shiny):
+    return value
+
+# OK: a line continues past the depth of its own block.
+def nested(value: int32) -> int32:
+    if value == 0:
+        return value
+            .twice()
+    return value
+
+# ERROR: a line at the depth of its block starts a new statement.
+def sameDepth(value: int32) -> int32:
+    let result = value
+    .twice()
+    return result
+
+# ERROR: the chain ends at the first line back at the depth of its block.
+def mixed(value: int32) -> int32:
+    let result = value
+        .twice()
+    .twice()
+    return result

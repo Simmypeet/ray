@@ -1,7 +1,5 @@
 //! Responsible for structuring the stream of tokens into a tree-like structure.
 
-use std::{hash::Hash, ops::Range};
-
 use derive_more::Deref;
 use enum_as_inner::EnumAsInner;
 use getset::CopyGetters;
@@ -13,19 +11,15 @@ use rayc_source_file::{AbsoluteSpan, ByteIndex, GlobalSourceID, Location, Source
 use strum_macros::EnumIter;
 
 use crate::{
-    error::{
-        self, AvailableIndentation, ExpectIndentation, InvalidIndentation,
-        InvalidNewIndentationLevel, MismatchedClosingDelimiter, UndelimitedDelimiter,
-        UnexpectedClosingDelimiter,
-    },
-    kind,
-    token::{Kind, NewLine, Punctuation, Token, Tokenizer},
+    error,
+    token::{Kind, NewLine, Punctuation, Tokenizer},
 };
 
 #[cfg(any(test, feature = "arbitrary"))]
 pub mod arbitrary;
 
 mod branch_id;
+mod builder;
 
 /// Representing kinds of delimiter character pair that are used to enclose
 /// a region of code.
@@ -59,6 +53,26 @@ impl DelimiterKind {
             Self::Parenthesis => ')',
             Self::Brace => '}',
             Self::Bracket => ']',
+        }
+    }
+
+    /// The kind of delimiter that `character` opens, if any.
+    const fn opened_by(character: char) -> Option<Self> {
+        match character {
+            '(' => Some(Self::Parenthesis),
+            '{' => Some(Self::Brace),
+            '[' => Some(Self::Bracket),
+            _ => None,
+        }
+    }
+
+    /// The kind of delimiter that `character` closes, if any.
+    const fn closed_by(character: char) -> Option<Self> {
+        match character {
+            ')' => Some(Self::Parenthesis),
+            '}' => Some(Self::Brace),
+            ']' => Some(Self::Bracket),
+            _ => None,
         }
     }
 }
@@ -227,6 +241,9 @@ pub const ROOT_BRANCH_ID: ID<Branch> = ID::new(0);
 ///
 /// This is useful for easy traversal of the tree and for incremental
 /// compilation compatibility.
+///
+/// A line indented deeper than its block without a `:` opening one continues
+/// the previous line: the new lines between them have no token of their own.
 #[derive(Debug, Clone, Deref, Encode, Decode, CopyGetters, Identifiable)]
 pub struct Tree {
     #[deref]
@@ -266,7 +283,7 @@ impl Tree {
     }
 
     /// Creates a new [`Tree`] as [`Self::from_source`] does, with the hole
-    /// lexed at the cursor `hole`: see [`kind::Hole`].
+    /// lexed at the cursor `hole`: see [`crate::kind::Hole`].
     ///
     /// The hole is placed in the tree as a word typed at the cursor would be,
     /// such as in the indentation block of the line it is on.
@@ -284,69 +301,7 @@ impl Tree {
 
     /// Creates a new [`Tree`] from the tokens of `tokenizer`.
     fn from_tokenizer<I: Interner>(tokenizer: Tokenizer<'_, I>) -> Self {
-        let source_id = tokenizer.source_id();
-        let handler = tokenizer.handler();
-        let mut converter = Converter {
-            tokenizer,
-            delimiter_stack: Vec::new(),
-            indentation_stack: Vec::new(),
-            current_nodes: Vec::new(),
-            tree: Self { source_id, arena: Arena::new() },
-            provisional_branch_id: 0,
-        };
-
-        while converter.forward() {}
-
-        // pop all indentation markers
-        if !converter.indentation_stack.is_empty() {
-            converter.pop_indentation_marker(converter.indentation_stack.len(), true);
-        }
-
-        Converter::<I>::make_branch_relative(
-            &mut converter.tree.arena,
-            ROOT_BRANCH_ID,
-            0,
-            &mut converter.current_nodes,
-            None,
-        );
-
-        // Compute the absolute end position for the root branch based on the
-        // last token
-        let root_end_position = if let Some(last_node) = converter.current_nodes.last() {
-            match last_node {
-                Node::Leaf(leaf) => leaf.span.end.offset,
-                Node::Branch(branch_id) => converter.tree.arena[*branch_id].absolute_end_byte_index,
-            }
-        } else {
-            0
-        };
-
-        let source_len = converter.tokenizer.source_file().len_bytes();
-        converter
-            .tree
-            .arena
-            .insert_with_id(ROOT_BRANCH_ID, Branch {
-                kind: BranchKind::Root,
-                nodes: converter.current_nodes,
-                absolute_start_byte_index: 0,
-                absolute_end_byte_index: root_end_position.max(source_len),
-            })
-            .unwrap();
-
-        converter.tree.arena = branch_id::assign_branch_ids(
-            std::mem::take(&mut converter.tree.arena),
-            converter.tokenizer.source_file(),
-        );
-
-        // report all of the enclosed opening delimiters
-        for delimiter in converter.delimiter_stack {
-            handler.receive(error::Error::UndelimitedDelimiter(UndelimitedDelimiter {
-                opening_span: delimiter.location,
-                delimiter: delimiter.delimiter,
-            }));
-        }
-
-        converter.tree
+        builder::Builder::new(tokenizer).build()
     }
 
     /// Gets the `prior_insignificant` span of the first token in the fragment.
@@ -415,54 +370,6 @@ impl Location<&Tree> for RelativeLocation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-struct DelimiterMarker {
-    delimiter: DelimiterKind,
-    location: AbsoluteSpan,
-    open_puncutation_index: usize,
-    starting_indentation_level: usize,
-}
-
-#[derive(Debug)]
-struct IndentationMarker {
-    indentation_size: Option<usize>,
-    colon_span: AbsoluteSpan,
-    colon_index: usize,
-}
-
-struct Converter<'a, I> {
-    tokenizer: Tokenizer<'a, I>,
-
-    delimiter_stack: Vec<DelimiterMarker>,
-    indentation_stack: Vec<IndentationMarker>,
-
-    current_nodes: Vec<Node>,
-    tree: Tree,
-
-    /// The last provisional ID given to a branch: see
-    /// [`branch_id::assign_branch_ids`].
-    provisional_branch_id: u64,
-}
-
-impl<I> std::fmt::Debug for Converter<'_, I> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Converter")
-            .field("tokenizer", &self.tokenizer)
-            .field("delimiter_stack", &self.delimiter_stack)
-            .field("indentation_stack", &self.indentation_stack)
-            .field("current_nodes", &self.current_nodes)
-            .field("tree", &self.tree)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum LastWas {
-    NewLine,
-    Colon(bool),
-    Any,
-}
-
 /// Calculates the absolute location of `location` in the tree of `arena`.
 fn absolute_location_in(
     arena: &Arena<Branch, state::Default>,
@@ -475,671 +382,6 @@ fn absolute_location_in(
     };
 
     location.offset + base_offset
-}
-
-impl<'a, I: Interner> Converter<'a, I> {
-    const TAB_INDENT_SIZE: usize = 4;
-
-    #[allow(clippy::too_many_lines)]
-    fn forward(&mut self) -> bool {
-        if let Some(token) = self.tokenizer.next() {
-            let last_was = self.current_nodes.last().map(|x| {
-                x.as_leaf().map_or(LastWas::Any, |x| match x.kind {
-                    kind::Kind::NewLine(_) => LastWas::NewLine,
-                    kind::Kind::Punctuation(kind::Punctuation(':')) => {
-                        LastWas::Colon(x.prior_insignificant.is_some())
-                    }
-                    _ => LastWas::Any,
-                })
-            });
-
-            let last_last_was_colon = self
-                .current_nodes
-                .len()
-                .checked_sub(2)
-                .and_then(|x| self.current_nodes.get(x))
-                .and_then(|x| x.as_leaf())
-                .and_then(|x| x.kind.as_punctuation())
-                .is_some_and(|x| x.0 == ':');
-
-            let is_new_line = token.kind.is_new_line();
-            let puncutation = token.kind.as_punctuation().map(|x| **x);
-
-            // for now, everything is relative to the root branch and is a leaf
-            // node.
-            self.current_nodes.push(Node::Leaf(Token {
-                kind: token.kind,
-                span: RelativeSpan {
-                    start: RelativeLocation {
-                        offset: token.span.start,
-                        mode: OffsetMode::Start,
-                        relative_to: ROOT_BRANCH_ID,
-                    },
-                    end: RelativeLocation {
-                        offset: token.span.end,
-                        mode: OffsetMode::End,
-                        relative_to: ROOT_BRANCH_ID,
-                    },
-                    source_id: token.span.source_id,
-                },
-                prior_insignificant: token.prior_insignificant.map(|prior| RelativeSpan {
-                    start: RelativeLocation {
-                        offset: prior.start,
-                        mode: OffsetMode::Start,
-                        relative_to: ROOT_BRANCH_ID,
-                    },
-                    end: RelativeLocation {
-                        offset: prior.end,
-                        mode: OffsetMode::End,
-                        relative_to: ROOT_BRANCH_ID,
-                    },
-                    source_id: prior.source_id,
-                }),
-            }));
-
-            // closing delimiter
-            if let Token {
-                kind: kind::Kind::Punctuation(kind::Punctuation(punc @ (')' | '}' | ']'))),
-                ..
-            } = self.current_nodes.last().unwrap().as_leaf().unwrap()
-            {
-                self.handle_closing_delimiter(*punc, token.span);
-                return true;
-            }
-
-            // check for indentation marker
-            let indentation_range = self.current_indentation_range();
-
-            //  handle new indentation line
-            if last_was == Some(LastWas::NewLine)
-                && !is_new_line
-                && self.indentation_stack.len() > indentation_range.start
-            {
-                self.handle_indentation(indentation_range, token.span, token.prior_insignificant);
-            }
-
-            if let Some(open @ ('(' | '{' | '[')) = puncutation {
-                // opening delimiter
-                let delimiter = match open {
-                    '(' => DelimiterKind::Parenthesis,
-                    '{' => DelimiterKind::Brace,
-                    '[' => DelimiterKind::Bracket,
-                    _ => unreachable!(),
-                };
-
-                // push the delimiter marker
-                self.delimiter_stack.push(DelimiterMarker {
-                    delimiter,
-                    location: token.span,
-                    open_puncutation_index: self.current_nodes.len() - 1,
-                    starting_indentation_level: self.indentation_stack.len(),
-                });
-            }
-            // check for the new indentation marker
-            else if matches!(last_was, Some(LastWas::Colon(_))) && is_new_line
-            /* if a scope separator `::` is immediately followed by a new
-             * line, it's not counted as a new indentation */
-                && !(
-                    matches!(
-                        last_was,
-                        Some(LastWas::Colon(false))
-                    ) && last_last_was_colon
-                )
-            {
-                // push the new indentation marker
-                let colon = self
-                    .current_nodes
-                    .get(self.current_nodes.len() - 2)
-                    .unwrap()
-                    .as_leaf()
-                    .unwrap();
-
-                assert!(colon.kind.as_punctuation().is_some_and(|x| **x == ':'));
-                assert!(colon.span.start.relative_to == ROOT_BRANCH_ID);
-                assert!(colon.span.end.relative_to == ROOT_BRANCH_ID);
-
-                self.indentation_stack.push(IndentationMarker {
-                    indentation_size: None,
-                    colon_span: AbsoluteSpan {
-                        start: colon.span.start.offset,
-                        end: colon.span.end.offset,
-                        source_id: colon.span.source_id,
-                    },
-                    colon_index: self.current_nodes.len() - 2,
-                });
-            }
-
-            true
-        } else {
-            false
-        }
-    }
-
-    const fn source_file(&self) -> &'a SourceFile { self.tokenizer.source_file() }
-
-    /// Gives a branch an ID until [`branch_id::assign_branch_ids`] replaces
-    /// it, once the tree is complete.
-    const fn provisional_branch_id(&mut self) -> ID<Branch> {
-        self.provisional_branch_id += 1;
-        ID::new(self.provisional_branch_id)
-    }
-
-    fn handler(&self) -> &'a dyn Handler<error::Error> { self.tokenizer.handler() }
-
-    #[allow(clippy::too_many_lines)]
-    fn handle_indentation(
-        &mut self,
-        indentation_range: Range<usize>,
-        token_span: AbsoluteSpan,
-        prior_insignificant: Option<AbsoluteSpan>,
-    ) {
-        // calculate the indentation size
-        let indentation_size = prior_insignificant.map_or(0usize, |x| {
-            self.source_file()
-                .chars_range(x.start..x.end)
-                .map(|x| if x == '\t' { Self::TAB_INDENT_SIZE } else { 1 })
-                .sum()
-        });
-
-        // need to assign the indentation size
-        let mut new_indentation = false;
-        if self.indentation_stack.last().unwrap().indentation_size.is_none() {
-            let prior_indentation = self.indentation_stack[indentation_range]
-                .iter()
-                .rev()
-                .find(|x| x.indentation_size.is_some());
-
-            // must be deeper indentation
-            if indentation_size == 0 {
-                self.handler().receive(error::Error::ExpectIndentation(ExpectIndentation {
-                    span: token_span,
-                    indentation_start: self.indentation_stack.last().unwrap().colon_span,
-                }));
-
-                self.pop_invalid_indentation_marker();
-            } else if let Some(prior_indentation) = prior_indentation {
-                // must be deeper indentation
-                if indentation_size <= prior_indentation.indentation_size.unwrap() {
-                    self.handler().receive(error::Error::InvalidNewIndentationLevel(
-                        InvalidNewIndentationLevel {
-                            span: token_span,
-                            previous_indentation_span: prior_indentation.colon_span,
-                            latest_indentation: prior_indentation.indentation_size.unwrap(),
-                            found_indentation: indentation_size,
-                        },
-                    ));
-
-                    self.pop_invalid_indentation_marker();
-                } else {
-                    // assign the indentation size
-                    self.indentation_stack.last_mut().unwrap().indentation_size =
-                        Some(indentation_size);
-                    new_indentation = true;
-                }
-            } else {
-                // assign the indentation size
-                self.indentation_stack.last_mut().unwrap().indentation_size =
-                    Some(indentation_size);
-                new_indentation = true;
-            }
-        }
-
-        if new_indentation {
-            return;
-        }
-
-        // Recalculate indentation_range after potential stack modifications
-        let indentation_range = self.current_indentation_range();
-
-        // the block whose size is closest to the line's; a `:` whose block
-        // has not started yet has no size to match, as after an unbalanced
-        // delimiter
-        let closest = self.indentation_stack[indentation_range.clone()]
-            .iter()
-            .zip(indentation_range.clone())
-            .rev()
-            .filter_map(|(indent, index)| indent.indentation_size.map(|size| (size, index)))
-            .min_by_key(|(size, _)| size.abs_diff(indentation_size));
-
-        // check if the indentation size is valid
-        let pop_count = if indentation_size == 0 {
-            // pop all indentation markers
-            self.indentation_stack.len() - indentation_range.start
-        } else if let Some((closest_size, index)) = closest {
-            // mismatched indentation size
-            let mut minus_one = true;
-            if closest_size.abs_diff(indentation_size) > 0 {
-                // if in the delimiter, then the indentation size must be
-                // smaller than the outer-most indentation
-                // captured in the delimiter
-                let error = self.delimiter_stack.last().is_none_or(|x| {
-                    if x.starting_indentation_level == self.indentation_stack.len() {
-                        return true;
-                    }
-
-                    self.indentation_stack[x.starting_indentation_level]
-                        .indentation_size
-                        .is_none_or(|size| size < indentation_size)
-                });
-
-                if error {
-                    self.handler().receive(error::Error::InvalidIndentation(InvalidIndentation {
-                        span: token_span,
-                        found_indentation: indentation_size,
-                        available_indentations: self.indentation_stack[indentation_range.clone()]
-                            .iter()
-                            .filter_map(|x| {
-                                Some(AvailableIndentation {
-                                    colon_span: x.colon_span,
-                                    indentation_size: x.indentation_size?,
-                                })
-                            })
-                            .collect(),
-                    }));
-                } else {
-                    minus_one = false;
-                }
-            }
-
-            indentation_range.end - index - usize::from(minus_one)
-        } else {
-            // no block in the range has a size yet, so there is nothing to
-            // match the line against
-            0
-        };
-
-        // pop the indentation markers
-        if pop_count > 0 {
-            self.pop_indentation_marker(pop_count, false);
-        }
-    }
-
-    fn handle_closing_delimiter(&mut self, punc: char, token_span: AbsoluteSpan) {
-        let expected_delimiter = match punc {
-            ')' => DelimiterKind::Parenthesis,
-            '}' => DelimiterKind::Brace,
-            ']' => DelimiterKind::Bracket,
-            _ => unreachable!(),
-        };
-
-        if let Some(last) = self.delimiter_stack.pop() {
-            // mismatched closing delimiter
-            if last.delimiter != expected_delimiter {
-                self.handler().receive(error::Error::MismatchedClosingDelimiter(
-                    MismatchedClosingDelimiter {
-                        span: token_span,
-                        opening_span: last.location,
-                        closing_delimiter: expected_delimiter,
-                        opening_delimiter: last.delimiter,
-                    },
-                ));
-            }
-
-            // force pop all indentations
-            let pop_count = self.indentation_stack.len() - last.starting_indentation_level;
-
-            if pop_count > 0 {
-                self.pop_indentation_marker(pop_count, false);
-            }
-
-            // extract the closing delimiter and the opening delimiter
-            let closing_delimiter = self
-                .current_nodes
-                .pop()
-                .unwrap()
-                .into_leaf()
-                .unwrap()
-                .map_kind(|x| x.into_punctuation().unwrap());
-
-            assert_eq!(closing_delimiter.kind, kind::Punctuation(punc));
-
-            let mut drain = self.current_nodes.drain(last.open_puncutation_index..);
-
-            let opening_delimiter = drain.next().unwrap();
-            let opening_delimiter =
-                opening_delimiter.into_leaf().unwrap().map_kind(|x| x.into_punctuation().unwrap());
-
-            assert!(matches!(opening_delimiter.kind, kind::Punctuation('[' | '{' | '(')));
-
-            // collect the nodes
-            let mut nodes = drain.collect::<Vec<_>>();
-            let branch_id = self.provisional_branch_id();
-
-            let mut fragment_kind = FragmentKind::Delimiter(Delimiter {
-                open: opening_delimiter,
-                close: closing_delimiter,
-                delimiter: expected_delimiter,
-            });
-
-            Self::make_branch_relative(
-                &mut self.tree.arena,
-                branch_id,
-                opening_delimiter.start_location().offset,
-                &mut nodes,
-                Some(&mut fragment_kind),
-            );
-
-            // Compute absolute positions for this branch
-            let absolute_start = opening_delimiter.start_location().offset;
-            // For delimiter branches, the end is at the closing delimiter's end
-            let absolute_end = closing_delimiter.span.end.offset;
-
-            self.tree
-                .arena
-                .insert_with_id(branch_id, Branch {
-                    kind: BranchKind::Fragment(FragmentBranch {
-                        fragment_kind,
-                        starting_location: RelativeLocation {
-                            offset: opening_delimiter.start_location().offset,
-                            mode: OffsetMode::Start,
-                            relative_to: ROOT_BRANCH_ID,
-                        },
-                        parent: ROOT_BRANCH_ID,
-                    }),
-                    nodes,
-                    absolute_start_byte_index: absolute_start,
-                    absolute_end_byte_index: absolute_end,
-                })
-                .unwrap();
-
-            // insert the branch ID
-            self.current_nodes.insert(last.open_puncutation_index, Node::Branch(branch_id));
-        } else {
-            // unexpected closing delimiter
-            self.handler().receive(error::Error::UnexpectedClosingDelimiter(
-                UnexpectedClosingDelimiter {
-                    span: token_span,
-                    closing_delimiter: expected_delimiter,
-                },
-            ));
-        }
-    }
-
-    fn current_indentation_range(&self) -> Range<usize> {
-        self.delimiter_stack.last().map_or(0, |x| x.starting_indentation_level)
-            ..self.indentation_stack.len()
-    }
-
-    fn pop_indentation_marker(&mut self, pop_count: usize, was_pop_at_eof: bool) {
-        // find the index (+1) of the last token that is in the indentation
-        // block
-        let mut end_index = self
-            .current_nodes
-            .iter()
-            .enumerate()
-            .rev()
-            .skip(usize::from(!was_pop_at_eof))
-            .find_map(|(index, node)| {
-                node.as_leaf().is_none_or(|x| !x.kind.is_new_line()).then_some(index)
-            })
-            .unwrap()
-            + 1;
-
-        let end_byte_index =
-            self.current_nodes.get(end_index).map_or(self.source_file().len_bytes(), |x| match x {
-                Node::Leaf(token) => token.start_location().offset,
-                Node::Branch(id) => self.tree.arena[*id].absolute_start_byte_index,
-            });
-
-        for _ in 0..pop_count {
-            let marker = self.indentation_stack.pop().unwrap();
-
-            // Ensure end_index includes at least the colon and newline
-            let marker_end_index = (marker.colon_index + 2).max(end_index);
-
-            let mut iter = self.current_nodes.drain(marker.colon_index..marker_end_index);
-
-            // extract colon and new line
-            let colon = iter
-                .next()
-                .unwrap()
-                .into_leaf()
-                .unwrap()
-                .map_kind(|x| x.into_punctuation().unwrap());
-            assert_eq!(*colon.kind, ':');
-            let new_line =
-                iter.next().unwrap().into_leaf().unwrap().map_kind(|x| x.into_new_line().unwrap());
-
-            let mut nodes = iter.collect::<Vec<_>>();
-            let branch_id = self.provisional_branch_id();
-
-            let mut fragment_kind = FragmentKind::Indentation(Indentation {
-                indentation_size: marker.indentation_size.unwrap_or(0),
-                colon,
-                new_line,
-            });
-            Self::make_branch_relative(
-                &mut self.tree.arena,
-                branch_id,
-                colon.start_location().offset,
-                &mut nodes,
-                Some(&mut fragment_kind),
-            );
-
-            // Compute absolute positions for indentation branch
-            let absolute_start = colon.start_location().offset;
-            let branch = Branch {
-                kind: BranchKind::Fragment(FragmentBranch {
-                    fragment_kind,
-                    starting_location: RelativeLocation {
-                        offset: colon.start_location().offset,
-                        mode: OffsetMode::Start,
-                        relative_to: ROOT_BRANCH_ID,
-                    },
-                    parent: ROOT_BRANCH_ID,
-                }),
-                nodes,
-                absolute_start_byte_index: absolute_start,
-                absolute_end_byte_index: end_byte_index,
-            };
-
-            // insert the branch
-            self.tree.arena.insert_with_id(branch_id, branch).unwrap();
-
-            self.current_nodes.insert(marker.colon_index, Node::Branch(branch_id));
-
-            // update the end index
-            end_index = marker.colon_index + 1;
-        }
-    }
-
-    fn pop_invalid_indentation_marker(&mut self) {
-        let indentation_marker = self.indentation_stack.pop().unwrap();
-        assert!(indentation_marker.indentation_size.is_none());
-
-        let mut iter = self.current_nodes.splice(
-            indentation_marker.colon_index..(indentation_marker.colon_index + 2),
-            std::iter::empty(),
-        );
-
-        let colon = iter.next().unwrap();
-        let new_line = iter.next().unwrap();
-
-        assert!(colon.as_leaf().and_then(|x| x.kind.as_punctuation()).is_some_and(|x| **x == ':'));
-        assert!(new_line.as_leaf().is_some_and(|x| x.kind.is_new_line()));
-        assert!(iter.next().is_none());
-
-        drop(iter);
-
-        let colon = colon.into_leaf().unwrap();
-        let new_line = new_line.into_leaf().unwrap();
-
-        // Compute absolute positions before moving the values
-        let absolute_start = colon.start_location().offset;
-        let absolute_end = absolute_start; // For empty invalid indentation, end is where it starts
-
-        let branch_kind = BranchKind::Fragment(FragmentBranch {
-            starting_location: RelativeLocation {
-                offset: colon.start_location().offset,
-                mode: OffsetMode::Start,
-                relative_to: ROOT_BRANCH_ID,
-            },
-            fragment_kind: FragmentKind::Indentation(Indentation {
-                indentation_size: indentation_marker.indentation_size.unwrap_or(0),
-                colon: Token {
-                    kind: colon.kind.into_punctuation().unwrap(),
-                    span: colon.span,
-                    prior_insignificant: colon.prior_insignificant,
-                },
-                new_line: Token {
-                    kind: new_line.kind.into_new_line().unwrap(),
-                    span: new_line.span,
-                    prior_insignificant: new_line.prior_insignificant,
-                },
-            }),
-            parent: ROOT_BRANCH_ID,
-        });
-
-        let branch = Branch {
-            kind: branch_kind,
-            nodes: Vec::new(),
-            absolute_start_byte_index: absolute_start,
-            absolute_end_byte_index: absolute_end,
-        };
-
-        let branch_id = self.provisional_branch_id();
-
-        // create the branch
-        self.tree.arena.insert_with_id(branch_id, branch).unwrap();
-        self.current_nodes.insert(indentation_marker.colon_index, Node::Branch(branch_id));
-    }
-
-    const fn make_span_relative(
-        span: &mut RelativeSpan,
-        offset: usize,
-        mode: OffsetMode,
-        offset_to_branch: ID<Branch>,
-    ) {
-        span.start.offset -= offset;
-        span.start.mode = mode;
-        span.start.relative_to = offset_to_branch;
-
-        span.end.offset -= offset;
-        span.end.mode = mode;
-        span.end.relative_to = offset_to_branch;
-    }
-
-    const fn make_token_relative<T>(
-        mode: OffsetMode,
-        offset: usize,
-        offset_to_branch: ID<Branch>,
-        token: &mut Token<T, RelativeLocation>,
-    ) {
-        if let Some(prior) = &mut token.prior_insignificant {
-            Self::make_span_relative(prior, offset, mode, offset_to_branch);
-        }
-
-        Self::make_span_relative(&mut token.span, offset, mode, offset_to_branch);
-    }
-
-    #[allow(clippy::too_many_lines, clippy::needless_pass_by_value)]
-    fn make_branch_relative(
-        arena: &mut Arena<Branch, state::Default>,
-        parent_branch_id: ID<Branch>,
-        mut offset: ByteIndex,
-        nodes: &mut [Node],
-        fragmnet_kind: Option<&mut FragmentKind>,
-    ) {
-        let mut mode = OffsetMode::Start;
-        let mut last_was_branch = false;
-        let mut offset_to_branch = parent_branch_id;
-
-        for node in nodes.iter_mut() {
-            if last_was_branch {
-                // the token following after a branch will have a
-                // relative offset to the preceeding branch and the
-                // will have offset starting with 0
-                offset = match node {
-                    Node::Leaf(token) => token.start_location().offset,
-                    Node::Branch(id) => {
-                        let branch = &arena[*id];
-                        match &branch.kind {
-                            BranchKind::Fragment(fragment_branch) => {
-                                match &fragment_branch.fragment_kind {
-                                    FragmentKind::Delimiter(delimiter) => {
-                                        delimiter.open.start_location().offset
-                                    }
-                                    FragmentKind::Indentation(indentation) => {
-                                        indentation.colon.start_location().offset
-                                    }
-                                }
-                            }
-                            BranchKind::Root => 0,
-                        }
-                    }
-                }
-            }
-
-            match node {
-                Node::Leaf(token) => {
-                    Self::make_token_relative(mode, offset, offset_to_branch, token);
-
-                    last_was_branch = false;
-                }
-
-                Node::Branch(branch_id) => {
-                    let branch = &mut arena[*branch_id];
-                    let fragment = branch.kind.as_fragment_mut().unwrap();
-
-                    // correct the parent branch
-                    fragment.parent = parent_branch_id;
-
-                    fragment.starting_location.offset -= offset;
-                    fragment.starting_location.mode = mode;
-                    fragment.starting_location.relative_to = offset_to_branch;
-
-                    match &mut fragment.fragment_kind {
-                        FragmentKind::Delimiter(delimiter) => {
-                            let delimiter_start = delimiter.open.start_location().offset;
-
-                            assert_eq!(delimiter.open.start_location().relative_to, ROOT_BRANCH_ID);
-
-                            Self::make_token_relative(
-                                OffsetMode::Start,
-                                delimiter_start,
-                                *branch_id,
-                                &mut delimiter.open,
-                            );
-                        }
-                        FragmentKind::Indentation(indentation) => {
-                            let indentation_start = indentation.colon.start_location().offset;
-
-                            assert_eq!(
-                                indentation.colon.start_location().relative_to,
-                                ROOT_BRANCH_ID
-                            );
-
-                            Self::make_token_relative(
-                                OffsetMode::Start,
-                                indentation_start,
-                                *branch_id,
-                                &mut indentation.colon,
-                            );
-
-                            Self::make_token_relative(
-                                OffsetMode::Start,
-                                indentation_start,
-                                *branch_id,
-                                &mut indentation.new_line,
-                            );
-                        }
-                    }
-
-                    mode = OffsetMode::End;
-                    offset_to_branch = *branch_id;
-                    last_was_branch = true;
-                }
-            }
-        }
-
-        if let Some(FragmentKind::Delimiter(delimiter)) = fragmnet_kind {
-            if last_was_branch {
-                offset = delimiter.close.start_location().offset;
-            }
-
-            Self::make_token_relative(mode, offset, offset_to_branch, &mut delimiter.close);
-        }
-    }
 }
 
 #[cfg(test)]

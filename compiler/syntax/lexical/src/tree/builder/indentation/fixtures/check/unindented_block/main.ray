@@ -1,0 +1,10 @@
+# The tokens after a block whose first line is not indented keep their
+# locations.
+
+# ERROR: the body is not indented.
+def first() -> int32:
+return 1
+
+# ERROR: the redefinition is reported at its name.
+def first() -> int32:
+    return 1
