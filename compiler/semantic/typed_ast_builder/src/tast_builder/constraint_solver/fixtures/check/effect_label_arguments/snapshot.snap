@@ -2,213 +2,106 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, rows show in normal order
- 2 │ eff Ask:
- 3 │     def ask() -> int32
+ 1 │ eff Ask:
+ 2 │     def ask() -> int32
+ 3 │
  4 │
- 5 │
- 6 │ eff Wide:
- 7 │     def wide() -> int32
+ 5 │ eff Wide:
+ 6 │     def wide() -> int32
+ 7 │
  8 │
- 9 │
-10 │ eff Uses[e: Effect]:
-11 │     def uses() -> int32
+ 9 │ eff Uses[e: Effect]:
+10 │     def uses() -> int32
+11 │
 12 │
-13 │
-14 │ def narrow() -> int32 \ Uses[Ask]:
-15 │     return Uses[Ask].uses()
+13 │ def narrow() -> int32 \ Uses[Ask]:
+14 │     return Uses[Ask].uses()
+15 │
 16 │
-17 │
-18 │ # OK: the label is the same, and the row is only a part of the function's.
-19 │ def composes() -> int32 \ Uses[Ask] + Wide:
-20 │     return narrow() + Wide.wide()
+17 │ # OK: the label is the same, and the row is only a part of the function's.
+18 │ def composes() -> int32 \ Uses[Ask] + Wide:
+19 │     return narrow() + Wide.wide()
+20 │
 21 │
-22 │
-23 │ # ERROR: a row in the argument of a label is a part of that label, so it has to
-24 │ # match exactly, even though the label itself is on a row of the function.
-25 │ def argumentDiffers() -> int32 \ Uses[Ask + Wide]:
-26 │     return narrow()
-   │            ^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:26:12
-   ┆    │
-   ┆ 26 │     return narrow()
-   ┆    ╰╴           ━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-27 │
-28 │
-29 │ def wider() -> int32 \ Uses[Ask + Wide]:
-30 │     return Uses[Ask + Wide].uses()
-31 │
-32 │
-33 │ # ERROR: the two labels meet on a row of the function, whose lesser row may be
-34 │ # opened, but the rows in their arguments still have to match exactly.
-35 │ def argumentsMeetInBody() -> int32 \ Uses[Ask + Wide]:
-36 │     return narrow() + wider()
-   │            ^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:36:12
-   ┆    │
-   ┆ 36 │     return narrow() + wider()
-   ┆    ╰╴           ━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-37 │
-38 │
-39 │ # ERROR: the same with the labels in the other order.
-40 │ def argumentsMeetInBodyOtherOrder() -> int32 \ Uses[Ask + Wide]:
-41 │     return wider() + narrow()
-   │                      ^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Ask + Wide]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:41:22
-   ┆    │
-   ┆ 41 │     return wider() + narrow()
-   ┆    ╰╴                     ━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-42 │
-43 │
-44 │ def takesCallback(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask + Wide):
-45 │     return ()
-46 │
-47 │
-48 │ def askOnly() -> int32 \ Ask:
-49 │     return Ask.ask()
-50 │
-51 │
-52 │ # OK: only the row of a function can be a part of another.
-53 │ def wholeRow() -> int32 \ Ask + Wide:
-54 │     return askOnly()
-55 │
-56 │
-57 │ # ERROR: a row in the type of a callable is a part of that type, so it is not
-58 │ # enough for it to be a part of the required row.
-59 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
-60 │     return takesCallback(callable)
-   │            ^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.takesCallback` is not satisfied
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:60:12
-   ┆    │
-   ┆ 60 │     return takesCallback(callable)
-   ┆    ╰╴           ━━━━━━━━━━━━━ `Ask` must equal `Ask + Wide`
-   ┆
-61 │
-62 │
-63 │ # ERROR: `Wide` is not in the signature, which is not opened to make room for it.
-64 │ def signatureNotOpened() -> int32 \ Ask:
-65 │     return askOnly() + Wide.wide()
-   │                        ^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Wide` cannot be introduced into `Ask`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:65:24
-   ┆    │
-   ┆ 65 │     return askOnly() + Wide.wide()
-   ┆    ╰╴                       ━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-66 │
-67 │
-68 │ def main() -> int32:
-69 │     return 0
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, rows show in normal order
- 2 │ eff Ask:
- 3 │     def ask() -> int32
- 4 │
- 5 │
- 6 │ eff Wide:
- 7 │     def wide() -> int32
- 8 │
- 9 │
-10 │ eff Uses[e: Effect]:
-11 │     def uses() -> int32
-12 │
-13 │
-14 │ def narrow() -> int32 \ Uses[Ask]:
-15 │     return Uses[Ask].uses()
-16 │
-17 │
-18 │ # OK: the label is the same, and the row is only a part of the function's.
-19 │ def composes() -> int32 \ Uses[Ask] + Wide:
-20 │     return narrow() + Wide.wide()
-21 │
-22 │
-23 │ # ERROR: a row in the argument of a label is a part of that label, so it has to
-24 │ # match exactly, even though the label itself is on a row of the function.
-25 │ def argumentDiffers() -> int32 \ Uses[Ask + Wide]:
-26 │     return narrow()
+22 │ # ERROR: a row in the argument of a label is a part of that label, so it has to
+23 │ # match exactly, even though the label itself is on a row of the function.
+24 │ def argumentDiffers() -> int32 \ Uses[Ask + Wide]:
+25 │     return narrow()
    │            ^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Wide + Ask]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:26:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:25:12
    ┆    │
-   ┆ 26 │     return narrow()
+   ┆ 25 │     return narrow()
    ┆    ╰╴           ━━━━━━━━ this expression introduces an incompatible effect
    ┆
+26 │
 27 │
-28 │
-29 │ def wider() -> int32 \ Uses[Ask + Wide]:
-30 │     return Uses[Ask + Wide].uses()
+28 │ def wider() -> int32 \ Uses[Ask + Wide]:
+29 │     return Uses[Ask + Wide].uses()
+30 │
 31 │
-32 │
-33 │ # ERROR: the two labels meet on a row of the function, whose lesser row may be
-34 │ # opened, but the rows in their arguments still have to match exactly.
-35 │ def argumentsMeetInBody() -> int32 \ Uses[Ask + Wide]:
-36 │     return narrow() + wider()
+32 │ # ERROR: the two labels meet on a row of the function, whose lesser row may be
+33 │ # opened, but the rows in their arguments still have to match exactly.
+34 │ def argumentsMeetInBody() -> int32 \ Uses[Ask + Wide]:
+35 │     return narrow() + wider()
    │            ^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Wide + Ask]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:36:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:35:12
    ┆    │
-   ┆ 36 │     return narrow() + wider()
+   ┆ 35 │     return narrow() + wider()
    ┆    ╰╴           ━━━━━━━━ this expression introduces an incompatible effect
    ┆
+36 │
 37 │
-38 │
-39 │ # ERROR: the same with the labels in the other order.
-40 │ def argumentsMeetInBodyOtherOrder() -> int32 \ Uses[Ask + Wide]:
-41 │     return wider() + narrow()
+38 │ # ERROR: the same with the labels in the other order.
+39 │ def argumentsMeetInBodyOtherOrder() -> int32 \ Uses[Ask + Wide]:
+40 │     return wider() + narrow()
    │                      ^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Uses[Ask]` cannot be introduced into `Uses[Wide + Ask]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:41:22
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:40:22
    ┆    │
-   ┆ 41 │     return wider() + narrow()
+   ┆ 40 │     return wider() + narrow()
    ┆    ╰╴                     ━━━━━━━━ this expression introduces an incompatible effect
    ┆
+41 │
 42 │
-43 │
-44 │ def takesCallback(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask + Wide):
-45 │     return ()
+43 │ def takesCallback(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask + Wide):
+44 │     return ()
+45 │
 46 │
-47 │
-48 │ def askOnly() -> int32 \ Ask:
-49 │     return Ask.ask()
+47 │ def askOnly() -> int32 \ Ask:
+48 │     return Ask.ask()
+49 │
 50 │
-51 │
-52 │ # OK: only the row of a function can be a part of another.
-53 │ def wholeRow() -> int32 \ Ask + Wide:
-54 │     return askOnly()
+51 │ # OK: only the row of a function can be a part of another.
+52 │ def wholeRow() -> int32 \ Ask + Wide:
+53 │     return askOnly()
+54 │
 55 │
-56 │
-57 │ # ERROR: a row in the type of a callable is a part of that type, so it is not
-58 │ # enough for it to be a part of the required row.
-59 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
-60 │     return takesCallback(callable)
+56 │ # ERROR: a row in the type of a callable is a part of that type, so it is not
+57 │ # enough for it to be a part of the required row.
+58 │ def callableRowDiffers(callable: f) given (d: core.Def[f], _: core.Drop[f]) -> () where (d.Args = (), d.Return = int32, d.Effect = Ask):
+59 │     return takesCallback(callable)
    │            ^^^^^^^^^^^^^
    ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.takesCallback` is not satisfied
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:60:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:59:12
    ┆    │
-   ┆ 60 │     return takesCallback(callable)
+   ┆ 59 │     return takesCallback(callable)
    ┆    ╰╴           ━━━━━━━━━━━━━ `Ask` must equal `Wide + Ask`
    ┆
+60 │
 61 │
-62 │
-63 │ # ERROR: `Wide` is not in the signature, which is not opened to make room for it.
-64 │ def signatureNotOpened() -> int32 \ Ask:
-65 │     return askOnly() + Wide.wide()
+62 │ # ERROR: `Wide` is not in the signature, which is not opened to make room for it.
+63 │ def signatureNotOpened() -> int32 \ Ask:
+64 │     return askOnly() + Wide.wide()
    │                        ^^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Wide` cannot be introduced into `Ask`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:65:24
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/effect_label_arguments/main.ray:64:24
    ┆    │
-   ┆ 65 │     return askOnly() + Wide.wide()
+   ┆ 64 │     return askOnly() + Wide.wide()
    ┆    ╰╴                       ━━━━━━━━━━━ this expression introduces an incompatible effect
    ┆
+65 │
 66 │
-67 │
-68 │ def main() -> int32:
-69 │     return 0
+67 │ def main() -> int32:
+68 │     return 0

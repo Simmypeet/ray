@@ -80,10 +80,6 @@ struct BoundClauses {
 
     /// The `case return` clause.
     return_clause: Option<ReturnClause>,
-
-    /// What is left of the effect of the coroutine, once the labels handled
-    /// so far are taken out of it.
-    forwarded_effect: Interned<Ty>,
 }
 
 /// What the clauses of a `handle` are typed against.
@@ -140,13 +136,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
             |coroutine| (coroutine.return_ty.clone(), coroutine.effect.clone()),
         );
 
-        // Each handled label is taken out of the effect of the coroutine
-        // where its first clause is written. What is left is forwarded.
-        let mut clauses = BoundClauses {
-            effects: FxHashMap::default(),
-            return_clause: None,
-            forwarded_effect: coroutine_effect,
-        };
+        let mut clauses = BoundClauses { effects: FxHashMap::default(), return_clause: None };
 
         let syn_clauses = syn.clauses();
         for clause in syn_clauses.iter().flat_map(expression::HandleClauses::clauses) {
@@ -159,7 +149,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
                 }
             }
         }
-        let BoundClauses { effects, return_clause, forwarded_effect } = clauses;
+        let BoundClauses { effects, return_clause } = clauses;
         let handled_labels =
             effects.values().map(|effect| effect.label.clone()).collect::<Vec<_>>();
 
@@ -195,8 +185,9 @@ impl Bind<HandleSyntax> for TAstBuilder {
                 .await;
         }
 
+        // The handled labels are taken out of the coroutine's effect at once.
         let forwarded_effect =
-            self.forward_unhandled_effects(forwarded_effect, handled_labels, span);
+            self.forward_unhandled_effects(coroutine_effect, handled_labels, span);
         let handle = Handle::new(
             coroutine.continuation,
             coroutine.value,
@@ -297,7 +288,7 @@ impl TAstBuilder {
         let expression = self.insert_expression(handle, span, answer_ty);
 
         // The `handle` itself performs what it forwards.
-        self.push_effect_introduction(expression, &forwarded_effect).await;
+        self.push_effect_introduction(expression, &forwarded_effect);
 
         expression
     }
@@ -451,22 +442,13 @@ impl TAstBuilder {
                 self.push_same_handled_effect_constraint(handled.label.clone(), label, span).await;
                 handled
             }
-            Entry::Vacant(entry) => {
-                clauses.forwarded_effect = self
-                    .push_handled_effect_constraint(
-                        clauses.forwarded_effect.clone(),
-                        label.clone(),
-                        span,
-                    )
-                    .await;
-                entry.insert(EffectClauses {
-                    label,
-                    substitution: effect.substitution(self.engine()).await,
-                    span,
-                    seen: FxHashMap::default(),
-                    clauses: Vec::new(),
-                })
-            }
+            Entry::Vacant(entry) => entry.insert(EffectClauses {
+                label,
+                substitution: effect.substitution(self.engine()).await,
+                span,
+                seen: FxHashMap::default(),
+                clauses: Vec::new(),
+            }),
         };
 
         let operation_id = operation.symbol_id();

@@ -1,3 +1,5 @@
+# TODO: `undecided_effect` repeats the unsolved `t` of `Ping` that
+# `type_annotation_required` already reports; report it once.
 eff Ping[t]:
     def ping() -> ()
 

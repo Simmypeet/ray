@@ -1,11 +1,7 @@
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::FxHashMap;
-use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
-use rayc_type::{
-    subst::Subst,
-    ty::{Ty, effect_row::EffectLabel},
-};
+use rayc_type::{subst::Subst, ty::Ty};
 
 use crate::{
     ir_closure::{CaptureID, CaptureMapID, CaptureOperands},
@@ -164,19 +160,6 @@ impl RunWith {
     /// label into the [residual effect](Self::residual_effect).
     #[must_use]
     pub const fn body_effect(&self) -> &Interned<Ty> { &self.body_effect }
-
-    /// Returns the effect row of the handled body, as the `run ... with` gives
-    /// it: the label of the handled effect, instantiated with the
-    /// substitution of the `run ... with`, in front of the [residual
-    /// effect](Self::residual_effect).
-    ///
-    /// The handled label comes first, so it is the label of its effect that a
-    /// `perform` of the body reaches: labels of one effect are scoped.
-    pub async fn body_effect_row(&self, engine: &TrackedEngine) -> Interned<Ty> {
-        let label = EffectLabel::instantiated(self.effect_id, &self.substitution, engine).await;
-
-        Ty::new_row([label], Some(self.residual_effect.clone()), engine).await
-    }
 }
 
 impl VisitType for RunWith {

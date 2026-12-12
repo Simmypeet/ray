@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, an effect row that stays an unreduced projection is reported as undecided
 def global(value: int32) -> int32:
     return value
 

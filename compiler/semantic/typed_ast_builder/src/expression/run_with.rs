@@ -56,14 +56,12 @@ impl Bind<RunWithSyntax> for TAstBuilder {
 
         let (body_function, return_type) = self.build_run_with_body(&syn).await;
 
-        let residual_effect = self
-            .compose_run_with_effect(
-                body_function,
-                operation_handlers.values().copied(),
-                effect_label,
-                syn.span(),
-            )
-            .await;
+        let residual_effect = self.compose_run_with_effect(
+            body_function,
+            operation_handlers.values().copied(),
+            effect_label,
+            syn.span(),
+        );
 
         let run_with = RunWith::new(
             effect_id,

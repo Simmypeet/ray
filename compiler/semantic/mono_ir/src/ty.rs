@@ -796,7 +796,7 @@ async fn lower_concrete_type(engine: &TrackedEngine, ty: ConcreteTyRef<'_>) -> I
                      {ty:?}"
                 )
             }
-            Ty::EffectRow2(_) | Ty::EffectRow(_) => {
+            Ty::EffectRow(_) => {
                 panic!("compiler-internal invariant violation: effect row used as a value type")
             }
             Ty::Lifetime(_) => {
@@ -832,37 +832,25 @@ async fn lower_concrete_effects(
     engine: &TrackedEngine,
     effect: &ConcreteTy,
 ) -> Vec<MonoEffectInstance> {
+    let Ty::EffectRow(row) = effect.as_ref() else {
+        panic!("compiler-internal invariant violation: function effect is not an effect row")
+    };
+
     let mut effects = Vec::new();
-
-    if let Ty::EffectRow2(row) = effect.as_ref() {
-        for (generator, guard) in row.entries() {
-            let Some(label) = generator.as_label() else {
-                panic!(
-                    "compiler-internal invariant violation: open effect row reached MonoIR: \
-                     {generator:?}"
-                )
-            };
-            // normalizing a concrete row decides every exclusion
-            assert!(
-                guard.is_empty(),
-                "compiler-internal invariant violation: undecided guard reached MonoIR: {guard:?}"
-            );
-
-            effects.push(lower_label(engine, label).await);
-        }
-    } else {
-        let Ty::EffectRow(row) = effect.as_ref() else {
-            panic!("compiler-internal invariant violation: function effect is not an effect row")
+    for (generator, guard) in row.entries() {
+        let Some(label) = generator.as_label() else {
+            panic!(
+                "compiler-internal invariant violation: open effect row reached MonoIR: \
+                 {generator:?}"
+            )
         };
+        // normalizing a concrete row decides every exclusion
         assert!(
-            row.tail().is_none(),
-            "compiler-internal invariant violation: open effect row reached MonoIR: {:?}",
-            row.tail()
+            guard.is_empty(),
+            "compiler-internal invariant violation: undecided guard reached MonoIR: {guard:?}"
         );
 
-        for label in row.labels() {
-            effects.push(lower_label(engine, label).await);
-        }
+        effects.push(lower_label(engine, label).await);
     }
 
     effects.sort();

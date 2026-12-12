@@ -399,7 +399,7 @@ impl Position {
     const fn offers_poly_var(self, kind: TyKind) -> bool {
         match kind {
             TyKind::Star => matches!(self, Self::Type | Self::Unknown),
-            TyKind::EffectRow | TyKind::EffectRow2 => {
+            TyKind::EffectRow => {
                 matches!(self, Self::EffectRow | Self::Unknown)
             }
             TyKind::Instance => matches!(

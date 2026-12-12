@@ -400,7 +400,7 @@ impl TAstBuilder {
         // Construct the call and introduce its effect exactly once.
         let call = target.into_call(arguments, call_subst, effect_row.clone(), self.engine()).await;
         let expr_id = self.insert_expression(TypedExprKind::Call(call), span, return_type);
-        self.push_effect_introduction(expr_id, &effect_row).await;
+        self.push_effect_introduction(expr_id, &effect_row);
         expr_id
     }
 

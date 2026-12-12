@@ -186,7 +186,7 @@ impl FunctionBuilder {
         let function = self.functions.get_function(self.function_id);
         // The functions built here perform nothing, and create no nested
         // function.
-        let effect = Ty::new_effect_row([], None, &self.engine);
+        let effect = Ty::new_empty_effect_row(&self.engine);
         let nested = NestedRequirements::default();
         let (constraints, _) = LocalizedConstraints::collect(
             &self.functions,

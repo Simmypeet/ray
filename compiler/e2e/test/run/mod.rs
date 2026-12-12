@@ -35,15 +35,31 @@ fn main(resource: &str) {
 async fn run_fixture(file_path: &Path) {
     let source = std::fs::read_to_string(file_path).unwrap();
     let stdin_cases = parse_stdin_cases(&source);
-    let rendered = build_and_execute(file_path, &stdin_cases, false).await;
-    let rendered_effect_row_2 = build_and_execute(file_path, &stdin_cases, true).await;
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let executable_path =
+        temporary_directory.path().join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let arguments = build_arguments(file_path, &executable_path);
+    let mut compiler_stderr = Vec::new();
+    let mut compiler_stdout = Vec::new();
 
-    pretty_assertions::assert_eq!(
-        rendered,
-        rendered_effect_row_2,
-        "the output with `use_effect_row_2` differs for '{}'",
+    let _ = rayc_driver::run(arguments, &mut compiler_stderr, &mut compiler_stdout).await;
+
+    let compiler_stderr = String::from_utf8_lossy(&compiler_stderr);
+    assert!(
+        !compiler_stderr.contains("[error]"),
+        "rayc emitted a compiler error for '{}':\n{compiler_stderr}",
         file_path.display()
     );
+    assert!(
+        executable_path.is_file(),
+        "rayc did not produce executable '{}' for '{}'",
+        executable_path.display(),
+        file_path.display()
+    );
+
+    let outputs =
+        stdin_cases.iter().map(|stdin| execute(&executable_path, stdin)).collect::<Vec<_>>();
+    let rendered = render_outputs(&outputs);
 
     let mut settings = insta::Settings::clone_current();
 
@@ -58,40 +74,6 @@ async fn run_fixture(file_path: &Path) {
     let _guard = settings.bind_to_scope();
 
     assert_snapshot!("snapshot", rendered);
-}
-
-/// Builds the fixture and renders its output for each stdin case.
-async fn build_and_execute(
-    file_path: &Path,
-    stdin_cases: &[String],
-    use_effect_row_2: bool,
-) -> String {
-    let temporary_directory = tempfile::tempdir().unwrap();
-    let executable_path =
-        temporary_directory.path().join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    let arguments = build_arguments(file_path, &executable_path, use_effect_row_2);
-    let mut compiler_stderr = Vec::new();
-    let mut compiler_stdout = Vec::new();
-
-    let _ = rayc_driver::run(arguments, &mut compiler_stderr, &mut compiler_stdout).await;
-
-    let compiler_stderr = String::from_utf8_lossy(&compiler_stderr);
-    assert!(
-        !compiler_stderr.contains("[error]"),
-        "rayc emitted a compiler error for '{}' (use_effect_row_2: \
-         {use_effect_row_2}):\n{compiler_stderr}",
-        file_path.display()
-    );
-    assert!(
-        executable_path.is_file(),
-        "rayc did not produce executable '{}' for '{}'",
-        executable_path.display(),
-        file_path.display()
-    );
-
-    let outputs =
-        stdin_cases.iter().map(|stdin| execute(&executable_path, stdin)).collect::<Vec<_>>();
-    render_outputs(&outputs)
 }
 
 fn parse_stdin_cases(source: &str) -> Vec<String> {
@@ -138,7 +120,7 @@ fn execute(executable_path: &Path, stdin: &str) -> Output {
     child.wait_with_output().expect("failed to wait for the compiled Ray program")
 }
 
-fn build_arguments(file_path: &Path, executable_path: &Path, use_effect_row_2: bool) -> Arguments {
+fn build_arguments(file_path: &Path, executable_path: &Path) -> Arguments {
     let mut arguments = Arguments::parse_from([
         OsString::from("rayc"),
         OsString::from("build"),
@@ -152,7 +134,6 @@ fn build_arguments(file_path: &Path, executable_path: &Path, use_effect_row_2: b
         executable_path.as_os_str().to_owned(),
     ]);
     arguments.enable_ir_verification();
-    arguments.set_effect_row_2(use_effect_row_2);
     // a leaked heap allocation then fails the fixture through its stderr and
     // exit code
     arguments.enable_heap_check();

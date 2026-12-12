@@ -2,151 +2,68 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, a `handle` checks what it forwards, not that the coroutine performs each label
- 2 │ eff Yield[t]:
- 3 │     def yield(value: t) -> ()
+ 1 │ eff Yield[t]:
+ 2 │     def yield(value: t) -> ()
+ 3 │
  4 │
- 5 │
- 6 │ eff Ask:
- 7 │     def ask() -> int32
+ 5 │ eff Ask:
+ 6 │     def ask() -> int32
+ 7 │
  8 │
- 9 │
-10 │ # ERROR: `co.Effect` does not reduce here, so no label is visible in it.
-11 │ def opaqueAssociated(
-12 │     k: core.Continuation[(), c]
-13 │ ) given (
-14 │     co: core.Coroutine[c],
-15 │     core.Drop[c]
-16 │ ) -> () \ co.Effect where (co.Return = ()):
-17 │     handle k():
-18 │         case Yield[int32].yield(value) resume next:
-   │              ^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: cannot handle `Yield[int32]`: it is not visible in `co.Effect`, the effect the coroutine has left to handle
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/opaque_rows/main.ray:18:14
-   ┆    │
-   ┆ 18 │         case Yield[int32].yield(value) resume next:
-   ┆    ╰╴             ━━━━━━━━━━━━━━━━━━ the coroutine is not known to perform this effect
-   ┆
-19 │             pass
+ 9 │ # ERROR: `co.Effect` does not reduce here, so no label is visible in it.
+10 │ def opaqueAssociated(
+11 │     k: core.Continuation[(), c]
+12 │ ) given (
+13 │     co: core.Coroutine[c],
+14 │     core.Drop[c]
+15 │ ) -> () \ co.Effect where (co.Return = ()):
+16 │     handle k():
+17 │         case Yield[int32].yield(value) resume next:
+18 │             pass
+19 │
 20 │
-21 │
-22 │ # ERROR: `Ask` is handled, but `Yield[int32]` may only be in the row variable.
-23 │ def opaqueTail[c, rest: Effect](
-24 │     k: core.Continuation[(), c]
-25 │ ) given (
-26 │     co: core.Coroutine[c],
-27 │     core.Drop[c]
-28 │ ) -> () \ rest where (co.Return = (), co.Effect = Ask + rest):
-29 │     handle k():
-   │     ^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Ask` cannot be introduced into `rest`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/opaque_rows/main.ray:29:5
-   ┆    │
-   ┆ 29 │ ┏     handle k():
-   ┆ 30 │ ┃         case Yield[int32].yield(value) resume next:
-   ┆ 31 │ ┃             pass
-   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
-   ┆
-30 │         case Yield[int32].yield(value) resume next:
-   │              ^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: cannot handle `Yield[int32]`: it is not visible in `Ask + rest`, the effect the coroutine has left to handle
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/opaque_rows/main.ray:30:14
-   ┆    │
-   ┆ 30 │         case Yield[int32].yield(value) resume next:
-   ┆    ╰╴             ━━━━━━━━━━━━━━━━━━ the coroutine is not known to perform this effect
-   ┆
-31 │             pass
-32 │
-33 │
-34 │ # OK: a visible label is handled, and the opaque rest is forwarded as a whole.
-35 │ def visibleHead[c, rest: Effect](
-36 │     k: core.Continuation[(), c]
-37 │ ) given (
-38 │     co: core.Coroutine[c],
-39 │     core.Drop[c]
-40 │ ) -> int32 \ rest where (co.Return = (), co.Effect = Ask + rest):
-41 │     return handle k():
-42 │         case Ask.ask() resume next: 1
-43 │         case return x: 0
-44 │
-45 │
-46 │ # OK: without a clause, an opaque row is forwarded as a whole.
-47 │ def forwardAll(
-48 │     k: core.Continuation[(), c]
-49 │ ) given (
-50 │     co: core.Coroutine[c]
-51 │ ) -> int32 \ co.Effect where (co.Return = ()):
-52 │     return handle k():
-53 │         case return x: 0
-54 │
-55 │
-56 │ def main() -> int32:
-57 │     return 0
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, a `handle` checks what it forwards, not that the coroutine performs each label
- 2 │ eff Yield[t]:
- 3 │     def yield(value: t) -> ()
- 4 │
- 5 │
- 6 │ eff Ask:
- 7 │     def ask() -> int32
- 8 │
- 9 │
-10 │ # ERROR: `co.Effect` does not reduce here, so no label is visible in it.
-11 │ def opaqueAssociated(
-12 │     k: core.Continuation[(), c]
-13 │ ) given (
-14 │     co: core.Coroutine[c],
-15 │     core.Drop[c]
-16 │ ) -> () \ co.Effect where (co.Return = ()):
-17 │     handle k():
-18 │         case Yield[int32].yield(value) resume next:
-19 │             pass
-20 │
-21 │
-22 │ # ERROR: `Ask` is handled, but `Yield[int32]` may only be in the row variable.
-23 │ def opaqueTail[c, rest: Effect](
-24 │     k: core.Continuation[(), c]
-25 │ ) given (
-26 │     co: core.Coroutine[c],
-27 │     core.Drop[c]
-28 │ ) -> () \ rest where (co.Return = (), co.Effect = Ask + rest):
-29 │     handle k():
+21 │ # ERROR: `Ask` is handled, but `Yield[int32]` may only be in the row variable.
+22 │ def opaqueTail[c, rest: Effect](
+23 │     k: core.Continuation[(), c]
+24 │ ) given (
+25 │     co: core.Coroutine[c],
+26 │     core.Drop[c]
+27 │ ) -> () \ rest where (co.Return = (), co.Effect = Ask + rest):
+28 │     handle k():
    │     ^^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Ask + (rest - Yield[int32])` cannot be introduced into `rest`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/opaque_rows/main.ray:29:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/check/opaque_rows/main.ray:28:5
    ┆    │
-   ┆ 29 │ ┏     handle k():
-   ┆ 30 │ ┃         case Yield[int32].yield(value) resume next:
-   ┆ 31 │ ┃             pass
+   ┆ 28 │ ┏     handle k():
+   ┆ 29 │ ┃         case Yield[int32].yield(value) resume next:
+   ┆ 30 │ ┃             pass
    ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
    ┆
-30 │         case Yield[int32].yield(value) resume next:
-31 │             pass
+29 │         case Yield[int32].yield(value) resume next:
+30 │             pass
+31 │
 32 │
-33 │
-34 │ # OK: a visible label is handled, and the opaque rest is forwarded as a whole.
-35 │ def visibleHead[c, rest: Effect](
-36 │     k: core.Continuation[(), c]
-37 │ ) given (
-38 │     co: core.Coroutine[c],
-39 │     core.Drop[c]
-40 │ ) -> int32 \ rest where (co.Return = (), co.Effect = Ask + rest):
-41 │     return handle k():
-42 │         case Ask.ask() resume next: 1
-43 │         case return x: 0
+33 │ # OK: a visible label is handled, and the opaque rest is forwarded as a whole.
+34 │ def visibleHead[c, rest: Effect](
+35 │     k: core.Continuation[(), c]
+36 │ ) given (
+37 │     co: core.Coroutine[c],
+38 │     core.Drop[c]
+39 │ ) -> int32 \ rest where (co.Return = (), co.Effect = Ask + rest):
+40 │     return handle k():
+41 │         case Ask.ask() resume next: 1
+42 │         case return x: 0
+43 │
 44 │
-45 │
-46 │ # OK: without a clause, an opaque row is forwarded as a whole.
-47 │ def forwardAll(
-48 │     k: core.Continuation[(), c]
-49 │ ) given (
-50 │     co: core.Coroutine[c]
-51 │ ) -> int32 \ co.Effect where (co.Return = ()):
-52 │     return handle k():
-53 │         case return x: 0
+45 │ # OK: without a clause, an opaque row is forwarded as a whole.
+46 │ def forwardAll(
+47 │     k: core.Continuation[(), c]
+48 │ ) given (
+49 │     co: core.Coroutine[c]
+50 │ ) -> int32 \ co.Effect where (co.Return = ()):
+51 │     return handle k():
+52 │         case return x: 0
+53 │
 54 │
-55 │
-56 │ def main() -> int32:
-57 │     return 0
+55 │ def main() -> int32:
+56 │     return 0

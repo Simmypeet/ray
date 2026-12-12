@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, :-P
 eff State[s]:
     def get() -> s
 

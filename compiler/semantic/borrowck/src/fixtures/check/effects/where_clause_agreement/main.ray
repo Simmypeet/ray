@@ -1,5 +1,3 @@
-# EFFECT_ROW2: intended, `~` exists only in the new effect system
-
 eff Cell['a, T]:
     def swap(value: &'a T) -> &'a T
 

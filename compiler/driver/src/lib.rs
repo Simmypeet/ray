@@ -209,8 +209,6 @@ impl Session {
                 )
                 .await;
 
-            input_session.set_input(rayc_target::EffectRow2Key, argument.use_effect_row_2()).await;
-
             rayc_source_file_impl::refresh_source_file_executors(&mut input_session).await;
 
             rayc_corelib::initialize(&mut input_session).await;

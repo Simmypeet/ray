@@ -85,22 +85,8 @@ impl VarianceCollector<'_> {
                     );
                 }
 
-                // Each label's arguments follow its effect's variances, and
-                // the tail keeps the row's position.
-                Ty::EffectRow(row) => {
-                    for label in row.labels() {
-                        pending.extend(
-                            label
-                                .arguments_with_ambient_variance(variance, self.engine)
-                                .await
-                                .map(|(arg, position)| (arg.clone(), position)),
-                        );
-                    }
-                    pending.extend(row.tail().map(|tail| (tail.clone(), variance)));
-                }
-
                 // Guards are lifetime-erased, so only generators count.
-                Ty::EffectRow2(row) => {
+                Ty::EffectRow(row) => {
                     for (_, family) in row.families() {
                         pending.extend(
                             family

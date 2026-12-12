@@ -2,91 +2,48 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, :-P
- 2 │ eff Handled:
- 3 │     def first()
- 4 │     def second()
- 5 │
- 6 │ eff BodyResidual:
- 7 │     def perform()
- 8 │
- 9 │ eff FirstHandlerResidual:
-10 │     def perform()
-11 │
-12 │ eff SecondHandlerResidual:
-13 │     def perform()
-14 │
-15 │ # ERROR: what the body performs beyond `Handled`, and what the handlers
-16 │ # perform, stay in the effect of `test`, which allows none.
-17 │ def test() -> ():
-18 │     run:
-   │     ^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `FirstHandlerResidual + SecondHandlerResidual + BodyResidual` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/effects/main.ray:18:5
-   ┆    │
-   ┆ 18 │ ┏     run:
-   ┆ 19 │ ┃         Handled.first()
-   ┆ 20 │ ┃         BodyResidual.perform()
-   ┆ 21 │ ┃     with Handled:
-   ┆    ‡ ┃
-   ┆ 24 │ ┃         def second():
-   ┆ 25 │ ┃             SecondHandlerResidual.perform()
-   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
-   ┆
-19 │         Handled.first()
-20 │         BodyResidual.perform()
-21 │     with Handled:
-22 │         def first():
-23 │             FirstHandlerResidual.perform()
-24 │         def second():
-25 │             SecondHandlerResidual.perform()
-26 │
-27 │     return ()
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, :-P
- 2 │ eff Handled:
- 3 │     def first()
- 4 │     def second()
- 5 │
- 6 │ eff BodyResidual:
- 7 │     def perform()
- 8 │
- 9 │ eff FirstHandlerResidual:
-10 │     def perform()
-11 │
-12 │ eff SecondHandlerResidual:
-13 │     def perform()
-14 │
-15 │ # ERROR: what the body performs beyond `Handled`, and what the handlers
-16 │ # perform, stay in the effect of `test`, which allows none.
-17 │ def test() -> ():
-18 │     run:
+ 1 │ eff Handled:
+ 2 │     def first()
+ 3 │     def second()
+ 4 │
+ 5 │ eff BodyResidual:
+ 6 │     def perform()
+ 7 │
+ 8 │ eff FirstHandlerResidual:
+ 9 │     def perform()
+10 │
+11 │ eff SecondHandlerResidual:
+12 │     def perform()
+13 │
+14 │ # ERROR: what the body performs beyond `Handled`, and what the handlers
+15 │ # perform, stay in the effect of `test`, which allows none.
+16 │ def test() -> ():
+17 │     run:
    │     ^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `FirstHandlerResidual + BodyResidual + SecondHandlerResidual` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/effects/main.ray:18:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/check/effects/main.ray:17:5
    ┆    │
-   ┆ 18 │ ┏     run:
-   ┆ 19 │ ┃         Handled.first()
-   ┆ 20 │ ┃         BodyResidual.perform()
+   ┆ 17 │ ┏     run:
+   ┆ 18 │ ┃         Handled.first()
+   ┆ 19 │ ┃         BodyResidual.perform()
    ┆    │ ┃         ────────────────────── effect `BodyResidual` introduced here
-   ┆ 21 │ ┃     with Handled:
-   ┆ 22 │ ┃         def first():
-   ┆ 23 │ ┃             FirstHandlerResidual.perform()
+   ┆ 20 │ ┃     with Handled:
+   ┆ 21 │ ┃         def first():
+   ┆ 22 │ ┃             FirstHandlerResidual.perform()
    ┆    │ ┃             ────────────────────────────── effect `FirstHandlerResidual` introduced here
-   ┆ 24 │ ┃         def second():
-   ┆ 25 │ ┃             SecondHandlerResidual.perform()
+   ┆ 23 │ ┃         def second():
+   ┆ 24 │ ┃             SecondHandlerResidual.perform()
    ┆    │ ┃             ┬─────────────────────────────╿
    ┆    │ ┗━━━━━━━━━━━━━│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┥
    ┆    │               │                             this expression introduces an incompatible effect
    ┆    ╰╴              effect `SecondHandlerResidual` introduced here
    ┆
-19 │         Handled.first()
-20 │         BodyResidual.perform()
-21 │     with Handled:
-22 │         def first():
-23 │             FirstHandlerResidual.perform()
-24 │         def second():
-25 │             SecondHandlerResidual.perform()
-26 │
-27 │     return ()
+18 │         Handled.first()
+19 │         BodyResidual.perform()
+20 │     with Handled:
+21 │         def first():
+22 │             FirstHandlerResidual.perform()
+23 │         def second():
+24 │             SecondHandlerResidual.perform()
+25 │
+26 │     return ()

@@ -31,8 +31,8 @@ impl ConstraintCollector<'_> {
         // - `typeof(value) <: r`;
         // - the dictionary of the `handle` implements `Coroutine[c]`;
         // - `Coroutine[c].Return <: ty`;
-        // - `Coroutine[c].Effect = {handled labels | forwarded effect}`, with the
-        //   arguments of the labels related invariantly. (legacy EffectRow)
+        // - `Coroutine[c].Effect` flows into the forwarded effect past the handled
+        //   labels;
         // - the forwarded effect is performed in the effect of this function.
         let (resume_ty, coroutine_ty) = self.continuation_arguments(handle);
 
@@ -80,14 +80,8 @@ impl ConstraintCollector<'_> {
         )
         .await;
 
-        if self.use_effect_row_2().await {
-            self.collect_effect_flow(point, &coroutine_effect, &labels, handle.forwarded_effect())
-                .await;
-        } else {
-            let split_effect =
-                Ty::new_effect_row(labels, Some(handle.forwarded_effect().clone()), &engine);
-            self.relate(point, &coroutine_effect, &split_effect, Variance::Invariant).await;
-        }
+        self.collect_effect_flow(point, &coroutine_effect, &labels, handle.forwarded_effect())
+            .await;
 
         // A forwarded operation is performed in the effect of this function.
         self.collect_introduced_effect(point, handle.forwarded_effect()).await;

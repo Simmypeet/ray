@@ -114,7 +114,7 @@ impl Describer<'_> {
             match poly_var.kind() {
                 TyKind::Lifetime => {}
                 TyKind::Instance => instances.push(argument),
-                TyKind::Star | TyKind::EffectRow2 | TyKind::EffectRow => types.push(argument),
+                TyKind::Star | TyKind::EffectRow => types.push(argument),
             }
         }
         if types.is_empty() && instances.is_empty() {

@@ -2,285 +2,109 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
- 2 │
- 3 │ eff Sink['a]:
- 4 │     def put(value: &'a int32)
- 5 │
- 6 │ eff Counter:
- 7 │     def tick() -> int32
- 8 │
- 9 │
-10 │ def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
-   │                                                                                ^^^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:10:80
-   ┆    │
-   ┆ 10 │ def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
-   ┆    ╰╴                                                                               ━━━━━━━━━━━━
-   ┆
-11 │     # OK: the closure performs `e` and `Sink['a]`, which the where clause
-12 │     # states agree.
-13 │     let both = () -> (callback(), Sink.put(value))
-   │                                   ^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:13:35
-   ┆    │
-   ┆ 13 │     let both = () -> (callback(), Sink.put(value))
-   ┆    ╰╴                                  ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-14 │
-15 │
-16 │ def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-   │                                                             ^^^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:16:61
-   ┆    │
-   ┆ 16 │ def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-   ┆    ╰╴                                                            ━━━━━━━━━━━━
-   ┆
-17 │     let value = 1
-18 │     # ERROR: `e` only agrees with `Sink['a]`, so the closure puts a
-19 │     # `&'a int32`, which `value` doesn't live for.
-20 │     let both = () -> (callback(), Sink.put(value.&))
-   │                                   ^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:20:35
-   ┆    │
-   ┆ 20 │     let both = () -> (callback(), Sink.put(value.&))
-   ┆    ╰╴                                  ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-21 │
-22 │
-23 │ def closureUnstated['a, e: Effect](callback: def() \ e, value: &'a int32):
-24 │     # ERROR: nothing states that `e` agrees with `Sink`.
-25 │     let both = () -> (callback(), Sink.put(value))
-   │                                   ^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:25:35
-   ┆    │
-   ┆ 25 │     let both = () -> (callback(), Sink.put(value))
-   ┆    ╰╴                                  ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-26 │
-27 │
-28 │ def closurePlain[e: Effect](callback: def() \ e):
-29 │     # OK: `Counter` has no lifetimes, so it agrees with any row.
-30 │     let both = () -> (callback(), Counter.tick())
-   │                                   ^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Counter` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:30:35
-   ┆    │
-   ┆ 30 │     let both = () -> (callback(), Counter.tick())
-   ┆    ╰╴                                  ━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-31 │
-32 │
-33 │ def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-   │                                                            ^^^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:33:60
-   ┆    │
-   ┆ 33 │ def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-   ┆    ╰╴                                                           ━━━━━━━━━━━━
-   ┆
-34 │     let value = 1
-35 │     # ERROR: the inner closure requires its `Sink` to be `Sink['a]`, which
-36 │     # the outer closure passes on to this function.
-37 │     let outer = () -> () -> (callback(), Sink.put(value.&))
-   │                                          ^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:37:42
-   ┆    │
-   ┆ 37 │     let outer = () -> () -> (callback(), Sink.put(value.&))
-   ┆    ╰╴                                         ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-38 │
-39 │
-40 │ def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
-   │                                                                                       ^^^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:40:87
-   ┆    │
-   ┆ 40 │ def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
-   ┆    ╰╴                                                                                      ━━━━━━━━━━━━
-   ┆
-41 │     # OK: the body performs `e` and `Sink['a]`, which the where clause states
-42 │     # agree.
-43 │     run:
-   │     ^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Sink['a] + e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:43:5
-   ┆    │
-   ┆ 43 │ ┏     run:
-   ┆ 44 │ ┃         callback()
-   ┆ 45 │ ┃         Sink.put(value)
-   ┆ 46 │ ┃     with Sink['a]:
-   ┆ 47 │ ┃         def put(value):
-   ┆ 48 │ ┃             pass
-   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
-   ┆
-44 │         callback()
-45 │         Sink.put(value)
-   │         ^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:45:9
-   ┆    │
-   ┆ 45 │         Sink.put(value)
-   ┆    ╰╴        ━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-46 │     with Sink['a]:
-47 │         def put(value):
-48 │             pass
-49 │
-50 │
-51 │ def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
-   │                                                                    ^^^^^^^^^^^^
-   ┆ [error][resolution::requires_new_effect_system]: `-` and `~` on effect rows requires the new effect system
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:51:68
-   ┆    │
-   ┆ 51 │ def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
-   ┆    ╰╴                                                                   ━━━━━━━━━━━━
-   ┆
-52 │     let value = 1
-53 │     # ERROR: `e` only agrees with `Sink['a]`, so the body puts a `&'a int32`,
-54 │     # which `value` doesn't live for.
-55 │     run:
-   │     ^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: incompatible effect rows `e` and `Sink['_] + e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:55:5
-   ┆    │
-   ┆ 55 │ ┏     run:
-   ┆ 56 │ ┃         callback()
-   ┆ 57 │ ┃         Sink.put(value.&)
-   ┆ 58 │ ┃     with Sink:
-   ┆ 59 │ ┃         def put(value):
-   ┆ 60 │ ┃             pass
-   ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ these effect rows cannot be composed
-   ┆
-56 │         callback()
-57 │         Sink.put(value.&)
-   │         ^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Sink['_]` cannot be introduced into `e`
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:57:9
-   ┆    │
-   ┆ 57 │         Sink.put(value.&)
-   ┆    ╰╴        ━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-58 │     with Sink:
-59 │         def put(value):
-60 │             pass
-61 │
-62 │
-63 │ def main():
-64 │     pass
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, `~` exists only in the new effect system
- 2 │
- 3 │ eff Sink['a]:
- 4 │     def put(value: &'a int32)
- 5 │
- 6 │ eff Counter:
- 7 │     def tick() -> int32
- 8 │
- 9 │
-10 │ def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
-11 │     # OK: the closure performs `e` and `Sink['a]`, which the where clause
-12 │     # states agree.
-13 │     let both = () -> (callback(), Sink.put(value))
-14 │
-15 │
-16 │ def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-17 │     let value = 1
-18 │     # ERROR: `e` only agrees with `Sink['a]`, so the closure puts a
-19 │     # `&'a int32`, which `value` doesn't live for.
-20 │     let both = () -> (callback(), Sink.put(value.&))
+ 1 │ eff Sink['a]:
+ 2 │     def put(value: &'a int32)
+ 3 │
+ 4 │ eff Counter:
+ 5 │     def tick() -> int32
+ 6 │
+ 7 │
+ 8 │ def closureStated['a, e: Effect](callback: def() \ e, value: &'a int32) where (e ~ Sink['a]):
+ 9 │     # OK: the closure performs `e` and `Sink['a]`, which the where clause
+10 │     # states agree.
+11 │     let both = () -> (callback(), Sink.put(value))
+12 │
+13 │
+14 │ def closureLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+15 │     let value = 1
+16 │     # ERROR: `e` only agrees with `Sink['a]`, so the closure puts a
+17 │     # `&'a int32`, which `value` doesn't live for.
+18 │     let both = () -> (callback(), Sink.put(value.&))
    │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:20:15
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:18:15
    ┆    │
-   ┆ 17 │     let value = 1
+   ┆ 15 │     let value = 1
    ┆    │         ───── this variable goes out of scope while it is still borrowed
    ┆    ‡
-   ┆ 20 │     let both = () -> (callback(), Sink.put(value.&))
+   ┆ 18 │     let both = () -> (callback(), Sink.put(value.&))
    ┆    ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ borrowed value does not live long enough, by a capture
    ┆
-21 │
-22 │
-23 │ def closureUnstated['a, e: Effect](callback: def() \ e, value: &'a int32):
-24 │     # ERROR: nothing states that `e` agrees with `Sink`.
-25 │     let both = () -> (callback(), Sink.put(value))
+19 │
+20 │
+21 │ def closureUnstated['a, e: Effect](callback: def() \ e, value: &'a int32):
+22 │     # ERROR: nothing states that `e` agrees with `Sink`.
+23 │     let both = () -> (callback(), Sink.put(value))
    │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][borrowck::effects_may_not_agree]: the effects `Sink['_]` and `e` may not agree
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:25:15
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:23:15
    ┆    │
-   ┆ 25 │     let both = () -> (callback(), Sink.put(value))
+   ┆ 23 │     let both = () -> (callback(), Sink.put(value))
    ┆    │               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ this may perform both `Sink['_]` and `e`
    ┆    │
    ┆    ╰ help: consider adding `Sink['_] ~ e` to the where clause
    ┆
-26 │
-27 │
-28 │ def closurePlain[e: Effect](callback: def() \ e):
-29 │     # OK: `Counter` has no lifetimes, so it agrees with any row.
-30 │     let both = () -> (callback(), Counter.tick())
-31 │
-32 │
-33 │ def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
-34 │     let value = 1
-35 │     # ERROR: the inner closure requires its `Sink` to be `Sink['a]`, which
-36 │     # the outer closure passes on to this function.
-37 │     let outer = () -> () -> (callback(), Sink.put(value.&))
+24 │
+25 │
+26 │ def closurePlain[e: Effect](callback: def() \ e):
+27 │     # OK: `Counter` has no lifetimes, so it agrees with any row.
+28 │     let both = () -> (callback(), Counter.tick())
+29 │
+30 │
+31 │ def nestedLocal['a, e: Effect](callback: def() \ e) where (e ~ Sink['a]):
+32 │     let value = 1
+33 │     # ERROR: the inner closure requires its `Sink` to be `Sink['a]`, which
+34 │     # the outer closure passes on to this function.
+35 │     let outer = () -> () -> (callback(), Sink.put(value.&))
    │                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:37:16
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:35:16
    ┆    │
-   ┆ 34 │     let value = 1
+   ┆ 32 │     let value = 1
    ┆    │         ───── this variable goes out of scope while it is still borrowed
    ┆    ‡
-   ┆ 37 │     let outer = () -> () -> (callback(), Sink.put(value.&))
+   ┆ 35 │     let outer = () -> () -> (callback(), Sink.put(value.&))
    ┆    ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ borrowed value does not live long enough, by a capture
    ┆
-38 │
-39 │
-40 │ def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
-41 │     # OK: the body performs `e` and `Sink['a]`, which the where clause states
-42 │     # agree.
-43 │     run:
-44 │         callback()
-45 │         Sink.put(value)
-46 │     with Sink['a]:
-47 │         def put(value):
-48 │             pass
-49 │
-50 │
-51 │ def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
-52 │     let value = 1
-53 │     # ERROR: `e` only agrees with `Sink['a]`, so the body puts a `&'a int32`,
-54 │     # which `value` doesn't live for.
-55 │     run:
+36 │
+37 │
+38 │ def bodyStated['a, e: Effect](callback: def() \ e, value: &'a int32) -> () \ e where (e ~ Sink['a]):
+39 │     # OK: the body performs `e` and `Sink['a]`, which the where clause states
+40 │     # agree.
+41 │     run:
+42 │         callback()
+43 │         Sink.put(value)
+44 │     with Sink['a]:
+45 │         def put(value):
+46 │             pass
+47 │
+48 │
+49 │ def bodyLocal['a, e: Effect](callback: def() \ e) -> () \ e where (e ~ Sink['a]):
+50 │     let value = 1
+51 │     # ERROR: `e` only agrees with `Sink['a]`, so the body puts a `&'a int32`,
+52 │     # which `value` doesn't live for.
+53 │     run:
    │     ^^^^
    ┆ [error][borrowck::does_not_live_long_enough]: borrowed value does not live long enough
-   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:55:5
+   ┆    ╭▸ compiler/semantic/borrowck/src/fixtures/check/effects/ambient_row_agreement/main.ray:53:5
    ┆    │
-   ┆ 52 │       let value = 1
+   ┆ 50 │       let value = 1
    ┆    │           ───── this variable goes out of scope while it is still borrowed
    ┆    ‡
-   ┆ 55 │ ┏     run:
-   ┆ 56 │ ┃         callback()
-   ┆ 57 │ ┃         Sink.put(value.&)
-   ┆ 58 │ ┃     with Sink:
-   ┆ 59 │ ┃         def put(value):
-   ┆ 60 │ ┃             pass
+   ┆ 53 │ ┏     run:
+   ┆ 54 │ ┃         callback()
+   ┆ 55 │ ┃         Sink.put(value.&)
+   ┆ 56 │ ┃     with Sink:
+   ┆ 57 │ ┃         def put(value):
+   ┆ 58 │ ┃             pass
    ┆    ╰╴┗━━━━━━━━━━━━━━━━┛ borrowed value does not live long enough, by a capture
    ┆
-56 │         callback()
-57 │         Sink.put(value.&)
-58 │     with Sink:
-59 │         def put(value):
-60 │             pass
-61 │
-62 │
-63 │ def main():
-64 │     pass
+54 │         callback()
+55 │         Sink.put(value.&)
+56 │     with Sink:
+57 │         def put(value):
+58 │             pass
+59 │
+60 │
+61 │ def main():
+62 │     pass

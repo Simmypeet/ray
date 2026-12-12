@@ -1,14 +1,13 @@
 use qbice::storage::intern::Interned;
 use rayc_ir::cfg::Point;
 use rayc_qbice::TrackedEngine;
-use rayc_target::uses_effect_row_2;
 use rayc_type::{
     fold::{TyFoldable, TyFolder},
     refined::LifetimeErasable,
     ty::{
         Ty,
         effect_row::{
-            Comparison, Coverage, EffectLabel, EffectRow2, EntryView, ErasedLabel, Generator, Guard,
+            Comparison, Coverage, EffectLabel, EffectRow, EntryView, ErasedLabel, Generator, Guard,
         },
         lifetime::Lifetime,
     },
@@ -54,7 +53,7 @@ impl<'a> Flow<'a> {
     /// The steps of every entry of the performed row.
     async fn replay(&self, engine: &TrackedEngine) -> Vec<FlowStep> {
         let mut steps = Vec::new();
-        for entry in EffectRow2::view_of(self.lesser) {
+        for entry in EffectRow::view_of(self.lesser) {
             self.replay_entry(entry, &mut steps, engine).await;
         }
 
@@ -109,8 +108,8 @@ impl<'a> Flow<'a> {
         handler: &Generator,
         engine: &TrackedEngine,
     ) -> AgreementPredicate {
-        let entry = EffectRow2::new_effect_row([entry.clone().into_term()], engine).await;
-        let handler = EffectRow2::new_effect_row(
+        let entry = EffectRow::new_effect_row([entry.clone().into_term()], engine).await;
+        let handler = EffectRow::new_effect_row(
             [(handler.clone().into_label_or_type(), Guard::new())],
             engine,
         )
@@ -121,11 +120,6 @@ impl<'a> Flow<'a> {
 }
 
 impl ConstraintCollector<'_> {
-    // TODO(EffectRow2): temporary knob, will be removed
-    pub(super) async fn use_effect_row_2(&self) -> bool {
-        self.solver.engine().uses_effect_row_2().await
-    }
-
     pub(super) async fn collect_effect_flow(
         &mut self,
         point: Point,

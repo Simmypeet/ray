@@ -1,4 +1,4 @@
-# EFFECT_ROW2: intended, a clause's label doesn't take its arguments from the coroutine yet
+# TODO: a clause's label doesn't take its arguments from the coroutine yet
 eff Yield[t]:
     def yield(value: t) -> ()
 

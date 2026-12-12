@@ -15,10 +15,6 @@ impl ConstraintCollector<'_> {
         function_id: IRFunctionID,
         instantiation: &Subst,
     ) {
-        if !self.use_effect_row_2().await {
-            return;
-        }
-
         let engine = self.solver.engine().clone();
         let span = self.ir.get_function(function_id).span();
         let effect = self.ir.effect_of(function_id, &engine).await;

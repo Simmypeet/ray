@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, a `handle` checks what it forwards, not that the coroutine performs each label
 eff Yield[t]:
     def yield(value: t) -> ()
 

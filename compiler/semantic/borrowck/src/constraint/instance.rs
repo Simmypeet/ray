@@ -228,7 +228,7 @@ impl ConstraintCollector<'_> {
             Ty::PolyVar(_) | Ty::SelfInstance(_) => {}
 
             // Not dictionaries.
-            Ty::EffectRow2(_) | Ty::Inference(_) | Ty::EffectRow(_) | Ty::Lifetime(_) => {}
+            Ty::EffectRow(_) | Ty::Inference(_) | Ty::Lifetime(_) => {}
         }
     }
 

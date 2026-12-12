@@ -22,7 +22,7 @@ mod resolution_inference;
 mod solve;
 
 // re-exports
-pub use provenance::{EffectUnificationSource, SubtypeSource};
+pub use provenance::{EffectFlowSource, SubtypeSource};
 pub use resolution_inference::ResolutionInference;
 pub use solve::ConstraintError;
 
@@ -31,10 +31,6 @@ pub struct ConstraintSolver {
     provenance: Provenance,
     constraint_set: ConstraintSet,
     infer_ctx: InferContext,
-
-    /// Whether the constraints reached the fixed point that defaulting effect
-    /// rows starts from, after which no closed row is opened to be bound.
-    effect_rows_settled: bool,
     flow_solver: FlowSolver,
     implicit_instances: ImplicitInstances,
 }
@@ -63,7 +59,6 @@ impl ConstraintSolver {
         Self {
             provenance: Provenance::new(),
             constraint_set: ConstraintSet::new(),
-            effect_rows_settled: false,
             flow_solver: FlowSolver::default(),
             implicit_instances: ImplicitInstances::default(),
             infer_ctx: InferContext::new(engine, site).await,

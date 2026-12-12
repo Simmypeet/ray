@@ -13,7 +13,7 @@ use rayc_type::{
 };
 
 use crate::{
-    diagnostic::{EffectUnificationSite, IncompatibleEffectRows, ResidualSubtype},
+    diagnostic::{EffectFlowSite, IncompatibleEffectRows, ResidualSubtype},
     tast_builder::{TAstBuilder, constraint_solver::ConstraintSolver},
 };
 
@@ -63,19 +63,17 @@ pub struct SubtypeConstraintOrigin {
     span: RelativeSpan,
 }
 
-// REVIEW: Let's rename into something else. Like Effect flow?
-// In the legacy effect row, it is indeed unification but in the new effect row
-// it becomes the question of "flow".
+/// Requires the row `lesser` to flow into `greater`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]
-pub struct EffectUnificationOrigin {
+pub struct EffectFlowOrigin {
     lesser: Interned<Ty>,
     greater: Interned<Ty>,
-    source: EffectUnificationSource,
+    source: EffectFlowSource,
     span: RelativeSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub enum EffectUnificationSource {
+pub enum EffectFlowSource {
     EffectSharing,
     EffectIntroduction {
         original_effect: Interned<Ty>,
@@ -94,7 +92,7 @@ pub enum RootCauseOrigin {
     PredicateObligation(PredicateObligation),
     InstanceResolve { trait_ref: rayc_type::trait_ref::TraitRef, span: RelativeSpan },
     Subtype(SubtypeConstraintOrigin),
-    EffectUnification(EffectUnificationOrigin),
+    EffectFlow(EffectFlowOrigin),
     AgreementCheck(AgreementCheck),
 }
 
@@ -149,8 +147,8 @@ impl TyFoldable for RootCauseOrigin {
                 .await
                 .map(|trait_ref| Self::InstanceResolve { trait_ref, span: *span }),
             Self::Subtype(origin) => origin.fold_with(folder, engine).await.map(Self::Subtype),
-            Self::EffectUnification(origin) => {
-                origin.fold_with(folder, engine).await.map(Self::EffectUnification)
+            Self::EffectFlow(origin) => {
+                origin.fold_with(folder, engine).await.map(Self::EffectFlow)
             }
             Self::AgreementCheck(check) => {
                 check.fold_with(folder, engine).await.map(Self::AgreementCheck)
@@ -169,7 +167,7 @@ impl TyFoldable for SubtypeConstraintOrigin {
     }
 }
 
-impl TyFoldable for EffectUnificationOrigin {
+impl TyFoldable for EffectFlowOrigin {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
         let rows = fold_pair(&self.lesser, &self.greater, folder, engine).await;
         let source = self.source.fold_with(folder, engine).await;
@@ -187,7 +185,7 @@ impl TyFoldable for EffectUnificationOrigin {
     }
 }
 
-impl TyFoldable for EffectUnificationSource {
+impl TyFoldable for EffectFlowSource {
     async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
         match self {
             Self::EffectSharing => None,
@@ -213,10 +211,10 @@ impl SubtypeConstraintOrigin {
     }
 }
 
-impl EffectUnificationOrigin {
+impl EffectFlowOrigin {
     pub(super) fn into_incompatible_effect_rows(
         self,
-        related_sites: Vec<EffectUnificationSite>,
+        related_sites: Vec<EffectFlowSite>,
     ) -> IncompatibleEffectRows {
         IncompatibleEffectRows::builder()
             .primary_span(self.span)
@@ -230,20 +228,9 @@ impl EffectUnificationOrigin {
     /// The row this origin brings in at its own site, if any.
     const fn introduced_row(&self) -> Option<&Interned<Ty>> {
         match &self.source {
-            EffectUnificationSource::EffectIntroduction { original_effect } => {
-                Some(original_effect)
-            }
-            EffectUnificationSource::HandledEffect { handled } => Some(handled),
-            EffectUnificationSource::EffectSharing => None,
-        }
-    }
-}
-
-impl EffectUnificationSource {
-    pub(super) const fn relates_part_of_effect(&self) -> bool {
-        match self {
-            Self::EffectSharing | Self::EffectIntroduction { .. } => true,
-            Self::HandledEffect { .. } => false,
+            EffectFlowSource::EffectIntroduction { original_effect } => Some(original_effect),
+            EffectFlowSource::HandledEffect { handled } => Some(handled),
+            EffectFlowSource::EffectSharing => None,
         }
     }
 }
@@ -281,7 +268,7 @@ impl Provenance {
             RootCauseOrigin::PredicateObligation(predicate) => predicate.span(),
             RootCauseOrigin::InstanceResolve { span, .. } => *span,
             RootCauseOrigin::Subtype(origin) => origin.span,
-            RootCauseOrigin::EffectUnification(origin) => origin.span,
+            RootCauseOrigin::EffectFlow(origin) => origin.span,
             RootCauseOrigin::AgreementCheck(check) => check.span(),
         }
     }
@@ -335,13 +322,12 @@ impl ConstraintSolver {
         &self,
         primary_root_id: CauseID,
         carried_by: impl IntoIterator<Item = CauseID>,
-    ) -> Vec<EffectUnificationSite> {
+    ) -> Vec<EffectFlowSite> {
         let primary_span = self.root_span(primary_root_id);
         let mut sites = Vec::new();
 
         for cause_id in carried_by {
-            let RootCauseOrigin::EffectUnification(origin) =
-                self.provenance.primary_root_origin(cause_id)
+            let RootCauseOrigin::EffectFlow(origin) = self.provenance.primary_root_origin(cause_id)
             else {
                 continue;
             };
@@ -361,11 +347,7 @@ impl ConstraintSolver {
         sites
             .into_iter()
             .map(|(span, source, effect_row)| {
-                EffectUnificationSite::builder()
-                    .effect_row(effect_row)
-                    .source(source)
-                    .span(span)
-                    .build()
+                EffectFlowSite::builder().effect_row(effect_row).source(source).span(span).build()
             })
             .collect()
     }

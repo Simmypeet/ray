@@ -92,22 +92,8 @@ impl ConstraintCollector<'_> {
         point: Point,
         introduced: &Interned<Ty>,
     ) {
-        if self.use_effect_row_2().await {
-            let ambient = self.effect;
-            self.collect_effect_flow(point, introduced, &[], ambient).await;
-        } else {
-            // The labels only differ in lifetimes, so this only fails on an
-            // error that was reported already.
-            let Some(outlives) =
-                self.solver.relate_introduced_effect_without_unify(introduced, self.effect).await
-            else {
-                return;
-            };
-
-            for constraint in outlives.iter() {
-                self.constraints.add(point, constraint);
-            }
-        }
+        let ambient = self.effect;
+        self.collect_effect_flow(point, introduced, &[], ambient).await;
     }
 
     async fn collect_arguments(

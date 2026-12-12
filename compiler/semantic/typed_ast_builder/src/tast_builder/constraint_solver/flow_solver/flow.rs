@@ -6,7 +6,7 @@ use rayc_type::{
     ty::{
         Ty, TyKind,
         effect_row::{
-            Comparison, Coverage, EffectLabel, EffectRow2, EntryView, ErasedLabel, Generator,
+            Comparison, Coverage, EffectLabel, EffectRow, EntryView, ErasedLabel, Generator,
         },
         inference::Inference,
     },
@@ -205,7 +205,7 @@ impl Flow {
             return outcome;
         }
 
-        let entries = EffectRow2::view_of(self.lesser.present())
+        let entries = EffectRow::view_of(self.lesser.present())
             .filter(|entry| !self.settled.contains(entry))
             .map(EntryView::into_owned_entry_view)
             .collect::<Vec<_>>();

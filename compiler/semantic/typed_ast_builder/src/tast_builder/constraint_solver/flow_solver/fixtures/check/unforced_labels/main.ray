@@ -1,4 +1,4 @@
-# EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
+# TODO: implement some sort of forcing
 eff Yield[t]:
     def yield(value: t) -> ()
 

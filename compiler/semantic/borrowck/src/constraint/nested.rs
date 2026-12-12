@@ -122,9 +122,7 @@ impl ConstraintCollector<'_> {
             }
         }
 
-        if self.use_effect_row_2().await {
-            self.collect_run_with_flows(point, run_with).await;
-        }
+        self.collect_run_with_flows(point, run_with).await;
 
         let interface = self.run_with_interface(run_with, ty).await;
         let instantiation = self.instantiate(point, interface).await;
@@ -155,11 +153,7 @@ impl ConstraintCollector<'_> {
         );
         interface.pair(body_context.return_ty(), ty);
 
-        if self.use_effect_row_2().await {
-            interface.pair(body_context.effect(), run_with.body_effect());
-        } else {
-            interface.pair(body_context.effect(), &run_with.body_effect_row(engine).await);
-        }
+        interface.pair(body_context.effect(), run_with.body_effect());
 
         // Each handler has the signature of its operation, instantiated by the
         // `run ... with`, and runs in the residual effect.
@@ -184,11 +178,7 @@ impl ConstraintCollector<'_> {
                 .await;
             interface.pair(context.return_ty(), &return_ty);
 
-            if self.use_effect_row_2().await {
-                interface.pair(context.effect(), handler.effect());
-            } else {
-                interface.pair(context.effect(), run_with.residual_effect());
-            }
+            interface.pair(context.effect(), handler.effect());
         }
 
         // The handlers share one capture layout, and so its external

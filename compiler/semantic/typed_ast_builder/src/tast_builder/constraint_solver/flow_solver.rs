@@ -7,7 +7,7 @@ use rayc_type::{
     subst::Subst,
     ty::{
         Ty, TyKind,
-        effect_row::{EffectLabel, EffectRow2, Guard, LabelOrType},
+        effect_row::{EffectLabel, EffectRow, Guard, LabelOrType},
         inference::Inference,
     },
 };
@@ -23,7 +23,7 @@ mod flow_store;
 mod low_store;
 mod row;
 
-/// A term of a row, as [`EffectRow2::extend`] takes it.
+/// A term of a row, as [`EffectRow::extend`] takes it.
 type Term = (LabelOrType, Guard);
 
 /// `lesser` is performed under `handlers`, innermost first, where `greater`
@@ -45,27 +45,20 @@ impl FlowConstraint {
         Self { lesser, handlers, greater }
     }
 
-    /// The flow each way of `relate`, if it relates `EffectRow2` rows that
-    /// still hold a non-lifetime inference variable: rows inside types have
-    /// the same entries both ways.
     pub async fn of_row_equation(relate: &TyRelate, engine: &TrackedEngine) -> Option<[Self; 2]> {
         let (lesser, greater) = (relate.lesser(), relate.greater());
         let is_row = |ty: &Ty| match ty {
-            Ty::EffectRow2(_) => true,
-            Ty::Inference(inference) => inference.kind() == TyKind::EffectRow2,
-            Ty::Application(_)
-            | Ty::PolyVar(_)
-            | Ty::SelfInstance(_)
-            | Ty::EffectRow(_)
-            | Ty::Lifetime(_) => false,
+            Ty::EffectRow(_) => true,
+            Ty::Inference(inference) => inference.kind() == TyKind::EffectRow,
+            Ty::Application(_) | Ty::PolyVar(_) | Ty::SelfInstance(_) | Ty::Lifetime(_) => false,
         };
 
         let is_equation = lesser != greater
             && (is_row(lesser) || is_row(greater))
             && (lesser.contains_non_lifetime_inference()
                 || greater.contains_non_lifetime_inference())
-            && lesser.kind_of(engine).await == TyKind::EffectRow2
-            && greater.kind_of(engine).await == TyKind::EffectRow2;
+            && lesser.kind_of(engine).await == TyKind::EffectRow
+            && greater.kind_of(engine).await == TyKind::EffectRow;
 
         is_equation.then(|| {
             [
@@ -125,7 +118,7 @@ impl FlowSolver {
 
     /// Records row variables to close once nothing can add to them.
     pub fn record_rows(&mut self, rows: impl IntoIterator<Item = Inference>) {
-        self.rows.extend(rows.into_iter().filter(|row| row.kind() == TyKind::EffectRow2));
+        self.rows.extend(rows.into_iter().filter(|row| row.kind() == TyKind::EffectRow));
     }
 
     async fn schedule_added_flows(&mut self, infer_ctx: &InferContext) {
@@ -219,7 +212,7 @@ impl FlowSolver {
 
             let low = match self.low_store.low(row) {
                 Some(low) => low.clone(),
-                None => EffectRow2::new_effect_row([], engine).await,
+                None => EffectRow::new_effect_row([], engine).await,
             };
             subst.insert(row, low);
         }

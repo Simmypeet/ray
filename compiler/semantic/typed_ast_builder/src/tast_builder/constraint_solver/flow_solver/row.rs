@@ -3,7 +3,7 @@ use rayc_hash::FxHashMap;
 use rayc_qbice::TrackedEngine;
 use rayc_type::ty::{
     Ty,
-    effect_row::{EffectRow2, EntryView, Guard},
+    effect_row::{EffectRow, EntryView, Guard},
     inference::Inference,
 };
 
@@ -34,7 +34,7 @@ impl FlowRow {
         let mut flexible = FxHashMap::<_, Vec<_>>::default();
         let mut terms = Vec::new();
 
-        for entry in EffectRow2::view_of(&current) {
+        for entry in EffectRow::view_of(&current) {
             let Some(var) = entry.generator().as_inference_variable() else {
                 terms.push(entry.into_term());
                 continue;
@@ -42,12 +42,12 @@ impl FlowRow {
 
             let guard = entry.into_guard();
             if let Some(low) = lows.low(var) {
-                terms.extend(EffectRow2::view_of(low).map(|low_entry| minus(low_entry, &guard)));
+                terms.extend(EffectRow::view_of(low).map(|low_entry| minus(low_entry, &guard)));
             }
             flexible.entry(var).or_default().push(guard);
         }
 
-        let present = EffectRow2::new_effect_row(terms, infer_ctx.engine()).await;
+        let present = EffectRow::new_effect_row(terms, infer_ctx.engine()).await;
         Self { current, present, pending: Vec::new(), flexible }
     }
 
@@ -76,7 +76,7 @@ impl FlowRow {
         }
 
         let pending = std::mem::take(&mut self.pending);
-        self.present = EffectRow2::extend(&self.present, pending, engine).await;
+        self.present = EffectRow::extend(&self.present, pending, engine).await;
     }
 
     /// The row variables of `current`.
@@ -91,7 +91,7 @@ impl FlowRow {
     /// Whether a part of `current` other than its row variables may still
     /// change under inference.
     pub(super) fn is_undecided(&self) -> bool {
-        EffectRow2::view_of(&self.current).any(|entry| {
+        EffectRow::view_of(&self.current).any(|entry| {
             if entry.generator().as_inference_variable().is_some() {
                 entry.exclusions().into_iter().any(|label| label.contains_non_lifetime_inference())
             } else {

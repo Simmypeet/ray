@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use std::{any::Any, fmt::Write as _, ops::Range, path::Path};
+use std::{ops::Range, path::Path};
 
 use insta::assert_snapshot;
 use rayc_driver::{
@@ -9,85 +9,6 @@ use rayc_driver::{
 };
 use rayc_target::{Arguments, Input};
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
-
-/// The directive marking a fixture whose flag-on output is the future
-/// expected output.
-const INTENDED: &str = "# EFFECT_ROW2: intended";
-
-/// How a fixture's output with `use_effect_row_2` compares to its output
-/// without.
-enum EffectRow2 {
-    Same,
-    Differs(String),
-    Intended(String),
-    Panics(String),
-}
-
-impl EffectRow2 {
-    /// Checks the fixture with the flag on and compares it to `legacy`.
-    fn of(file_path: &Path, source: &str, legacy: &str) -> Self {
-        let intended = Self::is_intended(source);
-        let result = std::panic::catch_unwind(|| check_blocking(file_path, true));
-
-        match result {
-            Ok(diagnostics) => {
-                let rendered = render(source, &diagnostics);
-                match (rendered == legacy, intended) {
-                    (true, true) => {
-                        panic!(
-                            "the output with `use_effect_row_2` is the same; remove `{INTENDED}`"
-                        )
-                    }
-                    (true, false) => Self::Same,
-                    (false, true) => Self::Intended(rendered),
-                    (false, false) => Self::Differs(rendered),
-                }
-            }
-            Err(payload) => {
-                assert!(!intended, "a panic is never intended; remove `{INTENDED}`");
-                Self::Panics(Self::panic_message(payload.as_ref()))
-            }
-        }
-    }
-
-    fn is_intended(source: &str) -> bool {
-        let mut directives = source
-            .lines()
-            .map(str::trim_start)
-            .filter(|line| line.starts_with("# EFFECT_ROW2:"))
-            .peekable();
-
-        let intended = directives.peek().is_some();
-        for directive in directives {
-            assert!(directive.starts_with(INTENDED), "unknown directive `{directive}`");
-        }
-
-        intended
-    }
-
-    /// The first line of the message, since the rest can name source paths.
-    fn panic_message(payload: &(dyn Any + Send)) -> String {
-        let message = payload
-            .downcast_ref::<&str>()
-            .copied()
-            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-            .unwrap_or("<non-string panic payload>");
-
-        format!("{}\n", message.lines().next().unwrap_or_default())
-    }
-
-    /// Appends the flag-on output under a greppable marker.
-    fn append_to(&self, snapshot: &mut String) {
-        let (marker, output) = match self {
-            Self::Same => return,
-            Self::Differs(output) => ("EFFECT_ROW2_DIFFER", output),
-            Self::Intended(output) => ("EFFECT_ROW2_INTENDED", output),
-            Self::Panics(message) => ("EFFECT_ROW2_PANIC", message),
-        };
-
-        write!(snapshot, "\n══════ {marker} ══════\n{output}").unwrap();
-    }
-}
 
 #[test_generator::test_resources("compiler/**/fixtures/check/**/main.ray")]
 fn colocated(resource: &str) {
@@ -187,8 +108,8 @@ impl<'a> Colocated<'a> {
     }
 }
 
-/// Checks the fixture on a runtime of its own, so a panic leaves none behind.
-fn check_blocking(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
+/// Checks the fixture on a runtime of its own.
+fn check_blocking(file_path: &Path) -> Vec<Diagnostic> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(
@@ -207,7 +128,7 @@ fn check_blocking(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
         )
         .build()
         .expect("Failed to create Tokio runtime")
-        .block_on(check(file_path, use_effect_row_2))
+        .block_on(check(file_path))
 }
 
 /// The rewrites applied to a rendered fixture before it's compared.
@@ -228,13 +149,9 @@ struct Diagnostic {
 
 /// Checks the fixture and renders every diagnostic of the `check` query, its
 /// notes included.
-async fn check(file_path: &Path, use_effect_row_2: bool) -> Vec<Diagnostic> {
-    let input = Input::builder()
-        .path(file_path.to_path_buf())
-        .target_seed(0)
-        .verify_ir(true)
-        .use_effect_row_2(use_effect_row_2)
-        .build();
+async fn check(file_path: &Path) -> Vec<Diagnostic> {
+    let input =
+        Input::builder().path(file_path.to_path_buf()).target_seed(0).verify_ir(true).build();
     let arguments = Arguments::new_check(input);
 
     let mut err_writer = Vec::new();
@@ -372,8 +289,7 @@ fn render(source: &str, diagnostics: &[Diagnostic]) -> String {
 
 fn test(file_path: &Path) {
     let source = std::fs::read_to_string(file_path).unwrap();
-    let mut snapshot = render(&source, &check_blocking(file_path, false));
-    EffectRow2::of(file_path, &source, &snapshot).append_to(&mut snapshot);
+    let snapshot = render(&source, &check_blocking(file_path));
 
     let mut settings = insta::Settings::clone_current();
     for (pattern, replacement) in FILTERS {

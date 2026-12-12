@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, opaque rows compose with `+` only in the new effect system
 eff Log:
     def log(value: int32) -> ()
 

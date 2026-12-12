@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, rows show in normal order
 eff Ask:
     def ask() -> int32
 

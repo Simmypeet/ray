@@ -1,7 +1,6 @@
 use std::any::Any;
 
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashSet;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::{
@@ -170,11 +169,6 @@ impl ConstraintSolver {
         self.infer_ctx.solver.entails_marker_predicate(MarkerPredicate::new(copy, ty)).await.holds()
     }
 
-    pub(super) fn open_closed_rows(&mut self, row: &Interned<Ty>) -> Option<Interned<Ty>> {
-        let engine = self.infer_ctx.engine().clone();
-        Ty::open_closed_row(row, &mut self.infer_ctx.solver, &engine)
-    }
-
     /// Takes every numeric literal inference generated for this definition so
     /// far.
     pub(super) fn take_recorded_numeric_inferences(&mut self) -> Vec<Inference> {
@@ -213,29 +207,6 @@ impl ConstraintSolver {
         }
 
         let defaulted = !defaults.is_empty();
-        self.compose_subst(&defaults).await;
-        defaulted
-    }
-
-    pub(super) async fn default_unbound_effect_rows(
-        &mut self,
-        effect_rows: impl IntoIterator<Item = Inference>,
-        excluded: &FxHashSet<Inference>,
-    ) -> bool {
-        let empty = Ty::new_effect_row([], None, self.engine());
-
-        let mut defaults = Subst::default();
-        for effect_row in effect_rows {
-            if self.infer_ctx.subst.get(&effect_row).is_some() {
-                continue;
-            }
-
-            if !excluded.contains(&effect_row) {
-                defaults.insert(effect_row, empty.clone());
-            }
-        }
-
-        let defaulted = defaults.inference_mappings().next().is_some();
         self.compose_subst(&defaults).await;
         defaulted
     }

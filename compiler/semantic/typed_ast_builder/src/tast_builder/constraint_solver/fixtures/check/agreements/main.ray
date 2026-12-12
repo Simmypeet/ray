@@ -1,4 +1,3 @@
-# EFFECT_ROW2: intended, `+` on opaque rows and `~` exist only in the new effect system
 eff Tick[t]:
     def tick() -> ()
 

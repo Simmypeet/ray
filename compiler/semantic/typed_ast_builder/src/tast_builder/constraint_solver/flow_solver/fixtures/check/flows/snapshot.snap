@@ -2,228 +2,120 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
- 2 │ eff Log:
- 3 │     def log(value: int32) -> ()
- 4 │
- 5 │ eff Net:
- 6 │     def send() -> ()
- 7 │
- 8 │ def apply(callback: def() -> () \ e) -> () \ e:
- 9 │     callback()
-10 │
-11 │ # OK: a closure performs in its own row, which calling it brings in.
-12 │ def callClosure() -> () \ Log:
-13 │     let write = () -> Log.log(1)
-14 │     write()
-15 │
-16 │ # ERROR: the closure performs `Net`, which the row doesn't allow.
-17 │ def leakClosure() -> () \ Log:
-18 │     let send = () -> Net.send()
-19 │     send()
+ 1 │ eff Log:
+ 2 │     def log(value: int32) -> ()
+ 3 │
+ 4 │ eff Net:
+ 5 │     def send() -> ()
+ 6 │
+ 7 │ def apply(callback: def() -> () \ e) -> () \ e:
+ 8 │     callback()
+ 9 │
+10 │ # OK: a closure performs in its own row, which calling it brings in.
+11 │ def callClosure() -> () \ Log:
+12 │     let write = () -> Log.log(1)
+13 │     write()
+14 │
+15 │ # ERROR: the closure performs `Net`, which the row doesn't allow.
+16 │ def leakClosure() -> () \ Log:
+17 │     let send = () -> Net.send()
+18 │     send()
    │     ^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:19:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:18:5
    ┆    │
-   ┆ 19 │     send()
+   ┆ 17 │     let send = () -> Net.send()
+   ┆    │                      ────────── effect `Net` introduced here
+   ┆ 18 │     send()
    ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
    ┆
-20 │
-21 │ # ERROR: each call brings the closure's `Net` in, so each is reported.
-22 │ def leakTwice() -> () \ Log:
-23 │     let send = () -> Net.send()
+19 │
+20 │ # ERROR: each call brings the closure's `Net` in, so each is reported.
+21 │ def leakTwice() -> () \ Log:
+22 │     let send = () -> Net.send()
+23 │     send()
+   │     ^^^^^^
+   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:23:5
+   ┆    │
+   ┆ 22 │     let send = () -> Net.send()
+   ┆    │                      ────────── effect `Net` introduced here
+   ┆ 23 │     send()
+   ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
+   ┆
 24 │     send()
    │     ^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
    ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:24:5
    ┆    │
+   ┆ 22 │     let send = () -> Net.send()
+   ┆    │                      ────────── effect `Net` introduced here
+   ┆ 23 │     send()
    ┆ 24 │     send()
    ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
    ┆
-25 │     send()
-   │     ^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:25:5
-   ┆    │
-   ┆ 25 │     send()
-   ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
-   ┆
-26 │
-27 │ # OK: the callback's row is the row `apply` performs.
-28 │ def throughGeneric() -> () \ Log:
-29 │     apply(() -> Log.log(1))
-30 │
-31 │ # ERROR: the callback's `Log` comes out of `apply`.
-32 │ def leakGeneric() -> ():
-33 │     apply(() -> Log.log(1))
+25 │
+26 │ # OK: the callback's row is the row `apply` performs.
+27 │ def throughGeneric() -> () \ Log:
+28 │     apply(() -> Log.log(1))
+29 │
+30 │ # ERROR: the callback's `Log` comes out of `apply`.
+31 │ def leakGeneric() -> ():
+32 │     apply(() -> Log.log(1))
    │     ^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Log` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:33:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:32:5
    ┆    │
-   ┆ 33 │     apply(() -> Log.log(1))
-   ┆    ╰╴    ━━━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-34 │
-35 │ # OK: a closure that is never called performs nowhere.
-36 │ def neverCalled() -> ():
-37 │     let send = () -> Net.send()
-38 │     return ()
-39 │
-40 │ # OK: `run` takes `Log` out of its body, and its handler performs `Net`.
-41 │ def handled() -> () \ Net:
-42 │     run:
-43 │         Log.log(1)
-44 │     with Log:
-45 │         def log(value):
-46 │             Net.send()
-47 │
-48 │ # ERROR: the handler's `Net` stays in the row.
-49 │ def leakHandler() -> ():
-50 │     run:
-   │     ^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:50:5
-   ┆    │
-   ┆ 50 │ ┏     run:
-   ┆ 51 │ ┃         Log.log(1)
-   ┆ 52 │ ┃     with Log:
-   ┆ 53 │ ┃         def log(value):
-   ┆ 54 │ ┃             Net.send()
-   ┆    ╰╴┗━━━━━━━━━━━━━━━━━━━━━━┛ this expression introduces an incompatible effect
-   ┆
-51 │         Log.log(1)
-52 │     with Log:
-53 │         def log(value):
-54 │             Net.send()
-55 │
-56 │ # OK: a closure inside `run` performs what the `run` handles.
-57 │ def handledClosure() -> ():
-58 │     run:
-59 │         let write = () -> Log.log(1)
-60 │         write()
-61 │     with Log:
-62 │         def log(value):
-63 │             pass
-64 │
-65 │ def main() -> ():
-66 │     return ()
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
- 2 │ eff Log:
- 3 │     def log(value: int32) -> ()
- 4 │
- 5 │ eff Net:
- 6 │     def send() -> ()
- 7 │
- 8 │ def apply(callback: def() -> () \ e) -> () \ e:
- 9 │     callback()
-10 │
-11 │ # OK: a closure performs in its own row, which calling it brings in.
-12 │ def callClosure() -> () \ Log:
-13 │     let write = () -> Log.log(1)
-14 │     write()
-15 │
-16 │ # ERROR: the closure performs `Net`, which the row doesn't allow.
-17 │ def leakClosure() -> () \ Log:
-18 │     let send = () -> Net.send()
-19 │     send()
-   │     ^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:19:5
-   ┆    │
-   ┆ 18 │     let send = () -> Net.send()
-   ┆    │                      ────────── effect `Net` introduced here
-   ┆ 19 │     send()
-   ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
-   ┆
-20 │
-21 │ # ERROR: each call brings the closure's `Net` in, so each is reported.
-22 │ def leakTwice() -> () \ Log:
-23 │     let send = () -> Net.send()
-24 │     send()
-   │     ^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:24:5
-   ┆    │
-   ┆ 23 │     let send = () -> Net.send()
-   ┆    │                      ────────── effect `Net` introduced here
-   ┆ 24 │     send()
-   ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
-   ┆
-25 │     send()
-   │     ^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `Log`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:25:5
-   ┆    │
-   ┆ 23 │     let send = () -> Net.send()
-   ┆    │                      ────────── effect `Net` introduced here
-   ┆ 24 │     send()
-   ┆ 25 │     send()
-   ┆    ╰╴    ━━━━━━ this expression introduces an incompatible effect
-   ┆
-26 │
-27 │ # OK: the callback's row is the row `apply` performs.
-28 │ def throughGeneric() -> () \ Log:
-29 │     apply(() -> Log.log(1))
-30 │
-31 │ # ERROR: the callback's `Log` comes out of `apply`.
-32 │ def leakGeneric() -> ():
-33 │     apply(() -> Log.log(1))
-   │     ^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Log` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:33:5
-   ┆    │
-   ┆ 33 │     apply(() -> Log.log(1))
+   ┆ 32 │     apply(() -> Log.log(1))
    ┆    │     ┯━━━━━━━━━━━┬─────────━
    ┆    │     │           │
    ┆    │     │           effect `Log` introduced here
    ┆    ╰╴    this expression introduces an incompatible effect
    ┆
-34 │
-35 │ # OK: a closure that is never called performs nowhere.
-36 │ def neverCalled() -> ():
-37 │     let send = () -> Net.send()
-38 │     return ()
-39 │
-40 │ # OK: `run` takes `Log` out of its body, and its handler performs `Net`.
-41 │ def handled() -> () \ Net:
-42 │     run:
-43 │         Log.log(1)
-44 │     with Log:
-45 │         def log(value):
-46 │             Net.send()
-47 │
-48 │ # ERROR: the handler's `Net` stays in the row.
-49 │ def leakHandler() -> ():
-50 │     run:
+33 │
+34 │ # OK: a closure that is never called performs nowhere.
+35 │ def neverCalled() -> ():
+36 │     let send = () -> Net.send()
+37 │     return ()
+38 │
+39 │ # OK: `run` takes `Log` out of its body, and its handler performs `Net`.
+40 │ def handled() -> () \ Net:
+41 │     run:
+42 │         Log.log(1)
+43 │     with Log:
+44 │         def log(value):
+45 │             Net.send()
+46 │
+47 │ # ERROR: the handler's `Net` stays in the row.
+48 │ def leakHandler() -> ():
+49 │     run:
    │     ^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Net` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:50:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/flow_solver/fixtures/check/flows/main.ray:49:5
    ┆    │
-   ┆ 50 │ ┏     run:
-   ┆ 51 │ ┃         Log.log(1)
-   ┆ 52 │ ┃     with Log:
-   ┆ 53 │ ┃         def log(value):
-   ┆ 54 │ ┃             Net.send()
+   ┆ 49 │ ┏     run:
+   ┆ 50 │ ┃         Log.log(1)
+   ┆ 51 │ ┃     with Log:
+   ┆ 52 │ ┃         def log(value):
+   ┆ 53 │ ┃             Net.send()
    ┆    │ ┃             ┬────────╿
    ┆    │ ┗━━━━━━━━━━━━━│━━━━━━━━┥
    ┆    │               │        this expression introduces an incompatible effect
    ┆    ╰╴              effect `Net` introduced here
    ┆
-51 │         Log.log(1)
-52 │     with Log:
-53 │         def log(value):
-54 │             Net.send()
-55 │
-56 │ # OK: a closure inside `run` performs what the `run` handles.
-57 │ def handledClosure() -> ():
-58 │     run:
-59 │         let write = () -> Log.log(1)
-60 │         write()
-61 │     with Log:
-62 │         def log(value):
-63 │             pass
-64 │
-65 │ def main() -> ():
-66 │     return ()
+50 │         Log.log(1)
+51 │     with Log:
+52 │         def log(value):
+53 │             Net.send()
+54 │
+55 │ # OK: a closure inside `run` performs what the `run` handles.
+56 │ def handledClosure() -> ():
+57 │     run:
+58 │         let write = () -> Log.log(1)
+59 │         write()
+60 │     with Log:
+61 │         def log(value):
+62 │             pass
+63 │
+64 │ def main() -> ():
+65 │     return ()

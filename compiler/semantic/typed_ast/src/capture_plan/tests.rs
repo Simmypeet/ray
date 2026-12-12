@@ -41,7 +41,7 @@ struct TestMap {
 
 impl TestMap {
     fn new(engine: &TrackedEngine) -> Self {
-        let effect = Ty::new_effect_row([], None, engine);
+        let effect = Ty::new_empty_effect_row(engine);
         Self {
             // the first span is the body of the def
             functions: TypedFunctionMap::new(effect.clone(), Self::span_at(0)),

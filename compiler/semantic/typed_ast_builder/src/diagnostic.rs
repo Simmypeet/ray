@@ -21,7 +21,7 @@ use rayc_type::{
     ty::{Primitive, Ty},
 };
 
-use crate::tast_builder::constraint_solver::{EffectUnificationSource, SubtypeSource};
+use crate::tast_builder::constraint_solver::{EffectFlowSource, SubtypeSource};
 
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
@@ -1506,10 +1506,10 @@ impl Explain for ResidualSubtype {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder)]
-pub struct EffectUnificationSite {
+pub struct EffectFlowSite {
     effect_row: Interned<Ty>,
     span: RelativeSpan,
-    source: EffectUnificationSource,
+    source: EffectFlowSource,
 }
 
 #[derive(
@@ -1519,8 +1519,8 @@ pub struct IncompatibleEffectRows {
     primary_span: RelativeSpan,
     lesser: Interned<Ty>,
     greater: Interned<Ty>,
-    source: EffectUnificationSource,
-    related_sites: Vec<EffectUnificationSite>,
+    source: EffectFlowSource,
+    related_sites: Vec<EffectFlowSite>,
 }
 
 impl Explain for IncompatibleEffectRows {
@@ -1528,14 +1528,14 @@ impl Explain for IncompatibleEffectRows {
         let lesser = self.lesser.display(engine).await;
         let greater = self.greater.display(engine).await;
         let message = match &self.source {
-            EffectUnificationSource::EffectSharing => {
+            EffectFlowSource::EffectSharing => {
                 format!("incompatible effect rows `{lesser}` and `{greater}`")
             }
-            EffectUnificationSource::EffectIntroduction { original_effect } => {
+            EffectFlowSource::EffectIntroduction { original_effect } => {
                 let original_effect = original_effect.display(engine).await;
                 format!("effect `{original_effect}` cannot be introduced into `{greater}`")
             }
-            EffectUnificationSource::HandledEffect { handled } => {
+            EffectFlowSource::HandledEffect { handled } => {
                 let handled = handled.display(engine).await;
                 format!(
                     "cannot handle `{handled}`: it is not visible in `{lesser}`, the effect the \
@@ -1545,11 +1545,11 @@ impl Explain for IncompatibleEffectRows {
         };
 
         let primary_message = match self.source {
-            EffectUnificationSource::EffectSharing => "these effect rows cannot be composed",
-            EffectUnificationSource::EffectIntroduction { .. } => {
+            EffectFlowSource::EffectSharing => "these effect rows cannot be composed",
+            EffectFlowSource::EffectIntroduction { .. } => {
                 "this expression introduces an incompatible effect"
             }
-            EffectUnificationSource::HandledEffect { .. } => {
+            EffectFlowSource::HandledEffect { .. } => {
                 "the coroutine is not known to perform this effect"
             }
         };
@@ -1558,14 +1558,14 @@ impl Explain for IncompatibleEffectRows {
         for site in &self.related_sites {
             let effect_row = site.effect_row.display(engine).await;
             let message = match &site.source {
-                EffectUnificationSource::EffectIntroduction { original_effect } => {
+                EffectFlowSource::EffectIntroduction { original_effect } => {
                     let original_effect = original_effect.display(engine).await;
                     format!("effect `{original_effect}` introduced here")
                 }
-                EffectUnificationSource::EffectSharing => {
+                EffectFlowSource::EffectSharing => {
                     format!("effect row `{effect_row}` is composed here")
                 }
-                EffectUnificationSource::HandledEffect { handled } => {
+                EffectFlowSource::HandledEffect { handled } => {
                     let handled = handled.display(engine).await;
                     format!("effect `{handled}` is handled here")
                 }

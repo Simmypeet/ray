@@ -88,18 +88,11 @@ pub struct TAstBuilder {
 
     diagnostics: Vec<Diagnostic>,
 
-    /// TODO(EffectRow2): temporary gate
-    effect_row_kind: TyKind,
-
     engine: TrackedEngine,
 }
 
 impl TAstBuilder {
     pub(crate) const fn current_def_id(&self) -> GlobalSymbolID { self.current_def_id }
-
-    /// Whether the body's effects go to the flow solver, rather than to row
-    /// unification.
-    pub(crate) fn uses_flows(&self) -> bool { self.effect_row_kind == TyKind::EffectRow2 }
 
     /// Creates the effect row `labels + tail`.
     pub(crate) async fn new_row(
@@ -107,12 +100,11 @@ impl TAstBuilder {
         labels: impl IntoIterator<Item = Interned<EffectLabel>>,
         tail: Option<Interned<Ty>>,
     ) -> Interned<Ty> {
-        Ty::new_row_of_kind(self.effect_row_kind, labels, tail, &self.engine).await
+        Ty::new_row(labels, tail, &self.engine).await
     }
 
     pub async fn new(engine: TrackedEngine, current_def_id: GlobalSymbolID) -> Self {
         let constraint_solver = ConstraintSolver::new(engine.clone(), current_def_id).await;
-        let effect_row_kind = TyKind::of_effect_rows(&engine).await;
 
         // The body performs in the row its signature declares.
         let root_effect = engine.get_effect_row(current_def_id).await;
@@ -145,7 +137,6 @@ impl TAstBuilder {
             lvalue_requirements: LvalueRequirements::new(),
             numeric_literal_ranges: NumericLiteralRanges::new(),
             diagnostics: Vec::new(),
-            effect_row_kind,
             engine,
         }
     }

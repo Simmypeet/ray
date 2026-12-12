@@ -2,225 +2,112 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
- 2 │ eff Read[]:
- 3 │     def read() -> int32
- 4 │
- 5 │ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
- 6 │     return d.call(value, args)
- 7 │
- 8 │ # The built-in instance of a closure is found before this global one.
- 9 │ inst Fallback[f] for core.Def[f] given (drop: core.Drop[f]):
-10 │     type Args = bool
-11 │     type Return = bool
-12 │     type Effect = {}
-13 │
-14 │     def call(value: f, args: bool) -> bool:
-15 │         return args
-16 │
-17 │ # OK: a closure's `Def` instance takes its signature, captures and effect.
-18 │ def inferred() -> int32:
-19 │     return invoke((x) -> x, (42,))
-20 │
-21 │ def multiple(captured: int32) -> int32:
-22 │     return invoke((x, y) -> x + y + captured, (1, 2))
-23 │
-24 │ def zero(value: a) -> a:
-25 │     return invoke(() -> value, ())
-26 │
-27 │ def effectful() -> int32 \ Read:
-28 │     return invoke(() -> Read.read(), ())
-29 │
-30 │ trait Callable[f]:
-31 │     type Result
-32 │
-33 │ inst FromDef[f] for Callable[f] given (d: core.Def[f]) where (d.Args = ()):
-34 │     type Result = d.Return
-35 │
-36 │ def nested(value: f, result: c.Result) given (c: Callable[f], drop: core.Drop[f]) -> c.Result:
-37 │     return result
-38 │
-39 │ # OK: the instance satisfies the given of another instance.
-40 │ def recursive() -> bool:
-41 │     let closure = () -> true
-42 │     let value: bool = invoke(closure, ())
-43 │     return nested(closure, value)
-44 │
-45 │ # ERROR: the arguments, the result and the effect follow the closure.
-46 │ def argsMismatch() -> int32:
-47 │     return invoke((x) -> x + 1, (true,))
+ 1 │ eff Read[]:
+ 2 │     def read() -> int32
+ 3 │
+ 4 │ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
+ 5 │     return d.call(value, args)
+ 6 │
+ 7 │ # The built-in instance of a closure is found before this global one.
+ 8 │ inst Fallback[f] for core.Def[f] given (drop: core.Drop[f]):
+ 9 │     type Args = bool
+10 │     type Return = bool
+11 │     type Effect = {}
+12 │
+13 │     def call(value: f, args: bool) -> bool:
+14 │         return args
+15 │
+16 │ # OK: a closure's `Def` instance takes its signature, captures and effect.
+17 │ def inferred() -> int32:
+18 │     return invoke((x) -> x, (42,))
+19 │
+20 │ def multiple(captured: int32) -> int32:
+21 │     return invoke((x, y) -> x + y + captured, (1, 2))
+22 │
+23 │ def zero(value: a) -> a:
+24 │     return invoke(() -> value, ())
+25 │
+26 │ def effectful() -> int32 \ Read:
+27 │     return invoke(() -> Read.read(), ())
+28 │
+29 │ trait Callable[f]:
+30 │     type Result
+31 │
+32 │ inst FromDef[f] for Callable[f] given (d: core.Def[f]) where (d.Args = ()):
+33 │     type Result = d.Return
+34 │
+35 │ def nested(value: f, result: c.Result) given (c: Callable[f], drop: core.Drop[f]) -> c.Result:
+36 │     return result
+37 │
+38 │ # OK: the instance satisfies the given of another instance.
+39 │ def recursive() -> bool:
+40 │     let closure = () -> true
+41 │     let value: bool = invoke(closure, ())
+42 │     return nested(closure, value)
+43 │
+44 │ # ERROR: the arguments, the result and the effect follow the closure.
+45 │ def argsMismatch() -> int32:
+46 │     return invoke((x) -> x + 1, (true,))
    │                                ^^^^^^^^
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:47:32
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:46:32
    ┆    │
-   ┆ 47 │     return invoke((x) -> x + 1, (true,))
+   ┆ 46 │     return invoke((x) -> x + 1, (true,))
    ┆    ╰╴                               ━━━━━━━━
    ┆
-48 │
-49 │ def returnMismatch() -> bool:
-50 │     return invoke(() -> 42, ())
+47 │
+48 │ def returnMismatch() -> bool:
+49 │     return invoke(() -> 42, ())
    │            ^^^^^^^^^^^^^^^^^^^^
    ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `int32`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:50:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:49:12
    ┆    │
-   ┆ 50 │     return invoke(() -> 42, ())
+   ┆ 49 │     return invoke(() -> 42, ())
    ┆    ╰╴           ━━━━━━━━━━━━━━━━━━━━
    ┆
-51 │
-52 │ def effectMismatch() -> int32:
-53 │     return invoke(() -> Read.read(), ())
+50 │
+51 │ def effectMismatch() -> int32:
+52 │     return invoke(() -> Read.read(), ())
    │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Read` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:53:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:52:12
    ┆    │
-   ┆ 53 │     return invoke(() -> Read.read(), ())
-   ┆    ╰╴           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-54 │
-55 │ trait Def[f]:
-56 │     type Return
-57 │
-58 │ def local(value: f) given (d: Def[f], drop: core.Drop[f]) -> ():
-59 │     return ()
-60 │
-61 │ # ERROR: a closure has a built-in instance of `core.Def` only.
-62 │ def shadowed() -> ():
-63 │     let closure = () -> true
-64 │     let result: bool = invoke(closure, ())
-65 │     return local(closure)
-   │            ^^^^^
-   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:65:12
-   ┆    │
-   ┆ 65 │     return local(closure)
-   ┆    ╰╴           ━━━━━
-   ┆
-66 │
-67 │
-68 │ # ERROR: the closure captures `value` by value, and no `Drop` dictionary for
-69 │ # `a` lets the discarded closure be dropped.
-70 │ def discardCapture(value: a):
-71 │     () -> value
-   │ ^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Drop[<closure>() -> a \ {}]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:71:1
-   ┆    │
-   ┆ 71 │     () -> value
-   ┆    │ ━━━━━━━━━━━━━━━
-   ┆    │
-   ┆    ╰ help: add `given (core.Drop[a])`
-   ┆ [note]: dropping the closure drops a value it captures, of type `a`
-   ┆ [note]: no instance of `core.Drop[a]` exists
-   ┆
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, legacy effect diagnostics no longer trace where an effect came from
- 2 │ eff Read[]:
- 3 │     def read() -> int32
- 4 │
- 5 │ def invoke(value: f, args: d.Args) given (d: core.Def[f]) -> d.Return \ d.Effect:
- 6 │     return d.call(value, args)
- 7 │
- 8 │ # The built-in instance of a closure is found before this global one.
- 9 │ inst Fallback[f] for core.Def[f] given (drop: core.Drop[f]):
-10 │     type Args = bool
-11 │     type Return = bool
-12 │     type Effect = {}
-13 │
-14 │     def call(value: f, args: bool) -> bool:
-15 │         return args
-16 │
-17 │ # OK: a closure's `Def` instance takes its signature, captures and effect.
-18 │ def inferred() -> int32:
-19 │     return invoke((x) -> x, (42,))
-20 │
-21 │ def multiple(captured: int32) -> int32:
-22 │     return invoke((x, y) -> x + y + captured, (1, 2))
-23 │
-24 │ def zero(value: a) -> a:
-25 │     return invoke(() -> value, ())
-26 │
-27 │ def effectful() -> int32 \ Read:
-28 │     return invoke(() -> Read.read(), ())
-29 │
-30 │ trait Callable[f]:
-31 │     type Result
-32 │
-33 │ inst FromDef[f] for Callable[f] given (d: core.Def[f]) where (d.Args = ()):
-34 │     type Result = d.Return
-35 │
-36 │ def nested(value: f, result: c.Result) given (c: Callable[f], drop: core.Drop[f]) -> c.Result:
-37 │     return result
-38 │
-39 │ # OK: the instance satisfies the given of another instance.
-40 │ def recursive() -> bool:
-41 │     let closure = () -> true
-42 │     let value: bool = invoke(closure, ())
-43 │     return nested(closure, value)
-44 │
-45 │ # ERROR: the arguments, the result and the effect follow the closure.
-46 │ def argsMismatch() -> int32:
-47 │     return invoke((x) -> x + 1, (true,))
-   │                                ^^^^^^^^
-   ┆ [error][typed_ast_builder::residual_subtype]: mismatched argument types in function call: expected `(int32)`, but found `(bool)`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:47:32
-   ┆    │
-   ┆ 47 │     return invoke((x) -> x + 1, (true,))
-   ┆    ╰╴                               ━━━━━━━━
-   ┆
-48 │
-49 │ def returnMismatch() -> bool:
-50 │     return invoke(() -> 42, ())
-   │            ^^^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::residual_subtype]: mismatched types in return expression: expected `bool`, but found `int32`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:50:12
-   ┆    │
-   ┆ 50 │     return invoke(() -> 42, ())
-   ┆    ╰╴           ━━━━━━━━━━━━━━━━━━━━
-   ┆
-51 │
-52 │ def effectMismatch() -> int32:
-53 │     return invoke(() -> Read.read(), ())
-   │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `Read` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:53:12
-   ┆    │
-   ┆ 53 │     return invoke(() -> Read.read(), ())
+   ┆ 52 │     return invoke(() -> Read.read(), ())
    ┆    │            ┯━━━━━━━━━━━━┬──────────━━━━━
    ┆    │            │            │
    ┆    │            │            effect `Read` introduced here
    ┆    ╰╴           this expression introduces an incompatible effect
    ┆
-54 │
-55 │ trait Def[f]:
-56 │     type Return
-57 │
-58 │ def local(value: f) given (d: Def[f], drop: core.Drop[f]) -> ():
-59 │     return ()
-60 │
-61 │ # ERROR: a closure has a built-in instance of `core.Def` only.
-62 │ def shadowed() -> ():
-63 │     let closure = () -> true
-64 │     let result: bool = invoke(closure, ())
-65 │     return local(closure)
+53 │
+54 │ trait Def[f]:
+55 │     type Return
+56 │
+57 │ def local(value: f) given (d: Def[f], drop: core.Drop[f]) -> ():
+58 │     return ()
+59 │
+60 │ # ERROR: a closure has a built-in instance of `core.Def` only.
+61 │ def shadowed() -> ():
+62 │     let closure = () -> true
+63 │     let result: bool = invoke(closure, ())
+64 │     return local(closure)
    │            ^^^^^
    ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `main.Def[<closure>() -> bool \ {}]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:65:12
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:64:12
    ┆    │
-   ┆ 65 │     return local(closure)
+   ┆ 64 │     return local(closure)
    ┆    ╰╴           ━━━━━
    ┆
+65 │
 66 │
-67 │
-68 │ # ERROR: the closure captures `value` by value, and no `Drop` dictionary for
-69 │ # `a` lets the discarded closure be dropped.
-70 │ def discardCapture(value: a):
-71 │     () -> value
+67 │ # ERROR: the closure captures `value` by value, and no `Drop` dictionary for
+68 │ # `a` lets the discarded closure be dropped.
+69 │ def discardCapture(value: a):
+70 │     () -> value
    │ ^^^^^^^^^^^^^^^
    ┆ [error][typed_ast_builder::unsatisfied_goal]: no implicit instance found: `core.Drop[<closure>() -> a \ {}]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:71:1
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/instances/main.ray:70:1
    ┆    │
-   ┆ 71 │     () -> value
+   ┆ 70 │     () -> value
    ┆    │ ━━━━━━━━━━━━━━━
    ┆    │
    ┆    ╰ help: add `given (core.Drop[a])`

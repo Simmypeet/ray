@@ -2,67 +2,39 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ eff Ping[t]:
- 2 │     def ping() -> ()
- 3 │
- 4 │ trait Runner[f]:
- 5 │     type Eff: Effect
- 6 │
- 7 │ inst AnyRunner[f] for Runner[f]:
- 8 │     type Eff = {}
- 9 │
-10 │ def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
-11 │     return ()
-12 │
-13 │ def main() -> ():
-14 │     launch(() -> Ping.ping())
-   │     ^^^^^^
-   │     ^^^^^^^^^^^^^^^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::unsatisfied_goal]: cannot infer instance requirement: `main.Runner[<closure>() -> () \ Ping[{any}]]`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:14:5
-   ┆    │
-   ┆ 14 │     launch(() -> Ping.ping())
-   ┆    ╰╴    ━━━━━━
-   ┆
-   ┆ [error][typed_ast_builder::incompatible_effect_rows]: effect `{any}.Eff` cannot be introduced into `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:14:5
-   ┆    │
-   ┆ 14 │     launch(() -> Ping.ping())
-   ┆    ╰╴    ━━━━━━━━━━━━━━━━━━━━━━━━━ this expression introduces an incompatible effect
-   ┆
-
-══════ EFFECT_ROW2_DIFFER ══════
- 1 │ eff Ping[t]:
- 2 │     def ping() -> ()
- 3 │
- 4 │ trait Runner[f]:
- 5 │     type Eff: Effect
- 6 │
- 7 │ inst AnyRunner[f] for Runner[f]:
- 8 │     type Eff = {}
- 9 │
-10 │ def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
-11 │     return ()
-12 │
-13 │ def main() -> ():
-14 │     launch(() -> Ping.ping())
+ 1 │ # TODO: `undecided_effect` repeats the unsolved `t` of `Ping` that
+ 2 │ # `type_annotation_required` already reports; report it once.
+ 3 │ eff Ping[t]:
+ 4 │     def ping() -> ()
+ 5 │
+ 6 │ trait Runner[f]:
+ 7 │     type Eff: Effect
+ 8 │
+ 9 │ inst AnyRunner[f] for Runner[f]:
+10 │     type Eff = {}
+11 │
+12 │ def launch(callback: f) given (r: Runner[f], drop: core.Drop[f]) -> () \ r.Eff:
+13 │     return ()
+14 │
+15 │ def main() -> ():
+16 │     launch(() -> Ping.ping())
    │     ^^^^^^^^^^^^^^^^^^^^^^^^^
    │                  ^^^^^^^^^^^
    ┆ [error][typed_ast_builder::undecided_effect]: cannot infer whether effect `{any}.Eff` is allowed in `{}`
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:14:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:16:5
    ┆    │
-   ┆ 14 │     launch(() -> Ping.ping())
+   ┆ 16 │     launch(() -> Ping.ping())
    ┆    │     ━━━━━━━━━━━━━━━━━━━━━━━━━ the effects here are not known well enough
    ┆    │
    ┆    ╰ help: consider writing the type arguments of the effects explicitly
    ┆
    ┆ [error][typed_ast_builder::type_annotation_required]: type annotation required
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:14:18
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/check/undecided_effect_retired/main.ray:16:18
    ┆    │
-   ┆  1 │ eff Ping[t]:
+   ┆  3 │ eff Ping[t]:
    ┆    │          ─ type parameter declared here
    ┆    ‡
-   ┆ 14 │     launch(() -> Ping.ping())
+   ┆ 16 │     launch(() -> Ping.ping())
    ┆    │                  ━━━━━━━━━━━ cannot infer the type parameter `t` of `main.Ping`
    ┆    │
    ┆    ╰ help: consider providing the type arguments of `main.Ping` explicitly

@@ -8,7 +8,7 @@ use rayc_type::{
     subst::Subst,
     ty::{
         Ty, TyKind,
-        effect_row::{EffectRow2, Guard, LabelOrType},
+        effect_row::{EffectRow, Guard, LabelOrType},
         inference::Inference,
     },
 };
@@ -125,7 +125,7 @@ impl ConstraintSolver {
                 Some(Diagnostic::ResidualSubtype(origin.into_residual_subtype()))
             }
 
-            RootCauseOrigin::EffectUnification(origin) => {
+            RootCauseOrigin::EffectFlow(origin) => {
                 let related_sites = self.effect_sites(primary_root_id, carried_by).await;
 
                 Some(Diagnostic::IncompatibleEffectRows(
@@ -152,7 +152,7 @@ impl ConstraintSolver {
             }
 
             // shown as they were when the flow stopped, before rows closed
-            let handlers = EffectRow2::new_effect_row(
+            let handlers = EffectRow::new_effect_row(
                 flow.handlers
                     .iter()
                     .map(|label| (LabelOrType::Label((**label).clone()), Guard::new())),
@@ -180,7 +180,7 @@ impl ConstraintSolver {
                 .into_iter()
                 .flat_map(Ty::interned_recursive_iter)
                 .filter_map(|ty| ty.as_inference())
-                .any(|inference| inference.kind() != TyKind::EffectRow2);
+                .any(|inference| inference.kind() != TyKind::EffectRow);
 
             let diagnostic = UndecidedEffect::builder()
                 .lesser(flow.lesser)

@@ -61,7 +61,6 @@ impl TAstBuilder {
         };
         let return_type = self.type_of_expression(body);
         self.push_statement(Statement::Return(Return::new_with_value(body)));
-        self.push_empty_effect_lower_bound(span).await;
 
         let effect_row = self.finish_closure();
         let (kind, ty) = {

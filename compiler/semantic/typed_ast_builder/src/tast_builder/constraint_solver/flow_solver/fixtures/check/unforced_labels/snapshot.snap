@@ -2,35 +2,7 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
- 2 │ eff Yield[t]:
- 3 │     def yield(value: t) -> ()
- 4 │
- 5 │ def numbers() -> () \ Yield[int64]:
- 6 │     Yield[int64].yield(1)
- 7 │
- 8 │ # ERROR: the literal defaults to `int32`, since `Yield[int64]` doesn't decide
- 9 │ # the label's argument.
-10 │ def defaulted() -> () \ Yield[int64]:
-11 │     Yield.yield(1)
-12 │
-13 │ # ERROR: the clause's label doesn't take its argument from the coroutine.
-14 │ def handledLabel():
-15 │     handle coro numbers():
-16 │         case Yield.yield(value) resume k:
-17 │             pass
-18 │
-19 │ # OK: written arguments decide the label.
-20 │ def written():
-21 │     handle coro numbers():
-22 │         case Yield[int64].yield(value) resume k:
-23 │             pass
-24 │
-25 │ def main() -> ():
-26 │     return ()
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, TODO(EffectRow2): implement some sort of forcing
+ 1 │ # TODO: implement some sort of forcing
  2 │ eff Yield[t]:
  3 │     def yield(value: t) -> ()
  4 │

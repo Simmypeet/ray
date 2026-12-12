@@ -3,7 +3,7 @@ use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_qbice::TrackedEngine;
 use rayc_type::ty::{
     Ty,
-    effect_row::{EffectRow2, ErasedGenerator},
+    effect_row::{EffectRow, ErasedGenerator},
     inference::Inference,
 };
 
@@ -36,7 +36,7 @@ impl LowStore {
     ) -> bool {
         let low = match self.lows.get(&var) {
             Some(low) => low.clone(),
-            None => EffectRow2::new_effect_row([], engine).await,
+            None => EffectRow::new_effect_row([], engine).await,
         };
 
         let assert = |(label_or_ty, guard): Term| {
@@ -45,7 +45,7 @@ impl LowStore {
             (label_or_ty, guard)
         };
 
-        let grown = EffectRow2::extend(&low, terms.into_iter().map(assert), engine).await;
+        let grown = EffectRow::extend(&low, terms.into_iter().map(assert), engine).await;
         let changed = grown != low;
 
         self.lows.insert(var, grown);

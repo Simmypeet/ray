@@ -2,61 +2,30 @@
 source: compiler/e2e/test/check/mod.rs
 expression: snapshot
 ---
- 1 │ # EFFECT_ROW2: intended, :-P
- 2 │ eff State[s]:
- 3 │     def get() -> s
+ 1 │ eff State[s]:
+ 2 │     def get() -> s
+ 3 │
  4 │
- 5 │
- 6 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
- 7 │     return ()
+ 5 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
+ 6 │     return ()
+ 7 │
  8 │
- 9 │
-10 │ def requireBool(callback: def() \ State[bool]):
-11 │     return ()
-12 │
-13 │ def main() -> ():
-14 │     let mut var
-15 │     # TODO(EffectRow2): this gives error message "`State[int32] + State[bool]`
-16 │     # must equal to `State[bool]`, which according to flow sovlver is correct.
-17 │     # However, it's not helpful to the user
-18 │     requireBool(() -> withPolyState(var))
+ 9 │ def requireBool(callback: def() \ State[bool]):
+10 │     return ()
+11 │
+12 │ def main() -> ():
+13 │     let mut var
+14 │     # TODO(EffectRow2): this gives error message "`State[int32] + State[bool]`
+15 │     # must equal to `State[bool]`, which according to flow sovlver is correct.
+16 │     # However, it's not helpful to the user
+17 │     requireBool(() -> withPolyState(var))
    │     ^^^^^^^^^^^
    ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireBool` is not satisfied
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:18:5
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:17:5
    ┆    │
-   ┆ 18 │     requireBool(() -> withPolyState(var))
-   ┆    ╰╴    ━━━━━━━━━━━ `State[int32]` must equal `State[bool]`
-   ┆
-19 │     var = 32
-20 │
-21 │     return ()
-
-══════ EFFECT_ROW2_INTENDED ══════
- 1 │ # EFFECT_ROW2: intended, :-P
- 2 │ eff State[s]:
- 3 │     def get() -> s
- 4 │
- 5 │
- 6 │ def withPolyState(arg: s) given (drop: core.Drop[s]) -> () \ State[s]:
- 7 │     return ()
- 8 │
- 9 │
-10 │ def requireBool(callback: def() \ State[bool]):
-11 │     return ()
-12 │
-13 │ def main() -> ():
-14 │     let mut var
-15 │     # TODO(EffectRow2): this gives error message "`State[int32] + State[bool]`
-16 │     # must equal to `State[bool]`, which according to flow sovlver is correct.
-17 │     # However, it's not helpful to the user
-18 │     requireBool(() -> withPolyState(var))
-   │     ^^^^^^^^^^^
-   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.requireBool` is not satisfied
-   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/closure/fixtures/check/expected_type/main.ray:18:5
-   ┆    │
-   ┆ 18 │     requireBool(() -> withPolyState(var))
+   ┆ 17 │     requireBool(() -> withPolyState(var))
    ┆    ╰╴    ━━━━━━━━━━━ `State[int32] + State[bool]` must equal `State[bool]`
    ┆
-19 │     var = 32
-20 │
-21 │     return ()
+18 │     var = 32
+19 │
+20 │     return ()
