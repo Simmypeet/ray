@@ -202,7 +202,7 @@ async fn check_async(
         .map(|diagnostic| {
             let in_fixture = |highlight: &Highlight<ByteIndex>| {
                 let span = highlight.span();
-                let source_file = source_map.0.get(&span.source_id)?;
+                let source_file = source_map.get(span.source_id)?;
 
                 (dunce::canonicalize(source_file.path()).ok()? == fixture_path)
                     .then_some(span.start..span.end)

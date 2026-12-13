@@ -1,10 +1,13 @@
 //! Contains the definition of the [`SourceMap`] type, which is a collection
 //! of source files that can be used when reporting diagnostics.
-use std::{collections::HashMap, path::Path};
+use std::path::Path;
 
 use linkme::distributed_slice;
-use qbice::{executor, program::Registration, storage::intern::Interned};
-use rayc_extend::extend;
+use qbice::{
+    Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
+    storage::intern::Interned,
+};
+use rayc_hash::FxHashMap;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_source_file::{FilePathKey, GlobalSourceID, SourceFile};
 use rayc_target::TargetID;
@@ -29,25 +32,53 @@ static FILE_PATH_EXECUTOR: Registration<Config> =
 /// A collection of source files that can be accessed by their global IDs.
 ///
 /// This is used when reporting diagnostics to retrieve source file content.
-#[derive(Debug, Clone)]
-pub struct SourceMap(pub HashMap<GlobalSourceID, SourceFile>);
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub struct SourceMap {
+    files: FxHashMap<GlobalSourceID, SourceFile>,
+}
 
-/// Creates a new [`SourceMap`] that will allow diagnostics to
-/// retrieve source files by their IDs.
-#[extend]
-pub async fn create_source_map(self: &TrackedEngine, target_id: TargetID) -> SourceMap {
-    let mut map = HashMap::new();
+impl SourceMap {
+    /// Returns the source file with the given ID, if it was loaded.
+    #[must_use]
+    pub fn get(&self, id: GlobalSourceID) -> Option<&SourceFile> { self.files.get(&id) }
+
+    /// Returns every loaded source file with its ID.
+    pub fn iter(&self) -> impl Iterator<Item = (GlobalSourceID, &SourceFile)> {
+        self.files.iter().map(|(id, file)| (*id, file))
+    }
+}
+
+/// Builds the [`SourceMap`] of a target and the core library.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
+)]
+#[value(Interned<SourceMap>)]
+#[extend(name = get_source_map, by_val)]
+pub struct Key {
+    pub target_id: TargetID,
+}
+
+#[executor(config = Config)]
+async fn source_map_executor(
+    &Key { target_id }: &Key,
+    engine: &TrackedEngine,
+) -> Interned<SourceMap> {
+    let mut files = FxHashMap::default();
     for target_id in [target_id, TargetID::CORE] {
-        let index = self.get_table_index(target_id).await;
+        let index = engine.get_table_index(target_id).await;
 
         // every file loaded into the target has been read successfully
         for (id, path) in index.source_files() {
             if let Ok(file) =
-                self.query(&rayc_source_file::Key { path: path.clone(), target_id }).await
+                engine.query(&rayc_source_file::Key { path: path.clone(), target_id }).await
             {
-                map.insert(target_id.make_global(id), file);
+                files.insert(target_id.make_global(id), file);
             }
         }
     }
-    SourceMap(map)
+
+    engine.intern(SourceMap { files })
 }
+
+#[distributed_slice(RAY_PROGRAM)]
+static SOURCE_MAP_EXECUTOR: Registration<Config> = Registration::new::<Key, SourceMapExecutor>();

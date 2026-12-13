@@ -3,11 +3,12 @@
 use std::{io::Write, path::Path, process::ExitCode, sync::Arc};
 
 use qbice::{
-    Observability, engine::EngineOptions, serialize::Plugin, stable_hash::SeededStableHasherBuilder,
+    Observability, engine::EngineOptions, serialize::Plugin,
+    stable_hash::SeededStableHasherBuilder, storage::intern::Interned,
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_qbice::{Engine, InMemoryFactory, IncrementalStorageEngine, TrackedEngine};
-use rayc_symbol_impl::source_map::{SourceMap, create_source_map};
+use rayc_symbol_impl::source_map::{SourceMap, get_source_map};
 use rayc_target::{Arguments, TargetID};
 use tracing::instrument;
 
@@ -282,8 +283,8 @@ impl Session {
     pub const fn target_id(&self) -> TargetID { self.target_id }
 
     /// Returns the source files the diagnostics of the target point into.
-    pub async fn source_map(&self) -> SourceMap {
-        self.engine.create_source_map(self.target_id).await
+    pub async fn source_map(&self) -> Interned<SourceMap> {
+        self.engine.get_source_map(self.target_id).await
     }
 
     /// Checks the target for semantic errors, returning every diagnostic in

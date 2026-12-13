@@ -41,7 +41,7 @@ impl<'a> Locator<'a> {
     /// not loaded.
     fn location(&self, highlight: &Highlight<usize>) -> Option<Location> {
         let id = highlight.span().source_id;
-        let source = self.sources.0.get(&id)?;
+        let source = self.sources.get(id)?;
         let uri = self.overlay.source_uri(id.target_id, source.path())?;
 
         Some(Location::new(uri, range_of(source, highlight.span())))

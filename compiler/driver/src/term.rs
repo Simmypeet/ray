@@ -248,13 +248,13 @@ fn render_group(
         return renderer.render(&[group]);
     }
 
-    let missing_source = highlights_by_file.keys().any(|id| !source_map.0.contains_key(id));
+    let missing_source = highlights_by_file.keys().any(|id| source_map.get(*id).is_none());
 
     // Build source contexts for each file
     let mut source_contexts: Vec<SourceContext> = Vec::new();
 
     for (source_id, highlights) in &highlights_by_file {
-        let Some(source_file) = source_map.0.get(source_id) else {
+        let Some(source_file) = source_map.get(*source_id) else {
             continue;
         };
 

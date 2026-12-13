@@ -12,7 +12,7 @@ use qbice::{serialize::Plugin, stable_hash::SeededStableHasherBuilder};
 use rayc_arena::ID;
 use rayc_project::Project;
 use rayc_qbice::{Engine, InMemoryFactory, IncrementalStorageEngine, InputSession, TrackedEngine};
-use rayc_symbol_impl::source_map::create_source_map;
+use rayc_symbol_impl::source_map::get_source_map;
 use rayc_target::TargetID;
 use tokio::{sync::Mutex, task::JoinHandle};
 use tower_lsp::{
@@ -259,9 +259,8 @@ impl Session {
 
         // every open document of the target is published, so that the editor
         // learns that its version was checked even without diagnostics
-        let sources = tracked_engine.create_source_map(target_id).await;
+        let sources = tracked_engine.get_source_map(target_id).await;
         let mut publications = sources
-            .0
             .iter()
             .filter(|(id, _)| id.target_id == target_id)
             .filter_map(|(_, source)| versions.get(source.path().as_ref()))

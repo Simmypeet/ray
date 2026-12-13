@@ -113,11 +113,9 @@ impl Session {
     ) -> Result<GlobalSymbolID, ProbeError> {
         // the files at `path`, compared canonically
         let path = dunce::canonicalize(path).map_err(|_| ProbeError::NoSymbol)?;
-        let source_ids: FxHashSet<_> = self
-            .source_map()
-            .await
-            .0
-            .into_iter()
+        let source_map = self.source_map().await;
+        let source_ids: FxHashSet<_> = source_map
+            .iter()
             .filter(|(_, file)| dunce::canonicalize(file.path()).is_ok_and(|file| file == path))
             .map(|(source_id, _)| source_id)
             .collect();
