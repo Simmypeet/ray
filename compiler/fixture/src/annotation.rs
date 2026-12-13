@@ -1,9 +1,10 @@
-//! The comments a check fixture asserts its diagnostics with, written below
-//! the lines they point at.
+//! The comments a check fixture asserts its diagnostics and probes with,
+//! written below the lines they point at.
 
 use std::ops::Range;
 
 use rayc_diagnostic::Severity;
+use rayc_driver::Value;
 
 /// Where an annotation points, relative to where it's written.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +27,7 @@ pub enum Highlight {
 }
 
 /// What an annotation expects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
     /// `^^^ ERROR`: a diagnostic, at its primary highlight.
     Diagnostic(Severity),
@@ -34,6 +35,9 @@ pub enum Role {
     /// `^^^ [1]` or `--- [1]`: a highlight's label in the diagnostic of its
     /// group; `None` for `#~^` and `#~?`, which may be either.
     Label(Option<Highlight>),
+
+    /// `^^^ variance: <json>`: the named probe of the symbol declared there.
+    Probe(String),
 }
 
 /// The diagnostic or label an annotation expects.
@@ -45,7 +49,7 @@ pub struct Annotation {
     /// [`Role::Label`].
     group: Option<usize>,
 
-    /// A part of the message, or of the label.
+    /// A part of the message or of the label, or the probe's JSON value.
     message: String,
 }
 
@@ -72,9 +76,9 @@ impl Highlight {
 
 impl Role {
     /// The character under the columns an annotation of this role points at.
-    const fn mark(self) -> Option<char> {
+    const fn mark(&self) -> Option<char> {
         match self {
-            Self::Diagnostic(_) => Some(Highlight::Primary.mark()),
+            Self::Diagnostic(_) | Self::Probe(_) => Some(Highlight::Primary.mark()),
             Self::Label(highlight) => match highlight {
                 Some(highlight) => Some(highlight.mark()),
                 None => None,
@@ -100,8 +104,14 @@ impl Annotation {
         }
     }
 
+    /// Expects the probe `name` to read `value`.
     #[must_use]
-    pub const fn role(&self) -> Role { self.role }
+    pub fn probe(name: &str, value: &Value) -> Self {
+        Self { role: Role::Probe(name.to_owned()), group: None, message: value.to_string() }
+    }
+
+    #[must_use]
+    pub const fn role(&self) -> &Role { &self.role }
 
     #[must_use]
     pub const fn group(&self) -> Option<usize> { self.group }
@@ -124,10 +134,19 @@ impl Annotation {
             && label.unwrap_or_default().contains(self.message.as_str())
     }
 
+    /// Whether a probe reading `value` is the one expected, comparing JSON
+    /// values rather than text.
+    #[must_use]
+    pub fn matches_probe(&self, value: &Value) -> bool {
+        matches!(self.role, Role::Probe(_))
+            && serde_json::from_str::<serde_json::Value>(&self.message)
+                .is_ok_and(|expected| serde_json::to_value(value).is_ok_and(|v| v == expected))
+    }
+
     /// Parses `line` as an annotation, or `None` for any other line.
     ///
-    /// Marks not followed by a severity or a group are an ordinary comment,
-    /// so fixtures may still draw with them.
+    /// Marks not followed by a severity, a group or a probe are an ordinary
+    /// comment, so fixtures may still draw with them.
     #[must_use]
     pub fn parse(line: &str) -> Option<Result<(Placement, Self), String>> {
         let comment = line.trim_start().strip_prefix('#')?;
@@ -153,7 +172,7 @@ impl Annotation {
             if annotation.role.mark() == Some(mark) {
                 Ok((Placement::Carets(start..start + count), annotation))
             } else {
-                Err("expected `^` under a diagnostic".to_owned())
+                Err("expected `^` under a diagnostic or a probe".to_owned())
             }
         });
 
@@ -163,7 +182,9 @@ impl Annotation {
     /// Whether `body` reads as an annotation rather than a drawing.
     fn annotates(body: &str) -> bool {
         let starts_word = |rest: &str| rest.is_empty() || rest.starts_with([' ', '[']);
+        let head = body.split_once(' ').map_or(body, |(head, _)| head);
         body.starts_with('[')
+            || probe_name(head).is_some()
             || SEVERITIES
                 .iter()
                 .any(|severity| body.strip_prefix(name(*severity)).is_some_and(starts_word))
@@ -184,10 +205,15 @@ impl Annotation {
         Self::parse_body(body, None).map(|annotation| (placement, annotation))
     }
 
-    /// Parses `<SEVERITY>[<group>] <message part>` or `[<group>] <label part>`,
-    /// the latter a label on `highlight`.
+    /// Parses `<SEVERITY>[<group>] <message part>`, `[<group>] <label part>`,
+    /// a label on `highlight`, or `<probe>: <json>`.
     fn parse_body(body: &str, highlight: Option<Highlight>) -> Result<Self, String> {
         let (head, message) = body.split_once(' ').unwrap_or((body, ""));
+        if let Some(name) = probe_name(head) {
+            let role = Role::Probe(name.to_owned());
+            return Ok(Self { role, group: None, message: message.trim().to_owned() });
+        }
+
         let (severity, group) = match head.split_once('[') {
             Some((severity, group)) => {
                 let group = group
@@ -233,14 +259,25 @@ impl Annotation {
             Placement::Up(count) => format!("#~{}", "^".repeat(*count)),
             Placement::File => "#~?".to_owned(),
         };
-        let severity = match self.role {
-            Role::Diagnostic(severity) => name(severity),
+        let severity = match &self.role {
+            Role::Diagnostic(severity) => name(*severity),
             Role::Label(_) => "",
+            Role::Probe(probe) => return format!("{marker} {probe}: {}", self.message),
         };
         let group = self.group.map(|group| format!("[{group}]")).unwrap_or_default();
 
         format!("{marker} {severity}{group} {}", self.message).trim_end().to_owned()
     }
+}
+
+/// The probe a body's `head` names, as in `variance:`.
+fn probe_name(head: &str) -> Option<&str> {
+    let name = head.strip_suffix(':')?;
+    let mut chars = name.chars();
+    let identifier = chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|char| char.is_ascii_lowercase() || char.is_ascii_digit() || char == '_');
+
+    identifier.then_some(name)
 }
 
 fn first_line(message: &str) -> String { message.lines().next().unwrap_or_default().to_owned() }

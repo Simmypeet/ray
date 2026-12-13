@@ -20,9 +20,12 @@ mod entry_point;
 mod invocation;
 mod native;
 mod new;
+mod probe;
 pub mod term;
 
 pub use new::create_project;
+pub use probe::{ProbeError, ProbeTarget};
+pub use rayc_probe::Value;
 
 async fn create_engine(
     incremental_path: Option<&Path>,
@@ -80,8 +83,6 @@ pub struct Session {
     invocation: Invocation,
     engine: TrackedEngine,
 
-    /// The engine that [`Self::engine`] tracks, which starts the input
-    /// sessions of later timestamps.
     untracked_engine: Arc<Engine>,
 
     target_id: TargetID,

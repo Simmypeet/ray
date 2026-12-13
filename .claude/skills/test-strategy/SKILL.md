@@ -75,6 +75,22 @@ Write annotations with `RAYC_BLESS=1`, which writes the full messages and
 groups every diagnostic with a secondary highlight or a label that says more
 than its message, then shorten a message to the part under test if it's long.
 
+To observe a query's value without a diagnostic, write a probe below the line
+declaring the symbol, or carets under its name, and bless to fill in its JSON
+value, which is compared as JSON:
+
+```ray
+struct UsesCell['b, =u]:
+#~^ variance: {"'b":"covariant","u":"invariant"}
+    cell: Cell['b, u]
+```
+
+Probes are checked only where written, so add one only where its value is the
+contract, such as the inferred fact an `OK:` comment claims. Bless updates their
+values but never adds or removes one. The probes are registered to
+`rayc_probe::PROBES` beside the queries they read: `variance`, `where_clause`,
+and `implied_bounds`; add one there when a fixture needs another query.
+
 Use a render fixture at `fixtures/render/<name>/` only when how a diagnostic
 reads is the contract: its labels, notes, help, and wording. It snapshots every
 diagnostic fully rendered in an Insta `snapshot.snap`. Keep about one per

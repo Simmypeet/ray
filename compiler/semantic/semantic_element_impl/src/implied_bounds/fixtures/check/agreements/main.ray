@@ -8,37 +8,45 @@ struct Tagged[r: Effect]:
 
 # OK: a struct infers the agreement its row needs, `State[s] ~ e`
 struct Open[e: Effect, s]:
+#~^ implied_bounds: ["State[s] ~ e"]
     tagged: Tagged[State[s] + e]
 
 
 # OK: a guard doesn't count, so this infers `State[s] ~ e` too
 struct Guarded[e: Effect, s]:
+#~^ implied_bounds: ["State[s] ~ e"]
     tagged: Tagged[State[s] + (e - State[s])]
 
 
 # OK: the struct states the agreement its row needs, which it also infers
 struct Joined[e: Effect, f: Effect] where (e ~ f):
+#~^ implied_bounds: ["e ~ f"]
     tagged: Tagged[e + f]
 
 
 # A declared agreement that no row needs is not inferred
 struct Declared[e: Effect, f: Effect] where (e ~ f):
+#~^ implied_bounds: []
     left: Tagged[e]
     right: Tagged[f]
 
 
 # OK: a signature assumes the agreements of the rows it writes
 def drain(f: def() -> () \ State[s] + e, joined: *Joined[State[s], e]) -> ():
+#~^ implied_bounds: ["State[s] ~ e"]
     return ()
 
 
 # OK: naming `Joined` implies the agreement that its row needs
 def inferred(joined: *Joined[e, f]) -> ():
+#~^ implied_bounds: ["e ~ f"]
     return ()
 
 
 # ERROR: naming `Declared` requires an agreement that nothing states
 def unstated(declared: *Declared[e, f]) -> ():
+#                       ^^^^^^^^^^^^^^ ERROR[1] where-clause obligation for `main.Declared` is not satisfied
+#                       ^^^^^^^^^^^^^^ [1] `e` must agree with `f`
     return ()
 
 
@@ -49,6 +57,8 @@ def stated(declared: *Declared[e, f]) -> () where (e ~ f):
 
 # ERROR: a guard doesn't excuse `State[s]` from agreeing with `e`
 def guarded(declared: *Declared[State[s], e - State[s]]) -> ():
+#                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR[2] where-clause obligation for `main.Declared` is not satisfied
+#                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ [2] `State[s]` must agree with `e - State[s]`
     return ()
 
 

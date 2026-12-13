@@ -8,22 +8,28 @@ struct Witness['a, t] where (t: 'a):
 
 # ERROR: nothing implies `t: 'a` here.
 def unimplied['a, t](witness: *Witness['a, t]) -> ():
+#                              ^^^^^^^^^^^^^^ ERROR[1] where-clause obligation for `main.Witness` is not satisfied
+#                              ^^^^^^^^^^^^^^ [1] `t` must outlive `'a`
     return ()
 
 # OK: the parameter type `&'a &'b int32` implies `'b: 'a`.
 def parameter(value: &'a &'b int32, witness: *Witness['a, &'b int32]) -> ():
+#~^ implied_bounds: ["int32: 'b","&'b int32: 'a"]
     return ()
 
 # OK: the return type `&'a t` implies `t: 'a`.
 def returnType(anchor: &'a int32, value: t, witness: *Witness['a, t]) -> &'a t:
+#~^ implied_bounds: ["int32: 'a","t: 'a"]
     return returnType(anchor, value, witness)
 
 # OK: a given's trait arguments imply their own well-formedness, `t: 'a`.
 def givenArguments['a, t; given project: Project[&'a t]](witness: *Witness['a, t]) -> ():
+#~^ implied_bounds: ["t: 'a"]
     return ()
 
 # OK: a type in a where clause implies its own well-formedness, `'b: 'a`.
 def whereClause['a, 'b, t; given project: Project[t]](witness: *Witness['a, &'b int32]) -> () where (
+#~^ implied_bounds: ["int32: 'b","&'b int32: 'a"]
     project.Out = &'a &'b int32,
 ):
     return ()
@@ -31,14 +37,19 @@ def whereClause['a, 'b, t; given project: Project[t]](witness: *Witness['a, &'b 
 # OK: a trait def's parameter type `&'a t` implies `t: 'a`.
 trait Get['a, t]:
     def get(value: &'a t) -> ()
+#~^ implied_bounds: ["t: 'a"]
 
 # OK: an instance head implies `t: 'a`, which its associated type sees.
 inst GetReference['a, t] for Project[&'a t]:
+#~^ implied_bounds: ["t: 'a"]
     type Out = &'a t
 
 # ERROR: an associated type implies nothing, so `t: 'a` is unknown here.
 inst GetPair['a, t] for Project[(t, int32)]:
+#~^ implied_bounds: []
     type Out = &'a t
+#              ^^^^^ ERROR[2] the type `t` may not live long enough
+#              ^^^^^ [2] the reference requires `t: 'a`
 
 # OK: the bound is written out.
 inst GetPairBounded['a, t] for Project[(t, bool)] where (t: 'a):
@@ -46,9 +57,13 @@ inst GetPairBounded['a, t] for Project[(t, bool)] where (t: 'a):
 
 # ERROR: an effect's declared bound is not implied where the effect is named.
 eff Reader['a, t] where (t: 'a):
+#~^ implied_bounds: []
     def ask() -> int32
 
 def reading['a, t]() -> () \ Reader['a, t]:
+#~^ implied_bounds: []
+#                            ^^^^^^^^^^^^^ ERROR[3] where-clause obligation for `main.Reader` is not satisfied
+#                            ^^^^^^^^^^^^^ [3] `t` must outlive `'a`
     return ()
 
 def main() -> ():

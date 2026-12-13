@@ -1,12 +1,9 @@
 #![allow(missing_docs)]
 
-//! Checks a fixture's diagnostics against the annotations written below the
-//! lines they point at. `RAYC_BLESS=1` rewrites the annotations instead.
-
 use std::{collections::BTreeMap, fmt::Write as _, ops::Range, path::Path};
 
 use rayc_fixture::{
-    Colocated, Diagnostic, Lines,
+    Colocated, Diagnostic, Lines, ProbeError, Value,
     annotation::{Annotation, Highlight, Placement, Role},
 };
 
@@ -20,8 +17,9 @@ fn colocated(resource: &str) {
             bless(file_path, fixture.source().to_owned());
         } else {
             let source = Source::new(file_path, fixture.source());
-            let diagnostics = rayc_fixture::check(file_path);
-            let comparison = source.compare(&diagnostics);
+            let (diagnostics, values) =
+                rayc_fixture::check_with_probes(file_path, &source.probes());
+            let comparison = source.compare(&diagnostics, &values);
             if let Some(report) = comparison.report(&source) {
                 panic!("{report}");
             }
@@ -36,11 +34,10 @@ const BLESS_ROUNDS: usize = 3;
 fn bless(file_path: &Path, mut text: String) {
     for _ in 0..BLESS_ROUNDS {
         let source = Source::new(file_path, &text);
-        let diagnostics = rayc_fixture::check(file_path);
-        let comparison = source.compare(&diagnostics);
-        if comparison.report(&source).is_none() {
-            return;
-        }
+        let (diagnostics, values) = rayc_fixture::check_with_probes(file_path, &source.probes());
+        let comparison = source.compare(&diagnostics, &values);
+        let Some(report) = comparison.report(&source) else { return };
+        assert!(!comparison.has_probe_errors(), "{report}");
 
         let blessed = comparison.bless(&source);
         std::fs::write(file_path, &blessed).unwrap();
@@ -95,6 +92,7 @@ impl Anchor {
 struct Expectation {
     /// The 0-indexed line the annotation is written on.
     line: usize,
+    placement: Placement,
     anchor: Anchor,
     annotation: Annotation,
 }
@@ -136,14 +134,19 @@ impl<'a> Source<'a> {
                     |target| targets[target],
                 )
             };
-            let anchor = match placement {
-                Placement::Carets(columns) => Anchor::Columns { line: target(1), columns },
-                Placement::Up(count) => Anchor::Line(target(count)),
+            let anchor = match &placement {
+                Placement::Carets(columns) => {
+                    Anchor::Columns { line: target(1), columns: columns.clone() }
+                }
+                Placement::Up(count) => Anchor::Line(target(*count)),
                 Placement::File => Anchor::File,
             };
+            if anchor == Anchor::File && matches!(annotation.role(), Role::Probe(_)) {
+                fail(index, "a probe points at a declaration, with `#~^` or carets");
+            }
 
             is_annotation.push(true);
-            expectations.push(Expectation { line: index, anchor, annotation });
+            expectations.push(Expectation { line: index, placement, anchor, annotation });
         }
 
         let labels = Self::group(file_path, &expectations);
@@ -182,6 +185,22 @@ impl<'a> Source<'a> {
         }
 
         labels
+    }
+
+    /// Each probe's name and the bytes it points at, in order.
+    fn probes(&self) -> Vec<(&str, Range<usize>)> {
+        self.expectations
+            .iter()
+            .filter_map(|expectation| {
+                let Role::Probe(name) = expectation.annotation.role() else { return None };
+                let bytes = match &expectation.anchor {
+                    Anchor::Columns { line, columns } => self.lines.bytes(*line, Some(columns)),
+                    Anchor::Line(line) => self.lines.bytes(*line, None),
+                    Anchor::File => unreachable!("rejected by `Source::new`"),
+                };
+                Some((name.as_str(), bytes))
+            })
+            .collect()
     }
 
     fn anchor(&self, span: Option<&Range<usize>>) -> Anchor {
@@ -235,8 +254,13 @@ impl<'a> Source<'a> {
         })
     }
 
-    /// Pairs the annotations with the diagnostics, each used at most once.
-    fn compare<'d>(&self, diagnostics: &'d [Diagnostic]) -> Comparison<'d> {
+    /// Pairs the annotations with the diagnostics, each used at most once,
+    /// and the probe annotations with `values`, read in their order.
+    fn compare<'d>(
+        &self,
+        diagnostics: &'d [Diagnostic],
+        values: &'d [Result<Value, ProbeError>],
+    ) -> Comparison<'d> {
         let anchors =
             diagnostics.iter().map(|diagnostic| self.anchor(diagnostic.span())).collect::<Vec<_>>();
         let mut used = vec![false; diagnostics.len()];
@@ -273,6 +297,16 @@ impl<'a> Source<'a> {
                     matched[*label] = true;
                 }
             }
+        }
+
+        let probes = (0..self.expectations.len())
+            .filter(|index| matches!(self.expectations[*index].annotation.role(), Role::Probe(_)))
+            .zip(values)
+            .collect::<BTreeMap<_, _>>();
+        for (index, value) in &probes {
+            matched[*index] = value
+                .as_ref()
+                .is_ok_and(|value| self.expectations[*index].annotation.matches_probe(value));
         }
 
         // new groups follow the ones kept
@@ -318,7 +352,7 @@ impl<'a> Source<'a> {
             })
             .collect();
 
-        Comparison { matched, unexpected }
+        Comparison { matched, unexpected, probes }
     }
 }
 
@@ -335,27 +369,50 @@ struct Comparison<'d> {
     /// Whether each expectation found its diagnostic.
     matched: Vec<bool>,
     unexpected: Vec<Unexpected<'d>>,
+
+    /// What each probe expectation read, by its index.
+    probes: BTreeMap<usize, &'d Result<Value, ProbeError>>,
 }
 
 impl Comparison<'_> {
+    /// Whether a probe failed to read, which bless can't fix.
+    fn has_probe_errors(&self) -> bool { self.probes.values().any(|value| value.is_err()) }
+
     /// Describes every mismatch, or `None` when there's none.
     fn report(&self, source: &Source) -> Option<String> {
-        let missing =
-            source.expectations.iter().zip(&self.matched).filter(|(_, matched)| !**matched);
-        if missing.clone().next().is_none() && self.unexpected.is_empty() {
+        if self.matched.iter().all(|matched| *matched) && self.unexpected.is_empty() {
             return None;
         }
+        let missing = source
+            .expectations
+            .iter()
+            .enumerate()
+            .zip(&self.matched)
+            .filter(|((index, _), matched)| !**matched && !self.probes.contains_key(index))
+            .map(|((_, expectation), _)| expectation);
 
-        let mut report = format!(
-            "`{}` doesn't match its annotations; rerun with RAYC_BLESS=1 to accept its \
-             diagnostics\n",
-            source.file_path.display()
-        );
+        let hint = if self.has_probe_errors() {
+            "fix the probes that fail to read, which bless can't"
+        } else {
+            "rerun with RAYC_BLESS=1 to accept its diagnostics and probes"
+        };
+        let mut report =
+            format!("`{}` doesn't match its annotations; {hint}\n", source.file_path.display());
         let lines = source.lines.iter().collect::<Vec<_>>();
 
-        for (expectation, _) in missing {
+        for expectation in missing {
             let number = expectation.line + 1;
             write!(report, "\nmissing at line {number}:\n  {}\n", lines[expectation.line]).unwrap();
+        }
+
+        for (index, value) in self.probes.iter().filter(|(index, _)| !self.matched[**index]) {
+            let line = source.expectations[*index].line;
+            let found = match value {
+                Ok(value) => format!("found: {value}"),
+                Err(error) => format!("error: {error}"),
+            };
+            write!(report, "\nprobe at line {}:\n  {}\n  {found}\n", line + 1, lines[line])
+                .unwrap();
         }
 
         for unexpected in &self.unexpected {
@@ -389,17 +446,23 @@ impl Comparison<'_> {
             }
         }
 
-        let mut kept = source.expectations.iter().zip(&self.matched);
+        let mut kept = source.expectations.iter().enumerate().zip(&self.matched);
         let mut blessed = String::new();
 
         // the annotations added below a line follow the ones already there
         let mut pending: &[&str] = &[];
         for (index, line) in source.lines.iter().enumerate() {
             if source.is_annotation[index] {
-                let (expectation, matched) = kept.next().expect("an annotation per line");
+                let ((expectation_index, expectation), matched) =
+                    kept.next().expect("an annotation per line");
                 debug_assert_eq!(expectation.line, index);
                 if *matched {
                     writeln!(blessed, "{line}").unwrap();
+                } else if let (Role::Probe(name), Some(Ok(value))) =
+                    (expectation.annotation.role(), self.probes.get(&expectation_index))
+                {
+                    let probe = Annotation::probe(name, value);
+                    writeln!(blessed, "{}", probe.format(&expectation.placement)).unwrap();
                 }
                 continue;
             }

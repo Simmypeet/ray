@@ -9,6 +9,8 @@ struct Tagged[r: Effect]:
 # ERROR: each recursive use instantiates `State[t] ~ e` with a larger `t`, so
 # the inferred agreements never settle
 struct Grow[e: Effect, t]:
+#      ^^^^ ERROR[1] the implied bounds of `main.Grow` do not settle
+#      ^^^^ [1] its implied bounds keep growing
     tagged: Tagged[State[t] + e]
     next: *Grow[e, *t]
 
@@ -16,6 +18,8 @@ struct Grow[e: Effect, t]:
 # ERROR: two recursive uses combine their wrappers, so the agreements multiply
 # while each stays small
 struct Branch[e: Effect, t]:
+#      ^^^^^^ ERROR[2] the implied bounds of `main.Branch` do not settle
+#      ^^^^^^ [2] its implied bounds keep growing
     tagged: Tagged[State[t] + e]
     left: *Branch[e, *t]
     right: *Branch[e, (t, int32)]
@@ -23,6 +27,7 @@ struct Branch[e: Effect, t]:
 
 # OK: the recursive use keeps its arguments, so the agreements settle
 struct Settle[e: Effect, t]:
+#~^ implied_bounds: ["State[t] ~ e"]
     tagged: Tagged[State[t] + e]
     next: *Settle[e, t]
 

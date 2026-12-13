@@ -3,31 +3,38 @@
 
 # OK: `'b` is unused, even though `'a` is used.
 struct Extra['a, 'b]:
+#~^ variance: {"'a":"covariant","'b":"bivariant"}
     value: &'a int32
 
 # OK: a lifetime used only in the where clause is unused.
 struct WhereOnly['a, t] where (t: 'a):
+#~^ variance: {"'a":"bivariant","t":"invariant"}
     value: &'static int32
 
 # OK: a recursive struct that mentions `'a` only in its own recursion does not
 # use it.
 struct List['a, 'n]:
+#~^ variance: {"'a":"bivariant","'n":"covariant"}
     next: &'n List['a, 'n]
 
 # OK: mutually recursive structs that only pass `'a` to each other do not use
 # it.
 struct Even['a, 'n]:
+#~^ variance: {"'a":"bivariant","'n":"covariant"}
     next: &'n Odd['a, 'n]
 
 struct Odd['a, 'n]:
+#~^ variance: {"'a":"bivariant","'n":"covariant"}
     next: &'n Even['a, 'n]
 
 # OK: a raw pointer's pointee is not a use.
 struct Raw['a]:
+#~^ variance: {"'a":"bivariant"}
     value: *&'a int32
 
 # OK: `'a` is not used by any operation.
 eff Unused['a]:
+#~^ variance: {"'a":"bivariant"}
     def get() -> int32
 
 def main() -> ():

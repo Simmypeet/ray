@@ -21,9 +21,6 @@ async fn member_executor(&Key { symbol_id }: &Key, engine: &TrackedEngine) -> In
 #[distributed_slice(RAY_PROGRAM)]
 static MEMBER_EXECUTOR: Registration<Config> = Registration::new::<Key, MemberExecutor>();
 
-/// A projection of the table storing a symbol for its member of one name, so
-/// that a changed table reruns the lookup instead of dirtying every caller,
-/// and dirties them only if the member of that name changed.
 #[executor(config = Config, style = qbice::ExecutionStyle::Projection)]
 async fn member_by_name_executor(
     MemberByNameKey { symbol_id, name }: &MemberByNameKey,

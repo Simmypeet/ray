@@ -1,18 +1,16 @@
-//! Setup shared by the harnesses of co-located fixtures.
-
 pub mod annotation;
 
 use std::{ops::Range, path::Path};
 
 use rayc_diagnostic::{ByteIndex, Highlight, Severity};
+pub use rayc_driver::{ProbeError, Value};
 use rayc_driver::{
-    Session,
+    ProbeTarget, Session,
     term::{ReportTerm, render_plain},
 };
 use rayc_target::{Arguments, Input};
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
-/// Runs `test` on the fixture at `resource` from the workspace root.
 pub fn run(resource: &str, test: impl FnOnce(&Path)) {
     stacker::maybe_grow(3 * 1024 * 1024, 8 * 1024 * 1024, || {
         let _ = tracing_subscriber::registry()
@@ -33,16 +31,10 @@ pub fn run(resource: &str, test: impl FnOnce(&Path)) {
     });
 }
 
-/// The prefix of a co-located fixture's directives.
 const FIXTURE: &str = "# FIXTURE:";
-
-/// The directive letting a co-located fixture exceed [`MAX_LINES`].
 const LONG: &str = "# FIXTURE: long,";
-
-/// The most lines a co-located fixture has without [`LONG`].
 const MAX_LINES: usize = 80;
 
-/// A fixture beside the code it tests, under `fixtures/<harness>/`.
 #[derive(Debug)]
 pub struct Colocated<'a> {
     file_path: &'a Path,
@@ -51,23 +43,19 @@ pub struct Colocated<'a> {
 }
 
 impl<'a> Colocated<'a> {
-    /// Reads the fixture at `file_path`, run by the harness named `harness`.
     #[must_use]
     pub fn new(file_path: &'a Path, harness: &'static str) -> Self {
         Self { file_path, harness, source: std::fs::read_to_string(file_path).unwrap() }
     }
 
-    /// The fixture's `main.ray`.
     #[must_use]
     pub fn source(&self) -> &str { &self.source }
 
-    /// Validates the fixture, sizing it by the lines `counts` keeps.
     pub fn validate(&self, counts: impl Fn(&str) -> bool) {
         self.validate_placement();
         self.validate_size(counts);
     }
 
-    /// Keeps fixtures inside a crate's source tree, next to their module.
     fn validate_placement(&self) {
         let components = self
             .file_path
@@ -169,7 +157,15 @@ impl Diagnostic {
 
 /// Checks the fixture on a runtime of its own.
 #[must_use]
-pub fn check(file_path: &Path) -> Vec<Diagnostic> {
+pub fn check(file_path: &Path) -> Vec<Diagnostic> { check_with_probes(file_path, &[]).0 }
+
+/// Checks the fixture, then reads each probe of `probes`, a name and the
+/// byte range of the fixture holding the probed symbol's name.
+#[must_use]
+pub fn check_with_probes(
+    file_path: &Path,
+    probes: &[(&str, Range<usize>)],
+) -> (Vec<Diagnostic>, Vec<Result<Value, ProbeError>>) {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(if cfg!(debug_assertions) {
@@ -180,10 +176,13 @@ pub fn check(file_path: &Path) -> Vec<Diagnostic> {
         })
         .build()
         .expect("Failed to create Tokio runtime")
-        .block_on(check_async(file_path))
+        .block_on(check_async(file_path, probes))
 }
 
-async fn check_async(file_path: &Path) -> Vec<Diagnostic> {
+async fn check_async(
+    file_path: &Path,
+    probes: &[(&str, Range<usize>)],
+) -> (Vec<Diagnostic>, Vec<Result<Value, ProbeError>>) {
     let input =
         Input::builder().path(file_path.to_path_buf()).target_seed(0).verify_ir(true).build();
     let arguments = Arguments::new_check(input);
@@ -196,7 +195,7 @@ async fn check_async(file_path: &Path) -> Vec<Diagnostic> {
     let source_map = session.source_map().await;
     let fixture_path = dunce::canonicalize(file_path).unwrap();
 
-    session
+    let diagnostics = session
         .check()
         .await
         .iter()
@@ -230,7 +229,15 @@ async fn check_async(file_path: &Path) -> Vec<Diagnostic> {
                 text: with_code(text.trim_end(), diagnostic.code()),
             }
         })
-        .collect()
+        .collect();
+
+    let mut values = Vec::with_capacity(probes.len());
+    for (name, range) in probes {
+        let target = ProbeTarget::Name { path: file_path, range: range.clone() };
+        values.push(session.probe(target, name).await);
+    }
+
+    (diagnostics, values)
 }
 
 /// Shows the diagnostic's code after its severity, which the CLI hides from
@@ -267,6 +274,18 @@ impl<'a> Lines<'a> {
     /// Each line without its break.
     pub fn iter(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.lines.iter().map(|(_, line)| *line)
+    }
+
+    /// The bytes of `line`, or of its character `columns`.
+    #[must_use]
+    pub fn bytes(&self, line: usize, columns: Option<&Range<usize>>) -> Range<usize> {
+        let (start, text) = self.lines[line];
+        let Some(columns) = columns else { return start..start + text.len() };
+
+        let byte = |column: usize| {
+            start + text.char_indices().nth(column).map_or(text.len(), |(byte, _)| byte)
+        };
+        byte(columns.start)..byte(columns.end)
     }
 
     /// The 0-indexed line `span` starts on and the character columns it

@@ -6,51 +6,63 @@ struct Witness['a, t] where (t: 'a):
 
 # Infers `t: 'a` through `Ref`.
 struct Ref['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     value: &'a t
 
 struct Holder['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     inner: Ref['a, t]
 
 # Infers `'b: 'a` and `t: 'b`, so `t: 'a` holds too.
 struct Nested['a, 'b, t]:
+#~^ implied_bounds: ["'b: 'a","t: 'a","t: 'b"]
     value: &'a &'b t
 
 # Infers `t: 'a` from its payloads.
 enum Borrowed['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     Direct(&'a t)
 
 # Mutually recursive declarations infer `t: 'a` for all of them.
 struct Even['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     value: &'a t
     next: *Odd['a, t]
 
 struct Odd['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     next: *Even['a, t]
 
 enum Chain['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     Link(*Node['a, t])
     End
 
 struct Node['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     value: &'a t
     next: Chain['a, t]
 
 # An effect infers `t: 'a` from its operations, and through the structs it names.
 eff Lender['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     def lend() -> &'a t
 
 eff Visit['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     def visit(tree: *Tree['a, t]) -> ()
 
 struct Tagged[r: Effect]:
     value: int32
 
 struct Tree['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     value: &'a t
     visitor: Tagged[Visit['a, t]]
 
 # OK: each of these implies `t: 'a` through inference.
 def holder['a, t](value: *Holder['a, t], witness: *Witness['a, t]) -> ():
+#~^ implied_bounds: ["t: 'a"]
     return ()
 
 def nested['a, 'b, t](value: *Nested['a, 'b, t], witness: *Witness['a, t]) -> ():
@@ -66,6 +78,7 @@ def chain['a, t](value: *Chain['a, t], witness: *Witness['a, t]) -> ():
     return ()
 
 def lending['a, t](witness: *Witness['a, t]) -> () \ Lender['a, t]:
+#~^ implied_bounds: ["t: 'a"]
     return ()
 
 def visiting['a, t](witness: *Witness['a, t]) -> () \ Visit['a, t]:
@@ -73,7 +86,10 @@ def visiting['a, t](witness: *Witness['a, t]) -> () \ Visit['a, t]:
 
 # ERROR: a declared bound is not inferred, so `Witness['a, t]` needs `t: 'a`.
 struct UsesWitness['a, t]:
+#~^ implied_bounds: []
     inner: Witness['a, t]
+#          ^^^^^^^^^^^^^^ ERROR[1] where-clause obligation for `main.Witness` is not satisfied
+#          ^^^^^^^^^^^^^^ [1] `t` must outlive `'a`
 
 def main() -> ():
     return ()

@@ -2040,6 +2040,7 @@ dependencies = [
  "rayc_diagnostic",
  "rayc_driver",
  "rayc_target",
+ "serde_json",
  "stacker",
  "tokio",
  "tracing-subscriber",
