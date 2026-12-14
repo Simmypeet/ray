@@ -1,0 +1,19 @@
+def mutAllTheWay(
+    (a, (b, c)): &mut (int32, &mut &mut(int32, bool))
+):
+    a.* = 32
+    b.* = 64 
+    c.* = true
+
+
+def notMutAllTheWay(
+    (a, (b, c)): &(int32, &mut (int32, bool)),
+    (d, (e, f)): &mut (int32, &(int32, bool))
+):
+    b.* = 64   #~ ERROR assignment requires a mutable lvalue
+    c.* = true #~ ERROR assignment requires a mutable lvalue
+    
+    d.* = 32
+
+    e.* = 64   #~ ERROR assignment requires a mutable lvalue
+    f.* = true #~ ERROR assignment requires a mutable lvalue
