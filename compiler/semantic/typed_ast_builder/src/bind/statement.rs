@@ -8,7 +8,6 @@ use rayc_type::{
 use rayc_typed_ast::{
     name_binding::Source,
     statement::{Break, Continue, ExpressionStatement, Let, Return, Statement},
-    typed_function::TypedFunctionLocalID,
     typed_variable::TypedVariable,
 };
 
@@ -65,15 +64,19 @@ impl TAstBuilder {
                 let name_binding_group_id = self.push_new_name_binding_group(l.span().end);
 
                 if let Some(pat) = pattern {
+                    let scrutinee_span = l
+                        .assignment()
+                        .and_then(|x| x.expression())
+                        .map_or_else(|| pat.span(), |x| x.span());
+
                     self.insert_name_binding_to_group_from_pattern(
                         name_binding_group_id,
                         &pat,
                         &var_ty,
-                        Source::Variable(TypedFunctionLocalID::new(
-                            self.current_typed_function_id(),
-                            var_id,
-                        )),
-                    );
+                        Source::Variable(var_id),
+                        scrutinee_span,
+                    )
+                    .await;
                 }
 
                 self.push_statement(Statement::Let(

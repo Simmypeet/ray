@@ -28,19 +28,19 @@ impl TypedClosureContext {
     #[must_use]
     pub fn parameters(
         &self,
-    ) -> impl ExactSizeIterator<Item = (ClosureParameterID, &TypedClosureParameter)> {
+    ) -> impl ExactSizeIterator<Item = (TypedClosureParameterID, &TypedClosureParameter)> {
         self.parameters.iter()
     }
 
     #[must_use]
-    pub fn get_parameter(&self, id: ClosureParameterID) -> &TypedClosureParameter {
+    pub fn get_parameter(&self, id: TypedClosureParameterID) -> &TypedClosureParameter {
         self.parameters.get_parameter(id)
     }
 
     pub(crate) fn insert_parameter(
         &mut self,
         parameter: TypedClosureParameter,
-    ) -> ClosureParameterID {
+    ) -> TypedClosureParameterID {
         self.parameters.insert_parameter(parameter)
     }
 }
@@ -76,7 +76,7 @@ impl MutSubstitutable for TypedClosureParameter {
     }
 }
 
-pub type ClosureParameterID = ID<TypedClosureParameter>;
+pub type TypedClosureParameterID = ID<TypedClosureParameter>;
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default, Identifiable)]
 pub struct TypedClosureParameterMap {
@@ -88,18 +88,18 @@ impl TypedClosureParameterMap {
     pub fn new() -> Self { Self::default() }
 
     #[must_use]
-    pub fn get_parameter(&self, id: ClosureParameterID) -> &TypedClosureParameter {
+    pub fn get_parameter(&self, id: TypedClosureParameterID) -> &TypedClosureParameter {
         self.parameters.get(id).expect("ClosureParameterID should be valid")
     }
 
-    pub fn insert_parameter(&mut self, parameter: TypedClosureParameter) -> ClosureParameterID {
+    pub fn insert_parameter(&mut self, parameter: TypedClosureParameter) -> TypedClosureParameterID {
         self.parameters.insert(parameter)
     }
 
     #[must_use]
     pub fn iter(
         &self,
-    ) -> impl ExactSizeIterator<Item = (ClosureParameterID, &TypedClosureParameter)> {
+    ) -> impl ExactSizeIterator<Item = (TypedClosureParameterID, &TypedClosureParameter)> {
         self.parameters.iter()
     }
 }

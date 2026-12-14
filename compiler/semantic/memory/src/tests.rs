@@ -6,7 +6,7 @@ use rayc_ir::{
     address::{Address, Local, Projection},
     cfg::{Block, Instruction, Point, Suspend, Terminator},
     dataflow::{DataflowProblem, JoinLattice},
-    ir_closure::ClosureParameter,
+    ir_closure::IRClosureParameter,
     ir_expr::{IRExpr, IRExprKind, load::Load, tuple::Tuple},
     ir_function::{IRFunctionID, IRFunctionMap},
     ir_variable::IRVariableID,
@@ -238,7 +238,7 @@ async fn root_scope_push_initializes_parameters_but_not_variables() {
     let capture_map = functions.new_capture_map();
     let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map, test_span());
     let parameter_id = functions
-        .insert_closure_parameter(function_id, ClosureParameter::new(ty.clone(), test_span()));
+        .insert_closure_parameter(function_id, IRClosureParameter::new(ty.clone(), test_span()));
     let root_scope = functions.root_scope_id(function_id);
     let variable_id =
         functions.create_variable_in_scope(function_id, root_scope, ty, test_span(), None);
@@ -269,7 +269,7 @@ async fn scope_pop_removes_local_and_function_input_slots() {
     let capture_map = functions.new_capture_map();
     let function_id = functions.insert_closure(ty.clone(), ty.clone(), capture_map, test_span());
     let parameter_id = functions
-        .insert_closure_parameter(function_id, ClosureParameter::new(ty.clone(), test_span()));
+        .insert_closure_parameter(function_id, IRClosureParameter::new(ty.clone(), test_span()));
     let root_scope = functions.root_scope_id(function_id);
     let variable_id =
         functions.create_variable_in_scope(function_id, root_scope, ty, test_span(), None);

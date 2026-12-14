@@ -14,11 +14,11 @@ use crate::{
     },
     dataflow::{DataflowProblem, DataflowSolution, solve},
     ir_closure::{
-        CaptureMapID, ClosureParameter, ClosureParameterID, IRClosureContext, IRThunkContext,
+        CaptureMapID, IRClosureContext, IRClosureParameter, IRClosureParameterID, IRThunkContext,
     },
     ir_expr::{IRExpr, IRExprID, IRExpressionMap},
     ir_operation_handler::{
-        IROperationHandlerContext, OperationHandlerParameter, OperationHandlerParameterID,
+        IROperationHandlerContext, IROperationHandlerParameter, IROperationHandlerParameterID,
     },
     ir_variable::{IRVariable, IRVariableID, IRVariableMap},
     scope::{Scope, ScopeID, ScopeMap},
@@ -169,15 +169,18 @@ impl IRFunction {
     }
 
     #[must_use]
-    pub fn insert_closure_parameter(&mut self, parameter: ClosureParameter) -> ClosureParameterID {
+    pub fn insert_closure_parameter(
+        &mut self,
+        parameter: IRClosureParameter,
+    ) -> IRClosureParameterID {
         self.context.assert_as_closure_context_mut().insert_parameter(parameter)
     }
 
     #[must_use]
     pub fn insert_operation_handler_parameter(
         &mut self,
-        parameter: OperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+        parameter: IROperationHandlerParameter,
+    ) -> IROperationHandlerParameterID {
         match &mut self.context {
             IRContext::OperationHandler(context) => context.insert_parameter(parameter),
             IRContext::Def | IRContext::Closure(_) | IRContext::Thunk(_) => {

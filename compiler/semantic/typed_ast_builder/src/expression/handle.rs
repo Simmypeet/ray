@@ -18,7 +18,7 @@ use rayc_syntax::{
         HandleOperationClause as OperationClauseSyntax, HandleReturnClause as ReturnClauseSyntax,
         Leaf, Postfix, PostfixOperator,
     },
-    irrefutable_pattern::IrrefutablePattern,
+    pattern::Pattern,
 };
 use rayc_type::{
     signature::get_return_type,
@@ -35,7 +35,6 @@ use rayc_typed_ast::{
         handle::{Handle, HandledEffect, OperationClause, ReturnClause},
         tuple::Tuple,
     },
-    typed_function::TypedFunctionLocalID,
     typed_variable::{TypedVariable, TypedVariableID},
 };
 
@@ -536,7 +535,7 @@ impl TAstBuilder {
         let mut parameter_variables = Vec::with_capacity(parameters.len());
         for ((_, parameter), pattern) in parameters.iter().zip(&patterns) {
             let ty = parameter.ty().apply_subst_or_clone(substitution, self.engine()).await;
-            parameter_variables.push(self.bind_clause_variable(group, pattern, &ty));
+            parameter_variables.push(self.bind_clause_variable(group, pattern, &ty).await);
         }
 
         // The continuation of the rest of the coroutine waits for the result
@@ -549,10 +548,11 @@ impl TAstBuilder {
             .apply_subst_or_clone(substitution, self.engine())
             .await;
         let continuation_ty = self.continuation_type(&result_ty, &context.coroutine_ty).await;
-        let continuation = syn
-            .resume()
-            .and_then(|resume| resume.pattern())
-            .map(|pattern| self.bind_clause_variable(group, &pattern, &continuation_ty));
+        let continuation = if let Some(pattern) = syn.resume().and_then(|resume| resume.pattern()) {
+            Some(self.bind_clause_variable(group, &pattern, &continuation_ty).await)
+        } else {
+            None
+        };
 
         let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
 
@@ -562,6 +562,7 @@ impl TAstBuilder {
             span,
             parameter_variables,
             continuation,
+            group,
             continuation_ty,
             arm,
         ))
@@ -590,19 +591,23 @@ impl TAstBuilder {
 
         // A clause that does not name the returned value still receives it,
         // and drops it.
-        let variable =
-            syn.pattern().map(|pattern| self.bind_clause_variable(group, &pattern, return_ty));
+        let variable = if let Some(pattern) = syn.pattern() {
+            Some(self.bind_clause_variable(group, &pattern, return_ty).await)
+        } else {
+            None
+        };
+
         let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
 
-        clauses.return_clause = Some(ReturnClause::new(variable, span, arm));
+        clauses.return_clause = Some(ReturnClause::new(variable, group, span, arm));
     }
 
     /// Declares the variable of type `ty` that `pattern` binds in a clause,
     /// and names it in `group`.
-    fn bind_clause_variable(
+    async fn bind_clause_variable(
         &mut self,
         group: NameBindingGroupID,
-        pattern: &IrrefutablePattern,
+        pattern: &Pattern,
         ty: &Interned<Ty>,
     ) -> TypedVariableID {
         let variable = self.insert_variable(TypedVariable::new(ty.clone(), pattern.span(), None));
@@ -610,8 +615,10 @@ impl TAstBuilder {
             group,
             pattern,
             ty,
-            Source::Variable(TypedFunctionLocalID::new(self.current_typed_function_id(), variable)),
-        );
+            Source::Variable(variable),
+            pattern.span(),
+        )
+        .await;
         variable
     }
 

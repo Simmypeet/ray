@@ -8,10 +8,10 @@ use rayc_ir::{
     cfg::{
         BlockID as IRBlockID, Instruction as IRInstruction, Reachables, Terminator as IRTerminator,
     },
-    ir_closure::{CaptureID, CaptureMapID, ClosureParameterID},
+    ir_closure::{CaptureID, CaptureMapID, IRClosureParameterID},
     ir_expr::{IRExpr, IRExprID, handle::Handle},
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
-    ir_operation_handler::OperationHandlerParameterID,
+    ir_operation_handler::IROperationHandlerParameterID,
     ir_variable::IRVariableID,
 };
 use rayc_mono_ir::{
@@ -254,13 +254,13 @@ impl<'a> Context<'a> {
         self.map.parameter_place(parameter)
     }
 
-    pub(crate) fn closure_parameter_place(&self, parameter: ClosureParameterID) -> Place {
+    pub(crate) fn closure_parameter_place(&self, parameter: IRClosureParameterID) -> Place {
         self.map.closure_parameter_place(parameter)
     }
 
     pub(crate) fn operation_parameter_place(
         &self,
-        parameter: OperationHandlerParameterID,
+        parameter: IROperationHandlerParameterID,
     ) -> Place {
         self.map.operation_parameter_place(parameter)
     }

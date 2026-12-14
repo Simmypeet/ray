@@ -1,47 +1,39 @@
 use std::mem;
 
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashMap;
 use rayc_ir::{
-    address::Address,
+    self,
+    address::{Address, Projection},
     cfg::{BlockID, Suspend, Terminator},
-    ir_closure::{
-        Capture, CaptureID, CaptureMapID, CaptureMode as IrCaptureMode, CaptureOperands,
-        ClosureParameter as IrClosureParameter, ClosureParameterID,
-    },
+    ir_closure::{CaptureMapID, CaptureMode as IrCaptureMode, CaptureOperands},
     ir_expr::{IRExpr, IRExprID, IRExprKind, Suspension, load::Load, tuple::Tuple},
     ir_function::{IRFunctionID as IrFunctionID, IRFunctionMap},
-    ir_operation_handler::{
-        OperationHandlerParameter as IrOperationHandlerParameter,
-        OperationHandlerParameterID as IrOperationHandlerParameterID,
-    },
     ir_variable::IRVariableID,
 };
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
 use rayc_symbol::GlobalSymbolID;
-use rayc_type::{
-    capture::CaptureMode,
-    ty::{Ty, lifetime::Lifetime},
-};
-use rayc_typed_ast::{
-    capture_plan::FunctionCapturePlan, name_binding::Source,
-    typed_closure::ClosureParameterID as TypedClosureParameterID, typed_function::TypedFunctionID,
-    typed_operation_handler::OperationHandlerParameterID as TypedOperationHandlerParameterID,
-    typed_variable::TypedVariableID,
-};
+use rayc_type::{capture::CaptureMode, ty::Ty};
+use rayc_typed_ast::{name_binding::NameBindingID, typed_function::TypedFunctionID};
 
 use self::scope_tracker::ScopeTracker;
 use super::Builder;
 use crate::{
-    builder::function_build_state::scope_tracker::ScopeKind,
+    builder::function_build_state::{
+        name_binding_mapping::NameBindingMapping, scope_tracker::ScopeKind,
+        storage_source_mapping::StorageSourceMapping,
+    },
     context::LoweringContext,
     diagnostic::{Diagnostic, NotAllPathsReturnValue},
     statement::LoopTarget,
 };
 
+mod name_binding_mapping;
 pub mod scope_tracker;
+mod storage_source_mapping;
+
+pub(crate) use storage_source_mapping::SourceCaptureMapping;
 
 pub(super) struct FunctionBuildState {
     ir_function_id: IrFunctionID,
@@ -51,12 +43,9 @@ pub(super) struct FunctionBuildState {
     return_ty: Interned<Ty>,
     diagnostic_span: Option<RelativeSpan>,
 
-    variables: FxHashMap<TypedVariableID, IRVariableID>,
-    closure_parameters: FxHashMap<TypedClosureParameterID, ClosureParameterID>,
-    operation_handler_parameters:
-        FxHashMap<TypedOperationHandlerParameterID, IrOperationHandlerParameterID>,
+    storage_source_mapping: StorageSourceMapping,
+    name_binding_mapping: NameBindingMapping,
 
-    captures: FxHashMap<Source, CaptureID>,
     loop_targets: Vec<LoopTarget>,
 }
 
@@ -83,6 +72,7 @@ impl FunctionBuildState {
         let ir_function_id = ir_functions.root_id();
         let current_block = ir_functions.entry_block(ir_function_id);
         let scopes = Self::initialize_scopes(ir_functions, ir_function_id, current_block);
+
         Self {
             ir_function_id,
             current_block,
@@ -90,10 +80,8 @@ impl FunctionBuildState {
             typed_function_id,
             return_ty,
             diagnostic_span,
-            variables: FxHashMap::default(),
-            closure_parameters: FxHashMap::default(),
-            operation_handler_parameters: FxHashMap::default(),
-            captures: FxHashMap::default(),
+            storage_source_mapping: StorageSourceMapping::default(),
+            name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
         }
     }
@@ -113,23 +101,25 @@ impl FunctionBuildState {
             context.root_typed_function_id(),
             "root TypedAST function should not be a closure"
         );
-        let mut closure_parameters = FxHashMap::default();
-        let (capture_map, captures) = Self::insert_capture_map(capture_plan, ir_functions, engine);
+        let mut storage_source_mapping = StorageSourceMapping::default();
+        let capture_map_id =
+            storage_source_mapping.insert_from_capture_plan(ir_functions, capture_plan, engine);
+
         let ir_function_id = ir_functions.insert_closure(
             return_ty.clone(),
             context.function_effect().clone(),
-            capture_map,
+            capture_map_id,
             context.function_span(),
         );
-        for (typed_id, parameter) in closure_context.parameters() {
-            let ir_id = ir_functions.insert_closure_parameter(
-                ir_function_id,
-                IrClosureParameter::new(parameter.ty().clone(), parameter.span()),
-            );
-            assert!(closure_parameters.insert(typed_id, ir_id).is_none());
-        }
+        storage_source_mapping.insert_closure_parameter(
+            ir_functions,
+            ir_function_id,
+            closure_context,
+        );
+
         let current_block = ir_functions.entry_block(ir_function_id);
         let scopes = Self::initialize_scopes(ir_functions, ir_function_id, current_block);
+
         Self {
             ir_function_id,
             current_block,
@@ -137,10 +127,8 @@ impl FunctionBuildState {
             typed_function_id,
             return_ty,
             diagnostic_span: Some(diagnostic_span),
-            variables: FxHashMap::default(),
-            closure_parameters,
-            operation_handler_parameters: FxHashMap::default(),
-            captures,
+            storage_source_mapping,
+            name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
         }
     }
@@ -155,11 +143,15 @@ impl FunctionBuildState {
         let capture_plan = context.capture_plan(typed_function_id);
         let thunk_context = context.typed_function_context().assert_as_thunk_context();
         let return_ty = thunk_context.return_type().clone();
-        let (capture_map, captures) = Self::insert_capture_map(capture_plan, ir_functions, engine);
+
+        let mut storage_source_mapping = StorageSourceMapping::default();
+        let capture_map_id =
+            storage_source_mapping.insert_from_capture_plan(ir_functions, capture_plan, engine);
+
         let ir_function_id = ir_functions.insert_thunk(
             return_ty.clone(),
             context.function_effect().clone(),
-            capture_map,
+            capture_map_id,
             context.function_span(),
         );
         let current_block = ir_functions.entry_block(ir_function_id);
@@ -171,10 +163,8 @@ impl FunctionBuildState {
             typed_function_id,
             return_ty,
             diagnostic_span: Some(diagnostic_span),
-            variables: FxHashMap::default(),
-            closure_parameters: FxHashMap::default(),
-            operation_handler_parameters: FxHashMap::default(),
-            captures,
+            storage_source_mapping,
+            name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
         }
     }
@@ -184,7 +174,7 @@ impl FunctionBuildState {
         ir_functions: &mut IRFunctionMap,
         diagnostic_span: RelativeSpan,
         capture_map: CaptureMapID,
-        captures: FxHashMap<Source, CaptureID>,
+        capture_mapping: SourceCaptureMapping,
         engine: &TrackedEngine,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
@@ -199,14 +189,14 @@ impl FunctionBuildState {
             context.function_span(),
             engine,
         );
-        let mut operation_handler_parameters = FxHashMap::default();
-        for (typed_id, parameter) in handler_context.parameters() {
-            let ir_id = ir_functions.insert_operation_handler_parameter(
-                ir_function_id,
-                IrOperationHandlerParameter::new(parameter.ty().clone(), parameter.span()),
-            );
-            assert!(operation_handler_parameters.insert(typed_id, ir_id).is_none());
-        }
+
+        let mut storage_source_mapping = StorageSourceMapping::new_with_captures(capture_mapping);
+        storage_source_mapping.insert_operation_handler_parameter(
+            ir_functions,
+            ir_function_id,
+            handler_context,
+        );
+
         let current_block = ir_functions.entry_block(ir_function_id);
         let scopes = Self::initialize_scopes(ir_functions, ir_function_id, current_block);
         Self {
@@ -216,45 +206,9 @@ impl FunctionBuildState {
             typed_function_id,
             return_ty,
             diagnostic_span: Some(diagnostic_span),
-            variables: FxHashMap::default(),
-            closure_parameters: FxHashMap::default(),
-            operation_handler_parameters,
-            captures,
+            storage_source_mapping,
+            name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
-        }
-    }
-
-    fn insert_capture_map(
-        capture_plan: &FunctionCapturePlan,
-        ir_functions: &mut IRFunctionMap,
-        engine: &TrackedEngine,
-    ) -> (CaptureMapID, FxHashMap<Source, CaptureID>) {
-        let capture_map_id = ir_functions.new_capture_map();
-        let mut captures = FxHashMap::default();
-
-        for (_, requirement) in capture_plan.captures() {
-            let ir_id = ir_functions.insert_capture(
-                capture_map_id,
-                Capture::new(
-                    requirement.binding_ty().clone(),
-                    Self::lower_capture_mode(requirement.mode(), engine),
-                    requirement.span(),
-                ),
-            );
-            assert!(captures.insert(requirement.source(), ir_id).is_none());
-        }
-
-        (capture_map_id, captures)
-    }
-
-    /// Lowers an analyzed capture mode; reference lifetimes start erased.
-    fn lower_capture_mode(mode: CaptureMode, engine: &TrackedEngine) -> IrCaptureMode {
-        match mode {
-            CaptureMode::Value(kind) => IrCaptureMode::Value(kind),
-            CaptureMode::Reference(mutability) => IrCaptureMode::Reference {
-                mutability,
-                lifetime: Ty::new_lifetime(Lifetime::Erased, engine),
-            },
         }
     }
 
@@ -379,7 +333,7 @@ impl Builder {
         typed_function_id: TypedFunctionID,
         return_ty: Interned<Ty>,
         diagnostic_span: RelativeSpan,
-    ) -> (IrFunctionID, FxHashMap<Source, CaptureID>) {
+    ) -> (IrFunctionID, SourceCaptureMapping) {
         let closure_context = context.for_function(typed_function_id);
         self.start_closure(&closure_context, return_ty, diagnostic_span);
         self.lower_current_function(&closure_context).await;
@@ -393,7 +347,7 @@ impl Builder {
         context: &LoweringContext<'_>,
         typed_function_id: TypedFunctionID,
         diagnostic_span: RelativeSpan,
-    ) -> (IrFunctionID, FxHashMap<Source, CaptureID>) {
+    ) -> (IrFunctionID, SourceCaptureMapping) {
         let thunk_context = context.for_function(typed_function_id);
         self.start_thunk(&thunk_context, diagnostic_span);
         self.lower_current_function(&thunk_context).await;
@@ -406,10 +360,15 @@ impl Builder {
         typed_function_id: TypedFunctionID,
         diagnostic_span: RelativeSpan,
         capture_map: CaptureMapID,
-        captures: FxHashMap<Source, CaptureID>,
+        capture_mapping: SourceCaptureMapping,
     ) -> IrFunctionID {
         let handler_context = context.for_function(typed_function_id);
-        self.start_operation_handler(&handler_context, diagnostic_span, capture_map, captures);
+        self.start_operation_handler(
+            &handler_context,
+            diagnostic_span,
+            capture_map,
+            capture_mapping,
+        );
         self.lower_current_function(&handler_context).await;
         self.finish_nested_function().0
     }
@@ -418,15 +377,29 @@ impl Builder {
         &mut self,
         context: &LoweringContext<'_>,
         typed_function_id: TypedFunctionID,
-    ) -> (CaptureMapID, FxHashMap<Source, CaptureID>) {
-        FunctionBuildState::insert_capture_map(
-            context.capture_plan(typed_function_id),
+    ) -> (CaptureMapID, SourceCaptureMapping) {
+        let mut capturee_mapping = SourceCaptureMapping::default();
+        let capture_map_id = capturee_mapping.insert_from_capture_plan(
             &mut self.ir_functions,
+            context.capture_plan(typed_function_id),
             &self.engine,
-        )
+        );
+
+        (capture_map_id, capturee_mapping)
+    }
+
+    fn lower_parameter_name_bindings(&mut self, context: &LoweringContext<'_>) {
+        let Some(name_binding_group_id) =
+            context.typed_function_context().get_paramter_name_binding_group_id()
+        else {
+            return;
+        };
+
+        self.register_name_binding_group(context, name_binding_group_id);
     }
 
     async fn lower_current_function(&mut self, context: &LoweringContext<'_>) {
+        self.lower_parameter_name_bindings(context);
         self.lower_statements(context).await;
         self.finish_current_function();
     }
@@ -464,14 +437,14 @@ impl Builder {
         context: &LoweringContext<'_>,
         diagnostic_span: RelativeSpan,
         capture_map: CaptureMapID,
-        captures: FxHashMap<Source, CaptureID>,
+        capture_mapping: SourceCaptureMapping,
     ) {
         let handler = FunctionBuildState::new_operation_handler(
             context,
             &mut self.ir_functions,
             diagnostic_span,
             capture_map,
-            captures,
+            capture_mapping,
             &self.engine,
         );
         let enclosing = mem::replace(&mut self.building_function, handler);
@@ -480,32 +453,28 @@ impl Builder {
 
     /// Resumes the enclosing function, and returns the finished nested one
     /// with the capture that holds each captured source.
-    fn finish_nested_function(&mut self) -> (IrFunctionID, FxHashMap<Source, CaptureID>) {
+    fn finish_nested_function(&mut self) -> (IrFunctionID, SourceCaptureMapping) {
         let enclosing = self
             .suspended_functions
             .pop()
             .expect("a closure should suspend its enclosing IR function");
         let nested = mem::replace(&mut self.building_function, enclosing);
-        (nested.ir_function_id, nested.captures)
+        (nested.ir_function_id, nested.storage_source_mapping.into_capture_mapping())
     }
 
-    /// Emits the operand of each capture of the nested function
-    /// `typed_function_id`, in the order of its capture plan, and returns
-    /// them by the capture in `captures` that holds their source.
     pub fn lower_capture_operands(
         &mut self,
         context: &LoweringContext<'_>,
         typed_function_id: TypedFunctionID,
-        captures: &FxHashMap<Source, CaptureID>,
+        capture_mapping: &SourceCaptureMapping,
     ) -> CaptureOperands {
         context
             .capture_plan(typed_function_id)
             .captures()
             .map(|(_, requirement)| {
-                let capture = *captures
-                    .get(&requirement.source())
-                    .expect("every captured source should have a capture");
-                let address = self.source_address(requirement.source());
+                let capture = capture_mapping.get(requirement.name_binding_id());
+                let address = self.name_binding_to_address(context, requirement.name_binding_id());
+
                 let (kind, ty) = match requirement.mode() {
                     // A capture moved inside the nested function must leave
                     // the enclosing function even when it is `Copy`.
@@ -518,6 +487,7 @@ impl Builder {
                         requirement.storage_ty(&self.engine),
                     ),
                 };
+
                 (capture, self.emit_expression(IRExpr::new(kind, requirement.span(), ty)))
             })
             .collect()
@@ -706,25 +676,6 @@ impl Builder {
         self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
-    pub fn register_source_variable(
-        &mut self,
-        context: &LoweringContext<'_>,
-        typed_id: TypedVariableID,
-    ) -> IRVariableID {
-        let variable = context.variable(typed_id);
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current_lexical();
-        let ir_id = self.ir_functions.create_variable_in_scope(
-            function_id,
-            scope_id,
-            variable.ty().clone(),
-            variable.span(),
-            variable.explicit_type_annotation().cloned(),
-        );
-        self.building_function.variables.insert(typed_id, ir_id);
-        ir_id
-    }
-
     pub fn terminate(&mut self, terminator: Terminator) {
         self.ir_functions.set_terminator(
             self.building_function.ir_function_id,
@@ -776,58 +727,32 @@ impl Builder {
         self.building_function.current_block = block;
     }
 
-    pub fn source_address(&mut self, source: Source) -> Address {
-        if source.function_id() == self.building_function.typed_function_id {
-            return match source {
-                Source::Variable(id) => {
-                    let variable_id = self
-                        .building_function
-                        .variables
-                        .get(&id.local_id())
-                        .copied()
-                        .expect("local source variable should be registered before use");
-                    self.variable_address(variable_id)
-                }
-                Source::Parameter(id) => self.parameter_address(id.local_id()),
-                Source::ClosureParameter(id) => {
-                    let parameter_id = self
-                        .building_function
-                        .closure_parameters
-                        .get(&id.local_id())
-                        .copied()
-                        .expect("closure parameter should be registered before use");
-                    self.closure_parameter_address(parameter_id)
-                }
-                Source::OperationHandlerParameter(id) => {
-                    let parameter_id = self
-                        .building_function
-                        .operation_handler_parameters
-                        .get(&id.local_id())
-                        .copied()
-                        .expect("operation handler parameter should be registered before use");
-                    self.operation_handler_parameter_address(parameter_id)
-                }
-            };
+    pub fn name_binding_to_address(
+        &mut self,
+        lowering_ctx: &LoweringContext,
+        name_binding_id: NameBindingID,
+    ) -> Address {
+        let name_binding = lowering_ctx.get_name_binding(name_binding_id);
+
+        // easy case, the name binding is local to the function being built
+        if name_binding.originating_function_id() == self.building_function.typed_function_id {
+            return self.local_name_binding_to_address(name_binding_id);
         }
 
-        let capture_id = self
-            .building_function
-            .captures
-            .get(&source)
-            .copied()
-            .expect("non-local source should have an analyzed capture");
+        // we'll have to get from capture
+        let capture_id = self.foreign_name_binding_id_to_capture_id(name_binding_id);
 
         // Value captures are already stored directly in the environment, while
         // reference captures store a reference to the captured place.
-        let mut address = self.capture_address(capture_id);
-        match self
+        let projection = match self
             .ir_functions
             .get_capture(self.building_function.ir_function_id, capture_id)
             .mode()
         {
-            IrCaptureMode::Value(_) => {}
-            IrCaptureMode::Reference { .. } => self.project_deref(&mut address),
-        }
-        address
+            IrCaptureMode::Value(_) => Vec::new(),
+            IrCaptureMode::Reference { .. } => vec![Projection::Deref],
+        };
+
+        Address::new(capture_id.into(), self.engine().intern_unsized(projection))
     }
 }

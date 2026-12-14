@@ -11,34 +11,78 @@ use rayc_source_file::ByteIndex;
 use rayc_symbol::source_map::to_absolute_span;
 use rayc_type::{
     subst::{MutSubstitutable, Subst, Substitutable},
-    ty::Ty,
+    ty::{Mutability, Ty},
 };
 
 use crate::{
-    typed_closure::ClosureParameterID,
-    typed_function::{TypedFunctionID, TypedFunctionLocalID},
-    typed_operation_handler::OperationHandlerParameterID,
-    typed_variable::TypedVariableID,
+    typed_closure::TypedClosureParameterID, typed_function::TypedFunctionID,
+    typed_operation_handler::TypedOperationHandlerParameterID, typed_variable::TypedVariableID,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub enum Source {
-    Variable(TypedFunctionLocalID<TypedVariableID>),
-    Parameter(TypedFunctionLocalID<ParameterID>),
-    ClosureParameter(TypedFunctionLocalID<ClosureParameterID>),
-    OperationHandlerParameter(TypedFunctionLocalID<OperationHandlerParameterID>),
+pub enum PatternProjection {
+    Deref,
+    Tuple(usize),
 }
 
-impl Source {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum BindingMode {
+    Value,
+    Reference(Mutability),
+}
+
+impl BindingMode {
     #[must_use]
-    pub const fn function_id(self) -> TypedFunctionID {
-        match self {
-            Self::Variable(id) => id.function_id(),
-            Self::Parameter(id) => id.function_id(),
-            Self::ClosureParameter(id) => id.function_id(),
-            Self::OperationHandlerParameter(id) => id.function_id(),
+    pub const fn lower_bound(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Value, Self::Value) => Self::Value,
+
+            (Self::Value, Self::Reference(mutability))
+            | (Self::Reference(mutability), Self::Value) => Self::Reference(mutability),
+
+            (Self::Reference(l), Self::Reference(r)) => Self::Reference(l.lower_bound(r)),
         }
     }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Builder,
+)]
+pub struct PatternBinding {
+    scrutinee: Source,
+    projections: Vec<PatternProjection>,
+    binding_mode: BindingMode,
+}
+
+impl PatternBinding {
+    #[must_use]
+    pub const fn new_canonical(scrutinee: Source) -> Self {
+        Self { scrutinee, projections: Vec::new(), binding_mode: BindingMode::Value }
+    }
+
+    /// Returns `true` if the pattern binding doesn't do anything extra to the
+    /// `scrutinee` source.
+    #[must_use]
+    pub fn is_canonical(&self) -> bool {
+        self.projections.is_empty() && self.binding_mode == BindingMode::Value
+    }
+
+    #[must_use]
+    pub fn projections(&self) -> &[PatternProjection] { &self.projections }
+
+    #[must_use]
+    pub const fn binding_mode(&self) -> BindingMode { self.binding_mode }
+
+    #[must_use]
+    pub const fn scrutinee(&self) -> Source { self.scrutinee }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum Source {
+    Variable(TypedVariableID),
+    Parameter(ParameterID),
+    ClosureParameter(TypedClosureParameterID),
+    OperationHandlerParameter(TypedOperationHandlerParameterID),
 }
 
 #[derive(
@@ -47,9 +91,10 @@ impl Source {
 pub struct NameBinding {
     ty: Interned<Ty>,
     name: Interned<str>,
-    source: Source,
-    mutable: bool,
+    pattern_binding: PatternBinding,
+    mutability: Mutability,
     span: RelativeSpan,
+    declared_in: TypedFunctionID,
 }
 
 impl NameBinding {
@@ -63,10 +108,13 @@ impl NameBinding {
     pub const fn name(&self) -> &Interned<str> { &self.name }
 
     #[must_use]
-    pub const fn is_mutable(&self) -> bool { self.mutable }
+    pub fn is_mutable(&self) -> bool { self.mutability == Mutability::Mutable }
 
     #[must_use]
-    pub const fn source(&self) -> &Source { &self.source }
+    pub const fn pattern_binding(&self) -> &PatternBinding { &self.pattern_binding }
+
+    #[must_use]
+    pub const fn originating_function_id(&self) -> TypedFunctionID { self.declared_in }
 }
 
 impl MutSubstitutable for NameBinding {
@@ -112,6 +160,7 @@ impl NameBindingMap {
             Entry::Occupied(entry) => Err(*entry.get()),
             Entry::Vacant(entry) => {
                 entry.insert(name_binding_id);
+                group.insertion_order.push(name_binding_id);
                 Ok(())
             }
         }
@@ -187,6 +236,11 @@ impl NameBindingMap {
     pub fn name_bindings(&self) -> impl ExactSizeIterator<Item = (NameBindingID, &NameBinding)> {
         self.name_bindings.iter()
     }
+
+    #[must_use]
+    pub fn get_name_binding_group(&self, id: NameBindingGroupID) -> &NameBindingGroup {
+        self.name_binding_groups.get(id).expect("NameBindingGroupID should be valid")
+    }
 }
 
 impl MutSubstitutable for NameBindingMap {
@@ -200,6 +254,7 @@ impl MutSubstitutable for NameBindingMap {
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct NameBindingGroup {
     name_bindings: FxHashMap<Interned<str>, NameBindingID>,
+    insertion_order: Vec<NameBindingID>,
 
     /// Where the bindings of this group can be referred to by name: from the
     /// end of their declaration to the end of the scope declaring them.
@@ -209,7 +264,12 @@ pub struct NameBindingGroup {
 impl NameBindingGroup {
     #[must_use]
     fn new(visibility: RelativeSpan) -> Self {
-        Self { name_bindings: FxHashMap::default(), visibility }
+        Self { name_bindings: FxHashMap::default(), insertion_order: Vec::new(), visibility }
+    }
+
+    #[must_use]
+    pub fn name_bindings_in_order(&self) -> impl ExactSizeIterator<Item = NameBindingID> {
+        self.insertion_order.iter().copied()
     }
 }
 

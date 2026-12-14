@@ -17,10 +17,11 @@ use crate::{
         NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID, NameBindingMap,
     },
     statement::Statement,
-    typed_closure::{ClosureParameterID, TypedClosureContext, TypedClosureParameter},
+    typed_closure::{TypedClosureContext, TypedClosureParameter, TypedClosureParameterID},
     typed_expr::{LvalueClassification, TypedExpr, TypedExprID, TypedExprKind, TypedExprMap},
     typed_operation_handler::{
-        OperationHandlerParameterID, TypedOperationHandlerContext, TypedOperationHandlerParameter,
+        TypedOperationHandlerContext, TypedOperationHandlerParameter,
+        TypedOperationHandlerParameterID,
     },
     typed_thunk::TypedThunkContext,
     typed_variable::{TypedVariable, TypedVariableID, TypedVariableMap},
@@ -210,7 +211,7 @@ impl TypedFunctionMap {
         &mut self,
         function_id: TypedFunctionID,
         parameter: TypedClosureParameter,
-    ) -> ClosureParameterID {
+    ) -> TypedClosureParameterID {
         let function = self.functions.get_mut(function_id).expect("FunctionID should be valid");
 
         function.context.assert_as_closure_context_mut().insert_parameter(parameter)
@@ -221,7 +222,7 @@ impl TypedFunctionMap {
         &mut self,
         function_id: TypedFunctionID,
         parameter: TypedOperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+    ) -> TypedOperationHandlerParameterID {
         let function = self.functions.get_mut(function_id).expect("FunctionID should be valid");
 
         function.context.assert_as_operation_handler_context_mut().insert_parameter(parameter)
@@ -261,6 +262,11 @@ impl TypedFunctionMap {
     #[must_use]
     pub fn get_name_binding(&self, id: NameBindingID) -> &NameBinding {
         self.name_binding_map.get_name_binding(id)
+    }
+
+    #[must_use]
+    pub fn get_name_binding_group(&self, id: NameBindingGroupID) -> &NameBindingGroup {
+        self.name_binding_map.get_name_binding_group(id)
     }
 
     /// Iterates over all name bindings belonging to this def and their IDs.
@@ -395,7 +401,7 @@ impl TypedFunctionMap {
                     continue;
                 };
                 if engine.to_absolute_span(&expression.span()).await.touches_cursor(offset) {
-                    let name_binding = self.get_name_binding(identifier.name_binding());
+                    let name_binding = self.get_name_binding(identifier.name_binding_id());
                     return Some((name_binding, expression.span()));
                 }
             }
@@ -537,6 +543,16 @@ pub enum TypedContext {
 }
 
 impl TypedContext {
+    #[must_use]
+    pub const fn get_paramter_name_binding_group_id(&self) -> Option<NameBindingGroupID> {
+        match self {
+            Self::Def(context) => Some(context.parameter_name_binding_group_id()),
+            Self::Closure(context) => Some(context.parameter_name_binding_group_id()),
+            Self::OperationHandler(context) => Some(context.parameter_name_binding_group_id()),
+            Self::Thunk(_) => None,
+        }
+    }
+
     #[must_use]
     #[track_caller]
     pub fn assert_as_def_context(&self) -> &TypedDefContext {

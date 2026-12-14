@@ -154,7 +154,7 @@ impl TypeAnnotationSubject {
     fn of_name_binding(name_binding: &NameBinding) -> Self {
         let name = name_binding.name().clone();
 
-        match name_binding.source() {
+        match name_binding.pattern_binding().scrutinee() {
             Source::ClosureParameter(_) => Self::ClosureParameter(name),
             Source::Variable(_) | Source::Parameter(_) | Source::OperationHandlerParameter(_) => {
                 Self::NameBinding(name)

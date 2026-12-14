@@ -208,11 +208,11 @@ async fn repeated_uses_keep_first_encounter_order_and_upgrade_mutability_in_plac
     let captures: Vec<_> = analysis.plan(child).captures().collect();
 
     assert_eq!(captures.len(), 2);
-    assert_eq!(captures[0].1.source(), first);
+    assert_eq!(captures[0].1.name_binding_id(), first);
     assert_eq!(captures[0].1.binding_ty(), &map.ty);
     assert_eq!(captures[0].1.span(), *map.functions.get_name_binding(map.binding_id(first)).span());
     assert_eq!(captures[0].1.mode(), CaptureMode::Reference(Mutability::Mutable));
-    assert_eq!(captures[1].1.source(), second);
+    assert_eq!(captures[1].1.name_binding_id(), second);
     assert_eq!(captures[1].1.mode(), CaptureMode::Reference(Mutability::Immutable));
 }
 
@@ -256,7 +256,7 @@ async fn address_modes_follow_projections_references_and_dereferences() {
     let captures: Vec<_> = analysis
         .plan(child)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
 
     assert_eq!(captures, vec![
@@ -306,17 +306,17 @@ async fn nested_children_propagate_only_ancestor_captures_with_joined_mutability
     let reader_captures: Vec<_> = analysis
         .plan(reader)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
     let writer_captures: Vec<_> = analysis
         .plan(writer)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
     let outer_captures: Vec<_> = analysis
         .plan(outer)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
 
     assert_eq!(reader_captures, vec![
@@ -353,7 +353,7 @@ async fn moving_a_value_wins_over_borrowing_it() {
     let captures: Vec<_> = analysis
         .plan(child)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
 
     assert_eq!(captures, vec![(owned, CaptureMode::Value(LoadKind::Implicit))]);
@@ -379,7 +379,7 @@ async fn explicit_move_captures_a_copy_value_by_value() {
     let captures: Vec<_> = analysis
         .plan(child)
         .captures()
-        .map(|(_, capture)| (capture.source(), capture.mode()))
+        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
         .collect();
 
     assert_eq!(captures, vec![(copied, CaptureMode::Value(LoadKind::Move))]);

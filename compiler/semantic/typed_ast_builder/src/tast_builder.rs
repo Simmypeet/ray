@@ -20,10 +20,10 @@ use rayc_typed_ast::{
     member_access::{MemberAccess, MethodName},
     name_binding::{NameBindingGroupID, NameBindingID},
     statement::Statement,
-    typed_closure::{ClosureParameterID, TypedClosureParameter},
+    typed_closure::{TypedClosureParameter, TypedClosureParameterID},
     typed_expr::{self, TypedExpr, TypedExprID, TypedExprKind},
     typed_function::{TypedContext, TypedFunctionID, TypedFunctionLocalID, TypedFunctionMap},
-    typed_operation_handler::{OperationHandlerParameterID, TypedOperationHandlerParameter},
+    typed_operation_handler::{TypedOperationHandlerParameter, TypedOperationHandlerParameterID},
     typed_variable::{TypedVariable, TypedVariableID},
 };
 
@@ -299,7 +299,7 @@ impl TAstBuilder {
     pub fn insert_closure_parameter(
         &mut self,
         parameter: TypedClosureParameter,
-    ) -> ClosureParameterID {
+    ) -> TypedClosureParameterID {
         self.function_map.insert_closure_parameter(self.building_function, parameter)
     }
 
@@ -307,7 +307,7 @@ impl TAstBuilder {
     pub fn insert_operation_handler_parameter(
         &mut self,
         parameter: TypedOperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+    ) -> TypedOperationHandlerParameterID {
         self.function_map.insert_operation_handler_parameter(self.building_function, parameter)
     }
 
@@ -326,7 +326,9 @@ impl TAstBuilder {
         self.function_map.insert_expression(self.building_function, expr)
     }
 
-    pub fn push_diagnostic(&mut self, diagnostic: Diagnostic) { self.diagnostics.push(diagnostic); }
+    pub fn push_diagnostic(&mut self, diagnostic: impl Into<Diagnostic>) {
+        self.diagnostics.push(diagnostic.into());
+    }
 
     pub fn extend_diagnostics(&mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) {
         self.diagnostics.extend(diagnostics);

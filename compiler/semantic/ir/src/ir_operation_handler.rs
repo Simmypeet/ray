@@ -59,20 +59,20 @@ impl IROperationHandlerContext {
     #[must_use]
     pub fn parameters(
         &self,
-    ) -> impl ExactSizeIterator<Item = (OperationHandlerParameterID, &OperationHandlerParameter)>
+    ) -> impl ExactSizeIterator<Item = (IROperationHandlerParameterID, &IROperationHandlerParameter)>
     {
         self.parameters.iter()
     }
 
     #[must_use]
-    pub fn get_parameter(&self, id: OperationHandlerParameterID) -> &OperationHandlerParameter {
+    pub fn get_parameter(&self, id: IROperationHandlerParameterID) -> &IROperationHandlerParameter {
         self.parameters.get_parameter(id)
     }
 
     pub(crate) fn insert_parameter(
         &mut self,
-        parameter: OperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+        parameter: IROperationHandlerParameter,
+    ) -> IROperationHandlerParameterID {
         self.parameters.insert_parameter(parameter)
     }
 
@@ -99,12 +99,12 @@ impl IROperationHandlerContext {
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable,
 )]
-pub struct OperationHandlerParameter {
+pub struct IROperationHandlerParameter {
     ty: Interned<Ty>,
     span: RelativeSpan,
 }
 
-impl OperationHandlerParameter {
+impl IROperationHandlerParameter {
     #[must_use]
     pub const fn new(ty: Interned<Ty>, span: RelativeSpan) -> Self { Self { ty, span } }
 
@@ -115,28 +115,28 @@ impl OperationHandlerParameter {
     pub const fn span(&self) -> RelativeSpan { self.span }
 }
 
-pub type OperationHandlerParameterID = ID<OperationHandlerParameter>;
+pub type IROperationHandlerParameterID = ID<IROperationHandlerParameter>;
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default, Identifiable)]
 struct OperationHandlerParameterMap {
-    parameters: OrderedArena<OperationHandlerParameter>,
+    parameters: OrderedArena<IROperationHandlerParameter>,
 }
 
 impl OperationHandlerParameterMap {
-    fn get_parameter(&self, id: OperationHandlerParameterID) -> &OperationHandlerParameter {
+    fn get_parameter(&self, id: IROperationHandlerParameterID) -> &IROperationHandlerParameter {
         self.parameters.get(id).expect("operation handler parameter should exist")
     }
 
     fn insert_parameter(
         &mut self,
-        parameter: OperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+        parameter: IROperationHandlerParameter,
+    ) -> IROperationHandlerParameterID {
         self.parameters.insert(parameter)
     }
 
     fn iter(
         &self,
-    ) -> impl ExactSizeIterator<Item = (OperationHandlerParameterID, &OperationHandlerParameter)>
+    ) -> impl ExactSizeIterator<Item = (IROperationHandlerParameterID, &IROperationHandlerParameter)>
     {
         self.parameters.iter()
     }
@@ -179,19 +179,19 @@ impl VisitTypeMutAsync for IROperationHandlerContext {
     }
 }
 
-impl VisitType for OperationHandlerParameter {
+impl VisitType for IROperationHandlerParameter {
     fn visit_types<V: TypeVisitor>(&self, site: TypeSite, visitor: &mut V) {
         visitor.visit_type(self.ty(), site);
     }
 }
 
-impl VisitTypeMut for OperationHandlerParameter {
+impl VisitTypeMut for IROperationHandlerParameter {
     fn visit_types_mut<V: TypeVisitorMut>(&mut self, site: TypeSite, visitor: &mut V) {
         visitor.visit_type_mut(&mut self.ty, site);
     }
 }
 
-impl VisitTypeMutAsync for OperationHandlerParameter {
+impl VisitTypeMutAsync for IROperationHandlerParameter {
     async fn visit_types_mut_async<V: TypeVisitorMutAsync>(
         &mut self,
         site: TypeSite,

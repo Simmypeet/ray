@@ -15,7 +15,7 @@ impl Identifier {
     pub const fn new(name_binding: NameBindingID) -> Self { Self { name_binding } }
 
     #[must_use]
-    pub const fn name_binding(&self) -> NameBindingID { self.name_binding }
+    pub const fn name_binding_id(&self) -> NameBindingID { self.name_binding }
 }
 
 impl SubExprs for Identifier {

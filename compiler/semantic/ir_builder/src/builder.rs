@@ -1,21 +1,20 @@
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_ir::{
-    address::Address,
-    ir_closure::{CaptureID, ClosureParameterID},
-    ir_function::IRFunctionMap,
-    ir_operation_handler::OperationHandlerParameterID,
-    ir_variable::IRVariableID,
+    address::Address, ir_closure::CaptureID, ir_function::IRFunctionMap, ir_variable::IRVariableID,
 };
 use rayc_memory::drop_resolution::{DroppedValue, resolve_drop_instance};
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::{parameter::ParameterID, struct_body::FieldID};
+use rayc_semantic_element::struct_body::FieldID;
 use rayc_solver::Solver;
 use rayc_type::ty::{Ty, TyKind, application::ClosureID};
-use rayc_typed_ast::{name_binding::Source, typed_function::TypedFunctionID};
+use rayc_typed_ast::typed_function::TypedFunctionID;
 
 use self::function_build_state::FunctionBuildState;
-use crate::{context::LoweringContext, diagnostic::Diagnostic, statement::LoopTarget};
+use crate::{
+    builder::function_build_state::SourceCaptureMapping, context::LoweringContext,
+    diagnostic::Diagnostic, statement::LoopTarget,
+};
 
 pub mod function_build_state;
 
@@ -58,22 +57,6 @@ impl Builder {
         Address::new_variable(id, &self.engine)
     }
 
-    pub fn parameter_address(&self, id: ParameterID) -> Address {
-        Address::new_parameter(id, &self.engine)
-    }
-
-    pub fn closure_parameter_address(&self, id: ClosureParameterID) -> Address {
-        Address::new_closure_parameter(id, &self.engine)
-    }
-
-    pub fn operation_handler_parameter_address(&self, id: OperationHandlerParameterID) -> Address {
-        Address::new_operation_handler_parameter(id, &self.engine)
-    }
-
-    pub fn capture_address(&self, id: CaptureID) -> Address {
-        Address::new_capture(id, &self.engine)
-    }
-
     pub fn project_tuple(&self, address: &mut Address, index: usize) {
         address.add_tuple_index(index, &self.engine);
     }
@@ -100,13 +83,12 @@ impl Builder {
         &mut self,
         context: &LoweringContext<'_>,
         handler: TypedFunctionID,
-        captures: &FxHashMap<Source, CaptureID>,
+        capture_mapping: &SourceCaptureMapping,
     ) -> FxHashMap<CaptureID, Interned<Ty>> {
         let mut drops = FxHashMap::default();
+
         for (_, requirement) in context.capture_plan(handler).captures() {
-            let capture = *captures
-                .get(&requirement.source())
-                .expect("every captured source should have a capture");
+            let capture = capture_mapping.get(requirement.name_binding_id());
             let ty = requirement.storage_ty(&self.engine);
             let dropped = DroppedValue::new_simple(requirement.span());
 

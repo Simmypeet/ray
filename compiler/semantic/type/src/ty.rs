@@ -105,6 +105,11 @@ pub enum Mutability {
 
 impl Mutability {
     #[must_use]
+    pub const fn from_is_mutable_bool(is_mutable: bool) -> Self {
+        if is_mutable { Self::Mutable } else { Self::Immutable }
+    }
+
+    #[must_use]
     pub const fn constness(&self) -> bool {
         match self {
             Self::Immutable => true,
@@ -127,6 +132,18 @@ impl Mutability {
         match self {
             Self::Immutable => Variance::Covariant,
             Self::Mutable => Variance::Invariant,
+        }
+    }
+
+    #[must_use]
+    pub const fn lower_bound(self, other: Self) -> Self {
+        #[allow(clippy::match_same_arms)]
+        match (self, other) {
+            (Self::Immutable, Self::Immutable) => Self::Immutable,
+            (Self::Immutable, Self::Mutable) => Self::Immutable,
+            (Self::Mutable, Self::Immutable) => Self::Immutable,
+
+            (Self::Mutable, Self::Mutable) => Self::Mutable,
         }
     }
 }

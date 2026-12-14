@@ -12,7 +12,8 @@ impl<'a> Lower<TypedExprWithID<&'a Identifier>> for Builder {
         context: &LoweringContext<'_>,
         expression: TypedExprWithID<&'a Identifier>,
     ) -> LoweredExpression {
-        let source = context.name_binding_source(expression.node().name_binding());
-        LoweredExpression::LValue(self.source_address(source))
+        LoweredExpression::LValue(
+            self.name_binding_to_address(context, expression.node().name_binding_id()),
+        )
     }
 }

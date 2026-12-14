@@ -16,10 +16,10 @@ use crate::{
     address::Address,
     cfg::{BlockID, ControlFlowEdge, InstructionInsertion, Terminator},
     ir_closure::{
-        Capture, CaptureID, CaptureMap, CaptureMapID, ClosureParameter, ClosureParameterID,
+        Capture, CaptureID, CaptureMap, CaptureMapID, IRClosureParameter, IRClosureParameterID,
     },
     ir_expr::{IRExpr, IRExprID},
-    ir_operation_handler::{OperationHandlerParameter, OperationHandlerParameterID},
+    ir_operation_handler::{IROperationHandlerParameter, IROperationHandlerParameterID},
     ir_variable::IRVariableID,
     scope::{Scope, ScopeID},
     visit::{
@@ -269,8 +269,8 @@ impl IRFunctionMap {
     pub fn insert_closure_parameter(
         &mut self,
         function_id: IRFunctionID,
-        parameter: ClosureParameter,
-    ) -> ClosureParameterID {
+        parameter: IRClosureParameter,
+    ) -> IRClosureParameterID {
         self.get_function_mut(function_id).insert_closure_parameter(parameter)
     }
 
@@ -278,8 +278,8 @@ impl IRFunctionMap {
     pub fn insert_operation_handler_parameter(
         &mut self,
         function_id: IRFunctionID,
-        parameter: OperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+        parameter: IROperationHandlerParameter,
+    ) -> IROperationHandlerParameterID {
         self.get_function_mut(function_id).insert_operation_handler_parameter(parameter)
     }
 

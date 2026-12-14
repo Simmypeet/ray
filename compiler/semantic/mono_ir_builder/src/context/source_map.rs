@@ -6,10 +6,10 @@ use rayc_hash::FxHashMap;
 use rayc_ir::{
     address::Local as IRLocal,
     cfg::BlockID as IRBlockID,
-    ir_closure::{CaptureID, ClosureParameterID},
+    ir_closure::{CaptureID, IRClosureParameterID},
     ir_expr::IRExprID,
     ir_function::{IRContext, IRFunctionMap},
-    ir_operation_handler::OperationHandlerParameterID,
+    ir_operation_handler::IROperationHandlerParameterID,
     ir_variable::IRVariableID,
 };
 use rayc_mono_ir::{
@@ -35,8 +35,8 @@ pub(crate) struct SourceMap {
     expressions: FxHashMap<IRExprID, (Place, Interned<MonoType>)>,
     variables: FxHashMap<IRVariableID, Place>,
     parameters: FxHashMap<ParameterID, Place>,
-    closure_parameters: FxHashMap<ClosureParameterID, Place>,
-    operation_parameters: FxHashMap<OperationHandlerParameterID, Place>,
+    closure_parameters: FxHashMap<IRClosureParameterID, Place>,
+    operation_parameters: FxHashMap<IROperationHandlerParameterID, Place>,
     captures: FxHashMap<CaptureID, Place>,
 }
 
@@ -387,7 +387,7 @@ impl SourceMap {
         self.parameters.get(&parameter).expect("semantic parameter should be mapped").clone()
     }
 
-    pub(crate) fn closure_parameter_place(&self, parameter: ClosureParameterID) -> Place {
+    pub(crate) fn closure_parameter_place(&self, parameter: IRClosureParameterID) -> Place {
         self.closure_parameters
             .get(&parameter)
             .expect("semantic closure parameter should be mapped")
@@ -396,7 +396,7 @@ impl SourceMap {
 
     pub(crate) fn operation_parameter_place(
         &self,
-        parameter: OperationHandlerParameterID,
+        parameter: IROperationHandlerParameterID,
     ) -> Place {
         self.operation_parameters
             .get(&parameter)

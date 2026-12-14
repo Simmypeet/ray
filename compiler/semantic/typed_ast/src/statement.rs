@@ -32,6 +32,9 @@ impl Let {
 
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
+
+    #[must_use]
+    pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]

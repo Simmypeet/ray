@@ -1640,6 +1640,71 @@ impl Explain for UndecidedEffect {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum PatternTest {
+    Tuple,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct IncompatiblePatternTest {
+    pattern_test: PatternTest,
+    found_ty: Interned<Ty>,
+    pattern_span: RelativeSpan,
+}
+
+impl Explain for IncompatiblePatternTest {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let found_ty = self.found_ty.display(engine).await;
+        let message = match self.pattern_test {
+            PatternTest::Tuple => {
+                format!("type `{found_ty}` cannot be used to patterm-match a tuple")
+            }
+        };
+
+        Explanation::builder()
+            .message(message)
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.pattern_span).await)
+                    .message("this pattern cannot match this value")
+                    .build(),
+            )
+            .build()
+    }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct IncompatibleTuplePatternLength {
+    pattern_len: usize,
+    found_len: usize,
+    ty: Interned<Ty>,
+    pattern_span: RelativeSpan,
+}
+
+impl Explain for IncompatibleTuplePatternLength {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let ty = self.ty.display(engine).await;
+        let message = format!(
+            "tuple pattern has {} elements, but the tuple type `{ty}` has {} elements",
+            self.pattern_len, self.found_len
+        );
+
+        Explanation::builder()
+            .message(message)
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.pattern_span).await)
+                    .message("this pattern does not match this tuple type")
+                    .build(),
+            )
+            .build()
+    }
+}
+
 /// An implicit given of a call or a path that no instance satisfies.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct UnsatisfiedGoal(ExplainedGoal);
@@ -1732,4 +1797,6 @@ pub enum Diagnostic {
     ExtraneousEffectOperationHandler(ExtraneousEffectOperationHandler),
     DuplicateEffectOperationHandler(DuplicateEffectOperationHandler),
     MismatchedEffectOperationHandlerParameterCount(MismatchedEffectOperationHandlerParameterCount),
+    IncompatiblePatternTest(IncompatiblePatternTest),
+    IncompatibleTuplePatternLength(IncompatibleTuplePatternLength),
 }

@@ -1,10 +1,12 @@
+use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::{parameter::ParameterID, struct_body::FieldID};
+use rayc_typed_ast::name_binding::PatternProjection;
 
 use crate::{
-    ir_closure::{CaptureID, ClosureParameterID},
-    ir_operation_handler::OperationHandlerParameterID,
+    ir_closure::{CaptureID, IRClosureParameterID},
+    ir_operation_handler::IROperationHandlerParameterID,
     ir_variable::IRVariableID,
 };
 
@@ -13,14 +15,28 @@ use crate::{
 /// Every root names storage owned by the current function's frame. Memory
 /// reached through a pointer is expressed with a dereference
 /// [`Projection`] instead, so the pointer's own place stays visible.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, From)]
 pub enum AddressRoot {
     Error,
     Variable(IRVariableID),
     Parameter(ParameterID),
-    ClosureParameter(ClosureParameterID),
-    OperationHandlerParameter(OperationHandlerParameterID),
+    ClosureParameter(IRClosureParameterID),
+    OperationHandlerParameter(IROperationHandlerParameterID),
     Capture(CaptureID),
+}
+
+impl From<Local> for AddressRoot {
+    fn from(val: Local) -> Self {
+        match val {
+            Local::Variable(variable) => Self::Variable(variable),
+            Local::Parameter(parameter) => Self::Parameter(parameter),
+            Local::ClosureParameter(parameter) => Self::ClosureParameter(parameter),
+            Local::OperationHandlerParameter(parameter) => {
+                Self::OperationHandlerParameter(parameter)
+            }
+            Local::Capture(capture) => Self::Capture(capture),
+        }
+    }
 }
 
 /// A storage location owned by a function's frame: a local variable,
@@ -31,8 +47,8 @@ pub enum AddressRoot {
 pub enum Local {
     Variable(IRVariableID),
     Parameter(ParameterID),
-    ClosureParameter(ClosureParameterID),
-    OperationHandlerParameter(OperationHandlerParameterID),
+    ClosureParameter(IRClosureParameterID),
+    OperationHandlerParameter(IROperationHandlerParameterID),
     Capture(CaptureID),
 }
 
@@ -93,7 +109,13 @@ pub struct Address {
 }
 
 impl Address {
-    fn new_root(root: AddressRoot, engine: &TrackedEngine) -> Self {
+    #[must_use]
+    pub const fn new(root: AddressRoot, projections: Interned<[Projection]>) -> Self {
+        Self { root, projections }
+    }
+
+    #[must_use]
+    pub fn new_root(root: AddressRoot, engine: &TrackedEngine) -> Self {
         Self { root, projections: engine.intern_unsized([]) }
     }
 
@@ -111,13 +133,16 @@ impl Address {
     }
 
     #[must_use]
-    pub fn new_closure_parameter(parameter_id: ClosureParameterID, engine: &TrackedEngine) -> Self {
+    pub fn new_closure_parameter(
+        parameter_id: IRClosureParameterID,
+        engine: &TrackedEngine,
+    ) -> Self {
         Self::new_root(AddressRoot::ClosureParameter(parameter_id), engine)
     }
 
     #[must_use]
     pub fn new_operation_handler_parameter(
-        parameter_id: OperationHandlerParameterID,
+        parameter_id: IROperationHandlerParameterID,
         engine: &TrackedEngine,
     ) -> Self {
         Self::new_root(AddressRoot::OperationHandlerParameter(parameter_id), engine)
@@ -285,5 +310,29 @@ impl Projection {
             Self::Deref | Self::RawDeref => true,
             Self::Tuple(_) | Self::Field(_) => false,
         }
+    }
+}
+
+impl From<PatternProjection> for Projection {
+    fn from(projection: PatternProjection) -> Self {
+        match projection {
+            PatternProjection::Tuple(index) => Self::Tuple(index),
+            PatternProjection::Deref => Self::Deref,
+        }
+    }
+}
+
+impl Address {
+    #[must_use]
+    pub fn from_local_and_pattern_projections(
+        local: Local,
+        pattern_projections: &[PatternProjection],
+        engine: &TrackedEngine,
+    ) -> Self {
+        let root = AddressRoot::from(local);
+        let projections = engine.intern_unsized(
+            pattern_projections.iter().copied().map(Projection::from).collect::<Vec<_>>(),
+        );
+        Self { root, projections }
     }
 }

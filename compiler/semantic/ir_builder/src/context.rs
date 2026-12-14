@@ -3,7 +3,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::{Ty, application::ClosureID};
 use rayc_typed_ast::{
     capture_plan::{CapturePlan, FunctionCapturePlan},
-    name_binding::{NameBindingID, Source},
+    name_binding::{NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID},
     statement::Statement,
     typed_expr::{TypedExpr, TypedExprID},
     typed_function::{
@@ -73,7 +73,11 @@ impl<'a> LoweringContext<'a> {
         self.analysis.shares_plan(first, second)
     }
 
-    pub fn name_binding_source(&self, id: NameBindingID) -> Source {
-        *self.typed_functions.get_name_binding(id).source()
+    pub fn get_name_binding(&self, id: NameBindingID) -> &NameBinding {
+        self.typed_functions.get_name_binding(id)
+    }
+
+    pub fn get_name_binding_group(&self, id: NameBindingGroupID) -> &NameBindingGroup {
+        self.typed_functions.get_name_binding_group(id)
     }
 }

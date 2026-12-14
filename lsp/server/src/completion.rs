@@ -36,7 +36,7 @@ use rayc_source_file::ByteIndex;
 use rayc_symbol::{
     GlobalSymbolID, member::get_members, name::get_name, parent::get_closest_module_id,
 };
-use rayc_syntax::irrefutable_pattern::IrrefutablePattern;
+use rayc_syntax::pattern::Pattern;
 use rayc_target::TargetID;
 use rayc_type::{
     accessibility::is_symbol_accessible_from, signature::get_return_type, subst::Substitutable,
@@ -153,7 +153,7 @@ impl Context {
         }
 
         // a word being typed in a pattern declares a new name
-        if body.get_deepest_ast::<IrrefutablePattern>(token_tree, offset - 1).is_some() {
+        if body.get_deepest_ast::<Pattern>(token_tree, offset - 1).is_some() {
             return Self::Unsupported;
         }
 

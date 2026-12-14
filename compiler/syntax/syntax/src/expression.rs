@@ -8,7 +8,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Numeric, Punctuation, String as StringToken,
-    irrefutable_pattern::IrrefutablePattern,
+    pattern::Pattern,
     path::{Path, PathSegment},
     statement::Block,
     r#type::Arrow,
@@ -18,7 +18,7 @@ abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     #{fragment = Fragment::Delimited(DelimiterKind::Parenthesis)}
     pub struct HandlerParameterList {
-        pub parameters: #[multi] IrrefutablePattern = ast::<IrrefutablePattern>()
+        pub parameters: #[multi] Pattern = ast::<Pattern>()
             .repeat_all_with_separator(',')
     }
 }
@@ -80,7 +80,7 @@ abstract_tree::abstract_tree! {
     /// clause: `resume k`.
     pub struct HandleResume {
         pub resume_keyword: Keyword = expect::Keyword::Resume,
-        pub pattern: IrrefutablePattern = ast::<IrrefutablePattern>(),
+        pub pattern: Pattern = ast::<Pattern>(),
     }
 }
 
@@ -108,7 +108,7 @@ abstract_tree::abstract_tree! {
     pub struct HandleReturnClause {
         pub case_keyword: Keyword = expect::Keyword::Case,
         pub return_keyword: Keyword = expect::Keyword::Return,
-        pub pattern: IrrefutablePattern = ast::<IrrefutablePattern>().optional(),
+        pub pattern: Pattern = ast::<Pattern>().optional(),
         pub arm: Arm = ast::<Arm>(),
     }
 }
@@ -157,7 +157,7 @@ abstract_tree::abstract_tree! {
     )]
     #{fragment = Fragment::Delimited(DelimiterKind::Parenthesis)}
     pub struct ClosureParameterList {
-        pub parameters: #[multi] IrrefutablePattern = ast::<IrrefutablePattern>()
+        pub parameters: #[multi] Pattern = ast::<Pattern>()
             .repeat_all_with_separator(',')
     }
 }

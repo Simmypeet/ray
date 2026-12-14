@@ -331,7 +331,7 @@ impl TypedExprMap {
 
         match &expression.kind {
             TypedExprKind::Identifier(identifier) => {
-                LvalueClassification::Lvalue(LvalueRoot::NameBinding(identifier.name_binding()))
+                LvalueClassification::Lvalue(LvalueRoot::NameBinding(identifier.name_binding_id()))
             }
             TypedExprKind::TupleIndex(tuple_index) => self.classify_lvalue(tuple_index.operand()),
             TypedExprKind::FieldAccess(field_access) => {

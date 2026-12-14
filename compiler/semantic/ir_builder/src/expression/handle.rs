@@ -148,11 +148,6 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
 }
 
 impl Builder {
-    /// Lowers the operands of `handle` and inserts its `Handle` expression,
-    /// which the terminator of the current block then evaluates.
-    ///
-    /// The value of the expression is the one the coroutine completed with,
-    /// of type `coro_return_ty`.
     async fn lower_handle_expression(
         &mut self,
         context: &LoweringContext<'_>,
@@ -185,11 +180,6 @@ impl Builder {
         ))
     }
 
-    /// Creates the block of every operation clause of `handle`, and the
-    /// `Yielded` expressions each receives from `handle_expression`.
-    ///
-    /// The terminator defines those expressions, on the edge into the
-    /// clause, so no instruction evaluates them.
     fn create_clauses<'a>(
         &mut self,
         context: &LoweringContext<'_>,
@@ -222,12 +212,6 @@ impl Builder {
         clauses
     }
 
-    /// Lowers an operation clause into the current block, in the scope
-    /// `scope`: what the clause received is stored in the variables it
-    /// binds, and its body follows.
-    ///
-    /// Returns the value the clause gives the `handle`, if control leaves it
-    /// through its end.
     async fn lower_operation_clause(
         &mut self,
         context: &LoweringContext<'_>,
@@ -251,15 +235,10 @@ impl Builder {
             }
         }
 
+        self.register_name_binding_group(context, clause.clause.name_binding_group_id());
         self.lower_clause_body(context, clause.clause.arm(), answer).await
     }
 
-    /// Lowers the return clause into the current block, in the scope
-    /// `scope`: the value the coroutine returned is stored in the variable
-    /// the clause binds, and its body follows.
-    ///
-    /// Returns the value the clause gives the `handle`, if control leaves it
-    /// through its end.
     async fn lower_return_clause(
         &mut self,
         context: &LoweringContext<'_>,
@@ -278,11 +257,10 @@ impl Builder {
             }
         }
 
+        self.register_name_binding_group(context, clause.name_binding_group_id());
         self.lower_clause_body(context, clause.arm(), answer).await
     }
 
-    /// Declares the variable `variable_id` that a clause binds, in the
-    /// current scope, and stores `value` in it.
     fn bind_clause_variable(
         &mut self,
         context: &LoweringContext<'_>,
@@ -297,14 +275,11 @@ impl Builder {
         );
     }
 
-    /// Stores `value` of type `ty`, which a clause receives without naming
-    /// it, in a variable of the current scope, which drops it.
     fn bind_unnamed_clause_value(&mut self, value: IRExprID, ty: Interned<Ty>, span: RelativeSpan) {
         let variable = self.create_unnamed_variable(ty, span);
         self.emit_store(self.variable_address(variable), value, span);
     }
 
-    /// Lowers the body of a clause and closes the scope of the clause.
     async fn lower_clause_body(
         &mut self,
         context: &LoweringContext<'_>,

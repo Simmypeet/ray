@@ -12,7 +12,7 @@ use crate::{
     access_modifier::AccessModifier,
     effect::TypeParameterList,
     effect_row::EffectRowAnnotation,
-    irrefutable_pattern::IrrefutablePattern,
+    pattern::Pattern,
     statement::Block,
     r#type::{Arrow, Lifetime, Type},
     where_clause::WhereClause,
@@ -93,10 +93,10 @@ impl Parameter {
     #[must_use]
     pub fn is_self(&self) -> bool {
         match self.irrefutable_pattern() {
-            Some(IrrefutablePattern::Name(name)) => {
+            Some(Pattern::Name(name)) => {
                 name.identifier().is_some_and(|identifier| &*identifier.kind.0 == "self")
             }
-            None => false,
+            Some(Pattern::Tuple(_)) | None => false,
         }
     }
 }
@@ -193,8 +193,8 @@ abstract_tree::abstract_tree! {
         Decode
     )]
     pub struct Parameter {
-        pub irrefutable_pattern: IrrefutablePattern
-            = ast::<IrrefutablePattern>(),
+        pub irrefutable_pattern: Pattern
+            = ast::<Pattern>(),
         pub colon: Punctuation = ':',
         pub r#type: ParameterType = ast::<ParameterType>()
     }

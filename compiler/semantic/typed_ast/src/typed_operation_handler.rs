@@ -46,7 +46,7 @@ impl TypedOperationHandlerContext {
     #[must_use]
     pub fn parameters(
         &self,
-    ) -> impl ExactSizeIterator<Item = (OperationHandlerParameterID, &TypedOperationHandlerParameter)>
+    ) -> impl ExactSizeIterator<Item = (TypedOperationHandlerParameterID, &TypedOperationHandlerParameter)>
     {
         self.parameters.iter()
     }
@@ -54,7 +54,7 @@ impl TypedOperationHandlerContext {
     pub(crate) fn insert_parameter(
         &mut self,
         parameter: TypedOperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+    ) -> TypedOperationHandlerParameterID {
         self.parameters.insert_parameter(parameter)
     }
 }
@@ -89,7 +89,7 @@ impl MutSubstitutable for TypedOperationHandlerParameter {
     }
 }
 
-pub type OperationHandlerParameterID = ID<TypedOperationHandlerParameter>;
+pub type TypedOperationHandlerParameterID = ID<TypedOperationHandlerParameter>;
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
 struct TypedOperationHandlerParameterMap {
@@ -102,13 +102,13 @@ impl TypedOperationHandlerParameterMap {
     fn insert_parameter(
         &mut self,
         parameter: TypedOperationHandlerParameter,
-    ) -> OperationHandlerParameterID {
+    ) -> TypedOperationHandlerParameterID {
         self.parameters.insert(parameter)
     }
 
     fn iter(
         &self,
-    ) -> impl ExactSizeIterator<Item = (OperationHandlerParameterID, &TypedOperationHandlerParameter)>
+    ) -> impl ExactSizeIterator<Item = (TypedOperationHandlerParameterID, &TypedOperationHandlerParameter)>
     {
         self.parameters.iter()
     }

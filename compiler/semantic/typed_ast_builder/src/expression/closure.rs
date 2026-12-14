@@ -2,7 +2,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_source_file::SourceElement;
 use rayc_syntax::{
     expression::{Closure as ClosureSyntax, Expression},
-    irrefutable_pattern::IrrefutablePattern,
+    pattern::Pattern,
 };
 use rayc_type::{
     poly_var::get_enclosing_poly_var_maps,
@@ -13,7 +13,6 @@ use rayc_typed_ast::{
     statement::{Return, Statement},
     typed_closure::TypedClosureParameter,
     typed_expr::{TypedExprID, TypedExprKind, closure::Closure as TypedClosure},
-    typed_function::TypedFunctionLocalID,
 };
 
 use crate::{bind::Bind, tast_builder::TAstBuilder};
@@ -29,12 +28,13 @@ impl Bind<ClosureSyntax> for TAstBuilder {
 impl TAstBuilder {
     async fn bind_closure(
         &mut self,
-        parameters: Vec<IrrefutablePattern>,
+        parameters: Vec<Pattern>,
         body: Option<Expression>,
         span: RelativeSpan,
     ) -> TypedExprID {
         // the parameters are visible in the body
         let function_id = self.start_closure(span, body.as_ref().map_or(span, SourceElement::span));
+
         let parameter_name_binding_group = self.parameter_name_binding_group();
         let mut parameter_types = Vec::new();
 
@@ -49,8 +49,10 @@ impl TAstBuilder {
                 parameter_name_binding_group,
                 &parameter_pattern,
                 &ty,
-                Source::ClosureParameter(TypedFunctionLocalID::new(function_id, parameter_id)),
-            );
+                Source::ClosureParameter(parameter_id),
+                parameter_pattern.span(),
+            )
+            .await;
             parameter_types.push(ty);
         }
 
@@ -64,7 +66,8 @@ impl TAstBuilder {
 
         let effect_row = self.finish_closure();
         let (kind, ty) = {
-            // The capture pass resolves this placeholder once all nested bodies exist.
+            // The capture pass resolves this placeholder once all nested bodies
+            // exist.
             let captures = self.defer_closure_captures(function_id, span);
             let closure_id = self.register_closure(function_id);
             let owner_id = self.current_def_id();

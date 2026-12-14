@@ -63,12 +63,12 @@ impl IRClosureContext {
     #[must_use]
     pub fn parameters(
         &self,
-    ) -> impl ExactSizeIterator<Item = (ClosureParameterID, &ClosureParameter)> {
+    ) -> impl ExactSizeIterator<Item = (IRClosureParameterID, &IRClosureParameter)> {
         self.parameters.iter()
     }
 
     #[must_use]
-    pub fn get_parameter(&self, id: ClosureParameterID) -> &ClosureParameter {
+    pub fn get_parameter(&self, id: IRClosureParameterID) -> &IRClosureParameter {
         self.parameters.get_parameter(id)
     }
 
@@ -79,7 +79,10 @@ impl IRClosureContext {
     pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 
     #[must_use]
-    pub(crate) fn insert_parameter(&mut self, parameter: ClosureParameter) -> ClosureParameterID {
+    pub(crate) fn insert_parameter(
+        &mut self,
+        parameter: IRClosureParameter,
+    ) -> IRClosureParameterID {
         self.parameters.insert_parameter(parameter)
     }
 
@@ -90,12 +93,12 @@ impl IRClosureContext {
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Identifiable,
 )]
-pub struct ClosureParameter {
+pub struct IRClosureParameter {
     ty: Interned<Ty>,
     span: RelativeSpan,
 }
 
-impl ClosureParameter {
+impl IRClosureParameter {
     #[must_use]
     pub const fn new(ty: Interned<Ty>, span: RelativeSpan) -> Self { Self { ty, span } }
 
@@ -106,26 +109,31 @@ impl ClosureParameter {
     pub const fn span(&self) -> RelativeSpan { self.span }
 }
 
-pub type ClosureParameterID = ID<ClosureParameter>;
+pub type IRClosureParameterID = ID<IRClosureParameter>;
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default, Identifiable)]
 pub struct ClosureParameterMap {
-    parameters: OrderedArena<ClosureParameter>,
+    parameters: OrderedArena<IRClosureParameter>,
 }
 
 impl ClosureParameterMap {
     #[must_use]
-    pub fn get_parameter(&self, id: ClosureParameterID) -> &ClosureParameter {
+    pub fn get_parameter(&self, id: IRClosureParameterID) -> &IRClosureParameter {
         self.parameters.get(id).expect("Closure parameter should exist")
     }
 
     #[must_use]
-    pub(crate) fn insert_parameter(&mut self, parameter: ClosureParameter) -> ClosureParameterID {
+    pub(crate) fn insert_parameter(
+        &mut self,
+        parameter: IRClosureParameter,
+    ) -> IRClosureParameterID {
         self.parameters.insert(parameter)
     }
 
     #[must_use]
-    pub fn iter(&self) -> impl ExactSizeIterator<Item = (ClosureParameterID, &ClosureParameter)> {
+    pub fn iter(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (IRClosureParameterID, &IRClosureParameter)> {
         self.parameters.iter()
     }
 }
@@ -312,19 +320,19 @@ impl VisitTypeMutAsync for IRThunkContext {
     }
 }
 
-impl VisitType for ClosureParameter {
+impl VisitType for IRClosureParameter {
     fn visit_types<V: TypeVisitor>(&self, site: TypeSite, visitor: &mut V) {
         visitor.visit_type(self.ty(), site);
     }
 }
 
-impl VisitTypeMut for ClosureParameter {
+impl VisitTypeMut for IRClosureParameter {
     fn visit_types_mut<V: TypeVisitorMut>(&mut self, site: TypeSite, visitor: &mut V) {
         visitor.visit_type_mut(&mut self.ty, site);
     }
 }
 
-impl VisitTypeMutAsync for ClosureParameter {
+impl VisitTypeMutAsync for IRClosureParameter {
     async fn visit_types_mut_async<V: TypeVisitorMutAsync>(
         &mut self,
         site: TypeSite,

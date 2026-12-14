@@ -6,8 +6,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Keyword, Passable, Punctuation, expression::Expression,
-    irrefutable_pattern::IrrefutablePattern, r#type::Type,
+    Keyword, Passable, Punctuation, expression::Expression, pattern::Pattern, r#type::Type,
 };
 
 abstract_tree::abstract_tree! {
@@ -25,7 +24,7 @@ abstract_tree::abstract_tree! {
     )]
     pub struct Let {
         pub let_keyword: Keyword = expect::Keyword::Let,
-        pub pattern: IrrefutablePattern = ast::<IrrefutablePattern>(),
+        pub pattern: Pattern = ast::<Pattern>(),
         pub type_annotation: TypeAnnotation = ast::<TypeAnnotation>().commit_if(':'.lookahead()),
         pub assignment: VariableInitialization =
             ast::<VariableInitialization>().commit_if('='.lookahead()),

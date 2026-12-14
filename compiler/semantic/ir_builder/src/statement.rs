@@ -65,6 +65,11 @@ impl Builder {
                     if let Some(expr_id) = let_statement.expression() {
                         self.terminate_if_never(context, expr_id);
                     }
+
+                    self.register_name_binding_group(
+                        context,
+                        let_statement.name_binding_group_id(),
+                    );
                 }
                 Statement::Break(_) => {
                     if let Some(loop_target) = self.current_loop_target() {

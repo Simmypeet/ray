@@ -10,7 +10,7 @@ use rayc_type::{
 };
 
 use crate::{
-    name_binding::{NameBindingID, Source},
+    name_binding::NameBindingID,
     statement::Statement,
     typed_expr::{
         SubExprs, TypedExprID, TypedExprKind,
@@ -98,7 +98,7 @@ pub struct FunctionCapturePlan {
     captures: Vec<CaptureRequirement>,
     /// Deduplication and lookup only; never iterate this map to create a
     /// layout.
-    capture_slots: FxHashMap<Source, CaptureSlot>,
+    capture_slots: FxHashMap<NameBindingID, CaptureSlot>,
 }
 
 /// Identifies one arena-owned function capture plan.
@@ -107,7 +107,7 @@ pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
 /// One original binding that this function must receive.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct CaptureRequirement {
-    source: Source,
+    name_binding_id: NameBindingID,
     binding_ty: Interned<Ty>,
     mode: CaptureMode,
     span: RelativeSpan,
@@ -123,18 +123,18 @@ impl FunctionCapturePlan {
     }
 
     #[must_use]
-    pub fn capture_slot(&self, source: Source) -> Option<CaptureSlot> {
-        self.capture_slots.get(&source).copied()
+    pub fn capture_slot(&self, name_binding_id: NameBindingID) -> Option<CaptureSlot> {
+        self.capture_slots.get(&name_binding_id).copied()
     }
 
     pub fn require(&mut self, requirement: CaptureRequirement) -> CaptureSlot {
-        if let Some(slot) = self.capture_slot(requirement.source) {
+        if let Some(slot) = self.capture_slot(requirement.name_binding_id) {
             let existing = &mut self.captures[slot.0];
             existing.mode = existing.mode.join(requirement.mode);
             return slot;
         }
 
-        let source = requirement.source;
+        let source = requirement.name_binding_id;
         let slot = CaptureSlot(self.captures.len());
         self.captures.push(requirement);
         self.capture_slots.insert(source, slot);
@@ -144,7 +144,7 @@ impl FunctionCapturePlan {
 
 impl CaptureRequirement {
     #[must_use]
-    pub const fn source(&self) -> Source { self.source }
+    pub const fn name_binding_id(&self) -> NameBindingID { self.name_binding_id }
 
     #[must_use]
     pub const fn binding_ty(&self) -> &Interned<Ty> { &self.binding_ty }
@@ -192,12 +192,12 @@ impl FunctionCapturePlan {
 impl CaptureRequirement {
     #[must_use]
     pub const fn new(
-        source: Source,
+        name_binding_id: NameBindingID,
         binding_ty: Interned<Ty>,
         mode: CaptureMode,
         span: RelativeSpan,
     ) -> Self {
-        Self { source, binding_ty, mode, span }
+        Self { name_binding_id, binding_ty, mode, span }
     }
 }
 
@@ -332,7 +332,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                 self.visit_identifier(
                     function_id,
                     functions,
-                    identifier.name_binding(),
+                    identifier.name_binding_id(),
                     use_mode,
                     plan,
                 );
@@ -660,20 +660,25 @@ impl<O: CopyOracle> Analyzer<'_, O> {
         plan: &mut FunctionCapturePlan,
     ) {
         let binding = functions.get_name_binding(binding_id);
-        let source = *binding.source();
-        if source.function_id() == function_id {
+        if binding.originating_function_id() == function_id {
             return;
         }
 
         assert!(
-            self.has_ancestor(function_id, source.function_id()),
+            self.has_ancestor(function_id, binding.originating_function_id()),
             "a captured source should be owned by a lexical ancestor"
         );
         let mode = match use_mode {
             UseMode::Value(kind) => CaptureMode::Value(kind),
             UseMode::Address(mutability) => CaptureMode::Reference(mutability),
         };
-        plan.require(CaptureRequirement::new(source, binding.ty().clone(), mode, *binding.span()));
+
+        plan.require(CaptureRequirement::new(
+            binding_id,
+            binding.ty().clone(),
+            mode,
+            *binding.span(),
+        ));
     }
 
     async fn visit_run_with(
@@ -697,7 +702,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             self.analyze_nested_function(function_id, functions, *handler, &mut shared_plan).await;
         }
 
-        Self::propagate_nested_captures(function_id, &shared_plan, plan);
+        Self::propagate_nested_captures(function_id, functions, &shared_plan, plan);
         let shared_plan_id = self.plans.insert(shared_plan);
         for handler in handlers {
             assert!(self.function_plans.insert(handler, shared_plan_id).is_none());
@@ -722,11 +727,16 @@ impl<O: CopyOracle> Analyzer<'_, O> {
 
     fn propagate_nested_captures(
         function_id: TypedFunctionID,
+        typed_function_maps: &TypedFunctionMap,
         child_plan: &FunctionCapturePlan,
         plan: &mut FunctionCapturePlan,
     ) {
         for (_, requirement) in child_plan.captures() {
-            if requirement.source().function_id() != function_id {
+            if typed_function_maps
+                .get_name_binding(requirement.name_binding_id)
+                .originating_function_id()
+                != function_id
+            {
                 plan.require(requirement.clone());
             }
         }
@@ -741,7 +751,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
     ) {
         let mut child_plan = FunctionCapturePlan::new();
         self.analyze_nested_function(function_id, functions, child_id, &mut child_plan).await;
-        Self::propagate_nested_captures(function_id, &child_plan, plan);
+        Self::propagate_nested_captures(function_id, functions, &child_plan, plan);
         self.insert_plan(child_id, child_plan);
     }
 

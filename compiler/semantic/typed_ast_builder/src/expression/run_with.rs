@@ -19,7 +19,7 @@ use rayc_type::{
 use rayc_typed_ast::{
     name_binding::Source,
     typed_expr::{TypedExprID, errored::Errored, run_with::RunWith},
-    typed_function::{TypedFunctionID, TypedFunctionLocalID},
+    typed_function::TypedFunctionID,
     typed_operation_handler::TypedOperationHandlerParameter,
 };
 
@@ -237,7 +237,6 @@ impl TAstBuilder {
             handler.block().map_or_else(|| handler.span(), |body| body.span()),
         );
         self.bind_operation_handler_parameters(
-            function_id,
             parameters.iter().map(|(_, parameter)| parameter.ty()),
             parameter_patterns,
             substitution,
@@ -255,9 +254,8 @@ impl TAstBuilder {
 
     async fn bind_operation_handler_parameters<'a>(
         &mut self,
-        function_id: TypedFunctionID,
         parameter_types: impl Iterator<Item = &'a qbice::storage::intern::Interned<Ty>>,
-        parameter_patterns: Vec<rayc_syntax::irrefutable_pattern::IrrefutablePattern>,
+        parameter_patterns: Vec<rayc_syntax::pattern::Pattern>,
         substitution: &rayc_type::subst::Subst,
     ) {
         let parameter_name_binding_group = self.parameter_name_binding_group();
@@ -273,11 +271,10 @@ impl TAstBuilder {
                 parameter_name_binding_group,
                 &parameter_pattern,
                 &parameter_type,
-                Source::OperationHandlerParameter(TypedFunctionLocalID::new(
-                    function_id,
-                    parameter_id,
-                )),
-            );
+                Source::OperationHandlerParameter(parameter_id),
+                parameter_pattern.span(),
+            )
+            .await;
         }
     }
 }
