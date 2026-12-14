@@ -41,18 +41,22 @@ Put a check fixture beside the module whose rule decides it, at
 `<crate>/src/<module>/fixtures/check/<name>/`, not beside the module that only
 reports the diagnostic. Follow a nearby fixture's layout and keep it at 80 lines
 or fewer, annotation-only lines not counted. Each case is a `main.ray` that
-asserts every diagnostic with an annotation below the line it points at:
+asserts every diagnostic with an annotation below the line it points at, or
+ending it:
 
 ```ray
     return value
 #          ^^^^^ ERROR mismatched types in return expression
 #~^ ERROR on the line above, for a span at its first column
 #~? ERROR in another file or nowhere
+    (a, b): int32, #~ ERROR on this line
 ```
 
 An annotation matches a diagnostic of its severity (`ERROR`, `WARN`, or `NOTE`)
-at its carets, or on its line for `#~^`, whose primary message contains its
-text. `#~^^` points two lines up, skipping annotations.
+at its carets, or on its line for `#~^` and a trailing `#~`, whose primary
+message contains its text. `#~^^` points two lines up, skipping annotations.
+A trailing `#~` must start the line's comment. Bless keeps a trailing annotation
+that matches and writes new ones below the line.
 
 A diagnostic's highlight labels are asserted only in a group: `ERROR[1]` for
 the diagnostic, `^ [1] <label part>` under its primary highlight when it has a

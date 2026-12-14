@@ -1659,7 +1659,7 @@ impl Explain for IncompatiblePatternTest {
         let found_ty = self.found_ty.display(engine).await;
         let message = match self.pattern_test {
             PatternTest::Tuple => {
-                format!("type `{found_ty}` cannot be used to patterm-match a tuple")
+                format!("type `{found_ty}` cannot be used to pattern-match a tuple")
             }
         };
 

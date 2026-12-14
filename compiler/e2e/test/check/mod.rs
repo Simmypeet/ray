@@ -121,9 +121,12 @@ impl<'a> Source<'a> {
         // the lines an annotation may point at, the nearest last
         let mut targets = Vec::new();
         for (index, line) in lines.iter().enumerate() {
-            let Some(parsed) = Annotation::parse(line) else {
-                is_annotation.push(false);
+            let parsed = Annotation::parse(line);
+            is_annotation.push(parsed.is_some());
+            if parsed.is_none() {
                 targets.push(index);
+            }
+            let Some(parsed) = parsed.or_else(|| Annotation::parse_trailing(line)) else {
                 continue;
             };
 
@@ -139,13 +142,13 @@ impl<'a> Source<'a> {
                     Anchor::Columns { line: target(1), columns: columns.clone() }
                 }
                 Placement::Up(count) => Anchor::Line(target(*count)),
+                Placement::Trailing(_) => Anchor::Line(index),
                 Placement::File => Anchor::File,
             };
             if anchor == Anchor::File && matches!(annotation.role(), Role::Probe(_)) {
-                fail(index, "a probe points at a declaration, with `#~^` or carets");
+                fail(index, "a probe points at a declaration, with `#~^`, `#~` or carets");
             }
 
-            is_annotation.push(true);
             expectations.push(Expectation { line: index, placement, anchor, annotation });
         }
 
@@ -446,23 +449,17 @@ impl Comparison<'_> {
             }
         }
 
-        let mut kept = source.expectations.iter().enumerate().zip(&self.matched);
+        let mut kept = source.expectations.iter().enumerate().peekable();
         let mut blessed = String::new();
 
         // the annotations added below a line follow the ones already there
         let mut pending: &[&str] = &[];
         for (index, line) in source.lines.iter().enumerate() {
+            let expectation = kept.next_if(|(_, expectation)| expectation.line == index);
             if source.is_annotation[index] {
-                let ((expectation_index, expectation), matched) =
-                    kept.next().expect("an annotation per line");
-                debug_assert_eq!(expectation.line, index);
-                if *matched {
-                    writeln!(blessed, "{line}").unwrap();
-                } else if let (Role::Probe(name), Some(Ok(value))) =
-                    (expectation.annotation.role(), self.probes.get(&expectation_index))
-                {
-                    let probe = Annotation::probe(name, value);
-                    writeln!(blessed, "{}", probe.format(&expectation.placement)).unwrap();
+                let (expectation_index, _) = expectation.expect("an annotation per line");
+                if let Some(written) = self.rewrite(expectation_index, source, line) {
+                    writeln!(blessed, "{written}").unwrap();
                 }
                 continue;
             }
@@ -470,7 +467,22 @@ impl Comparison<'_> {
             for written in pending {
                 writeln!(blessed, "{written}").unwrap();
             }
-            writeln!(blessed, "{line}").unwrap();
+            match expectation {
+                Some((
+                    expectation_index,
+                    Expectation { placement: Placement::Trailing(column), .. },
+                )) => {
+                    let start = line.char_indices().nth(*column).map_or(line.len(), |(at, _)| at);
+                    let (code, written) = line.split_at(start);
+                    match self.rewrite(expectation_index, source, written) {
+                        Some(written) => writeln!(blessed, "{code}{written}"),
+                        None => writeln!(blessed, "{}", code.trim_end()),
+                    }
+                    .unwrap();
+                }
+                Some(_) => unreachable!("only a trailing annotation shares a line with code"),
+                None => writeln!(blessed, "{line}").unwrap(),
+            }
             pending = &added[index];
         }
         for written in pending.iter().chain(&at_end) {
@@ -478,5 +490,21 @@ impl Comparison<'_> {
         }
 
         blessed
+    }
+
+    /// The annotation `written` for an expectation, as bless keeps it, or
+    /// `None` to drop it.
+    fn rewrite(&self, index: usize, source: &Source, written: &str) -> Option<String> {
+        if self.matched[index] {
+            return Some(written.to_owned());
+        }
+
+        let expectation = &source.expectations[index];
+        let (Role::Probe(name), Some(Ok(value))) =
+            (expectation.annotation.role(), self.probes.get(&index))
+        else {
+            return None;
+        };
+        Some(Annotation::probe(name, value).format(&expectation.placement))
     }
 }

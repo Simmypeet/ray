@@ -15,6 +15,9 @@ pub enum Placement {
     /// `#~^^`: the line that many lines above, skipping annotations.
     Up(usize),
 
+    /// `code #~`: the line it ends, whose `#` is at this character column.
+    Trailing(usize),
+
     /// `#~?`: another file or nowhere.
     File,
 }
@@ -179,6 +182,28 @@ impl Annotation {
         Some(parsed)
     }
 
+    /// Parses the annotation ending a line of code, as in `a #~ ERROR ...`,
+    /// or `None` for a line without one.
+    #[must_use]
+    pub fn parse_trailing(line: &str) -> Option<Result<(Placement, Self), String>> {
+        if line.trim_start().starts_with('#') {
+            return None;
+        }
+
+        // only the comment ending the code annotates
+        let (start, _) = line
+            .match_indices('#')
+            .find(|(start, _)| line[..*start].ends_with(char::is_whitespace))?;
+        let parsed = line[start + 1..]
+            .strip_prefix("~")?
+            .strip_prefix(' ')
+            .ok_or_else(|| "expected `#~ ` after the code".to_owned())
+            .and_then(|body| Self::parse_body(body, None))
+            .map(|annotation| (Placement::Trailing(line[..start].chars().count()), annotation));
+
+        Some(parsed)
+    }
+
     /// Whether `body` reads as an annotation rather than a drawing.
     fn annotates(body: &str) -> bool {
         let starts_word = |rest: &str| rest.is_empty() || rest.starts_with([' ', '[']);
@@ -241,7 +266,8 @@ impl Annotation {
         Ok(Self { role, group, message: message.trim().to_owned() })
     }
 
-    /// Writes the annotation at `placement`.
+    /// Writes the annotation at `placement`, without the code a trailing one
+    /// ends.
     ///
     /// Carets must start past the first column, which the `#` takes.
     #[must_use]
@@ -257,6 +283,7 @@ impl Annotation {
                 )
             }
             Placement::Up(count) => format!("#~{}", "^".repeat(*count)),
+            Placement::Trailing(_) => "#~".to_owned(),
             Placement::File => "#~?".to_owned(),
         };
         let severity = match &self.role {
