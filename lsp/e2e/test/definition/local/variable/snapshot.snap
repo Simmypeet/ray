@@ -9,7 +9,7 @@ expression: definition_result(&response)
       "line": 2
     },
     "start": {
-      "character": 8,
+      "character": 12,
       "line": 2
     }
   },

@@ -13,7 +13,7 @@ expression: hover_result(&response)
       "line": 1
     },
     "start": {
-      "character": 18,
+      "character": 22,
       "line": 1
     }
   }
