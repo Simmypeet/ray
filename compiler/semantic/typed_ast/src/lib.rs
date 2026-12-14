@@ -15,7 +15,6 @@ pub mod capture_plan;
 pub mod irrefutable_pattern;
 pub mod member_access;
 pub mod name_binding;
-pub mod pattern_binding;
 pub mod statement;
 pub mod typed_closure;
 pub mod typed_expr;

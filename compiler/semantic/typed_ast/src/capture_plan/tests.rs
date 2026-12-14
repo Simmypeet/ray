@@ -1,5 +1,4 @@
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashMap;
 use rayc_lexical::tree::{OffsetMode, ROOT_BRANCH_ID, RelativeLocation, RelativeSpan};
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::{GlobalSourceID, LocalSourceID};
@@ -11,7 +10,7 @@ use rayc_type::{
 
 use super::{CapturePlan, CopyOracle};
 use crate::{
-    name_binding::{NameBinding, Source},
+    name_binding::{NameBinding, NameBindingID, PatternBinding, Source},
     statement::{ExpressionStatement, Statement},
     typed_closure::TypedClosureParameter,
     typed_expr::{
@@ -27,7 +26,7 @@ use crate::{
         tuple::Tuple,
         tuple_index::TupleIndex,
     },
-    typed_function::{TypedFunctionID, TypedFunctionLocalID, TypedFunctionMap},
+    typed_function::{TypedFunctionID, TypedFunctionMap},
     typed_variable::TypedVariable,
 };
 
@@ -36,7 +35,6 @@ struct TestMap {
     ty: Interned<Ty>,
     effect: Interned<Ty>,
     next_span: usize,
-    bindings: FxHashMap<Source, crate::name_binding::NameBindingID>,
 }
 
 impl TestMap {
@@ -48,7 +46,6 @@ impl TestMap {
             ty: Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Star, 0))),
             effect,
             next_span: 1,
-            bindings: FxHashMap::default(),
         }
     }
 
@@ -75,46 +72,41 @@ impl TestMap {
         }
     }
 
-    fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> Source {
+    fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
         let span = self.span();
         let variable =
             self.functions.insert_variable(owner, TypedVariable::new(self.ty.clone(), span, None));
-        let source = Source::Variable(TypedFunctionLocalID::new(owner, variable));
-        self.insert_binding(source, name, span);
-        source
+        self.insert_binding(owner, Source::Variable(variable), name, span)
     }
 
-    fn closure_parameter(&mut self, owner: TypedFunctionID, name: &'static str) -> Source {
+    fn closure_parameter(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
         let span = self.span();
         let parameter = self
             .functions
             .insert_closure_parameter(owner, TypedClosureParameter::new(self.ty.clone(), span));
-        let source = Source::ClosureParameter(TypedFunctionLocalID::new(owner, parameter));
-        self.insert_binding(source, name, span);
-        source
+        self.insert_binding(owner, Source::ClosureParameter(parameter), name, span)
     }
 
-    fn insert_binding(&mut self, source: Source, name: &'static str, span: RelativeSpan) {
+    fn insert_binding(
+        &mut self,
+        owner: TypedFunctionID,
+        source: Source,
+        name: &'static str,
+        span: RelativeSpan,
+    ) -> NameBindingID {
         let binding = NameBinding::builder()
             .ty(self.ty.clone())
             .name(Interned::new_duplicating_unsized(name))
-            .source(source)
-            .mutable(true)
+            .pattern_binding(PatternBinding::new_canonical(source))
+            .mutability(Mutability::Mutable)
             .span(span)
+            .declared_in(owner)
             .build();
-        let binding_id = self.functions.insert_name_binding(binding);
-        assert!(self.bindings.insert(source, binding_id).is_none());
+        self.functions.insert_name_binding(binding)
     }
 
-    fn binding_id(&self, source: Source) -> crate::name_binding::NameBindingID {
-        *self.bindings.get(&source).expect("test source should have a name binding")
-    }
-
-    fn identifier(&mut self, function: TypedFunctionID, source: Source) -> TypedExprID {
-        self.expression(
-            function,
-            TypedExprKind::Identifier(Identifier::new(self.binding_id(source))),
-        )
+    fn identifier(&mut self, function: TypedFunctionID, binding: NameBindingID) -> TypedExprID {
+        self.expression(function, TypedExprKind::Identifier(Identifier::new(binding)))
     }
 
     fn expression(&mut self, function: TypedFunctionID, kind: TypedExprKind) -> TypedExprID {
@@ -210,7 +202,7 @@ async fn repeated_uses_keep_first_encounter_order_and_upgrade_mutability_in_plac
     assert_eq!(captures.len(), 2);
     assert_eq!(captures[0].1.name_binding_id(), first);
     assert_eq!(captures[0].1.binding_ty(), &map.ty);
-    assert_eq!(captures[0].1.span(), *map.functions.get_name_binding(map.binding_id(first)).span());
+    assert_eq!(captures[0].1.span(), *map.functions.get_name_binding(first).span());
     assert_eq!(captures[0].1.mode(), CaptureMode::Reference(Mutability::Mutable));
     assert_eq!(captures[1].1.name_binding_id(), second);
     assert_eq!(captures[1].1.mode(), CaptureMode::Reference(Mutability::Immutable));

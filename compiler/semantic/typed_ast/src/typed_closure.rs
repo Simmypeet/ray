@@ -92,7 +92,10 @@ impl TypedClosureParameterMap {
         self.parameters.get(id).expect("ClosureParameterID should be valid")
     }
 
-    pub fn insert_parameter(&mut self, parameter: TypedClosureParameter) -> TypedClosureParameterID {
+    pub fn insert_parameter(
+        &mut self,
+        parameter: TypedClosureParameter,
+    ) -> TypedClosureParameterID {
         self.parameters.insert(parameter)
     }
 

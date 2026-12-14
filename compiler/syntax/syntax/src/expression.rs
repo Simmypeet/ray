@@ -8,8 +8,8 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Numeric, Punctuation, String as StringToken,
-    pattern::Pattern,
     path::{Path, PathSegment},
+    pattern::Pattern,
     statement::Block,
     r#type::Arrow,
 };
