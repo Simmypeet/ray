@@ -1,0 +1,27 @@
+pub struct SomeStruct:
+    pass
+
+
+def testNonTuple(
+    (a, b): SomeStruct, #~ ERROR type `SomeStruct` cannot be used to pattern-match a tuple
+    (c, d, e): &int32, #~ ERROR type `int32` cannot be used to pattern-match a tuple
+    (e, f, g, h): &mut &bool, #~ ERROR type `bool` cannot be used to pattern-match a tuple
+    (i, (j, k)): &(int32, SomeStruct), #~ ERROR type `SomeStruct` cannot be used to pattern-match a tuple
+    (l, (m, (n, o))): &(bool, &(int32, SomeStruct)) #~ ERROR type `SomeStruct` cannot be used to pattern-match a tuple
+):
+    pass
+
+
+def testTupleLengthMistmach(
+    (a, b): (int32, bool, SomeStruct), #~ ERROR tuple pattern has 2 elements, but the tuple type `(int32, bool, SomeStruct)` has 3 elements
+    (b, (c, d)): (int32, (bool, SomeStruct, int32)), #~ ERROR tuple pattern has 2 elements, but the tuple type `(bool, SomeStruct, int32)` has 3 elements
+):
+    pass
+
+
+def testTupleGood(
+    (a, b): &&(int32, bool),
+    (c, (d, e)): &mut &(int32, (bool, SomeStruct)),
+    (f, (g, (h, i))): &&(bool, &(int32, (bool, int32))),
+):
+    pass
