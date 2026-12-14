@@ -1,0 +1,8 @@
+def duplication(
+    (a, b): (int32, int32),
+    (b, c): (int32, int32) #~ ERROR duplicate name binding for `b`
+): 
+    let (f, h) = (true, false)
+    let (f, h) = (true, false)
+
+    let (g, g) = (true, true) #~ ERROR duplicate name binding for `g`
