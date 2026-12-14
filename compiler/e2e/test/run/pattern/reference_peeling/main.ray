@@ -1,0 +1,44 @@
+extern def printf(format: cstr, ...) -> c_int
+
+# every reference on the way is peeled, so the bindings alias the elements
+def bump((a, (b, c)): &mut (int32, &mut &mut (int32, int32))) -> ():
+    a.* = a.* + 1
+    b.* = b.* + 10
+    c.* = c.* + 100
+    return ()
+
+def sum((a, (b, c)): &(int32, (int32, int32))) -> int32:
+    return a.* + b.* + c.*
+
+# a shared reference on the way makes the bindings shared
+def readThroughShared((a, b): &&mut (int32, int32)) -> int32:
+    return a.* * b.*
+
+def main() -> int32:
+    let mut inner = (2, 3)              # wil be (12, 103)
+    let mut innerRef = inner.&mut
+    let mut outer = (1, innerRef.&mut)  # will be (2, ...)
+    bump(outer.&mut)
+    # 2 12, 103
+    printf("bump: %d %d %d\n", outer.0, inner.0, inner.1)
+
+    let nested = (1, (2, 3))
+    printf("sum: %d\n", sum(nested.&))
+
+    let mut pair = (4, 5)
+    let (x, y) = pair.&mut
+    x.* = 40
+    y.* = 50
+    printf("let: %d %d\n", pair.0, pair.1)
+
+    # the reference is reached by value, then peeled
+    let mut point = (6, 7)
+    let (label, (px, py)) = (1, point.&mut)
+    px.* = px.* * 10
+    py.* = py.* * 10
+    printf("by value: %d %d %d\n", label, point.0, point.1)
+
+    let mut factors = (6, 7)
+    let factorsRef = factors.&mut
+    printf("shared: %d\n", readThroughShared(factorsRef.&))
+    return 0

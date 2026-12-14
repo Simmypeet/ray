@@ -1,0 +1,17 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 0
+
+stdout:
+bump: 2 12 103
+sum: 6
+let: 40 50
+by value: 1 60 70
+shared: 42
+
+
+stderr:

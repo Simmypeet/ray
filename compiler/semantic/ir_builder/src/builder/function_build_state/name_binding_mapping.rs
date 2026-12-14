@@ -48,7 +48,7 @@ impl Builder {
                     BindingMode::Value => IRExprKind::Load(Load::new(address)),
                     BindingMode::Reference(_) => IRExprKind::RefOf(RefOf::new(address)),
                 };
-                let expr_id = self.insert_expression(IRExpr::new(
+                let expr_id = self.emit_expression(IRExpr::new(
                     expr,
                     *name_binding.span(),
                     name_binding.ty().clone(),
