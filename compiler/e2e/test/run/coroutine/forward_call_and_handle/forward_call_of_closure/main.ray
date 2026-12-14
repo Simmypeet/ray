@@ -10,7 +10,7 @@ def callIt[given d: core.Def[f], _: core.Drop[f]](callable: f) -> int32 \ Ask wh
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, n: int32) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume next: drive(next, n, n * 2)
+        Ask.ask() resume next: drive(next, n, n * 2)
 
 
 def main() -> int32:

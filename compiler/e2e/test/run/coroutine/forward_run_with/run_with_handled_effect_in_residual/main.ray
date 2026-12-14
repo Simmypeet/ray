@@ -16,7 +16,7 @@ def body() -> int32 \ Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask(value) resume next: drive(next, value * 2)
+        Ask.ask(value) resume next: drive(next, value * 2)
 
 
 # before = 2; inner = ask(11) + 100 = 22 + 100 = 122; 2 + 122 = 124

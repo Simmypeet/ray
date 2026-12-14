@@ -51,8 +51,8 @@ def asks(base: int32) -> int32 \ Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, seen: int32) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask(value) resume next: drive(next, (), seen + value)
-        case return result: result + seen
+        Ask.ask(value) resume next: drive(next, (), seen + value)
+        return result: result + seen
 
 
 # 40 + 1 + 2 + (2 + 1 + 2) + 3 = 51

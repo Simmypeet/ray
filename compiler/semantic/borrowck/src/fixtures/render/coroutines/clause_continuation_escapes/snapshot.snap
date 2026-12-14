@@ -37,9 +37,9 @@ expression: snapshot
    ┆    ╰╴         ──── borrow later used here
    ┆
 22 │         handle inner():
-23 │             case Yield[int32].yield(value) resume k:
+23 │             Yield[int32].yield(value) resume k:
 24 │                 held = k
-25 │             case return x:
+25 │             return x:
 26 │                 pass
 27 │
 28 │     keep(held)
@@ -52,9 +52,9 @@ expression: snapshot
 35 │
 36 │     if condition:
 37 │         handle con():
-38 │             case Yield[int32].yield(value) resume k:
+38 │             Yield[int32].yield(value) resume k:
 39 │                 held = k
-40 │             case return x:
+40 │             return x:
 41 │                 pass
 42 │
 43 │     keep(held)

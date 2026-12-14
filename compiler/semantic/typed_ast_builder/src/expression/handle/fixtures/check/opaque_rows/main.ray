@@ -11,7 +11,7 @@ def opaqueAssociated[given co: core.Coroutine[c], core.Drop[c]](
     k: core.Continuation[(), c]
 ) -> () \ co.Effect where (co.Return = ()):
     handle k():
-        case Yield[int32].yield(value) resume next:
+        Yield[int32].yield(value) resume next:
             pass
 
 
@@ -22,7 +22,7 @@ def opaqueTail[c, rest: Effect; given co: core.Coroutine[c], core.Drop[c]](
     handle k():
 #   ^^^^^^^^^^^ ERROR[1] effect `Ask + (rest - Yield[int32])` cannot be introduced into `rest`
 #   ^^^^^^^^^^^ [1] this expression introduces an incompatible effect
-        case Yield[int32].yield(value) resume next:
+        Yield[int32].yield(value) resume next:
             pass
 
 
@@ -31,8 +31,8 @@ def visibleHead[c, rest: Effect; given co: core.Coroutine[c], core.Drop[c]](
     k: core.Continuation[(), c]
 ) -> int32 \ rest where (co.Return = (), co.Effect = Ask + rest):
     return handle k():
-        case Ask.ask() resume next: 1
-        case return x: 0
+        Ask.ask() resume next: 1
+        return x: 0
 
 
 # OK: without a clause, an opaque row is forwarded as a whole.
@@ -40,7 +40,7 @@ def forwardAll[given co: core.Coroutine[c]](
     k: core.Continuation[(), c]
 ) -> int32 \ co.Effect where (co.Return = ()):
     return handle k():
-        case return x: 0
+        return x: 0
 
 
 def main() -> int32:

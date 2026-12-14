@@ -45,7 +45,7 @@ def runPure() -> int32:
 # of what the coroutine performs.
 def answerFirst() -> int32 \ Ask:
     return handle coro addTwo():
-        case Ask.ask() resume k: k(1)
+        Ask.ask() resume k: k(1)
 
 
 # ERROR: invoking a continuation performs what the coroutine performs, and

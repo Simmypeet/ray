@@ -4,7 +4,7 @@ eff Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume next: drive(next, 30)
+        Ask.ask() resume next: drive(next, 30)
 
 
 # Suspending a call through `Def` suspends the closure once it is known. The

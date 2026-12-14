@@ -18,9 +18,9 @@ def main() -> int32:
     let mut k = coro script()
     while true:
         handle k():
-            case Yield.yield(value) resume next:
+            Yield.yield(value) resume next:
                 total = total + value
                 k = next
-            case return result:
+            return result:
                 return result + total - 3
     return total

@@ -15,15 +15,15 @@ def defaulted() -> () \ Yield[int64]:
 # ERROR: the clause's label doesn't take its argument from the coroutine.
 def handledLabel():
     handle coro numbers():
-        case Yield.yield(value) resume k:
-#                        ^^^^^ ERROR[2] type annotation required
-#                        ^^^^^ [2] cannot infer the type of `value`
+        Yield.yield(value) resume k:
+#                   ^^^^^ ERROR[2] type annotation required
+#                   ^^^^^ [2] cannot infer the type of `value`
             pass
 
 # OK: written arguments decide the label.
 def written():
     handle coro numbers():
-        case Yield[int64].yield(value) resume k:
+        Yield[int64].yield(value) resume k:
             pass
 
 def main() -> ():

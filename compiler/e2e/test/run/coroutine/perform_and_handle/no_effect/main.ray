@@ -5,4 +5,4 @@ def pure(value: int32) -> int32:
 # A coroutine without an effect only ever returns.
 def main() -> int32:
     return handle (coro pure(41))():
-        case return result: result
+        return result: result

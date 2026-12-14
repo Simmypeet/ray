@@ -10,10 +10,10 @@ def numbers() -> () \ Yield[int32]:
 def handleTwice():
     let con = coro numbers()
     handle con():
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             pass
     handle con():
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             pass
 
 
@@ -29,9 +29,9 @@ def loopWithoutStore():
     let con = coro numbers()
     while true:
         handle con():
-            case Yield[int32].yield(value) resume k:
+            Yield[int32].yield(value) resume k:
                 pass
-            case return x:
+            return x:
                 break
 
 

@@ -29,7 +29,7 @@ def otherEffect():
     handle coro numbers():
 #   ^^^^^^^^^^^^^^^^^^^^^^ ERROR[1] effect `Yield[int32]` cannot be introduced into `{}`
 #   ^^^^^^^^^^^^^^^^^^^^^^ [1] this expression introduces an incompatible effect
-        case Ask.ask() resume k:
+        Ask.ask() resume k:
             pass
 
 
@@ -38,23 +38,23 @@ def otherArgument():
     handle coro numbers():
 #   ^^^^^^^^^^^^^^^^^^^^^^ ERROR[2] effect `Yield[int32]` cannot be introduced into `{}`
 #   ^^^^^^^^^^^^^^^^^^^^^^ [2] this expression introduces an incompatible effect
-        case Yield[bool].yield(value) resume k:
+        Yield[bool].yield(value) resume k:
             pass
 
 
 # ERROR: `pure` performs nothing.
 def noEffect() -> int32:
     return handle coro pure():
-        case Ask.ask() resume k: 0
+        Ask.ask() resume k: 0
 
 
 # ERROR: every clause of an effect is written for the same label.
 def twoLabels() -> int32:
     return handle coro counter():
-        case State[int32].get(): 0
-        case State[bool].set(value): 0
-#            ^^^^^^^^^^^^^^^ ERROR[3] cannot handle `State[bool]`: it is not visible in `State[int32]`, the effect the coroutine has left to handle
-#            ^^^^^^^^^^^^^^^ [3] the coroutine is not known to perform this effect
+        State[int32].get(): 0
+        State[bool].set(value): 0
+#       ^^^^^^^^^^^^^^^ ERROR[3] cannot handle `State[bool]`: it is not visible in `State[int32]`, the effect the coroutine has left to handle
+#       ^^^^^^^^^^^^^^^ [3] the coroutine is not known to perform this effect
 
 
 def main() -> int32:

@@ -536,787 +536,787 @@ def main() -> int32:
 
     while true:
         handle con(()):
-            case Many.op0() resume next:
+            Many.op0() resume next:
                 total = total + 1
                 con = next
-            case Many.op1() resume next:
+            Many.op1() resume next:
                 total = total + 1
                 con = next
-            case Many.op2() resume next:
+            Many.op2() resume next:
                 total = total + 1
                 con = next
-            case Many.op3() resume next:
+            Many.op3() resume next:
                 total = total + 1
                 con = next
-            case Many.op4() resume next:
+            Many.op4() resume next:
                 total = total + 1
                 con = next
-            case Many.op5() resume next:
+            Many.op5() resume next:
                 total = total + 1
                 con = next
-            case Many.op6() resume next:
+            Many.op6() resume next:
                 total = total + 1
                 con = next
-            case Many.op7() resume next:
+            Many.op7() resume next:
                 total = total + 1
                 con = next
-            case Many.op8() resume next:
+            Many.op8() resume next:
                 total = total + 1
                 con = next
-            case Many.op9() resume next:
+            Many.op9() resume next:
                 total = total + 1
                 con = next
-            case Many.op10() resume next:
+            Many.op10() resume next:
                 total = total + 1
                 con = next
-            case Many.op11() resume next:
+            Many.op11() resume next:
                 total = total + 1
                 con = next
-            case Many.op12() resume next:
+            Many.op12() resume next:
                 total = total + 1
                 con = next
-            case Many.op13() resume next:
+            Many.op13() resume next:
                 total = total + 1
                 con = next
-            case Many.op14() resume next:
+            Many.op14() resume next:
                 total = total + 1
                 con = next
-            case Many.op15() resume next:
+            Many.op15() resume next:
                 total = total + 1
                 con = next
-            case Many.op16() resume next:
+            Many.op16() resume next:
                 total = total + 1
                 con = next
-            case Many.op17() resume next:
+            Many.op17() resume next:
                 total = total + 1
                 con = next
-            case Many.op18() resume next:
+            Many.op18() resume next:
                 total = total + 1
                 con = next
-            case Many.op19() resume next:
+            Many.op19() resume next:
                 total = total + 1
                 con = next
-            case Many.op20() resume next:
+            Many.op20() resume next:
                 total = total + 1
                 con = next
-            case Many.op21() resume next:
+            Many.op21() resume next:
                 total = total + 1
                 con = next
-            case Many.op22() resume next:
+            Many.op22() resume next:
                 total = total + 1
                 con = next
-            case Many.op23() resume next:
+            Many.op23() resume next:
                 total = total + 1
                 con = next
-            case Many.op24() resume next:
+            Many.op24() resume next:
                 total = total + 1
                 con = next
-            case Many.op25() resume next:
+            Many.op25() resume next:
                 total = total + 1
                 con = next
-            case Many.op26() resume next:
+            Many.op26() resume next:
                 total = total + 1
                 con = next
-            case Many.op27() resume next:
+            Many.op27() resume next:
                 total = total + 1
                 con = next
-            case Many.op28() resume next:
+            Many.op28() resume next:
                 total = total + 1
                 con = next
-            case Many.op29() resume next:
+            Many.op29() resume next:
                 total = total + 1
                 con = next
-            case Many.op30() resume next:
+            Many.op30() resume next:
                 total = total + 1
                 con = next
-            case Many.op31() resume next:
+            Many.op31() resume next:
                 total = total + 1
                 con = next
-            case Many.op32() resume next:
+            Many.op32() resume next:
                 total = total + 1
                 con = next
-            case Many.op33() resume next:
+            Many.op33() resume next:
                 total = total + 1
                 con = next
-            case Many.op34() resume next:
+            Many.op34() resume next:
                 total = total + 1
                 con = next
-            case Many.op35() resume next:
+            Many.op35() resume next:
                 total = total + 1
                 con = next
-            case Many.op36() resume next:
+            Many.op36() resume next:
                 total = total + 1
                 con = next
-            case Many.op37() resume next:
+            Many.op37() resume next:
                 total = total + 1
                 con = next
-            case Many.op38() resume next:
+            Many.op38() resume next:
                 total = total + 1
                 con = next
-            case Many.op39() resume next:
+            Many.op39() resume next:
                 total = total + 1
                 con = next
-            case Many.op40() resume next:
+            Many.op40() resume next:
                 total = total + 1
                 con = next
-            case Many.op41() resume next:
+            Many.op41() resume next:
                 total = total + 1
                 con = next
-            case Many.op42() resume next:
+            Many.op42() resume next:
                 total = total + 1
                 con = next
-            case Many.op43() resume next:
+            Many.op43() resume next:
                 total = total + 1
                 con = next
-            case Many.op44() resume next:
+            Many.op44() resume next:
                 total = total + 1
                 con = next
-            case Many.op45() resume next:
+            Many.op45() resume next:
                 total = total + 1
                 con = next
-            case Many.op46() resume next:
+            Many.op46() resume next:
                 total = total + 1
                 con = next
-            case Many.op47() resume next:
+            Many.op47() resume next:
                 total = total + 1
                 con = next
-            case Many.op48() resume next:
+            Many.op48() resume next:
                 total = total + 1
                 con = next
-            case Many.op49() resume next:
+            Many.op49() resume next:
                 total = total + 1
                 con = next
-            case Many.op50() resume next:
+            Many.op50() resume next:
                 total = total + 1
                 con = next
-            case Many.op51() resume next:
+            Many.op51() resume next:
                 total = total + 1
                 con = next
-            case Many.op52() resume next:
+            Many.op52() resume next:
                 total = total + 1
                 con = next
-            case Many.op53() resume next:
+            Many.op53() resume next:
                 total = total + 1
                 con = next
-            case Many.op54() resume next:
+            Many.op54() resume next:
                 total = total + 1
                 con = next
-            case Many.op55() resume next:
+            Many.op55() resume next:
                 total = total + 1
                 con = next
-            case Many.op56() resume next:
+            Many.op56() resume next:
                 total = total + 1
                 con = next
-            case Many.op57() resume next:
+            Many.op57() resume next:
                 total = total + 1
                 con = next
-            case Many.op58() resume next:
+            Many.op58() resume next:
                 total = total + 1
                 con = next
-            case Many.op59() resume next:
+            Many.op59() resume next:
                 total = total + 1
                 con = next
-            case Many.op60() resume next:
+            Many.op60() resume next:
                 total = total + 1
                 con = next
-            case Many.op61() resume next:
+            Many.op61() resume next:
                 total = total + 1
                 con = next
-            case Many.op62() resume next:
+            Many.op62() resume next:
                 total = total + 1
                 con = next
-            case Many.op63() resume next:
+            Many.op63() resume next:
                 total = total + 1
                 con = next
-            case Many.op64() resume next:
+            Many.op64() resume next:
                 total = total + 1
                 con = next
-            case Many.op65() resume next:
+            Many.op65() resume next:
                 total = total + 1
                 con = next
-            case Many.op66() resume next:
+            Many.op66() resume next:
                 total = total + 1
                 con = next
-            case Many.op67() resume next:
+            Many.op67() resume next:
                 total = total + 1
                 con = next
-            case Many.op68() resume next:
+            Many.op68() resume next:
                 total = total + 1
                 con = next
-            case Many.op69() resume next:
+            Many.op69() resume next:
                 total = total + 1
                 con = next
-            case Many.op70() resume next:
+            Many.op70() resume next:
                 total = total + 1
                 con = next
-            case Many.op71() resume next:
+            Many.op71() resume next:
                 total = total + 1
                 con = next
-            case Many.op72() resume next:
+            Many.op72() resume next:
                 total = total + 1
                 con = next
-            case Many.op73() resume next:
+            Many.op73() resume next:
                 total = total + 1
                 con = next
-            case Many.op74() resume next:
+            Many.op74() resume next:
                 total = total + 1
                 con = next
-            case Many.op75() resume next:
+            Many.op75() resume next:
                 total = total + 1
                 con = next
-            case Many.op76() resume next:
+            Many.op76() resume next:
                 total = total + 1
                 con = next
-            case Many.op77() resume next:
+            Many.op77() resume next:
                 total = total + 1
                 con = next
-            case Many.op78() resume next:
+            Many.op78() resume next:
                 total = total + 1
                 con = next
-            case Many.op79() resume next:
+            Many.op79() resume next:
                 total = total + 1
                 con = next
-            case Many.op80() resume next:
+            Many.op80() resume next:
                 total = total + 1
                 con = next
-            case Many.op81() resume next:
+            Many.op81() resume next:
                 total = total + 1
                 con = next
-            case Many.op82() resume next:
+            Many.op82() resume next:
                 total = total + 1
                 con = next
-            case Many.op83() resume next:
+            Many.op83() resume next:
                 total = total + 1
                 con = next
-            case Many.op84() resume next:
+            Many.op84() resume next:
                 total = total + 1
                 con = next
-            case Many.op85() resume next:
+            Many.op85() resume next:
                 total = total + 1
                 con = next
-            case Many.op86() resume next:
+            Many.op86() resume next:
                 total = total + 1
                 con = next
-            case Many.op87() resume next:
+            Many.op87() resume next:
                 total = total + 1
                 con = next
-            case Many.op88() resume next:
+            Many.op88() resume next:
                 total = total + 1
                 con = next
-            case Many.op89() resume next:
+            Many.op89() resume next:
                 total = total + 1
                 con = next
-            case Many.op90() resume next:
+            Many.op90() resume next:
                 total = total + 1
                 con = next
-            case Many.op91() resume next:
+            Many.op91() resume next:
                 total = total + 1
                 con = next
-            case Many.op92() resume next:
+            Many.op92() resume next:
                 total = total + 1
                 con = next
-            case Many.op93() resume next:
+            Many.op93() resume next:
                 total = total + 1
                 con = next
-            case Many.op94() resume next:
+            Many.op94() resume next:
                 total = total + 1
                 con = next
-            case Many.op95() resume next:
+            Many.op95() resume next:
                 total = total + 1
                 con = next
-            case Many.op96() resume next:
+            Many.op96() resume next:
                 total = total + 1
                 con = next
-            case Many.op97() resume next:
+            Many.op97() resume next:
                 total = total + 1
                 con = next
-            case Many.op98() resume next:
+            Many.op98() resume next:
                 total = total + 1
                 con = next
-            case Many.op99() resume next:
+            Many.op99() resume next:
                 total = total + 1
                 con = next
-            case Many.op100() resume next:
+            Many.op100() resume next:
                 total = total + 1
                 con = next
-            case Many.op101() resume next:
+            Many.op101() resume next:
                 total = total + 1
                 con = next
-            case Many.op102() resume next:
+            Many.op102() resume next:
                 total = total + 1
                 con = next
-            case Many.op103() resume next:
+            Many.op103() resume next:
                 total = total + 1
                 con = next
-            case Many.op104() resume next:
+            Many.op104() resume next:
                 total = total + 1
                 con = next
-            case Many.op105() resume next:
+            Many.op105() resume next:
                 total = total + 1
                 con = next
-            case Many.op106() resume next:
+            Many.op106() resume next:
                 total = total + 1
                 con = next
-            case Many.op107() resume next:
+            Many.op107() resume next:
                 total = total + 1
                 con = next
-            case Many.op108() resume next:
+            Many.op108() resume next:
                 total = total + 1
                 con = next
-            case Many.op109() resume next:
+            Many.op109() resume next:
                 total = total + 1
                 con = next
-            case Many.op110() resume next:
+            Many.op110() resume next:
                 total = total + 1
                 con = next
-            case Many.op111() resume next:
+            Many.op111() resume next:
                 total = total + 1
                 con = next
-            case Many.op112() resume next:
+            Many.op112() resume next:
                 total = total + 1
                 con = next
-            case Many.op113() resume next:
+            Many.op113() resume next:
                 total = total + 1
                 con = next
-            case Many.op114() resume next:
+            Many.op114() resume next:
                 total = total + 1
                 con = next
-            case Many.op115() resume next:
+            Many.op115() resume next:
                 total = total + 1
                 con = next
-            case Many.op116() resume next:
+            Many.op116() resume next:
                 total = total + 1
                 con = next
-            case Many.op117() resume next:
+            Many.op117() resume next:
                 total = total + 1
                 con = next
-            case Many.op118() resume next:
+            Many.op118() resume next:
                 total = total + 1
                 con = next
-            case Many.op119() resume next:
+            Many.op119() resume next:
                 total = total + 1
                 con = next
-            case Many.op120() resume next:
+            Many.op120() resume next:
                 total = total + 1
                 con = next
-            case Many.op121() resume next:
+            Many.op121() resume next:
                 total = total + 1
                 con = next
-            case Many.op122() resume next:
+            Many.op122() resume next:
                 total = total + 1
                 con = next
-            case Many.op123() resume next:
+            Many.op123() resume next:
                 total = total + 1
                 con = next
-            case Many.op124() resume next:
+            Many.op124() resume next:
                 total = total + 1
                 con = next
-            case Many.op125() resume next:
+            Many.op125() resume next:
                 total = total + 1
                 con = next
-            case Many.op126() resume next:
+            Many.op126() resume next:
                 total = total + 1
                 con = next
-            case Many.op127() resume next:
+            Many.op127() resume next:
                 total = total + 1
                 con = next
-            case Many.op128() resume next:
+            Many.op128() resume next:
                 total = total + 1
                 con = next
-            case Many.op129() resume next:
+            Many.op129() resume next:
                 total = total + 1
                 con = next
-            case Many.op130() resume next:
+            Many.op130() resume next:
                 total = total + 1
                 con = next
-            case Many.op131() resume next:
+            Many.op131() resume next:
                 total = total + 1
                 con = next
-            case Many.op132() resume next:
+            Many.op132() resume next:
                 total = total + 1
                 con = next
-            case Many.op133() resume next:
+            Many.op133() resume next:
                 total = total + 1
                 con = next
-            case Many.op134() resume next:
+            Many.op134() resume next:
                 total = total + 1
                 con = next
-            case Many.op135() resume next:
+            Many.op135() resume next:
                 total = total + 1
                 con = next
-            case Many.op136() resume next:
+            Many.op136() resume next:
                 total = total + 1
                 con = next
-            case Many.op137() resume next:
+            Many.op137() resume next:
                 total = total + 1
                 con = next
-            case Many.op138() resume next:
+            Many.op138() resume next:
                 total = total + 1
                 con = next
-            case Many.op139() resume next:
+            Many.op139() resume next:
                 total = total + 1
                 con = next
-            case Many.op140() resume next:
+            Many.op140() resume next:
                 total = total + 1
                 con = next
-            case Many.op141() resume next:
+            Many.op141() resume next:
                 total = total + 1
                 con = next
-            case Many.op142() resume next:
+            Many.op142() resume next:
                 total = total + 1
                 con = next
-            case Many.op143() resume next:
+            Many.op143() resume next:
                 total = total + 1
                 con = next
-            case Many.op144() resume next:
+            Many.op144() resume next:
                 total = total + 1
                 con = next
-            case Many.op145() resume next:
+            Many.op145() resume next:
                 total = total + 1
                 con = next
-            case Many.op146() resume next:
+            Many.op146() resume next:
                 total = total + 1
                 con = next
-            case Many.op147() resume next:
+            Many.op147() resume next:
                 total = total + 1
                 con = next
-            case Many.op148() resume next:
+            Many.op148() resume next:
                 total = total + 1
                 con = next
-            case Many.op149() resume next:
+            Many.op149() resume next:
                 total = total + 1
                 con = next
-            case Many.op150() resume next:
+            Many.op150() resume next:
                 total = total + 1
                 con = next
-            case Many.op151() resume next:
+            Many.op151() resume next:
                 total = total + 1
                 con = next
-            case Many.op152() resume next:
+            Many.op152() resume next:
                 total = total + 1
                 con = next
-            case Many.op153() resume next:
+            Many.op153() resume next:
                 total = total + 1
                 con = next
-            case Many.op154() resume next:
+            Many.op154() resume next:
                 total = total + 1
                 con = next
-            case Many.op155() resume next:
+            Many.op155() resume next:
                 total = total + 1
                 con = next
-            case Many.op156() resume next:
+            Many.op156() resume next:
                 total = total + 1
                 con = next
-            case Many.op157() resume next:
+            Many.op157() resume next:
                 total = total + 1
                 con = next
-            case Many.op158() resume next:
+            Many.op158() resume next:
                 total = total + 1
                 con = next
-            case Many.op159() resume next:
+            Many.op159() resume next:
                 total = total + 1
                 con = next
-            case Many.op160() resume next:
+            Many.op160() resume next:
                 total = total + 1
                 con = next
-            case Many.op161() resume next:
+            Many.op161() resume next:
                 total = total + 1
                 con = next
-            case Many.op162() resume next:
+            Many.op162() resume next:
                 total = total + 1
                 con = next
-            case Many.op163() resume next:
+            Many.op163() resume next:
                 total = total + 1
                 con = next
-            case Many.op164() resume next:
+            Many.op164() resume next:
                 total = total + 1
                 con = next
-            case Many.op165() resume next:
+            Many.op165() resume next:
                 total = total + 1
                 con = next
-            case Many.op166() resume next:
+            Many.op166() resume next:
                 total = total + 1
                 con = next
-            case Many.op167() resume next:
+            Many.op167() resume next:
                 total = total + 1
                 con = next
-            case Many.op168() resume next:
+            Many.op168() resume next:
                 total = total + 1
                 con = next
-            case Many.op169() resume next:
+            Many.op169() resume next:
                 total = total + 1
                 con = next
-            case Many.op170() resume next:
+            Many.op170() resume next:
                 total = total + 1
                 con = next
-            case Many.op171() resume next:
+            Many.op171() resume next:
                 total = total + 1
                 con = next
-            case Many.op172() resume next:
+            Many.op172() resume next:
                 total = total + 1
                 con = next
-            case Many.op173() resume next:
+            Many.op173() resume next:
                 total = total + 1
                 con = next
-            case Many.op174() resume next:
+            Many.op174() resume next:
                 total = total + 1
                 con = next
-            case Many.op175() resume next:
+            Many.op175() resume next:
                 total = total + 1
                 con = next
-            case Many.op176() resume next:
+            Many.op176() resume next:
                 total = total + 1
                 con = next
-            case Many.op177() resume next:
+            Many.op177() resume next:
                 total = total + 1
                 con = next
-            case Many.op178() resume next:
+            Many.op178() resume next:
                 total = total + 1
                 con = next
-            case Many.op179() resume next:
+            Many.op179() resume next:
                 total = total + 1
                 con = next
-            case Many.op180() resume next:
+            Many.op180() resume next:
                 total = total + 1
                 con = next
-            case Many.op181() resume next:
+            Many.op181() resume next:
                 total = total + 1
                 con = next
-            case Many.op182() resume next:
+            Many.op182() resume next:
                 total = total + 1
                 con = next
-            case Many.op183() resume next:
+            Many.op183() resume next:
                 total = total + 1
                 con = next
-            case Many.op184() resume next:
+            Many.op184() resume next:
                 total = total + 1
                 con = next
-            case Many.op185() resume next:
+            Many.op185() resume next:
                 total = total + 1
                 con = next
-            case Many.op186() resume next:
+            Many.op186() resume next:
                 total = total + 1
                 con = next
-            case Many.op187() resume next:
+            Many.op187() resume next:
                 total = total + 1
                 con = next
-            case Many.op188() resume next:
+            Many.op188() resume next:
                 total = total + 1
                 con = next
-            case Many.op189() resume next:
+            Many.op189() resume next:
                 total = total + 1
                 con = next
-            case Many.op190() resume next:
+            Many.op190() resume next:
                 total = total + 1
                 con = next
-            case Many.op191() resume next:
+            Many.op191() resume next:
                 total = total + 1
                 con = next
-            case Many.op192() resume next:
+            Many.op192() resume next:
                 total = total + 1
                 con = next
-            case Many.op193() resume next:
+            Many.op193() resume next:
                 total = total + 1
                 con = next
-            case Many.op194() resume next:
+            Many.op194() resume next:
                 total = total + 1
                 con = next
-            case Many.op195() resume next:
+            Many.op195() resume next:
                 total = total + 1
                 con = next
-            case Many.op196() resume next:
+            Many.op196() resume next:
                 total = total + 1
                 con = next
-            case Many.op197() resume next:
+            Many.op197() resume next:
                 total = total + 1
                 con = next
-            case Many.op198() resume next:
+            Many.op198() resume next:
                 total = total + 1
                 con = next
-            case Many.op199() resume next:
+            Many.op199() resume next:
                 total = total + 1
                 con = next
-            case Many.op200() resume next:
+            Many.op200() resume next:
                 total = total + 1
                 con = next
-            case Many.op201() resume next:
+            Many.op201() resume next:
                 total = total + 1
                 con = next
-            case Many.op202() resume next:
+            Many.op202() resume next:
                 total = total + 1
                 con = next
-            case Many.op203() resume next:
+            Many.op203() resume next:
                 total = total + 1
                 con = next
-            case Many.op204() resume next:
+            Many.op204() resume next:
                 total = total + 1
                 con = next
-            case Many.op205() resume next:
+            Many.op205() resume next:
                 total = total + 1
                 con = next
-            case Many.op206() resume next:
+            Many.op206() resume next:
                 total = total + 1
                 con = next
-            case Many.op207() resume next:
+            Many.op207() resume next:
                 total = total + 1
                 con = next
-            case Many.op208() resume next:
+            Many.op208() resume next:
                 total = total + 1
                 con = next
-            case Many.op209() resume next:
+            Many.op209() resume next:
                 total = total + 1
                 con = next
-            case Many.op210() resume next:
+            Many.op210() resume next:
                 total = total + 1
                 con = next
-            case Many.op211() resume next:
+            Many.op211() resume next:
                 total = total + 1
                 con = next
-            case Many.op212() resume next:
+            Many.op212() resume next:
                 total = total + 1
                 con = next
-            case Many.op213() resume next:
+            Many.op213() resume next:
                 total = total + 1
                 con = next
-            case Many.op214() resume next:
+            Many.op214() resume next:
                 total = total + 1
                 con = next
-            case Many.op215() resume next:
+            Many.op215() resume next:
                 total = total + 1
                 con = next
-            case Many.op216() resume next:
+            Many.op216() resume next:
                 total = total + 1
                 con = next
-            case Many.op217() resume next:
+            Many.op217() resume next:
                 total = total + 1
                 con = next
-            case Many.op218() resume next:
+            Many.op218() resume next:
                 total = total + 1
                 con = next
-            case Many.op219() resume next:
+            Many.op219() resume next:
                 total = total + 1
                 con = next
-            case Many.op220() resume next:
+            Many.op220() resume next:
                 total = total + 1
                 con = next
-            case Many.op221() resume next:
+            Many.op221() resume next:
                 total = total + 1
                 con = next
-            case Many.op222() resume next:
+            Many.op222() resume next:
                 total = total + 1
                 con = next
-            case Many.op223() resume next:
+            Many.op223() resume next:
                 total = total + 1
                 con = next
-            case Many.op224() resume next:
+            Many.op224() resume next:
                 total = total + 1
                 con = next
-            case Many.op225() resume next:
+            Many.op225() resume next:
                 total = total + 1
                 con = next
-            case Many.op226() resume next:
+            Many.op226() resume next:
                 total = total + 1
                 con = next
-            case Many.op227() resume next:
+            Many.op227() resume next:
                 total = total + 1
                 con = next
-            case Many.op228() resume next:
+            Many.op228() resume next:
                 total = total + 1
                 con = next
-            case Many.op229() resume next:
+            Many.op229() resume next:
                 total = total + 1
                 con = next
-            case Many.op230() resume next:
+            Many.op230() resume next:
                 total = total + 1
                 con = next
-            case Many.op231() resume next:
+            Many.op231() resume next:
                 total = total + 1
                 con = next
-            case Many.op232() resume next:
+            Many.op232() resume next:
                 total = total + 1
                 con = next
-            case Many.op233() resume next:
+            Many.op233() resume next:
                 total = total + 1
                 con = next
-            case Many.op234() resume next:
+            Many.op234() resume next:
                 total = total + 1
                 con = next
-            case Many.op235() resume next:
+            Many.op235() resume next:
                 total = total + 1
                 con = next
-            case Many.op236() resume next:
+            Many.op236() resume next:
                 total = total + 1
                 con = next
-            case Many.op237() resume next:
+            Many.op237() resume next:
                 total = total + 1
                 con = next
-            case Many.op238() resume next:
+            Many.op238() resume next:
                 total = total + 1
                 con = next
-            case Many.op239() resume next:
+            Many.op239() resume next:
                 total = total + 1
                 con = next
-            case Many.op240() resume next:
+            Many.op240() resume next:
                 total = total + 1
                 con = next
-            case Many.op241() resume next:
+            Many.op241() resume next:
                 total = total + 1
                 con = next
-            case Many.op242() resume next:
+            Many.op242() resume next:
                 total = total + 1
                 con = next
-            case Many.op243() resume next:
+            Many.op243() resume next:
                 total = total + 1
                 con = next
-            case Many.op244() resume next:
+            Many.op244() resume next:
                 total = total + 1
                 con = next
-            case Many.op245() resume next:
+            Many.op245() resume next:
                 total = total + 1
                 con = next
-            case Many.op246() resume next:
+            Many.op246() resume next:
                 total = total + 1
                 con = next
-            case Many.op247() resume next:
+            Many.op247() resume next:
                 total = total + 1
                 con = next
-            case Many.op248() resume next:
+            Many.op248() resume next:
                 total = total + 1
                 con = next
-            case Many.op249() resume next:
+            Many.op249() resume next:
                 total = total + 1
                 con = next
-            case Many.op250() resume next:
+            Many.op250() resume next:
                 total = total + 1
                 con = next
-            case Many.op251() resume next:
+            Many.op251() resume next:
                 total = total + 1
                 con = next
-            case Many.op252() resume next:
+            Many.op252() resume next:
                 total = total + 1
                 con = next
-            case Many.op253() resume next:
+            Many.op253() resume next:
                 total = total + 1
                 con = next
-            case Many.op254() resume next:
+            Many.op254() resume next:
                 total = total + 1
                 con = next
-            case Many.op255() resume next:
+            Many.op255() resume next:
                 total = total + 1
                 con = next
-            case Many.op256() resume next:
+            Many.op256() resume next:
                 total = total + 1
                 con = next
-            case Many.op257() resume next:
+            Many.op257() resume next:
                 total = total + 1
                 con = next
-            case Many.op258() resume next:
+            Many.op258() resume next:
                 total = total + 1
                 con = next
-            case Many.op259() resume next:
+            Many.op259() resume next:
                 total = total + 1
                 con = next
-            case return result:
+            return result:
                 total = total + result
                 break
 

@@ -34,7 +34,7 @@ def outer() -> int32 \ Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume next: drive(next, 7)
+        Ask.ask() resume next: drive(next, 7)
 
 
 def main() -> int32:

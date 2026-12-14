@@ -12,9 +12,9 @@ def numbers() -> int32 \ Yield[int32]:
 # that leaves this way fits any type, so the `handle` is an `int32`.
 def first() -> int32:
     let value = handle coro numbers():
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             return value
-        case return x: x
+        return x: x
 
     return value + 1
 
@@ -26,13 +26,13 @@ def sumUntil(limit: int32) -> int32:
 
     while true:
         handle con():
-            case Yield[int32].yield(value) resume k:
+            Yield[int32].yield(value) resume k:
                 if value == limit:
                     break
                 sum = sum + value
                 con = k
                 continue
-            case return x:
+            return x:
                 return sum + x
 
     return sum
@@ -41,20 +41,20 @@ def sumUntil(limit: int32) -> int32:
 # ERROR: `break` in a clause still needs a loop.
 def noLoop():
     handle coro numbers():
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             break
 #           ^^^^^ ERROR `break` can only be used inside a loop
-        case return x:
+        return x:
             pass
 
 
 # ERROR: the value returned from a clause is the one of the function.
 def wrongReturn() -> bool:
     handle coro numbers():
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             return value
 #                  ^^^^^ ERROR mismatched types in return expression: expected `bool`, but found `int32`
-        case return x:
+        return x:
             return true
 
     return false

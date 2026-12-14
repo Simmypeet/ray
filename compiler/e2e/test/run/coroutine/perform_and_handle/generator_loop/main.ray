@@ -16,10 +16,10 @@ def main() -> int32:
 
     while true:
         handle con():
-            case Yield.yield(value) resume k:
+            Yield.yield(value) resume k:
                 sum = sum + value
                 con = k
-            case return:
+            return:
                 break
 
     return sum

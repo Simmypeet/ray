@@ -28,7 +28,7 @@ def odd(n: int32) -> int32 \ Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask(n) resume next: drive(next, trace(n))
+        Ask.ask(n) resume next: drive(next, trace(n))
 
 
 # 5 + 4 + 3 + 2 + 1 + 0 = 15

@@ -22,15 +22,15 @@ def askThenYield() -> int32 \ Ask + Yield[int32]:
 def abandon() -> int32:
     let con = coro numbers()
     return handle con():
-        case Yield.yield(value): value
-        case return: 0
+        Yield.yield(value): value
+        return: 0
 
 
 # OK: the type arguments of the effect may be written.
 def explicitArguments() -> int32:
     return handle coro numbers():
-        case Yield[int32].yield(value): value
-        case return x: 0
+        Yield[int32].yield(value): value
+        return x: 0
 
 
 # OK: a `handle` is an expression, and its clauses use the enclosing
@@ -38,8 +38,8 @@ def explicitArguments() -> int32:
 def asValue() -> int32:
     let base = 10
     let first = handle coro numbers():
-        case Yield.yield(value): base + value
-        case return: base
+        Yield.yield(value): base + value
+        return: base
 
     return first
 
@@ -48,26 +48,26 @@ def asValue() -> int32:
 # return clause may be written anywhere among the others.
 def twoEffects() -> int32:
     return handle coro askThenYield():
-        case Ask.ask(): 1
-        case return x: x
-        case Yield.yield(value): value
+        Ask.ask(): 1
+        return x: x
+        Yield.yield(value): value
 
 
 # OK: an effect without a clause is forwarded, so it stays in the effect of
 # the function.
 def forwardYield() -> int32 \ Yield[int32]:
     return handle coro askThenYield():
-        case Ask.ask(): 7
+        Ask.ask(): 7
 
 
 # OK: a clause may handle the continuation it binds.
 def nested() -> int32:
     return handle coro numbers():
-        case Yield.yield(first) resume k:
+        Yield.yield(first) resume k:
             return handle k():
-                case Yield.yield(second): first + second
-                case return: first
-        case return: 0
+                Yield.yield(second): first + second
+                return: first
+        return: 0
 
 
 def main() -> int32:

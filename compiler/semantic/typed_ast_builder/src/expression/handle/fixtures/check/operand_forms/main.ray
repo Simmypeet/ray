@@ -20,9 +20,9 @@ def started():
     handle coro numbers():
         # TODO(EffectRow2): this cuases the "type annotation required" error, 
         # because of the current limitation of effect inference
-        case Yield.yield(value) resume k:
-#                        ^^^^^ ERROR[1] type annotation required
-#                        ^^^^^ [1] cannot infer the type of `value`
+        Yield.yield(value) resume k:
+#                   ^^^^^ ERROR[1] type annotation required
+#                   ^^^^^ [1] cannot infer the type of `value`
             pass
 
 
@@ -32,9 +32,9 @@ def parenthesized():
     handle (coro numbers())():
         # TODO(EffectRow2): this cuases the "type annotation required" error, 
         # because of the current limitation of effect inference
-        case Yield.yield(value) resume k:
-#                        ^^^^^ ERROR[2] type annotation required
-#                        ^^^^^ [2] cannot infer the type of `value`
+        Yield.yield(value) resume k:
+#                   ^^^^^ ERROR[2] type annotation required
+#                   ^^^^^ [2] cannot infer the type of `value`
             pass
 
 
@@ -44,9 +44,9 @@ def explicitUnit():
     handle con(()):
         # TODO(EffectRow2): this cuases the "type annotation required" error, 
         # because of the current limitation of effect inference
-        case Yield.yield(value) resume k:
-#                        ^^^^^ ERROR[3] type annotation required
-#                        ^^^^^ [3] cannot infer the type of `value`
+        Yield.yield(value) resume k:
+#                   ^^^^^ ERROR[3] type annotation required
+#                   ^^^^^ [3] cannot infer the type of `value`
             pass
 
 
@@ -61,7 +61,7 @@ def notCall():
     handle con:
 #          ^^^ ERROR[4] `handle` expects the call of a continuation
 #          ^^^ [4] this does not resume a continuation
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             pass
 
 
@@ -78,13 +78,13 @@ def callOfFunctionWithClauses():
 #          ^^^^^^ ERROR[6] `handle` expects the call of a continuation
 #          ^^^^^^ [6] this does not resume a continuation
         # ERROR: `Ask.tell` has no clause.
-        case Ask.ask() resume k:
-#            ^^^^^^^ ERROR[7] missing clause for effect operation `main.Ask.tell`
-#            ^^^^^^^ [7] add a clause for `main.Ask.tell`
+        Ask.ask() resume k:
+#       ^^^^^^^ ERROR[7] missing clause for effect operation `main.Ask.tell`
+#       ^^^^^^^ [7] add a clause for `main.Ask.tell`
             # ERROR: `value` is not a name in scope.
             let x = value
 #                   ^^^^^ ERROR unbound name `value`
-        case return x:
+        return x:
             pass
 
 

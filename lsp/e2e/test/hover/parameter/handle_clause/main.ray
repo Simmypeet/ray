@@ -10,6 +10,6 @@ def counter() -> int32 \ State:
 
 pub def main() -> int32:
   return handle coro counter():
-    case State.get() resume k: 0
-    case State.set(val<cursor>ue) resume k: value
-    case return result: result
+    State.get() resume k: 0
+    State.set(val<cursor>ue) resume k: value
+    return result: result

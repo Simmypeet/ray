@@ -25,8 +25,8 @@ def counter() -> int32 \ State[int32]:
 # is generic over `r` and recurses.
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, state: int32) -> int32 where (co.Return = int32, co.Effect = State[int32]):
     return handle k(value):
-        case State[int32].get() resume k1: drive(k1, state, state)
-        case State[int32].set(value) resume k2: drive(k2, (), value)
+        State[int32].get() resume k1: drive(k1, state, state)
+        State[int32].set(value) resume k2: drive(k2, (), value)
 
 # ERROR: `k1` waits for an `int32` and `k2` for `()`, so no single variable
 # can hold both.
@@ -35,12 +35,12 @@ def store() -> int32:
 
     while true:
         handle con():
-            case State[int32].get() resume k1:
+            State[int32].get() resume k1:
                 con = k1
 #                     ^^ ERROR mismatched types in variable assignment: expected `Continuation[(), &mut <coroutine of counter>]`, but found `Continuation[int32, &mut <coroutine of counter>]`
-            case State[int32].set(value) resume k2:
+            State[int32].set(value) resume k2:
                 con = k2
-            case return x:
+            return x:
                 return x
 
     return 0
@@ -50,16 +50,16 @@ def wrongStart():
     let con = coro numbers()
     handle con(1):
 #              ^ ERROR mismatched type of the value a coroutine is resumed with: expected `()`, but found `int32`
-        case Yield[int32].yield(value) resume k:
+        Yield[int32].yield(value) resume k:
             pass
 
 # ERROR: `ask` returns an `int32`, so its continuation waits for one.
 def wrongAnswer() -> int32:
     return handle coro addTwo():
-        case Ask.ask() resume k:
+        Ask.ask() resume k:
             return handle k(true):
 #                           ^^^^ ERROR mismatched type of the value a coroutine is resumed with: expected `int32`, but found `bool`
-                case Ask.ask() resume rest:
+                Ask.ask() resume rest:
                     return 0
 
 # ERROR: invoking a continuation takes the value it waits for.

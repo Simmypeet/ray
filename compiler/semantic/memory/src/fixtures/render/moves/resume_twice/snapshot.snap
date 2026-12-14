@@ -14,7 +14,7 @@ expression: snapshot
 10 │ def handleTwice():
 11 │     let con = coro numbers()
 12 │     handle con():
-13 │         case Yield[int32].yield(value) resume k:
+13 │         Yield[int32].yield(value) resume k:
 14 │             pass
 15 │     handle con():
    │            ^^^
@@ -27,7 +27,7 @@ expression: snapshot
    ┆ 15 │     handle con():
    ┆    ╰╴           ━━━ value used here after it was moved
    ┆
-16 │         case Yield[int32].yield(value) resume k:
+16 │         Yield[int32].yield(value) resume k:
 17 │             pass
 18 │
 19 │
@@ -62,9 +62,9 @@ expression: snapshot
    ┆    │                value used here after it was moved
    ┆    ╰╴               value moved here
    ┆
-32 │             case Yield[int32].yield(value) resume k:
+32 │             Yield[int32].yield(value) resume k:
 33 │                 pass
-34 │             case return x:
+34 │             return x:
 35 │                 break
 36 │
 37 │

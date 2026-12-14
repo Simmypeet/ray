@@ -24,14 +24,14 @@ def walk(n: int32) -> int32 \ Ask + Tell:
         return value
     let k = coro walk(n - 1)
     let rest = handle k():
-        case Tell.tell() resume _: 0
+        Tell.tell() resume _: 0
     return value + rest
 
 
 def drive[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask + Tell):
     return handle k(value):
-        case Ask.ask(depth) resume next: drive(next, trace(depth) * 10)
-        case Tell.tell() resume _: 0
+        Ask.ask(depth) resume next: drive(next, trace(depth) * 10)
+        Tell.tell() resume _: 0
 
 
 # 30 + 20 + 10 + 0 = 60

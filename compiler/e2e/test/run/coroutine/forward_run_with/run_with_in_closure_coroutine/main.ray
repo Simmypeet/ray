@@ -8,7 +8,7 @@ eff Log:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
-        case Log.log(value) resume next: drive(next, value + 1)
+        Log.log(value) resume next: drive(next, value + 1)
 
 
 def suspend[given d: core.Def[f], _: core.Drop[f]](callable: f) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = Log):

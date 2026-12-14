@@ -22,7 +22,7 @@ def pair(first: Noisy, second: Noisy) -> int32 \ Ask:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume next: drive(next, 10)
+        Ask.ask() resume next: drive(next, 10)
 
 
 # The coroutine runs to the end, and its body drops the arguments when it

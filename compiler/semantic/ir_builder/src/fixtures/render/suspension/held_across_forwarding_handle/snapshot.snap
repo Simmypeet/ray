@@ -33,10 +33,10 @@ expression: snapshot
    ┆    │                  ━━━━━━━━━━━━━━ this value is held across a suspension point
    ┆ 24 │       let k = coro numbers()
    ┆ 25 │ ┌     handle k():
-   ┆ 26 │ │         case Yield[int32].yield(value) resume next:
+   ┆ 26 │ │         Yield[int32].yield(value) resume next:
    ┆ 27 │ │             close(opened)
    ┆ 28 │ │             return
-   ┆ 29 │ │         case return:
+   ┆ 29 │ │         return:
    ┆ 30 │ │             close(opened)
    ┆    │ └─────────────────────────┘ it is dropped here if the coroutine is dropped while suspended
    ┆    │
@@ -44,10 +44,10 @@ expression: snapshot
    ┆
 24 │     let k = coro numbers()
 25 │     handle k():
-26 │         case Yield[int32].yield(value) resume next:
+26 │         Yield[int32].yield(value) resume next:
 27 │             close(opened)
 28 │             return
-29 │         case return:
+29 │         return:
 30 │             close(opened)
 31 │
 32 │
@@ -59,10 +59,10 @@ expression: snapshot
 38 │ def notForwarding(opened: Handle):
 39 │     let k = coro quiet()
 40 │     handle k():
-41 │         case Yield[int32].yield(value) resume next:
+41 │         Yield[int32].yield(value) resume next:
 42 │             close(opened)
 43 │             return
-44 │         case return:
+44 │         return:
 45 │             close(opened)
 46 │
 47 │

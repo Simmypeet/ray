@@ -136,7 +136,7 @@ impl ReturnClause {
     pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
 }
 
-/// Resumes a coroutine: `handle continuation(value): case ...`.
+/// Resumes a coroutine: `handle continuation(value): ...`.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct Handle {
     continuation: TypedExprID,

@@ -20,9 +20,9 @@ def yieldedEscapes(condition: bool) -> int32:
     if condition:
         let inner = 1
         handle coro lend(inner.&, inner.&):
-            case Yield[&int32].yield(value) resume k:
+            Yield[&int32].yield(value) resume k:
                 kept = value
-            case return x:
+            return x:
                 pass
 
     return read(kept)
@@ -36,9 +36,9 @@ def returnedEscapes(condition: bool) -> int32:
     if condition:
         let inner = 1
         handle coro lend(inner.&, inner.&):
-            case Yield[&int32].yield(value) resume k:
+            Yield[&int32].yield(value) resume k:
                 pass
-            case return x:
+            return x:
                 kept = x
 
     return read(kept)
@@ -51,9 +51,9 @@ def stays(condition: bool) -> int32:
 
     if condition:
         handle coro lend(outer.&, outer.&):
-            case Yield[&int32].yield(value) resume k:
+            Yield[&int32].yield(value) resume k:
                 kept = value
-            case return x:
+            return x:
                 kept = x
 
     return read(kept)

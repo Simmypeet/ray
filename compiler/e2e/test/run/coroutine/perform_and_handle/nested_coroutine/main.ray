@@ -12,8 +12,8 @@ def innermost() -> int32 \ Inner:
 
 def driveInner[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, total: int32) -> int32 where (co.Return = int32, co.Effect = Inner):
     return handle k(value):
-        case Inner.inner(value) resume next: driveInner(next, value * 2, total + value)
-        case return result: result + total
+        Inner.inner(value) resume next: driveInner(next, value * 2, total + value)
+        return result: result + total
 
 
 # A coroutine creates and drives another coroutine, whose frame is stored in its
@@ -26,7 +26,7 @@ def middle() -> int32 \ Outer:
 
 def driveOuter[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Outer):
     return handle k(value):
-        case Outer.outer(value) resume next: driveOuter(next, value + 15)
+        Outer.outer(value) resume next: driveOuter(next, value + 15)
 
 
 # 25 + (2 + 4 + 3) + 15 = 49

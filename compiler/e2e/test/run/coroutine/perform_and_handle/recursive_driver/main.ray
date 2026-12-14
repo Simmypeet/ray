@@ -10,7 +10,7 @@ def addTwo() -> int32 \ Ask:
 # this driver has one instance per type it resumes with.
 def supply[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r, n: int32) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume next: supply(next, n, n + 1)
+        Ask.ask() resume next: supply(next, n, n + 1)
 
 
 def main() -> int32:

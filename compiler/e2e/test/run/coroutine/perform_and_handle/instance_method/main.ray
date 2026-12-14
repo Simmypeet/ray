@@ -19,10 +19,10 @@ def driven[t; given s: Source[t], _: core.Drop[t]](source: t) -> int32:
     let mut k = coro s.next(source)
     while true:
         handle k():
-            case Yield.yield(value) resume next:
+            Yield.yield(value) resume next:
                 total = total + value
                 k = next
-            case return result:
+            return result:
                 return total + result
     return total
 

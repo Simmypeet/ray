@@ -35,7 +35,7 @@ def body() -> int32 \ Log:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Log):
     return handle k(value):
-        case Log.log(value) resume next: drive(next, trace(value))
+        Log.log(value) resume next: drive(next, trace(value))
 
 
 # inner(1) = outer(1) + 1 = 3 + 1 = 4; outer(2) = 6; x = 10; outer(3) = 9; 19

@@ -22,5 +22,3 @@ symbol_impl::invalid_effect_operation_declaration (rayc_symbol_impl::diagnostic:
 typed_ast_builder::conflicting_instance (rayc_typed_ast_builder::diagnostic::ConflictingInstance)
 typed_ast_builder::expected_pointer_type (rayc_typed_ast_builder::diagnostic::ExpectedPointerType)
 typed_ast_builder::expected_tuple_type (rayc_typed_ast_builder::diagnostic::ExpectedTupleType)
-typed_ast_builder::incompatible_pattern_test (rayc_typed_ast_builder::diagnostic::IncompatiblePatternTest)
-typed_ast_builder::incompatible_tuple_pattern_length (rayc_typed_ast_builder::diagnostic::IncompatibleTuplePatternLength)

@@ -4,7 +4,7 @@ eff Yield:
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Yield):
     return handle k(value):
-        case Yield.yield(yielded) resume next: yielded + drive(next, ())
+        Yield.yield(yielded) resume next: yielded + drive(next, ())
 
 
 def apply[given d: core.Def[f], _: core.Drop[f]](callable: f, value: int32) -> int32 where (d.Args = (int32,), d.Return = int32, d.Effect = {}):

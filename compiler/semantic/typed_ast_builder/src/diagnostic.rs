@@ -422,12 +422,12 @@ pub enum DuplicatedHandleClause {
     /// The clause of an effect operation.
     Operation(GlobalSymbolID),
 
-    /// The `case return` clause.
+    /// The `return` clause.
     Return,
 }
 
 /// A `handle` has more than one clause for the same operation, or more than
-/// one `case return`.
+/// one `return` clause.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -454,7 +454,7 @@ impl Explain for DuplicateHandleClause {
                 "duplicate clause for effect operation `{}`",
                 engine.get_qualified_name(operation).await
             ),
-            DuplicatedHandleClause::Return => "duplicate `case return` clause".to_owned(),
+            DuplicatedHandleClause::Return => "duplicate `return` clause".to_owned(),
         };
 
         Explanation::builder()
@@ -475,7 +475,7 @@ impl Explain for DuplicateHandleClause {
     }
 }
 
-/// A `case` of a `handle` names something other than an effect operation.
+/// A clause of a `handle` names something other than an effect operation.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
@@ -499,8 +499,7 @@ impl Explain for HandleClauseNotOperation {
                     .build(),
             )
             .help_message(
-                "write the operation as it is performed, as in `case Effect.operation(value) \
-                 resume k:`",
+                "write the operation as it is performed, as in `Effect.operation(value) resume k:`",
             )
             .build()
     }

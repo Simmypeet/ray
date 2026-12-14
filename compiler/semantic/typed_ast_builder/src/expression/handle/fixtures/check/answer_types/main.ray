@@ -11,17 +11,17 @@ def counter() -> int32 \ State[int32]:
 # ERROR: every clause has the type of the `handle`.
 def twoClauses() -> int32:
     return handle coro counter():
-        case State[int32].get() resume k: 1
-        case State[int32].set(value) resume k: true
-#                                            ^^^^^^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `bool`
+        State[int32].get() resume k: 1
+        State[int32].set(value) resume k: true
+#                                       ^^^^^^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `bool`
 
 
 # ERROR: a block has no value, so it is `()`.
 def blockClause() -> int32:
     return handle coro counter():
-        case State[int32].get() resume k: 1
-        case State[int32].set(value) resume k:
-#                                            ^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `()`
+        State[int32].get() resume k: 1
+        State[int32].set(value) resume k:
+#                                       ^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `()`
             pass
 
 
@@ -30,25 +30,25 @@ def blockClause() -> int32:
 def implicitReturn() -> bool:
     return handle coro counter():
 #          ^^^^^^^^^^^^^^^^^^^^^^ ERROR mismatched types in `handle` clauses: expected `bool`, but found `int32`
-        case State[int32].get() resume k: true
-        case State[int32].set(value) resume k: false
+        State[int32].get() resume k: true
+        State[int32].set(value) resume k: false
 
 
 # ERROR: the return clause is a clause like the others.
 def returnClause() -> int32:
     return handle coro counter():
-        case State[int32].get() resume k: 1
-        case State[int32].set(value) resume k: 2
-        case return x: true
-#                    ^^^^^^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `bool`
+        State[int32].get() resume k: 1
+        State[int32].set(value) resume k: 2
+        return x: true
+#               ^^^^^^ ERROR mismatched types in `handle` clauses: expected `int32`, but found `bool`
 
 
 # OK: the return clause binds what the coroutine returned.
 def accepted() -> bool:
     return handle coro counter():
-        case State[int32].get() resume k: true
-        case State[int32].set(value) resume k: false
-        case return x: x == 1
+        State[int32].get() resume k: true
+        State[int32].set(value) resume k: false
+        return x: x == 1
 
 
 def main() -> int32:

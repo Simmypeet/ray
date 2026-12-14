@@ -9,11 +9,11 @@ expression: hover_result(&response)
   },
   "range": {
     "end": {
-      "character": 24,
+      "character": 19,
       "line": 13
     },
     "start": {
-      "character": 19,
+      "character": 14,
       "line": 13
     }
   }

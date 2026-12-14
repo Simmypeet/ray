@@ -77,7 +77,7 @@ struct BoundClauses {
     /// The clauses of each handled effect.
     effects: FxHashMap<GlobalSymbolID, EffectClauses>,
 
-    /// The `case return` clause.
+    /// The `return` clause.
     return_clause: Option<ReturnClause>,
 }
 
@@ -407,8 +407,8 @@ impl TAstBuilder {
         None
     }
 
-    /// Binds the clause `case Effect.operation(parameters) resume k: ...`
-    /// into `clauses`.
+    /// Binds the clause `Effect.operation(parameters) resume k: ...` into
+    /// `clauses`.
     async fn bind_operation_clause(
         &mut self,
         syn: &OperationClauseSyntax,
@@ -568,8 +568,8 @@ impl TAstBuilder {
         ))
     }
 
-    /// Binds the clause `case return x: ...` into `clauses`, where `x` has
-    /// the type `return_ty` the coroutine completes with.
+    /// Binds the clause `return x: ...` into `clauses`, where `x` has the
+    /// type `return_ty` the coroutine completes with.
     async fn bind_return_clause(
         &mut self,
         syn: &ReturnClauseSyntax,

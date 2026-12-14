@@ -25,7 +25,7 @@ def abandoned() -> int32:
 # suspended there until its storage ends.
 def abandon[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r, c], value: r) -> int32 where (co.Return = int32, co.Effect = Ask):
     return handle k(value):
-        case Ask.ask() resume _: abandoned()
+        Ask.ask() resume _: abandoned()
 
 
 def innermost() -> int32 \ Ask:

@@ -23,10 +23,10 @@ def numbers() -> () \ Yield[int32] + Log:
 def forwarding(opened: Handle) -> () \ Log:
     let k = coro numbers()
     handle k():
-        case Yield[int32].yield(value) resume next:
+        Yield[int32].yield(value) resume next:
             close(opened)
             return
-        case return:
+        return:
             close(opened)
 
 
@@ -38,10 +38,10 @@ def quiet() -> () \ Yield[int32]:
 def notForwarding(opened: Handle):
     let k = coro quiet()
     handle k():
-        case Yield[int32].yield(value) resume next:
+        Yield[int32].yield(value) resume next:
             close(opened)
             return
-        case return:
+        return:
             close(opened)
 
 

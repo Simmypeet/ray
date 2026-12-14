@@ -30,8 +30,8 @@ def outer[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> 
 
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> bool where (co.Return = bool, co.Effect = Ask + Wide):
     return handle k(value):
-        case Ask.ask(value) resume next: drive(next, value + 10)
-        case Wide.wide() resume next: drive(next, 9)
+        Ask.ask(value) resume next: drive(next, value + 10)
+        Wide.wide() resume next: drive(next, 9)
 
 
 # total = (1 + 10) + (2 + 10) = 23; 23 + 3 = 26

@@ -519,25 +519,23 @@
       }
     },
     "handle-clause": {
-      "comment": "The clauses of `handle k(v):`: `case Effect[T].operation(params) resume k:` and `case return x:`.",
+      "comment": "The clauses of `handle k(v):`: `Effect[T].operation(params) resume k:` and `return x:`, each starting its line.",
       "patterns": [
         {
-          "comment": "`case return x:` binds the value the coroutine returned.",
-          "match": "\\b(case)\\s+(return)\\b(?:\\s+(?:(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*))?",
+          "comment": "`return x:` binds the value the coroutine returned; the colon tells it from a `return` statement.",
+          "match": "^\\s*(return)\\b(?:\\s+(?:(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*))?(?=\\s*:)",
           "captures": {
             "1": { "name": "keyword.control.ray" },
-            "2": { "name": "keyword.control.ray" },
-            "3": { "name": "storage.modifier.ray" },
-            "4": { "name": "variable.other.ray" }
+            "2": { "name": "storage.modifier.ray" },
+            "3": { "name": "variable.other.ray" }
           }
         },
         {
-          "comment": "`case Effect[T].operation(params)`; the operation is written as it is performed.",
+          "comment": "`Effect[T].operation(params)`; the `resume` or colon after the parameters tells it from a call.",
           "name": "meta.handle-clause.ray",
-          "begin": "\\b(case)\\s+((?:[_\\p{L}][_\\p{L}\\p{N}]*\\s*(?:\\[[^\\[\\]]*(?:\\[[^\\[\\]]*\\][^\\[\\]]*)*\\]\\s*)?\\.\\s*)*)([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(?=\\()",
+          "begin": "^\\s*((?:[_\\p{L}][_\\p{L}\\p{N}]*\\s*(?:\\[[^\\[\\]]*(?:\\[[^\\[\\]]*\\][^\\[\\]]*)*\\]\\s*)?\\.\\s*)+)([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(?=\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?:resume\\b|:))",
           "beginCaptures": {
-            "1": { "name": "keyword.control.ray" },
-            "2": {
+            "1": {
               "patterns": [
                 { "include": "#type-arguments" },
                 { "include": "#type-names" },
@@ -551,7 +549,7 @@
                 }
               ]
             },
-            "3": { "name": "entity.name.function.ray" }
+            "2": { "name": "entity.name.function.ray" }
           },
           "end": "(?<=\\))|$",
           "patterns": [{ "include": "#parameter-list" }]

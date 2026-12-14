@@ -87,13 +87,12 @@ abstract_tree::abstract_tree! {
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     /// Runs when the coroutine performs the named operation:
-    /// `case Effect.operation(parameters) resume k: ...`.
+    /// `Effect.operation(parameters) resume k: ...`.
     ///
     /// The operation is written as it is performed, and the parameters are
     /// those of the operation. A clause without `resume` does not name the
     /// continuation, which is then dropped with the clause.
     pub struct HandleOperationClause {
-        pub case_keyword: Keyword = expect::Keyword::Case,
         pub operation: Path = ast::<Path>(),
         pub parameter_list: HandlerParameterList = ast::<HandlerParameterList>(),
         pub resume: HandleResume = ast::<HandleResume>().optional(),
@@ -103,10 +102,9 @@ abstract_tree::abstract_tree! {
 
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-    /// Runs when the coroutine completes: `case return x: ...` binds the
-    /// value it returned, and `case return: ...` ignores it.
+    /// Runs when the coroutine completes: `return x: ...` binds the value it
+    /// returned, and `return: ...` ignores it.
     pub struct HandleReturnClause {
-        pub case_keyword: Keyword = expect::Keyword::Case,
         pub return_keyword: Keyword = expect::Keyword::Return,
         pub pattern: Pattern = ast::<Pattern>().optional(),
         pub arm: Arm = ast::<Arm>(),
@@ -137,8 +135,8 @@ abstract_tree::abstract_tree! {
     ///
     /// ```text
     /// handle continuation(value):
-    ///     case Effect.operation(parameters) resume k: ...
-    ///     case return x: ...
+    ///     Effect.operation(parameters) resume k: ...
+    ///     return x: ...
     /// ```
     ///
     /// The operand is the call that resumes the continuation, or a `coro`

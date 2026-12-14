@@ -16,7 +16,7 @@ def body() -> int32 \ Handled + Passed:
 # coroutine is resumed with its result, from the same `handle`.
 def drive[given co: core.Coroutine[c]](k: core.Continuation[r, c], value: r) -> int32 \ Passed where (co.Return = int32, co.Effect = Handled + Passed):
     return handle k(value):
-        case Handled.handled() resume next: drive(next, 100)
+        Handled.handled() resume next: drive(next, 100)
 
 
 # first = 11, second = 100, third = 12: 123, which exits as 123

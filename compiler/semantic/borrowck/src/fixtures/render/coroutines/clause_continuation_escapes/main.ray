@@ -20,9 +20,9 @@ def escapes(condition: bool):
     if condition:
         let inner = coro numbers()
         handle inner():
-            case Yield[int32].yield(value) resume k:
+            Yield[int32].yield(value) resume k:
                 held = k
-            case return x:
+            return x:
                 pass
 
     keep(held)
@@ -35,9 +35,9 @@ def stays(condition: bool):
 
     if condition:
         handle con():
-            case Yield[int32].yield(value) resume k:
+            Yield[int32].yield(value) resume k:
                 held = k
-            case return x:
+            return x:
                 pass
 
     keep(held)

@@ -36,9 +36,9 @@ expression: snapshot
    ┆ 28 │     return read(kept)
    ┆    ╰╴                ──── borrow later used here
    ┆
-23 │             case Yield[&int32].yield(value) resume k:
+23 │             Yield[&int32].yield(value) resume k:
 24 │                 kept = value
-25 │             case return x:
+25 │             return x:
 26 │                 pass
 27 │
 28 │     return read(kept)
@@ -64,9 +64,9 @@ expression: snapshot
    ┆ 44 │     return read(kept)
    ┆    ╰╴                ──── borrow later used here
    ┆
-39 │             case Yield[&int32].yield(value) resume k:
+39 │             Yield[&int32].yield(value) resume k:
 40 │                 pass
-41 │             case return x:
+41 │             return x:
 42 │                 kept = x
 43 │
 44 │     return read(kept)
@@ -79,9 +79,9 @@ expression: snapshot
 51 │
 52 │     if condition:
 53 │         handle coro lend(outer.&, outer.&):
-54 │             case Yield[&int32].yield(value) resume k:
+54 │             Yield[&int32].yield(value) resume k:
 55 │                 kept = value
-56 │             case return x:
+56 │             return x:
 57 │                 kept = x
 58 │
 59 │     return read(kept)

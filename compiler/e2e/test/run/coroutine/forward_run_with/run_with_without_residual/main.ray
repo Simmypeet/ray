@@ -16,4 +16,4 @@ def compute[e: Effect](base: int32) -> int32 \ e:
 # 2 * 20 + 3 * 20 = 100
 def main() -> int32:
     return handle (coro compute(20))():
-        case return result: result
+        return result: result

@@ -18,19 +18,19 @@ def both() -> int32 \ Pair:
 # ERROR: an operation has one clause, and so does the return.
 def duplicate() -> int32:
     handle coro numbers():
-        case Yield.yield(value):
-#            ----------- [1] the first clause is here
+        Yield.yield(value):
+#       ----------- [1] the first clause is here
             pass
-        case Yield[int32].yield(other) resume k:
-#            ^^^^^^^^^^^^^^^^^^ ERROR[1] duplicate clause for effect operation `main.Yield.yield`
-#            ^^^^^^^^^^^^^^^^^^ [1] duplicate clause
+        Yield[int32].yield(other) resume k:
+#       ^^^^^^^^^^^^^^^^^^ ERROR[1] duplicate clause for effect operation `main.Yield.yield`
+#       ^^^^^^^^^^^^^^^^^^ [1] duplicate clause
             pass
-        case return:
-#            ------ [2] the first clause is here
+        return:
+#       ------ [2] the first clause is here
             pass
-        case return x:
-#            ^^^^^^ ERROR[2] duplicate `case return` clause
-#            ^^^^^^ [2] duplicate clause
+        return x:
+#       ^^^^^^ ERROR[2] duplicate `return` clause
+#       ^^^^^^ [2] duplicate clause
             pass
 
     return 0
@@ -41,8 +41,8 @@ def unknown() -> int32:
     handle coro numbers():
 #   ^^^^^^^^^^^^^^^^^^^^^^ ERROR[3] effect `Yield[int32]` cannot be introduced into `{}`
 #   ^^^^^^^^^^^^^^^^^^^^^^ [3] this expression introduces an incompatible effect
-        case Yield.next(value) resume k:
-#                  ^^^^ ERROR symbol `next` is not found
+        Yield.next(value) resume k:
+#             ^^^^ ERROR symbol `next` is not found
             pass
 
     return 0
@@ -53,9 +53,9 @@ def notOperation() -> int32:
     handle coro numbers():
 #   ^^^^^^^^^^^^^^^^^^^^^^ ERROR[4] effect `Yield[int32]` cannot be introduced into `{}`
 #   ^^^^^^^^^^^^^^^^^^^^^^ [4] this expression introduces an incompatible effect
-        case numbers() resume k:
-#            ^^^^^^^ ERROR[5] a clause of a `handle` expects an effect operation
-#            ^^^^^^^ [5] this is not an effect operation
+        numbers() resume k:
+#       ^^^^^^^ ERROR[5] a clause of a `handle` expects an effect operation
+#       ^^^^^^^ [5] this is not an effect operation
             pass
 
     return 0
@@ -64,9 +64,9 @@ def notOperation() -> int32:
 # ERROR: `Pair` has two operations, and only one has a clause.
 def missing() -> int32:
     return handle coro both():
-        case Pair.first(): 0
-#            ^^^^^^^^^^ ERROR[6] missing clause for effect operation `main.Pair.second`
-#            ^^^^^^^^^^ [6] add a clause for `main.Pair.second`
+        Pair.first(): 0
+#       ^^^^^^^^^^ ERROR[6] missing clause for effect operation `main.Pair.second`
+#       ^^^^^^^^^^ [6] add a clause for `main.Pair.second`
 
 
 def main() -> int32:
