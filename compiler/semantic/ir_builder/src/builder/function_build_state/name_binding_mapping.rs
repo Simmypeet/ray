@@ -61,6 +61,10 @@ impl Builder {
                     expr_id,
                     *name_binding.span(),
                 );
+                self.building_function
+                    .name_binding_mapping
+                    .variable_ids_by_name_binding_id
+                    .insert(name_binding_id, Local::Variable(new_variable));
             }
         }
     }
