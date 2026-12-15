@@ -92,11 +92,12 @@ impl Parameter {
     /// Checks whether the parameter binds `self`.
     #[must_use]
     pub fn is_self(&self) -> bool {
-        match self.irrefutable_pattern() {
+        match self.pattern() {
             Some(Pattern::Name(name)) => {
                 name.identifier().is_some_and(|identifier| &*identifier.kind.0 == "self")
             }
-            Some(Pattern::Tuple(_)) | None => false,
+
+            Some(Pattern::Tuple(_) | Pattern::Variant(_)) | None => false,
         }
     }
 }
@@ -193,8 +194,7 @@ abstract_tree::abstract_tree! {
         Decode
     )]
     pub struct Parameter {
-        pub irrefutable_pattern: Pattern
-            = ast::<Pattern>(),
+        pub pattern: Pattern = ast::<Pattern>(),
         pub colon: Punctuation = ':',
         pub r#type: ParameterType = ast::<ParameterType>()
     }

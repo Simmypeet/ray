@@ -318,6 +318,7 @@ impl From<PatternProjection> for Projection {
         match projection {
             PatternProjection::Tuple(index) => Self::Tuple(index),
             PatternProjection::Deref => Self::Deref,
+            PatternProjection::VariantPayload(_) => todo!("VariantPayload"),
         }
     }
 }

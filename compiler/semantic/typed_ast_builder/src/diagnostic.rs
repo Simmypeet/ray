@@ -1642,6 +1642,7 @@ impl Explain for UndecidedEffect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum PatternTest {
     Tuple,
+    Variant,
 }
 
 #[derive(
@@ -1659,6 +1660,9 @@ impl Explain for IncompatiblePatternTest {
         let message = match self.pattern_test {
             PatternTest::Tuple => {
                 format!("type `{found_ty}` cannot be used to pattern-match a tuple")
+            }
+            PatternTest::Variant => {
+                format!("type `{found_ty}` cannot be used to pattern-match as an enum variant")
             }
         };
 
@@ -1700,6 +1704,98 @@ impl Explain for IncompatibleTuplePatternLength {
                     .message("this pattern does not match this tuple type")
                     .build(),
             )
+            .build()
+    }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct UnknownVariantNameInPatternMatching {
+    variant_name: Interned<str>,
+    enum_id: GlobalSymbolID,
+    pattern_span: RelativeSpan,
+}
+
+impl Explain for UnknownVariantNameInPatternMatching {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let enum_name = engine.get_qualified_name(self.enum_id).await;
+        let message = format!("enum `{enum_name}` has no variant named `{}`", &*self.variant_name);
+
+        Explanation::builder()
+            .message(message)
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.pattern_span).await)
+                    .message("unknown variant name in pattern matching")
+                    .build(),
+            )
+            .build()
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct MismatchedVariantBidingExpectation {
+    pattern_span: RelativeSpan,
+    variant_id: GlobalSymbolID,
+    variant_expects_payload: bool,
+    provided_payload: bool,
+}
+
+impl Explain for MismatchedVariantBidingExpectation {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let variant_name = engine.get_qualified_name(self.variant_id).await;
+        let message = if self.variant_expects_payload && !self.provided_payload {
+            format!(
+                "variant `{variant_name}` expects a pattern for its payload, but none was provided"
+            )
+        } else if !self.variant_expects_payload && self.provided_payload {
+            format!(
+                "variant `{variant_name}` does not expect a pattern for its payload, but one was \
+                 provided"
+            )
+        } else {
+            format!("variant `{variant_name}` has a mismatched payload expectation")
+        };
+
+        Explanation::builder()
+            .message(message)
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.pattern_span).await)
+                    .message("mismatched variant binding expectation")
+                    .build(),
+            )
+            .build()
+    }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct UnexpectedRefutablePattern {
+    pattern_span: RelativeSpan,
+    refutable_patterns: Vec<RelativeSpan>,
+}
+
+impl Explain for UnexpectedRefutablePattern {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let mut related = Vec::with_capacity(self.refutable_patterns.len());
+        for refutable in &self.refutable_patterns {
+            related
+                .push(Highlight::builder().span(engine.to_absolute_span(refutable).await).build());
+        }
+
+        Explanation::builder()
+            .message("refutable patterns are not allowed here")
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.pattern_span).await)
+                    .build(),
+            )
+            .related(related)
             .build()
     }
 }
@@ -1798,4 +1894,7 @@ pub enum Diagnostic {
     MismatchedEffectOperationHandlerParameterCount(MismatchedEffectOperationHandlerParameterCount),
     IncompatiblePatternTest(IncompatiblePatternTest),
     IncompatibleTuplePatternLength(IncompatibleTuplePatternLength),
+    UnknownVariantNameInPatternMatching(UnknownVariantNameInPatternMatching),
+    MismatchedVariantBidingExpectation(MismatchedVariantBidingExpectation),
+    UnexpectedRefutablePattern(UnexpectedRefutablePattern),
 }

@@ -2,11 +2,11 @@ use qbice::{Decode, Encode, StableHash};
 use rayc_lexical::tree::DelimiterKind;
 use rayc_parser::{
     abstract_tree,
-    expect::{self, Fragment},
+    expect::{self, Ext, Fragment},
     parser::{ParserExt, ast},
 };
 
-use crate::{Identifier, Keyword};
+use crate::{Identifier, Keyword, Punctuation};
 
 abstract_tree::abstract_tree! {
     #[derive(
@@ -48,6 +48,46 @@ abstract_tree::abstract_tree! {
 }
 
 abstract_tree::abstract_tree! {
+
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    #{fragment = Fragment::Delimited(DelimiterKind::Parenthesis)}
+    pub struct VariantPayload {
+        pub pattern: Pattern = ast::<Pattern>(),
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub struct Variant {
+        pub dot: Punctuation = '.',
+        pub name: Identifier = expect::Identifier.no_prior_insignificant(),
+        pub payload: VariantPayload = ast::<VariantPayload>().optional(),
+    }
+}
+
+abstract_tree::abstract_tree! {
     #[derive(
         Debug,
         Clone,
@@ -64,5 +104,6 @@ abstract_tree::abstract_tree! {
     pub enum Pattern {
         Name(Name = ast::<Name>()),
         Tuple(Tuple = ast::<Tuple>()),
+        Variant(Variant = ast::<Variant>()),
     }
 }

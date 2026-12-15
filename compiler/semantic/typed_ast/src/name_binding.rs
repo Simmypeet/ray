@@ -8,7 +8,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::parameter::ParameterID;
 use rayc_source_file::ByteIndex;
-use rayc_symbol::source_map::to_absolute_span;
+use rayc_symbol::{GlobalSymbolID, source_map::to_absolute_span};
 use rayc_type::{
     subst::{MutSubstitutable, Subst, Substitutable},
     ty::{Mutability, Ty},
@@ -23,6 +23,7 @@ use crate::{
 pub enum PatternProjection {
     Deref,
     Tuple(usize),
+    VariantPayload(GlobalSymbolID),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]

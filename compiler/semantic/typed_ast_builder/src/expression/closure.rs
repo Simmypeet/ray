@@ -45,7 +45,7 @@ impl TAstBuilder {
                 parameter_pattern.span(),
             ));
 
-            self.insert_name_binding_to_group_from_pattern(
+            self.insert_name_binding_to_group_from_irrefutable_pattern(
                 parameter_name_binding_group,
                 &parameter_pattern,
                 &ty,

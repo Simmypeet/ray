@@ -7,7 +7,7 @@ use rayc_parser::{
 };
 
 use crate::{
-    Identifier, Keyword, Numeric, Punctuation, String as StringToken,
+    Identifier, Keyword, Numeric, Passable, Punctuation, String as StringToken,
     path::{Path, PathSegment},
     pattern::Pattern,
     statement::Block,
@@ -852,6 +852,7 @@ abstract_tree::abstract_tree! {
         Handle(Handle = ast::<Handle>()),
         Closure(Closure = ast::<Closure>()),
         IfElse(IfElse = ast::<IfElse>()),
+        Match(Match = ast::<Match>()),
         While(While = ast::<While>()),
         Unsafe(Unsafe = ast::<Unsafe>()),
         Binary(Binary = ast::<Binary>()),
@@ -971,5 +972,65 @@ abstract_tree::abstract_tree! {
     pub struct DirectCall {
         pub path: Path = ast::<Path>(),
         pub call: Call = ast::<Call>()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub struct MatchArmClause {
+        pub pattern: Pattern = ast::<Pattern>(),
+        pub arm: Arm = ast::<Arm>(),
+    }
+}
+
+abstract_tree::abstract_tree! {
+
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    #{fragment = Fragment::Indentation}
+    pub struct MatchBody {
+        pub arms: #[multi] Passable<MatchArmClause> =
+            ast::<Passable<MatchArmClause>>().line().repeat_all()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub struct Match {
+        pub match_keyword: Keyword = expect::Keyword::Match,
+        pub expression: Expression = ast::<Expression>(),
+        pub body: MatchBody = ast::<MatchBody>()
     }
 }

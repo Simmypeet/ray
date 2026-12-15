@@ -69,7 +69,7 @@ impl TAstBuilder {
                         .and_then(|x| x.expression())
                         .map_or_else(|| pat.span(), |x| x.span());
 
-                    self.insert_name_binding_to_group_from_pattern(
+                    self.insert_name_binding_to_group_from_irrefutable_pattern(
                         name_binding_group_id,
                         &pat,
                         &var_ty,

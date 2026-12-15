@@ -47,6 +47,7 @@ pub mod tuple;
 pub mod tuple_index;
 pub mod variant;
 pub mod while_loop;
+pub mod r#match;
 
 /// Retrieves the child expressions of the current expression node.
 pub trait SubExprs {

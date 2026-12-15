@@ -51,10 +51,10 @@ impl TAstBuilder {
                 let source = Source::Parameter(param_id);
                 match syn {
                     ParameterEntry::Parameter(syn) => {
-                        let Some(pat) = syn.irrefutable_pattern() else {
+                        let Some(pat) = syn.pattern() else {
                             continue;
                         };
-                        self.insert_name_binding_to_group_from_pattern(
+                        self.insert_name_binding_to_group_from_irrefutable_pattern(
                             parameter_name_binding_group,
                             &pat,
                             parameter.ty(),

@@ -13,6 +13,7 @@ pub mod identifier;
 pub mod if_else;
 pub mod leaf;
 pub mod literal;
+pub mod r#match;
 pub mod method_call;
 pub mod r#move;
 pub mod panic;
@@ -36,6 +37,7 @@ impl Bind<Expression> for TAstBuilder {
             Expression::While(while_loop) => Box::pin(self.bind(while_loop)).await,
             Expression::Unsafe(unsafe_expression) => Box::pin(self.bind(unsafe_expression)).await,
             Expression::Binary(binary) => Box::pin(self.bind(binary)).await,
+            Expression::Match(ma) => Box::pin(self.bind(ma)).await,
         }
     }
 }

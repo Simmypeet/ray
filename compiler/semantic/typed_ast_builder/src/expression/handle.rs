@@ -611,7 +611,7 @@ impl TAstBuilder {
         ty: &Interned<Ty>,
     ) -> TypedVariableID {
         let variable = self.insert_variable(TypedVariable::new(ty.clone(), pattern.span(), None));
-        self.insert_name_binding_to_group_from_pattern(
+        self.insert_name_binding_to_group_from_irrefutable_pattern(
             group,
             pattern,
             ty,

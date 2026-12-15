@@ -1,20 +1,30 @@
 use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
+use rayc_semantic_element::variant_payload_ty::get_variant_payload_ty;
 use rayc_source_file::SourceElement;
-use rayc_syntax::pattern::{Name as NameSyn, Pattern as PatternSyn};
-use rayc_type::ty::{Mutability, Ty, application::View as AppView, lifetime::Lifetime};
+use rayc_symbol::{GlobalSymbolID, member::get_member_by_name};
+use rayc_syntax::{
+    Identifier,
+    pattern::{Name as NameSyn, Pattern as PatternSyn},
+};
+use rayc_type::{
+    subst::{Subst, Substitutable},
+    ty::{Mutability, Ty, application::View as AppView, lifetime::Lifetime},
+};
 use rayc_typed_ast::{
     name_binding::{
         BindingMode, NameBinding, NameBindingGroupID, PatternBinding, PatternProjection, Source,
     },
+    typed_expr::r#match::Check,
     typed_function::TypedFunctionID,
 };
 
 use crate::{
     diagnostic::{
-        IncompatiblePatternTest, IncompatibleTuplePatternLength, PatternTest,
-        TypeMustBeKnownAtThisPoint,
+        IncompatiblePatternTest, IncompatibleTuplePatternLength,
+        MismatchedVariantBidingExpectation, PatternTest, TypeMustBeKnownAtThisPoint,
+        UnexpectedRefutablePattern, UnknownVariantNameInPatternMatching,
     },
     tast_builder::TAstBuilder,
 };
@@ -31,6 +41,25 @@ impl PatternState {
     const fn new(current_ty: Interned<Ty>) -> Self {
         Self { projection: Vec::new(), binding_mode: BindingMode::Value, current_ty }
     }
+}
+
+enum PatternTestSyn {
+    Tuple,
+    Variant(Identifier),
+}
+
+impl PatternTestSyn {
+    fn into_pattern_test(self) -> PatternTest {
+        match self {
+            Self::Tuple => PatternTest::Tuple,
+            Self::Variant(_) => PatternTest::Variant,
+        }
+    }
+}
+
+enum TestResolveResult {
+    Success,
+    Variant(GlobalSymbolID, Subst),
 }
 
 impl PatternState {
@@ -97,10 +126,10 @@ impl PatternState {
     async fn peel_references(
         &mut self,
         view: ScrutineeView<'_>,
-        test: PatternTest,
+        test: PatternTestSyn,
         pattern_test_span: RelativeSpan,
         typed_ast_builder: &mut TAstBuilder,
-    ) -> bool {
+    ) -> Option<TestResolveResult> {
         loop {
             // peel the reference until we see a non-reference type
             if self.try_peel_once(typed_ast_builder).await {
@@ -113,13 +142,13 @@ impl PatternState {
                 Ty::PolyVar(_) => {
                     typed_ast_builder.push_diagnostic(
                         IncompatiblePatternTest::builder()
-                            .pattern_test(test)
+                            .pattern_test(test.into_pattern_test())
                             .pattern_span(pattern_test_span)
                             .found_ty(self.current_ty.clone())
                             .build(),
                     );
 
-                    return false;
+                    return None;
                 }
 
                 Ty::Inference(_) => {
@@ -127,7 +156,7 @@ impl PatternState {
                         TypeMustBeKnownAtThisPoint::builder().span(view.scrutinee_span).build(),
                     );
 
-                    return false;
+                    return None;
                 }
 
                 Ty::SelfInstance(_) | Ty::EffectRow(_) | Ty::Lifetime(_) => {
@@ -136,29 +165,166 @@ impl PatternState {
             };
 
             #[allow(clippy::single_match_else)]
-            match (test, application) {
+            return match (&test, application) {
                 // voila, found a match
-                (PatternTest::Tuple, AppView::Tuple(_)) => return true,
+                (PatternTestSyn::Tuple, AppView::Tuple(_)) => Some(TestResolveResult::Success),
+                (PatternTestSyn::Variant(ident), AppView::Enum(ty)) => {
+                    let member = typed_ast_builder
+                        .engine
+                        .get_member_by_name(ty.symbol_id(), &ident.kind)
+                        .await;
+
+                    match member {
+                        Some(member_id) => {
+                            let subst = ty.create_subst(typed_ast_builder.engine()).await;
+                            Some(TestResolveResult::Variant(member_id, subst))
+                        }
+                        None => {
+                            typed_ast_builder.push_diagnostic(
+                                UnknownVariantNameInPatternMatching::builder()
+                                    .variant_name(ident.kind.0.clone())
+                                    .pattern_span(pattern_test_span)
+                                    .enum_id(ty.symbol_id())
+                                    .build(),
+                            );
+
+                            None
+                        }
+                    }
+                }
 
                 _ => {
                     typed_ast_builder.push_diagnostic(
                         IncompatiblePatternTest::builder()
-                            .pattern_test(test)
+                            .pattern_test(test.into_pattern_test())
                             .pattern_span(pattern_test_span)
                             .found_ty(self.current_ty.clone())
                             .build(),
                     );
-
-                    return false;
+                    None
                 }
+            };
+        }
+    }
+
+    async fn insert_name_binding_from_tuple_pattern(
+        mut self,
+        scrutinee_view: ScrutineeView<'_>,
+        tuple: &rayc_syntax::pattern::Tuple,
+        check: &mut Vec<Check>,
+        typed_ast_builder: &mut TAstBuilder,
+    ) {
+        // peel references until we see a tuple type
+        if self
+            .peel_references(scrutinee_view, PatternTestSyn::Tuple, tuple.span(), typed_ast_builder)
+            .await
+            .is_none()
+        {
+            return;
+        }
+
+        // it's confirmed earlier that the type is a tuple, so we
+        // can safely unwrap here
+        let tuple_view = self.current_ty.as_tuple_view().unwrap();
+
+        let tuple_pat_count = tuple.patterns().count();
+        if tuple_view.args().len() != tuple.patterns().count() {
+            typed_ast_builder.push_diagnostic(
+                IncompatibleTuplePatternLength::builder()
+                    .pattern_span(tuple.span())
+                    .found_len(tuple_view.args().len())
+                    .pattern_len(tuple_pat_count)
+                    .ty(self.current_ty)
+                    .build(),
+            );
+
+            return;
+        }
+
+        for ((i, elem_ty), elem_pat) in tuple_view.args().iter().enumerate().zip(tuple.patterns()) {
+            let mut sub_state = self.clone();
+
+            sub_state.current_ty = elem_ty.clone();
+            sub_state.projection.push(PatternProjection::Tuple(i));
+
+            sub_state
+                .insert_name_binding_from_pattern(
+                    scrutinee_view,
+                    &elem_pat,
+                    check,
+                    typed_ast_builder,
+                )
+                .await;
+        }
+    }
+
+    async fn insert_name_binding_from_variant_pattern(
+        mut self,
+        scrutinee_view: ScrutineeView<'_>,
+        variant: &rayc_syntax::pattern::Variant,
+        check: &mut Vec<Check>,
+        typed_ast_builder: &mut TAstBuilder,
+    ) {
+        let Some(identifier) = variant.name() else {
+            return;
+        };
+        let Some(TestResolveResult::Variant(variant_id, subst)) = self
+            .peel_references(
+                scrutinee_view,
+                PatternTestSyn::Variant(identifier),
+                variant.span(),
+                typed_ast_builder,
+            )
+            .await
+        else {
+            return;
+        };
+
+        let nested_pattern = variant.payload().and_then(|x| x.pattern());
+        let variant_payload_ty = typed_ast_builder.engine.get_variant_payload_ty(variant_id).await;
+
+        match (nested_pattern, variant_payload_ty) {
+            (Some(nested), Some(mut ty)) => {
+                ty.apply_in_place(&subst, &typed_ast_builder.engine).await;
+
+                check.push(Check::new_variant_check(
+                    variant_id,
+                    self.projection.clone(),
+                    variant.span(),
+                ));
+
+                self.current_ty = ty;
+                self.projection.push(PatternProjection::VariantPayload(variant_id));
+
+                self.insert_name_binding_from_pattern(
+                    scrutinee_view,
+                    &nested,
+                    check,
+                    typed_ast_builder,
+                )
+                .await;
+            }
+
+            (None, None) => {}
+
+            (nested_pattern, variant_payload_ty) => {
+                typed_ast_builder.push_diagnostic(
+                    MismatchedVariantBidingExpectation::builder()
+                        .pattern_span(variant.span())
+                        .variant_id(variant_id)
+                        .provided_payload(nested_pattern.is_some())
+                        .variant_expects_payload(variant_payload_ty.is_none())
+                        .build(),
+                );
             }
         }
     }
 
     async fn insert_name_binding_from_pattern(
-        mut self,
+        self,
         scrutinee_view: ScrutineeView<'_>,
         pat: &PatternSyn,
+        check: &mut Vec<Check>,
         typed_ast_builder: &mut TAstBuilder,
     ) {
         Box::pin(async move {
@@ -180,53 +346,23 @@ impl PatternState {
                 }
 
                 PatternSyn::Tuple(tuple) => {
-                    // peel references until we see a tuple type
-                    if !self
-                        .peel_references(
-                            scrutinee_view,
-                            PatternTest::Tuple,
-                            tuple.span(),
-                            typed_ast_builder,
-                        )
-                        .await
-                    {
-                        return;
-                    }
+                    self.insert_name_binding_from_tuple_pattern(
+                        scrutinee_view,
+                        tuple,
+                        check,
+                        typed_ast_builder,
+                    )
+                    .await;
+                }
 
-                    // it's confirmed earlier that the type is a tuple, so we
-                    // can safely unwrap here
-                    let tuple_view = self.current_ty.as_tuple_view().unwrap();
-
-                    let tuple_pat_count = tuple.patterns().count();
-                    if tuple_view.args().len() != tuple.patterns().count() {
-                        typed_ast_builder.push_diagnostic(
-                            IncompatibleTuplePatternLength::builder()
-                                .pattern_span(tuple.span())
-                                .found_len(tuple_view.args().len())
-                                .pattern_len(tuple_pat_count)
-                                .ty(self.current_ty)
-                                .build(),
-                        );
-
-                        return;
-                    }
-
-                    for ((i, elem_ty), elem_pat) in
-                        tuple_view.args().iter().enumerate().zip(tuple.patterns())
-                    {
-                        let mut sub_state = self.clone();
-
-                        sub_state.current_ty = elem_ty.clone();
-                        sub_state.projection.push(PatternProjection::Tuple(i));
-
-                        sub_state
-                            .insert_name_binding_from_pattern(
-                                scrutinee_view,
-                                &elem_pat,
-                                typed_ast_builder,
-                            )
-                            .await;
-                    }
+                PatternSyn::Variant(variant) => {
+                    self.insert_name_binding_from_variant_pattern(
+                        scrutinee_view,
+                        variant,
+                        check,
+                        typed_ast_builder,
+                    )
+                    .await;
                 }
             }
         })
@@ -254,7 +390,27 @@ impl<'x> ScrutineeView<'x> {
 }
 
 impl TAstBuilder {
-    pub(crate) async fn insert_name_binding_to_group_from_pattern(
+    #[expect(clippy::manual_async_fn)] // required for breaking Send depth
+    pub(crate) fn insert_name_binding_to_group_from_pattern<'s>(
+        &'s mut self,
+        group_id: NameBindingGroupID,
+        pat: &'s PatternSyn,
+        ty: &'s Interned<Ty>,
+        source: Source,
+        scrutinee_span: RelativeSpan,
+    ) -> impl Future<Output = Vec<Check>> + Send + 's {
+        async move {
+            let scrutinee_view = ScrutineeView::new(source, scrutinee_span, ty, group_id);
+            let pattern_state = PatternState::new(scrutinee_view.ty.clone());
+            let mut check = Vec::new();
+            pattern_state
+                .insert_name_binding_from_pattern(scrutinee_view, pat, &mut check, self)
+                .await;
+            check
+        }
+    }
+
+    pub(crate) async fn insert_name_binding_to_group_from_irrefutable_pattern(
         &mut self,
         group_id: NameBindingGroupID,
         pat: &PatternSyn,
@@ -262,8 +418,20 @@ impl TAstBuilder {
         source: Source,
         scrutinee_span: RelativeSpan,
     ) {
-        let scrutinee_view = ScrutineeView::new(source, scrutinee_span, ty, group_id);
-        let pattern_state = PatternState::new(scrutinee_view.ty.clone());
-        pattern_state.insert_name_binding_from_pattern(scrutinee_view, pat, self).await;
+        let checks = self
+            .insert_name_binding_to_group_from_pattern(group_id, pat, ty, source, scrutinee_span)
+            .await;
+
+        // no irrefutable check needed at all, great
+        if checks.is_empty() {
+            return;
+        }
+
+        self.push_diagnostic(
+            UnexpectedRefutablePattern::builder()
+                .pattern_span(pat.span())
+                .refutable_patterns(checks.into_iter().map(|x| x.pattern_span()).collect())
+                .build(),
+        );
     }
 }
