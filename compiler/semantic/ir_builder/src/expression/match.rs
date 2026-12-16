@@ -15,19 +15,19 @@ use crate::{
 };
 
 struct LoweredArm {
-    block: ID<Block>,
-    expression: Option<IRExprID>,
+    entry: ID<Block>,
+    exit: Option<(BlockID, IRExprID)>,
 }
 
-// TODO: lower the decision tree; an error expression stands in until then.
 impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
         expression: TypedExprWithID<&'a Match>,
     ) -> LoweredExpression {
-        let address = self.lower_to_address_or_temporary2(context, expression.id()).await;
-        self.register_match_scrutinee(expression.id(), address.clone());
+        let scrutinee = expression.node().scrutinee();
+        let address = self.lower_to_address_or_temporary2(context, scrutinee).await;
+        self.register_match_scrutinee(scrutinee, address.clone());
 
         let merge_block = self.create_block();
         let lowered_arms = self.lower_arms(context, merge_block, expression).await;
@@ -45,8 +45,8 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
         let mut phi = FxHashMap::default();
 
         for (_, lowered_arm) in lowered_arms {
-            if let Some(expression) = lowered_arm.expression {
-                phi.insert(lowered_arm.block, expression);
+            if let Some((exit, expression)) = lowered_arm.exit {
+                phi.insert(exit, expression);
             }
         }
 
@@ -80,9 +80,9 @@ impl Builder {
         let mut lowered_arms = FxHashMap::default();
 
         for (arm_id, arm) in expression.node().match_arms_in_order() {
-            let (block, expression) =
+            let lowered_arm =
                 self.lower_match_arm(context, arm, scopes.next().unwrap(), merge_block).await;
-            lowered_arms.insert(arm_id, LoweredArm { block, expression });
+            lowered_arms.insert(arm_id, lowered_arm);
         }
 
         lowered_arms
@@ -94,16 +94,21 @@ impl Builder {
         arm: &MatchArm,
         scope_id: ScopeID,
         merge_block: BlockID,
-    ) -> (BlockID, Option<IRExprID>) {
-        self.in_new_block_and_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
-            builder.register_name_binding_group(context, arm.name_binding_group_id());
-            let result = builder.lower_arm(context, arm.arm(), arm.span()).await;
-            if result.is_some() {
-                builder.jump_to(merge_block);
-            }
-            result
-        })
-        .await
+    ) -> LoweredArm {
+        let (entry, exit) = self
+            .in_new_block(async move |builder| {
+                let value = builder
+                    .in_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
+                        builder.register_name_binding_group(context, arm.name_binding_group_id());
+                        builder.lower_arm(context, arm.arm(), arm.span()).await
+                    })
+                    .await;
+
+                value.map(|value| (builder.jump_to(merge_block), value))
+            })
+            .await;
+
+        LoweredArm { entry, exit }
     }
 
     async fn lower_decision_tree(
@@ -115,7 +120,7 @@ impl Builder {
     ) {
         match decision_tree {
             DecisionTree::Leaf(id) => {
-                self.jump_to(lowered_arms[id].block);
+                self.jump_to(lowered_arms[id].entry);
             }
 
             DecisionTree::VariantSwitch(variant_switch) => {

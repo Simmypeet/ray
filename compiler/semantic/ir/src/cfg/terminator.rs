@@ -236,6 +236,17 @@ impl VariantSwitch {
     ) -> Self {
         Self { address, cases, otherwise }
     }
+
+    #[must_use]
+    pub const fn address(&self) -> &Address { &self.address }
+
+    #[must_use]
+    pub fn cases(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, BlockID)> {
+        self.cases.iter().map(|(variant_id, block)| (*variant_id, *block))
+    }
+
+    #[must_use]
+    pub const fn otherwise(&self) -> Option<BlockID> { self.otherwise }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]

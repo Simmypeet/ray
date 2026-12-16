@@ -119,7 +119,6 @@ impl Builder {
                 )
             }
 
-            // unreachable while `match` arms are not lowered
             Source::MatchScrutinee(id) => mapping.match_scrutinee_mapping[&id].clone(),
         }
     }

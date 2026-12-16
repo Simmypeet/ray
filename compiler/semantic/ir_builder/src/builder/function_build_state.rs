@@ -779,13 +779,4 @@ impl Builder {
         self.exit_scope();
         result
     }
-
-    pub(crate) async fn in_new_block_and_existing_scope<R>(
-        &mut self,
-        scope_id: ScopeID,
-        kind: ScopeKind,
-        f: impl AsyncFnOnce(&mut Self) -> R,
-    ) -> (BlockID, R) {
-        self.in_existing_scope(scope_id, kind, async move |x| x.in_new_block(f).await).await
-    }
 }
