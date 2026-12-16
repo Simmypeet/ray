@@ -9,6 +9,7 @@ use rayc_ir::{
     ir_expr::{IRExpr, IRExprID, IRExprKind, Suspension, load::Load, tuple::Tuple},
     ir_function::{IRFunctionID as IrFunctionID, IRFunctionMap},
     ir_variable::IRVariableID,
+    scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -243,20 +244,13 @@ impl Builder {
         self.enter_existing_scope(scope_id, kind);
     }
 
-    pub(crate) fn create_scope_branch(
-        &mut self,
-        branch_count: usize,
-    ) -> Vec<rayc_ir::scope::ScopeID> {
+    pub(crate) fn create_scope_branch(&mut self, branch_count: usize) -> Vec<ScopeID> {
         let function_id = self.building_function.ir_function_id;
         let parent = self.building_function.scopes.current();
         self.ir_functions.insert_scope_branch(function_id, parent, branch_count)
     }
 
-    pub(crate) fn enter_existing_scope(
-        &mut self,
-        scope_id: rayc_ir::scope::ScopeID,
-        kind: ScopeKind,
-    ) {
+    pub(crate) fn enter_existing_scope(&mut self, scope_id: ScopeID, kind: ScopeKind) {
         self.building_function.scopes.push(scope_id, kind);
         self.ir_functions.push_scope_push_instruction(
             self.building_function.ir_function_id,
@@ -274,7 +268,7 @@ impl Builder {
 
     pub(crate) const fn scope_depth(&self) -> usize { self.building_function.scopes.depth() }
 
-    fn emit_scope_pop(&mut self, scope_id: rayc_ir::scope::ScopeID) {
+    fn emit_scope_pop(&mut self, scope_id: ScopeID) {
         self.ir_functions.push_scope_pop_instruction(
             self.building_function.ir_function_id,
             self.building_function.current_block,
@@ -754,5 +748,44 @@ impl Builder {
         };
 
         Address::new(capture_id.into(), self.engine().intern_unsized(projection))
+    }
+}
+
+impl Builder {
+    pub(crate) async fn in_new_block<R>(
+        &mut self,
+        f: impl AsyncFnOnce(&mut Self) -> R,
+    ) -> (BlockID, R) {
+        let current_block = self.building_function.current_block;
+
+        let new_block = self.create_block();
+        self.select_block(new_block);
+
+        let result = f(self).await;
+
+        self.select_block(current_block);
+
+        (new_block, result)
+    }
+
+    pub(crate) async fn in_existing_scope<R>(
+        &mut self,
+        scope_id: ScopeID,
+        kind: ScopeKind,
+        f: impl AsyncFnOnce(&mut Self) -> R,
+    ) -> R {
+        self.enter_existing_scope(scope_id, kind);
+        let result = f(self).await;
+        self.exit_scope();
+        result
+    }
+
+    pub(crate) async fn in_new_block_and_existing_scope<R>(
+        &mut self,
+        scope_id: ScopeID,
+        kind: ScopeKind,
+        f: impl AsyncFnOnce(&mut Self) -> R,
+    ) -> (BlockID, R) {
+        self.in_existing_scope(scope_id, kind, async move |x| x.in_new_block(f).await).await
     }
 }

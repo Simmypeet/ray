@@ -57,6 +57,14 @@ impl<'a> LoweringContext<'a> {
         self.typed_function.get_expression(id)
     }
 
+    pub fn span_of_expression(&self, id: TypedExprID) -> RelativeSpan {
+        self.typed_function.get_expression(id).span()
+    }
+
+    pub fn type_of_expression(&self, id: TypedExprID) -> &Interned<Ty> {
+        self.typed_function.get_expression(id).ty()
+    }
+
     pub fn function_effect(&self) -> &Interned<Ty> {
         self.typed_functions.effect_of(self.typed_function_id)
     }

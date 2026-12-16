@@ -24,7 +24,7 @@ mod traversal;
 pub use instruction::{AddressDrop, ExprDiscard, Instruction, InstructionInsertion, Store};
 pub use terminator::{
     Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Panic, Suspend,
-    Terminator,
+    Terminator, VariantSwitch,
 };
 pub use traversal::{BoundaryBlocks, Reachables, Traverser};
 

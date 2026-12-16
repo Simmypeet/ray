@@ -4,9 +4,7 @@ use rayc_ir::{
     address::{Address, Local},
     ir_expr::{IRExpr, IRExprKind, load::Load, ref_of::RefOf},
 };
-use rayc_typed_ast::name_binding::{
-    BindingMode, NameBindingGroupID, NameBindingID, PatternProjection,
-};
+use rayc_typed_ast::name_binding::{BindingMode, NameBindingGroupID, NameBindingID};
 
 use crate::{builder::Builder, context::LoweringContext};
 
@@ -32,9 +30,11 @@ impl Builder {
 
         for name_binding_id in name_binding_group.name_bindings_in_order() {
             let name_binding = context.get_name_binding(name_binding_id);
-            let local = self.local_source_to_local(name_binding.pattern_binding().scrutinee());
+            let address = self.local_source_to_local(name_binding.pattern_binding().scrutinee());
 
-            if name_binding.pattern_binding().is_canonical() {
+            if name_binding.pattern_binding().is_canonical()
+                && let Some(local) = address.as_bare_local()
+            {
                 self.building_function
                     .name_binding_mapping
                     .variable_ids_by_name_binding_id
@@ -44,17 +44,10 @@ impl Builder {
                 let span = *name_binding.span();
                 let ty = name_binding.ty().clone();
 
-                // TODO: project into variant payloads; only a rejected
-                // irrefutable pattern binds through one for now
-                let expr = if projections.iter().copied().any(PatternProjection::is_variant_payload)
-                {
-                    IRExpr::new_error(span, ty)
-                } else {
-                    let address = Address::from_local_and_pattern_projections(
-                        local,
-                        projections,
-                        &self.engine,
-                    );
+                let expr = {
+                    let address =
+                        address.extend_with_pattern_projections(projections, &self.engine);
+
                     let expr = match name_binding.pattern_binding().binding_mode() {
                         BindingMode::Value => IRExprKind::Load(Load::new(address)),
                         BindingMode::Reference(_) => IRExprKind::RefOf(RefOf::new(address)),

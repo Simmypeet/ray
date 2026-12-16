@@ -180,6 +180,15 @@ impl Builder {
         }
     }
 
+    async fn lower_to_address_or_temporary2(
+        &mut self,
+        context: &LoweringContext<'_>,
+        expression_id: TypedExprID,
+    ) -> Address {
+        let lowered = self.lower_by_id(context, expression_id).await;
+        self.lower_to_address_or_temporary(context, expression_id, lowered)
+    }
+
     /// Lowers an expression into an address. If the expression is an R-Value,
     /// a temporary will be created to store the value, and the address of the
     /// temporary will be returned.

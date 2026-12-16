@@ -114,6 +114,7 @@ impl DataflowProblem for ScopeStackProblem {
             | Terminator::Handle(_)
             | Terminator::Abandon
             | Terminator::Panic(_)
+            | Terminator::VariantSwitch(_)
             | Terminator::Unreachable => Ok(()),
         }
     }

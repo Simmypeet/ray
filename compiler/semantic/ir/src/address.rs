@@ -327,15 +327,36 @@ impl From<PatternProjection> for Projection {
 
 impl Address {
     #[must_use]
-    pub fn from_local_and_pattern_projections(
-        local: Local,
-        pattern_projections: &[PatternProjection],
+    pub fn as_bare_local(&self) -> Option<Local> {
+        if !self.projections.is_empty() {
+            return None;
+        }
+
+        match self.root {
+            AddressRoot::Variable(variable) => Some(Local::Variable(variable)),
+            AddressRoot::Parameter(parameter) => Some(Local::Parameter(parameter)),
+            AddressRoot::ClosureParameter(parameter) => Some(Local::ClosureParameter(parameter)),
+            AddressRoot::OperationHandlerParameter(parameter) => {
+                Some(Local::OperationHandlerParameter(parameter))
+            }
+            AddressRoot::Capture(capture) => Some(Local::Capture(capture)),
+            AddressRoot::Error => None,
+        }
+    }
+
+    #[must_use]
+    pub fn extend_with_pattern_projections(
+        &self,
+        projections: &[PatternProjection],
         engine: &TrackedEngine,
     ) -> Self {
-        let root = AddressRoot::from(local);
-        let projections = engine.intern_unsized(
-            pattern_projections.iter().copied().map(Projection::from).collect::<Vec<_>>(),
-        );
-        Self { root, projections }
+        let mut curr_projections = self.projections.to_vec();
+        curr_projections.reserve(projections.len());
+
+        for projection in projections {
+            curr_projections.push((*projection).into());
+        }
+
+        Self { root: self.root, projections: engine.intern_unsized(curr_projections) }
     }
 }

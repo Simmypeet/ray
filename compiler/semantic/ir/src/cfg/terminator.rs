@@ -227,9 +227,17 @@ pub struct VariantSwitch {
     otherwise: Option<BlockID>,
 }
 
-/// The single operation that transfers control out of a sealed block.
-///
-/// `Return(None)` is the canonical form of a bare or implicit unit return.
+impl VariantSwitch {
+    #[must_use]
+    pub const fn new(
+        address: Address,
+        cases: FxHashMap<GlobalSymbolID, BlockID>,
+        otherwise: Option<BlockID>,
+    ) -> Self {
+        Self { address, cases, otherwise }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub enum Terminator {
     Jump(BlockID),

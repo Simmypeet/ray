@@ -76,6 +76,17 @@ impl VariantSwitch {
     ) -> Self {
         Self { projections, cases, otherwise }
     }
+
+    #[must_use]
+    pub fn projections(&self) -> &[PatternProjection] { &self.projections }
+
+    #[must_use]
+    pub fn cases(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, &DecisionTree)> {
+        self.cases.iter().map(|(id, tree)| (*id, tree))
+    }
+
+    #[must_use]
+    pub fn otherwise(&self) -> Option<&DecisionTree> { self.otherwise.as_deref() }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -100,6 +111,9 @@ impl MatchArm {
 
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
+
+    #[must_use]
+    pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
@@ -138,6 +152,14 @@ impl Match {
         decision_tree: DecisionTree,
     ) -> Self {
         Self { scrutinee, arms, decision_tree }
+    }
+
+    #[must_use]
+    pub const fn decision_tree(&self) -> &DecisionTree { &self.decision_tree }
+
+    #[must_use]
+    pub fn match_arms_in_order(&self) -> impl ExactSizeIterator<Item = (ID<MatchArm>, &MatchArm)> {
+        self.arms.iter()
     }
 }
 

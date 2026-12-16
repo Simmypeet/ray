@@ -1,7 +1,7 @@
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_ir::{
-    address::Local,
+    address::Address,
     ir_closure::{
         Capture, CaptureID, CaptureMapID, CaptureMode as IrCaptureMode, IRClosureParameter,
         IRClosureParameterID,
@@ -20,6 +20,7 @@ use rayc_typed_ast::{
     capture_plan::FunctionCapturePlan,
     name_binding::{NameBindingID, Source},
     typed_closure::{TypedClosureContext, TypedClosureParameterID},
+    typed_expr::TypedExprID,
     typed_operation_handler::{TypedOperationHandlerContext, TypedOperationHandlerParameterID},
     typed_variable::TypedVariableID,
 };
@@ -67,6 +68,10 @@ pub(super) struct StorageSourceMapping {
     operation_handler_parameters:
         FxHashMap<TypedOperationHandlerParameterID, IROperationHandlerParameterID>,
     captures: SourceCaptureMapping,
+
+    // maps the Typed level expression to the Local in the IR level. This is
+    // primarily used in match.
+    match_scrutinee_mapping: FxHashMap<TypedExprID, Address>,
 }
 
 /// Lowers an analyzed capture mode; reference lifetimes start erased.
@@ -81,6 +86,16 @@ fn lower_capture_mode(mode: CaptureMode, engine: &TrackedEngine) -> IrCaptureMod
 }
 
 impl Builder {
+    pub(crate) fn register_match_scrutinee(&mut self, typed_id: TypedExprID, local: Address) {
+        assert!(
+            self.building_function
+                .storage_source_mapping
+                .match_scrutinee_mapping
+                .insert(typed_id, local)
+                .is_none()
+        );
+    }
+
     pub(super) fn foreign_name_binding_id_to_capture_id(
         &self,
         name_binding_id: NameBindingID,
@@ -88,22 +103,24 @@ impl Builder {
         self.building_function.storage_source_mapping.captures.captures[&name_binding_id]
     }
 
-    pub(super) fn local_source_to_local(&self, source: Source) -> Local {
+    pub(super) fn local_source_to_local(&self, source: Source) -> Address {
         let mapping = &self.building_function.storage_source_mapping;
         match source {
-            Source::Variable(id) => Local::Variable(mapping.variables[&id]),
-            Source::Parameter(id) => Local::Parameter(id),
-            Source::ClosureParameter(typed_function_local_id) => {
-                Local::ClosureParameter(mapping.closure_parameters[&typed_function_local_id])
-            }
+            Source::Variable(id) => Address::new_variable(mapping.variables[&id], &self.engine),
+            Source::Parameter(id) => Address::new_parameter(id, &self.engine),
+            Source::ClosureParameter(typed_function_local_id) => Address::new_closure_parameter(
+                mapping.closure_parameters[&typed_function_local_id],
+                &self.engine,
+            ),
             Source::OperationHandlerParameter(typed_function_local_id) => {
-                Local::OperationHandlerParameter(
+                Address::new_operation_handler_parameter(
                     mapping.operation_handler_parameters[&typed_function_local_id],
+                    &self.engine,
                 )
             }
 
             // unreachable while `match` arms are not lowered
-            Source::MatchScrutinee(_) => todo!("lower `match` bindings"),
+            Source::MatchScrutinee(id) => mapping.match_scrutinee_mapping[&id].clone(),
         }
     }
 }
@@ -113,6 +130,7 @@ impl StorageSourceMapping {
             variables: FxHashMap::default(),
             closure_parameters: FxHashMap::default(),
             operation_handler_parameters: FxHashMap::default(),
+            match_scrutinee_mapping: FxHashMap::default(),
             captures,
         }
     }
