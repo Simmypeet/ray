@@ -2,7 +2,7 @@ use qbice::{Decode, Encode, StableHash};
 use rayc_qbice::TrackedEngine;
 use rayc_type::subst::{MutSubstitutable, Subst};
 
-use crate::typed_expr::{SubExprs, TypedExprID, arm::Arm};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct ConditionalArm {
@@ -42,6 +42,11 @@ impl IfElse {
 
     #[must_use]
     pub const fn else_arm(&self) -> Option<&Arm> { self.else_arm.as_ref() }
+
+    /// Returns every arm in source order, the `else` arm last.
+    pub fn arms(&self) -> impl Iterator<Item = &Arm> {
+        self.conditional_arms.iter().map(ConditionalArm::arm).chain(self.else_arm.iter())
+    }
 }
 
 impl MutSubstitutable for IfElse {
@@ -56,10 +61,17 @@ impl MutSubstitutable for IfElse {
 }
 
 impl SubExprs for IfElse {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        self.conditional_arms
-            .iter()
-            .flat_map(|arm| std::iter::once(arm.condition()).chain(arm.arm().sub_exprs()))
-            .chain(self.else_arm.iter().flat_map(Arm::sub_exprs))
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        // only the first condition is sure to run
+        let conditions = self.conditional_arms.iter().enumerate().map(|(index, arm)| {
+            if index == 0 {
+                SubExpr::unconditional(arm.condition)
+            } else {
+                SubExpr::conditional(arm.condition)
+            }
+        });
+        let arms = self.arms().flat_map(Arm::sub_exprs).map(SubExpr::into_conditional);
+
+        conditions.chain(arms)
     }
 }

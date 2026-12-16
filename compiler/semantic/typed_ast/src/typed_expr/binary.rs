@@ -1,6 +1,6 @@
 use qbice::{Decode, Encode, StableHash};
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum BinaryOp {
@@ -13,6 +13,23 @@ pub enum BinaryOp {
     Divide,
     And,
     Or,
+}
+
+impl BinaryOp {
+    /// Returns whether the right operand runs only for some left values.
+    #[must_use]
+    pub const fn short_circuits(self) -> bool {
+        match self {
+            Self::And | Self::Or => true,
+            Self::Assign
+            | Self::Equal
+            | Self::NotEqual
+            | Self::Plus
+            | Self::Minus
+            | Self::Multiply
+            | Self::Divide => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -74,5 +91,13 @@ impl Binary {
 }
 
 impl SubExprs for Binary {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { [self.left, self.right].into_iter() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        let right = if self.operator.short_circuits() {
+            SubExpr::conditional(self.right)
+        } else {
+            SubExpr::unconditional(self.right)
+        };
+
+        [SubExpr::unconditional(self.left), right].into_iter()
+    }
 }

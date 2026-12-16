@@ -2,7 +2,7 @@ use qbice::{Decode, Encode, StableHash};
 use rayc_semantic_element::struct_body::FieldID;
 use rayc_symbol::GlobalSymbolID;
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct FieldInitializer {
@@ -44,7 +44,7 @@ impl StructInitialization {
 }
 
 impl SubExprs for StructInitialization {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        self.initializers.iter().map(FieldInitializer::expression)
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        self.initializers.iter().map(|initializer| SubExpr::unconditional(initializer.expression()))
     }
 }

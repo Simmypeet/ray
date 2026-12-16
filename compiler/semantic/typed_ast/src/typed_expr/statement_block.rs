@@ -4,7 +4,7 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     statement::Statement,
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs},
 };
 
 /// A lexical block of statements used as an expression, such as the block of
@@ -30,7 +30,7 @@ impl MutSubstitutable for StatementBlock {
 }
 
 impl SubExprs for StatementBlock {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
         self.statements.iter().flat_map(SubExprs::sub_exprs)
     }
 }

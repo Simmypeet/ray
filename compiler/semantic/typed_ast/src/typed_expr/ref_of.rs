@@ -1,7 +1,7 @@
 use qbice::{Decode, Encode, StableHash};
 use rayc_type::ty::Mutability;
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct RefOf {
@@ -23,5 +23,7 @@ impl RefOf {
 }
 
 impl SubExprs for RefOf {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::once(self.pointee) }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.pointee))
+    }
 }

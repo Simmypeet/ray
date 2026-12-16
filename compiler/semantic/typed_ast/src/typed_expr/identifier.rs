@@ -2,7 +2,7 @@ use qbice::{Decode, Encode, StableHash};
 
 use crate::{
     name_binding::NameBindingID,
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -19,5 +19,5 @@ impl Identifier {
 }
 
 impl SubExprs for Identifier {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::empty() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> { std::iter::empty() }
 }

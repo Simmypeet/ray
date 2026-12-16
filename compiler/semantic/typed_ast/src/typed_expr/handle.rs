@@ -13,7 +13,10 @@ use rayc_type::{
 
 use crate::{
     name_binding::NameBindingGroupID,
-    typed_expr::{SubExprs, TypedExprID, arm::Arm},
+    typed_expr::{
+        SubExpr, SubExprs, TypedExprID,
+        arm::{Arm, ArmWithSpan},
+    },
     typed_variable::TypedVariableID,
 };
 
@@ -29,7 +32,7 @@ pub struct OperationClause {
     name_binding_group_id: NameBindingGroupID,
 
     continuation_ty: Interned<Ty>,
-    arm: Arm,
+    arm: ArmWithSpan,
 }
 
 impl OperationClause {
@@ -41,7 +44,7 @@ impl OperationClause {
         continuation: Option<TypedVariableID>,
         name_binding_group_id: NameBindingGroupID,
         continuation_ty: Interned<Ty>,
-        arm: Arm,
+        arm: ArmWithSpan,
     ) -> Self {
         Self {
             operation,
@@ -70,10 +73,10 @@ impl OperationClause {
     pub const fn continuation_ty(&self) -> &Interned<Ty> { &self.continuation_ty }
 
     #[must_use]
-    pub const fn arm(&self) -> &Arm { &self.arm }
+    pub const fn arm(&self) -> &Arm { self.arm.arm() }
 
     #[must_use]
-    pub fn into_arm(self) -> Arm { self.arm }
+    pub fn into_arm(self) -> Arm { self.arm.into_arm() }
 
     #[must_use]
     pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
@@ -106,7 +109,7 @@ pub struct ReturnClause {
     variable: Option<TypedVariableID>,
     name_binding_group_id: NameBindingGroupID,
     span: RelativeSpan,
-    arm: Arm,
+    arm: ArmWithSpan,
 }
 
 impl ReturnClause {
@@ -115,7 +118,7 @@ impl ReturnClause {
         variable: Option<TypedVariableID>,
         name_binding_group_id: NameBindingGroupID,
         span: RelativeSpan,
-        arm: Arm,
+        arm: ArmWithSpan,
     ) -> Self {
         Self { variable, name_binding_group_id, span, arm }
     }
@@ -127,10 +130,10 @@ impl ReturnClause {
     pub const fn span(&self) -> RelativeSpan { self.span }
 
     #[must_use]
-    pub const fn arm(&self) -> &Arm { &self.arm }
+    pub const fn arm(&self) -> &Arm { self.arm.arm() }
 
     #[must_use]
-    pub fn into_arm(self) -> Arm { self.arm }
+    pub fn into_arm(self) -> Arm { self.arm.into_arm() }
 
     #[must_use]
     pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
@@ -194,11 +197,16 @@ impl Handle {
     #[must_use]
     pub const fn forwarded_effect(&self) -> &Interned<Ty> { &self.forwarded_effect }
 
-    pub fn arms(&self) -> impl Iterator<Item = &Arm> {
+    pub fn arms(&self) -> impl Iterator<Item = &Arm> { self.spanned_arms().map(|(arm, _)| arm) }
+
+    /// Returns the arm of every clause with where it is written.
+    pub fn spanned_arms(&self) -> impl Iterator<Item = (&Arm, RelativeSpan)> {
         self.handled_effects
             .values()
-            .flat_map(|effect| effect.clauses.iter().map(OperationClause::arm))
-            .chain(self.return_clause.iter().map(ReturnClause::arm))
+            .flat_map(|effect| {
+                effect.clauses.iter().map(|clause| (clause.arm.arm(), clause.arm.span()))
+            })
+            .chain(self.return_clause.iter().map(|clause| (clause.arm.arm(), clause.arm.span())))
     }
 }
 
@@ -220,7 +228,10 @@ impl MutSubstitutable for Handle {
 }
 
 impl SubExprs for Handle {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        [self.continuation, self.value].into_iter().chain(self.arms().flat_map(Arm::sub_exprs))
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        [self.continuation, self.value]
+            .into_iter()
+            .map(SubExpr::unconditional)
+            .chain(self.arms().flat_map(Arm::sub_exprs).map(SubExpr::into_conditional))
     }
 }

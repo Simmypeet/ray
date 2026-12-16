@@ -4,7 +4,7 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     statement::Statement,
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -34,7 +34,8 @@ impl MutSubstitutable for While {
 }
 
 impl SubExprs for While {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        std::iter::once(self.condition).chain(self.body.iter().flat_map(SubExprs::sub_exprs))
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.condition))
+            .chain(self.body.iter().flat_map(SubExprs::sub_exprs).map(SubExpr::into_conditional))
     }
 }

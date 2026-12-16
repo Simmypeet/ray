@@ -13,7 +13,7 @@ use crate::{
     name_binding::NameBindingID,
     statement::Statement,
     typed_expr::{
-        SubExprs, TypedExprID, TypedExprKind,
+        SubExpr, SubExprs, TypedExprID, TypedExprKind,
         binary::{Binary, BinaryOp},
         call::{Call, CallTarget},
         handle::Handle,
@@ -456,10 +456,22 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             }
             // The fields and the payload are moved into the value.
             TypedExprKind::StructInitialization(initialization) => {
-                self.visit_values(function_id, functions, initialization.sub_exprs(), plan).await;
+                self.visit_values(
+                    function_id,
+                    functions,
+                    initialization.sub_exprs().map(SubExpr::id),
+                    plan,
+                )
+                .await;
             }
             TypedExprKind::Variant(variant) => {
-                self.visit_values(function_id, functions, variant.sub_exprs(), plan).await;
+                self.visit_values(
+                    function_id,
+                    functions,
+                    variant.sub_exprs().map(SubExpr::id),
+                    plan,
+                )
+                .await;
             }
             TypedExprKind::Errored(errored) => {
                 self.visit_errored(function_id, functions, errored, plan).await;

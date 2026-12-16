@@ -1,6 +1,6 @@
 use qbice::{Decode, Encode, StableHash};
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 /// Coerces a reference into a raw pointer to the same place, as a `&t` value
 /// used where a `*t` is expected.
@@ -22,5 +22,7 @@ impl RefToPointer {
 }
 
 impl SubExprs for RefToPointer {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::once(self.reference) }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.reference))
+    }
 }

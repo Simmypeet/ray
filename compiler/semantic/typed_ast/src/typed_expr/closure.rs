@@ -1,7 +1,7 @@
 use qbice::{Decode, Encode, StableHash};
 
 use crate::{
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs},
     typed_function::TypedFunctionID,
 };
 
@@ -20,5 +20,5 @@ impl Closure {
 }
 
 impl SubExprs for Closure {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::empty() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> { std::iter::empty() }
 }

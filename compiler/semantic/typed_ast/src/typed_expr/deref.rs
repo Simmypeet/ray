@@ -1,6 +1,6 @@
 use qbice::{Decode, Encode, StableHash};
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 /// What a dereference goes through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -34,5 +34,7 @@ impl Deref {
 }
 
 impl SubExprs for Deref {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::once(self.pointee) }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.pointee))
+    }
 }

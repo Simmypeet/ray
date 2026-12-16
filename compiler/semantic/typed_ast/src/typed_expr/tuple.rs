@@ -1,6 +1,6 @@
 use qbice::{Decode, Encode, StableHash};
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Tuple {
@@ -16,5 +16,7 @@ impl Tuple {
 }
 
 impl SubExprs for Tuple {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { self.elements.iter().copied() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        self.elements.iter().copied().map(SubExpr::unconditional)
+    }
 }

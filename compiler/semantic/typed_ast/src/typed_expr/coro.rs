@@ -5,7 +5,7 @@ use rayc_type::{
     ty::{Ty, application::CoroutineView},
 };
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 /// Suspends a call before it runs: `coro f(args)`.
 ///
@@ -53,5 +53,7 @@ impl MutSubstitutable for Coro {
 }
 
 impl SubExprs for Coro {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { self.arguments.iter().copied() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        self.arguments.iter().copied().map(SubExpr::unconditional)
+    }
 }

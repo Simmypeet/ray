@@ -1,6 +1,6 @@
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct Panic {
@@ -16,5 +16,5 @@ impl Panic {
 }
 
 impl SubExprs for Panic {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::empty() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> { std::iter::empty() }
 }

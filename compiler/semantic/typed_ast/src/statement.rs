@@ -9,7 +9,7 @@ use rayc_type::{
 
 use crate::{
     name_binding::NameBindingGroupID,
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
     typed_variable::TypedVariableID,
 };
 
@@ -110,18 +110,6 @@ pub enum Statement {
     Return(Return),
 }
 
-impl Statement {
-    /// Returns whether the statement always leaves the block it is in: a
-    /// `break`, a `continue` or a `return`.
-    #[must_use]
-    pub const fn diverges(&self) -> bool {
-        match self {
-            Self::Break(_) | Self::Continue(_) | Self::Return(_) => true,
-            Self::Let(_) | Self::Expression(_) => false,
-        }
-    }
-}
-
 impl MutSubstitutable for Statement {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         match self {
@@ -134,7 +122,7 @@ impl MutSubstitutable for Statement {
 }
 
 impl SubExprs for Statement {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
         match self {
             Self::Let(statement) => statement.expression(),
             Self::Expression(statement) => Some(statement.expression()),
@@ -142,5 +130,6 @@ impl SubExprs for Statement {
             Self::Break(_) | Self::Continue(_) => None,
         }
         .into_iter()
+        .map(SubExpr::unconditional)
     }
 }

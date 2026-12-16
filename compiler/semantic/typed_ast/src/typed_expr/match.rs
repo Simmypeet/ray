@@ -8,7 +8,7 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     name_binding::{NameBindingGroupID, PatternProjection},
-    typed_expr::{SubExprs, TypedExprID, arm::Arm},
+    typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -152,8 +152,10 @@ impl Match {
 }
 
 impl SubExprs for Match {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        self.arms.iter().flat_map(|arm| arm.1.arm.sub_exprs())
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.scrutinee)).chain(
+            self.arms.iter().flat_map(|arm| arm.1.arm.sub_exprs()).map(SubExpr::into_conditional),
+        )
     }
 }
 

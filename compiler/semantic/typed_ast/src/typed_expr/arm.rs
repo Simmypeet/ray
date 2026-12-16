@@ -5,7 +5,7 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     statement::Statement,
-    typed_expr::{SubExprs, TypedExprID, errored::ErroredChild},
+    typed_expr::{SubExpr, SubExprs, TypedExprID, errored::ErroredChild},
 };
 
 /// A branch of an expression that chooses between several, such as an arm of
@@ -26,20 +26,8 @@ impl Arm {
         }
     }
 
-    /// Returns whether control never leaves the arm through its end: its
-    /// block ends in a `break`, a `continue` or a `return`.
-    ///
-    /// This is syntactic. A block that diverges in any other way, such as
-    /// through an `if` whose arms all return, is not recognized.
-    #[must_use]
-    pub fn diverges(&self) -> bool {
-        match self {
-            Self::Expression(_) => false,
-            Self::Block(statements) => statements.last().is_some_and(Statement::diverges),
-        }
-    }
-
-    pub(crate) fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
+    /// Returns the children of the arm, as they run when the arm does.
+    pub(crate) fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
         let expression = match self {
             Self::Expression(expression) => Some(*expression),
             Self::Block(_) => None,
@@ -49,7 +37,10 @@ impl Arm {
             Self::Block(statements) => statements.as_slice(),
         };
 
-        expression.into_iter().chain(statements.iter().flat_map(SubExprs::sub_exprs))
+        expression
+            .into_iter()
+            .map(SubExpr::unconditional)
+            .chain(statements.iter().flat_map(SubExprs::sub_exprs))
     }
 
     /// Turns the arm into the children an errored expression keeps of it:
@@ -88,6 +79,18 @@ pub struct ArmWithSpan {
 
 impl ArmWithSpan {
     #[must_use]
+    pub const fn new(arm: Arm, span: RelativeSpan) -> Self { Self { arm, span } }
+
+    #[must_use]
+    pub const fn arm(&self) -> &Arm { &self.arm }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
+
+    #[must_use]
+    pub fn into_arm(self) -> Arm { self.arm }
+
+    #[must_use]
     pub const fn new_expression(arm: TypedExprID, span: RelativeSpan) -> Self {
         Self { arm: Arm::Expression(arm), span }
     }
@@ -95,5 +98,11 @@ impl ArmWithSpan {
     #[must_use]
     pub const fn new_block(arm: Vec<Statement>, span: RelativeSpan) -> Self {
         Self { arm: Arm::Block(arm), span }
+    }
+}
+
+impl MutSubstitutable for ArmWithSpan {
+    async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
+        self.arm.apply_mut_subst(subst, engine).await;
     }
 }

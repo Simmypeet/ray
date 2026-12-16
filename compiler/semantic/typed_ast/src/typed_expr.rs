@@ -51,7 +51,51 @@ pub mod while_loop;
 
 /// Retrieves the child expressions of the current expression node.
 pub trait SubExprs {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID>;
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr>;
+}
+
+/// Whether a child expression runs every time its parent runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Evaluation {
+    Unconditional,
+    Conditional,
+}
+
+/// A child expression and whether it always runs with its parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SubExpr {
+    id: TypedExprID,
+    evaluation: Evaluation,
+}
+
+impl SubExpr {
+    #[must_use]
+    pub const fn unconditional(id: TypedExprID) -> Self {
+        Self { id, evaluation: Evaluation::Unconditional }
+    }
+
+    #[must_use]
+    pub const fn conditional(id: TypedExprID) -> Self {
+        Self { id, evaluation: Evaluation::Conditional }
+    }
+
+    #[must_use]
+    pub const fn id(self) -> TypedExprID { self.id }
+
+    #[must_use]
+    pub const fn evaluation(self) -> Evaluation { self.evaluation }
+
+    #[must_use]
+    pub const fn is_unconditional(self) -> bool {
+        match self.evaluation {
+            Evaluation::Unconditional => true,
+            Evaluation::Conditional => false,
+        }
+    }
+
+    /// Marks the child as one that runs only on some paths of its parent.
+    #[must_use]
+    pub const fn into_conditional(self) -> Self { Self::conditional(self.id) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, From)]
@@ -120,34 +164,34 @@ enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X
 impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z> Iterator
     for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z>
 where
-    A: Iterator<Item = TypedExprID>,
-    B: Iterator<Item = TypedExprID>,
-    C: Iterator<Item = TypedExprID>,
-    D: Iterator<Item = TypedExprID>,
-    E: Iterator<Item = TypedExprID>,
-    F: Iterator<Item = TypedExprID>,
-    G: Iterator<Item = TypedExprID>,
-    H: Iterator<Item = TypedExprID>,
-    I: Iterator<Item = TypedExprID>,
-    J: Iterator<Item = TypedExprID>,
-    K: Iterator<Item = TypedExprID>,
-    L: Iterator<Item = TypedExprID>,
-    M: Iterator<Item = TypedExprID>,
-    N: Iterator<Item = TypedExprID>,
-    O: Iterator<Item = TypedExprID>,
-    P: Iterator<Item = TypedExprID>,
-    Q: Iterator<Item = TypedExprID>,
-    R: Iterator<Item = TypedExprID>,
-    S: Iterator<Item = TypedExprID>,
-    T: Iterator<Item = TypedExprID>,
-    U: Iterator<Item = TypedExprID>,
-    V: Iterator<Item = TypedExprID>,
-    W: Iterator<Item = TypedExprID>,
-    X: Iterator<Item = TypedExprID>,
-    Y: Iterator<Item = TypedExprID>,
-    Z: Iterator<Item = TypedExprID>,
+    A: Iterator<Item = SubExpr>,
+    B: Iterator<Item = SubExpr>,
+    C: Iterator<Item = SubExpr>,
+    D: Iterator<Item = SubExpr>,
+    E: Iterator<Item = SubExpr>,
+    F: Iterator<Item = SubExpr>,
+    G: Iterator<Item = SubExpr>,
+    H: Iterator<Item = SubExpr>,
+    I: Iterator<Item = SubExpr>,
+    J: Iterator<Item = SubExpr>,
+    K: Iterator<Item = SubExpr>,
+    L: Iterator<Item = SubExpr>,
+    M: Iterator<Item = SubExpr>,
+    N: Iterator<Item = SubExpr>,
+    O: Iterator<Item = SubExpr>,
+    P: Iterator<Item = SubExpr>,
+    Q: Iterator<Item = SubExpr>,
+    R: Iterator<Item = SubExpr>,
+    S: Iterator<Item = SubExpr>,
+    T: Iterator<Item = SubExpr>,
+    U: Iterator<Item = SubExpr>,
+    V: Iterator<Item = SubExpr>,
+    W: Iterator<Item = SubExpr>,
+    X: Iterator<Item = SubExpr>,
+    Y: Iterator<Item = SubExpr>,
+    Z: Iterator<Item = SubExpr>,
 {
-    type Item = TypedExprID;
+    type Item = SubExpr;
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
@@ -182,7 +226,7 @@ where
 }
 
 impl SubExprs for TypedExprKind {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
         match self {
             Self::Literal(x) => Iter::A(x.sub_exprs()),
             Self::Identifier(x) => Iter::B(x.sub_exprs()),

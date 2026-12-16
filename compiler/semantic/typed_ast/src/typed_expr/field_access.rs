@@ -1,7 +1,7 @@
 use qbice::{Decode, Encode, StableHash};
 use rayc_semantic_element::struct_body::FieldID;
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct FieldAccess {
@@ -21,5 +21,7 @@ impl FieldAccess {
 }
 
 impl SubExprs for FieldAccess {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { std::iter::once(self.operand) }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        std::iter::once(SubExpr::unconditional(self.operand))
+    }
 }

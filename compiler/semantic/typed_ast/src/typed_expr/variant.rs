@@ -1,7 +1,7 @@
 use qbice::{Decode, Encode, StableHash};
 use rayc_symbol::GlobalSymbolID;
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 /// Constructs a value of an enum from one of its variants: `Option.None`, or
 /// `Option.Some(value)` for a variant that carries a payload.
@@ -31,5 +31,7 @@ impl Variant {
 }
 
 impl SubExprs for Variant {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { self.payload.into_iter() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        self.payload.into_iter().map(SubExpr::unconditional)
+    }
 }

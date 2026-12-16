@@ -4,7 +4,7 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     statement::Statement,
-    typed_expr::{SubExprs, TypedExprID},
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -22,7 +22,7 @@ impl From<Statement> for ErroredChild {
 }
 
 impl ErroredChild {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
         let expression = match self {
             Self::Expression(expression) => Some(*expression),
             Self::Statement(_) => None,
@@ -32,7 +32,10 @@ impl ErroredChild {
             Self::Statement(statement) => Some(statement),
         };
 
-        expression.into_iter().chain(statement.into_iter().flat_map(SubExprs::sub_exprs))
+        expression
+            .into_iter()
+            .map(SubExpr::unconditional)
+            .chain(statement.into_iter().flat_map(SubExprs::sub_exprs))
     }
 }
 
@@ -66,7 +69,8 @@ impl MutSubstitutable for Errored {
 }
 
 impl SubExprs for Errored {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> {
-        self.children.iter().flat_map(ErroredChild::sub_exprs)
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        // the children of an errored expression never run
+        self.children.iter().flat_map(ErroredChild::sub_exprs).map(SubExpr::into_conditional)
     }
 }

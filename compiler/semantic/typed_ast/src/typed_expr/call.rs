@@ -6,7 +6,7 @@ use rayc_type::{
     ty::Ty,
 };
 
-use crate::typed_expr::{SubExprs, TypedExprID};
+use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum CallTarget {
@@ -140,5 +140,7 @@ impl MutSubstitutable for Call {
 }
 
 impl SubExprs for Call {
-    fn sub_exprs(&self) -> impl Iterator<Item = TypedExprID> { self.arguments.iter().copied() }
+    fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
+        self.arguments.iter().copied().map(SubExpr::unconditional)
+    }
 }
