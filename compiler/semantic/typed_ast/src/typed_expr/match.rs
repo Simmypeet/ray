@@ -97,6 +97,9 @@ impl MatchArm {
 
     #[must_use]
     pub const fn arm(&self) -> &Arm { &self.arm }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { self.span }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]

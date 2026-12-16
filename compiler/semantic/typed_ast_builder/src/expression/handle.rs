@@ -265,7 +265,7 @@ impl TAstBuilder {
             self.infer_trait_instance(&trait_ref, self.span_of_expression(continuation)).await;
         let return_ty = self.coroutine_associated(CoreItem::CoroutineReturn, &instance).await;
         let effect = self.coroutine_associated(CoreItem::CoroutineEffect, &instance).await;
-        let effect = self.force_latest(&effect).await;
+        let effect = self.force_latest_head(&effect).await;
 
         ResumedCoroutine { continuation, value, instance, return_ty, effect }
     }
@@ -310,7 +310,7 @@ impl TAstBuilder {
     /// resumes, may still turn out to be a continuation: its type is one,
     /// or is not inferred yet.
     async fn may_be_continuation(&mut self, expression: TypedExprID) -> bool {
-        let ty = self.force_latest(&self.type_of_expression(expression)).await;
+        let ty = self.force_latest_head(&self.type_of_expression(expression)).await;
         let continuation_id = self.engine().get_core_item(CoreItem::ContinuationStruct).await;
 
         if ty.as_inference().is_some()

@@ -1,0 +1,36 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+def mismatchedArms(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing: false
+#               ^^^^^^^ ERROR mismatched types in `match` arms: expected `int32`, but found `bool`
+
+def unitBlockArm(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing:
+#               ^ ERROR mismatched types in `match` arms: expected `int32`, but found `()`
+            let y = 0
+
+def divergingBlockArm(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing:
+            return 0
+
+def panicArm(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing: panic
+
+def allArmsDiverge(value: Maybe[int32]) -> int32:
+    let never = match value:
+        .Some(x):
+            return x
+        .Nothing: panic
+    let flag: bool = never
+    let number: int32 = never
+    return number

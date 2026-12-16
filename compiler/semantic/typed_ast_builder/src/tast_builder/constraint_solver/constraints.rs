@@ -472,6 +472,15 @@ impl TAstBuilder {
         self.push_subtype_constraint(actual_ty, answer_ty, span, SubtypeSource::HandleClause).await;
     }
 
+    pub async fn push_match_arm_constraint(
+        &mut self,
+        actual_ty: &Interned<Ty>,
+        match_ty: &Interned<Ty>,
+        span: RelativeSpan,
+    ) {
+        self.push_subtype_constraint(actual_ty, match_ty, span, SubtypeSource::MatchArm).await;
+    }
+
     async fn push_subtype_constraint_with_expr(
         &mut self,
         arg: TypedExprID,

@@ -124,7 +124,7 @@ impl ConstraintSolver {
         self.resolve_parked(&Wanted::All).await
     }
 
-    pub(in crate::tast_builder) async fn force_latest(
+    pub(in crate::tast_builder) async fn force_latest_head(
         &mut self,
         ty: &Interned<Ty>,
     ) -> Interned<Ty> {

@@ -109,7 +109,7 @@ impl PatternState {
     async fn try_peel_once(&mut self, typed_ast_builder: &mut TAstBuilder) -> bool {
         // the head can be reduced further
         if self.current_ty.is_inference_variable() || self.current_ty.is_projection() {
-            self.current_ty = typed_ast_builder.force_latest(&self.current_ty).await;
+            self.current_ty = typed_ast_builder.force_latest_head(&self.current_ty).await;
         }
 
         let Some(view) = self.current_ty.as_reference_view() else {

@@ -19,6 +19,7 @@ mod hole;
 mod identifier;
 mod if_else;
 mod literal;
+mod r#match;
 mod r#move;
 mod never_to_any;
 mod panic;
@@ -146,6 +147,9 @@ impl Builder {
             TypedExprKind::Hole(hole) => {
                 self.lower(context, TypedExprWithID::new(hole, expression_id)).await
             }
+            TypedExprKind::Match(r#match) => {
+                self.lower(context, TypedExprWithID::new(r#match, expression_id)).await
+            }
             TypedExprKind::Errored(errored) => {
                 self.lower(context, TypedExprWithID::new(errored, expression_id)).await
             }
@@ -188,7 +192,8 @@ impl Builder {
         match lowered {
             LoweredExpression::LValue(address) => address,
             LoweredExpression::RValue(value) => {
-                // A computed operand needs storage before a projection can extend its address.
+                // A computed operand needs storage before a projection can
+                // extend its address.
                 let typed_expression = context.expression(expression_id);
                 let temporary =
                     self.create_temporary(typed_expression.ty().clone(), typed_expression.span());

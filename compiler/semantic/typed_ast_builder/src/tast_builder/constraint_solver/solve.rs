@@ -411,8 +411,8 @@ impl TAstBuilder {
 
     /// Returns the latest `ty` where its shape is needed now, resolving the
     /// implicit instances a projection at its head waits on.
-    pub(crate) async fn force_latest(&mut self, ty: &Interned<Ty>) -> Interned<Ty> {
-        self.constraint_solver.force_latest(ty).await
+    pub(crate) async fn force_latest_head(&mut self, ty: &Interned<Ty>) -> Interned<Ty> {
+        self.constraint_solver.force_latest_head(ty).await
     }
 
     pub fn new_type_inference(&mut self) -> Interned<Ty> {

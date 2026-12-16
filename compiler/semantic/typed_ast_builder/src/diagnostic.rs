@@ -1486,6 +1486,7 @@ impl Explain for ResidualSubtype {
                 "mismatched type of the value a coroutine is resumed with"
             }
             SubtypeSource::HandleClause => "mismatched types in `handle` clauses",
+            SubtypeSource::MatchArm => "mismatched types in `match` arms",
             SubtypeSource::ImplSelfType => "the method does not apply to this type",
         };
 

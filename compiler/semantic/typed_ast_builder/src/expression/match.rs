@@ -1,5 +1,6 @@
 use std::collections::hash_map::Entry;
 
+use qbice::storage::intern::Interned;
 use rayc_arena::{ID, VecArena};
 use rayc_hash::FxHashMap;
 use rayc_qbice::TrackedEngine;
@@ -10,12 +11,13 @@ use rayc_syntax::{
     expression::{Arm as ArmSyntax, Match as MatchSyntax, MatchBody},
     pattern::Pattern as PatternSyn,
 };
+use rayc_type::ty::Ty;
 use rayc_typed_ast::{
     name_binding::{PatternProjection, Source},
     typed_expr::{
         TypedExprID,
         arm::Arm,
-        r#match::{Check, CheckKind, DecisionTree, MatchArm, VariantSwitch},
+        r#match::{Check, CheckKind, DecisionTree, Match, MatchArm, VariantSwitch},
     },
 };
 
@@ -63,11 +65,44 @@ impl Bind<MatchSyntax> for TAstBuilder {
             self.push_diagnostic(NonExhaustiveMatch::builder().match_span(syn.span()).build());
         }
 
-        todo!()
+        let ty = self.type_match_arms(&arms).await;
+        self.insert_expression(Match::new(scrutinee, arms, tree), syn.span(), ty)
     }
 }
 
 impl TAstBuilder {
+    async fn type_match_arms(&mut self, arms: &VecArena<MatchArm>) -> Interned<Ty> {
+        let mut converging = Vec::new();
+        for (_, arm) in arms.iter() {
+            if let Some(arm_ty) = self.match_arm_type(arm).await {
+                converging.push((arm_ty, arm.span()));
+            }
+        }
+
+        // control never leaves a `match` with no converging arm
+        if converging.is_empty() {
+            return Ty::new_never(self.engine());
+        }
+
+        let ty = self.new_type_inference();
+        for (arm_ty, span) in converging {
+            self.push_match_arm_constraint(&arm_ty, &ty, span).await;
+        }
+
+        ty
+    }
+
+    async fn match_arm_type(&mut self, arm: &MatchArm) -> Option<Interned<Ty>> {
+        if self.arm_diverges(arm.arm()).await {
+            return None;
+        }
+
+        match arm.arm() {
+            Arm::Expression(id) => Some(self.type_of_expression(*id)),
+            Arm::Block(_) => Some(Ty::new_unit(self.engine())),
+        }
+    }
+
     async fn bind_match_arm(
         &mut self,
         arm: ArmSyntax,

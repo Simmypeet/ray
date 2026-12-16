@@ -467,7 +467,7 @@ impl TAstBuilder {
         arguments: &[TypedExprID],
         span: RelativeSpan,
     ) {
-        let normalized = self.force_latest(parameter_ty).await;
+        let normalized = self.force_latest_head(parameter_ty).await;
         if let Ty::Application(application) = &*normalized
             && let rayc_type::ty::application::View::Tuple(tuple) = application.view()
         {

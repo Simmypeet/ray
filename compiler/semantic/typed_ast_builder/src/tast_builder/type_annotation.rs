@@ -157,10 +157,10 @@ impl TypeAnnotationSubject {
 
         match name_binding.pattern_binding().scrutinee() {
             Source::ClosureParameter(_) => Self::ClosureParameter(name),
-            Source::Variable(_) | Source::Parameter(_) | Source::OperationHandlerParameter(_) => {
-                Self::NameBinding(name)
-            }
-            Source::MatchScrutinee(_) => todo!("pattern-matching"),
+            Source::Variable(_)
+            | Source::Parameter(_)
+            | Source::OperationHandlerParameter(_)
+            | Source::MatchScrutinee(_) => Self::NameBinding(name),
         }
     }
 }

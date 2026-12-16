@@ -101,6 +101,9 @@ impl Builder {
                     mapping.operation_handler_parameters[&typed_function_local_id],
                 )
             }
+
+            // unreachable while `match` arms are not lowered
+            Source::MatchScrutinee(_) => todo!("lower `match` bindings"),
         }
     }
 }

@@ -41,7 +41,7 @@ pub struct ConstraintSolver {
 /// primitive. Any other type which is not determined yet counts as not `Copy`.
 impl CopyOracle for ConstraintSolver {
     async fn is_copy(&mut self, ty: &Interned<Ty>) -> bool {
-        let ty = self.force_latest(ty).await;
+        let ty = self.force_latest_head(ty).await;
 
         // any numeric type is `Copy`, even if it is undetermined.
         if let Ty::Inference(inference) = &*ty

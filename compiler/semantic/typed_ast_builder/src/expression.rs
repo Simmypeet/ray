@@ -7,6 +7,7 @@ pub mod binary;
 pub mod call;
 pub mod closure;
 pub mod coro;
+pub mod diverge;
 pub mod handle;
 pub mod hole;
 pub mod identifier;

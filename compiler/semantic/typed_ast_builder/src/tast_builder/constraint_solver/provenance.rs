@@ -51,6 +51,10 @@ pub enum SubtypeSource {
     /// Every clause of a `handle` has the type of the whole expression.
     HandleClause,
 
+    /// Every arm of a `match` that does not diverge has the type of the
+    /// whole expression.
+    MatchArm,
+
     /// The type an inherent member is used through has to be the self type
     /// of its implementation.
     ImplSelfType,
