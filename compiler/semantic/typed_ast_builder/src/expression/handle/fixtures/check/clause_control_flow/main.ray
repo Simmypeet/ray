@@ -19,6 +19,13 @@ def first() -> int32:
     return value + 1
 
 
+# OK: a clause that panics is not typed against the others.
+def panicClause() -> int32:
+    return handle coro numbers():
+        Yield[int32].yield(value) resume k: panic
+        return x: x
+
+
 # OK: `break` and `continue` in a clause act on the enclosing loop.
 def sumUntil(limit: int32) -> int32:
     let mut con = coro numbers()

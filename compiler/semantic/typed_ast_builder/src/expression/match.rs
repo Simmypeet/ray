@@ -74,7 +74,7 @@ impl TAstBuilder {
     async fn type_match_arms(&mut self, arms: &VecArena<MatchArm>) -> Interned<Ty> {
         let mut converging = Vec::new();
         for (_, arm) in arms.iter() {
-            if let Some(arm_ty) = self.match_arm_type(arm).await {
+            if let Some(arm_ty) = self.converging_arm_type(arm.arm()).await {
                 converging.push((arm_ty, arm.span()));
             }
         }
@@ -90,17 +90,6 @@ impl TAstBuilder {
         }
 
         ty
-    }
-
-    async fn match_arm_type(&mut self, arm: &MatchArm) -> Option<Interned<Ty>> {
-        if self.arm_diverges(arm.arm()).await {
-            return None;
-        }
-
-        match arm.arm() {
-            Arm::Expression(id) => Some(self.type_of_expression(*id)),
-            Arm::Block(_) => Some(Ty::new_unit(self.engine())),
-        }
     }
 
     async fn bind_match_arm(

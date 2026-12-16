@@ -23,7 +23,7 @@ def divergingBlockArm(value: Maybe[int32]) -> int32:
 
 def panicArm(value: Maybe[int32]) -> int32:
     return match value:
-        .Some(x): x
+        .Some(x): x + 1
         .Nothing: panic
 
 def allArmsDiverge(value: Maybe[int32]) -> int32:
@@ -34,3 +34,11 @@ def allArmsDiverge(value: Maybe[int32]) -> int32:
     let flag: bool = never
     let number: int32 = never
     return number
+
+def conditionalPanic(value: Maybe[int32], c: bool) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing:
+#               ^ ERROR mismatched types in `match` arms: expected `int32`, but found `()`
+            while c:
+                panic

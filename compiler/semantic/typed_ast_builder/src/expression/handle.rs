@@ -30,7 +30,7 @@ use rayc_typed_ast::{
     name_binding::{NameBindingGroupID, Source},
     typed_expr::{
         TypedExprID,
-        arm::Arm,
+        arm::{Arm, ArmWithSpan},
         errored::{Errored, ErroredChild},
         handle::{Handle, HandledEffect, OperationClause, ReturnClause},
         tuple::Tuple,
@@ -86,9 +86,6 @@ struct ClauseContext {
     /// The `c` of the `Continuation[r, c]` that is resumed. Every
     /// continuation a clause binds resumes the same coroutine.
     coroutine_ty: Interned<Ty>,
-
-    /// The type of the whole `handle`, which every clause has.
-    answer_ty: Interned<Ty>,
 }
 
 /// The coroutine that a `handle` resumes, as its continuation tells it.
@@ -126,9 +123,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
             Err(errored) => Err(errored),
         };
 
-        // Every clause has the answer type, which is the type of the whole
-        // expression.
-        let context = ClauseContext { coroutine_ty, answer_ty: self.new_type_inference() };
+        let context = ClauseContext { coroutine_ty };
 
         let (return_ty, coroutine_effect) = resumed.as_ref().map_or_else(
             |_| (self.new_type_inference(), self.new_effect_inference()),
@@ -144,7 +139,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
                     self.bind_operation_clause(&clause, &mut clauses, &context).await;
                 }
                 ClauseSyntax::Return(clause) => {
-                    self.bind_return_clause(&clause, &mut clauses, &return_ty, &context).await;
+                    self.bind_return_clause(&clause, &mut clauses, &return_ty).await;
                 }
             }
         }
@@ -177,13 +172,6 @@ impl Bind<HandleSyntax> for TAstBuilder {
             }
         };
 
-        // Without a return clause, the value the coroutine returned is the
-        // value of the `handle`.
-        if return_clause.is_none() {
-            self.push_handle_clause_constraint(&coroutine.return_ty, &context.answer_ty, span)
-                .await;
-        }
-
         // The handled labels are taken out of the coroutine's effect at once.
         let forwarded_effect =
             self.forward_unhandled_effects(coroutine_effect, handled_labels, span);
@@ -195,7 +183,8 @@ impl Bind<HandleSyntax> for TAstBuilder {
             return_clause,
             forwarded_effect,
         );
-        self.insert_handle(handle, span, context.answer_ty).await
+        let ty = self.type_handle(&handle, &coroutine.return_ty, span).await;
+        self.insert_handle(handle, span, ty)
     }
 }
 
@@ -270,21 +259,48 @@ impl TAstBuilder {
         ResumedCoroutine { continuation, value, instance, return_ty, effect }
     }
 
-    /// Inserts `handle` as the expression at `span` of type `answer_ty`, and
+    /// Returns the type of `handle` at `span`, constraining to it each clause
+    /// that does not diverge, and the value `coroutine_return_ty` the
+    /// coroutine returns if no clause handles it.
+    async fn type_handle(
+        &mut self,
+        handle: &Handle,
+        coroutine_return_ty: &Interned<Ty>,
+        span: RelativeSpan,
+    ) -> Interned<Ty> {
+        let mut converging = Vec::new();
+        for (arm, arm_span) in handle.spanned_arms() {
+            if let Some(arm_ty) = self.converging_arm_type(arm).await {
+                converging.push((arm_ty, arm_span));
+            }
+        }
+        if handle.return_clause().is_none() {
+            converging.push((coroutine_return_ty.clone(), span));
+        }
+
+        // control never leaves a `handle` with no converging path
+        if converging.is_empty() {
+            return Ty::new_never(self.engine());
+        }
+
+        let ty = self.new_type_inference();
+        for (actual_ty, span) in converging {
+            self.push_handle_clause_constraint(&actual_ty, &ty, span).await;
+        }
+
+        ty
+    }
+
+    /// Inserts `handle` as the expression at `span` of type `ty`, and
     /// introduces what it forwards.
-    async fn insert_handle(
+    fn insert_handle(
         &mut self,
         handle: Handle,
         span: RelativeSpan,
-        answer_ty: Interned<Ty>,
+        ty: Interned<Ty>,
     ) -> TypedExprID {
-        if handle.return_clause().is_some() && handle.arms().all(Arm::diverges) {
-            let unit = Ty::new_unit(self.engine());
-            self.push_handle_clause_constraint(&unit, &answer_ty, span).await;
-        }
-
         let forwarded_effect = handle.forwarded_effect().clone();
-        let expression = self.insert_expression(handle, span, answer_ty);
+        let expression = self.insert_expression(handle, span, ty);
 
         // The `handle` itself performs what it forwards.
         self.push_effect_introduction(expression, &forwarded_effect);
@@ -554,7 +570,7 @@ impl TAstBuilder {
             None
         };
 
-        let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
+        let arm = self.bind_clause_arm(syn.arm(), syn.span()).await;
 
         let span = syn.operation().map_or_else(|| syn.span(), |path| path.span());
         Some(OperationClause::new(
@@ -575,7 +591,6 @@ impl TAstBuilder {
         syn: &ReturnClauseSyntax,
         clauses: &mut BoundClauses,
         return_ty: &Interned<Ty>,
-        context: &ClauseContext,
     ) {
         let span = syn.return_keyword().map_or_else(|| syn.span(), |keyword| keyword.span);
         if let Some(original) = &clauses.return_clause {
@@ -597,7 +612,7 @@ impl TAstBuilder {
             None
         };
 
-        let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
+        let arm = self.bind_clause_arm(syn.arm(), syn.span()).await;
 
         clauses.return_clause = Some(ReturnClause::new(variable, group, span, arm));
     }
@@ -640,8 +655,7 @@ impl TAstBuilder {
         &mut self,
         arm: Option<ArmSyntax>,
         clause_span: RelativeSpan,
-        context: &ClauseContext,
-    ) -> Arm {
+    ) -> ArmWithSpan {
         let (expression, span) = match arm {
             Some(ArmSyntax::Expression(expression_arm)) => {
                 let span = expression_arm.span();
@@ -671,19 +685,6 @@ impl TAstBuilder {
             None => Arm::Block(statements),
         };
 
-        match &arm {
-            Arm::Expression(expression) => {
-                let ty = self.type_of_expression(*expression);
-                self.push_handle_clause_constraint(&ty, &context.answer_ty, span).await;
-            }
-            Arm::Block(_) => {
-                if !arm.diverges() {
-                    let unit = Ty::new_unit(self.engine());
-                    self.push_handle_clause_constraint(&unit, &context.answer_ty, span).await;
-                }
-            }
-        }
-
-        arm
+        ArmWithSpan::new(arm, span)
     }
 }

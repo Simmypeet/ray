@@ -1,6 +1,8 @@
+use qbice::storage::intern::Interned;
+use rayc_type::ty::Ty;
 use rayc_typed_ast::{
     statement::Statement,
-    typed_expr::{SubExprs, TypedExprID, arm::Arm},
+    typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm},
 };
 
 use crate::tast_builder::TAstBuilder;
@@ -20,8 +22,10 @@ impl TAstBuilder {
                 return true;
             }
 
-            let curr_expr = self.get_expression(expr);
-            queue.extend(curr_expr.kind().sub_exprs());
+            let curr_expr = self.get_expression(curr);
+            queue.extend(
+                curr_expr.kind().sub_exprs().filter(|sub| sub.is_unconditional()).map(SubExpr::id),
+            );
         }
 
         false
@@ -52,6 +56,18 @@ impl TAstBuilder {
 
                 false
             }
+        }
+    }
+
+    /// Returns the type `arm` produces, or `None` if it diverges.
+    pub(super) async fn converging_arm_type(&mut self, arm: &Arm) -> Option<Interned<Ty>> {
+        if self.arm_diverges(arm).await {
+            return None;
+        }
+
+        match arm {
+            Arm::Expression(id) => Some(self.type_of_expression(*id)),
+            Arm::Block(_) => Some(Ty::new_unit(self.engine())),
         }
     }
 }

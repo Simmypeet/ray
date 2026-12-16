@@ -1,38 +1,42 @@
 use qbice::{Decode, Encode, StableHash};
+use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_type::subst::{MutSubstitutable, Subst};
 
-use crate::typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm};
+use crate::typed_expr::{
+    SubExpr, SubExprs, TypedExprID,
+    arm::{Arm, ArmWithSpan},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct ConditionalArm {
     condition: TypedExprID,
-    arm: Arm,
+    arm: ArmWithSpan,
 }
 
 impl ConditionalArm {
     #[must_use]
-    pub const fn new(condition: TypedExprID, arm: Arm) -> Self { Self { condition, arm } }
+    pub const fn new(condition: TypedExprID, arm: ArmWithSpan) -> Self { Self { condition, arm } }
 
     #[must_use]
     pub const fn condition(&self) -> TypedExprID { self.condition }
 
     #[must_use]
-    pub const fn arm(&self) -> &Arm { &self.arm }
+    pub const fn arm(&self) -> &Arm { self.arm.arm() }
 
     #[must_use]
-    pub fn into_arm(self) -> Arm { self.arm }
+    pub fn into_arm(self) -> Arm { self.arm.into_arm() }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct IfElse {
     conditional_arms: Vec<ConditionalArm>,
-    else_arm: Option<Arm>,
+    else_arm: Option<ArmWithSpan>,
 }
 
 impl IfElse {
     #[must_use]
-    pub const fn new(conditional_arms: Vec<ConditionalArm>, else_arm: Option<Arm>) -> Self {
+    pub const fn new(conditional_arms: Vec<ConditionalArm>, else_arm: Option<ArmWithSpan>) -> Self {
         Self { conditional_arms, else_arm }
     }
 
@@ -41,11 +45,18 @@ impl IfElse {
     }
 
     #[must_use]
-    pub const fn else_arm(&self) -> Option<&Arm> { self.else_arm.as_ref() }
+    pub fn else_arm(&self) -> Option<&Arm> { self.else_arm.as_ref().map(ArmWithSpan::arm) }
 
     /// Returns every arm in source order, the `else` arm last.
-    pub fn arms(&self) -> impl Iterator<Item = &Arm> {
-        self.conditional_arms.iter().map(ConditionalArm::arm).chain(self.else_arm.iter())
+    pub fn arms(&self) -> impl Iterator<Item = &Arm> { self.spanned_arms().map(|(arm, _)| arm) }
+
+    /// Returns every arm with where it is written, the `else` arm last.
+    pub fn spanned_arms(&self) -> impl Iterator<Item = (&Arm, RelativeSpan)> {
+        self.conditional_arms
+            .iter()
+            .map(|conditional| &conditional.arm)
+            .chain(self.else_arm.iter())
+            .map(|arm| (arm.arm(), arm.span()))
     }
 }
 

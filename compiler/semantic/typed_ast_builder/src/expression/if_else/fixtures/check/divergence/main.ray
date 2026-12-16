@@ -1,0 +1,20 @@
+def panicArm(c: bool) -> int32:
+    return if c: panic else: 1
+
+def returnArm(c: bool) -> int32:
+    let value = if c:
+        return 0
+    else: 1
+    return value
+
+def allArmsDiverge(c: bool) -> int32:
+    let never = if c: panic else:
+        return 0
+    let flag: bool = never
+    let number: int32 = never
+    return number
+
+def conditionalPanic(c: bool, d: bool) -> int32:
+    return if c: 1 else: (d and panic)
+#                       ^^^^^^^^^^^^^^ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
+#                               ^^^^^ ERROR mismatched types in binary operation: expected `bool`, but found `!`
