@@ -1,0 +1,35 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+def unknownVariant(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .None: 0 #~ ERROR enum `main.Maybe` has no variant named `None`
+
+
+def missingPayload(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some: 0 #~ ERROR variant `main.Maybe.Some` expects a pattern for its payload, but none was provided
+        .Nothing: 0
+
+
+def extraPayload(value: Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing(y): 0 #~ ERROR variant `main.Maybe.Nothing` does not expect a pattern for its payload, but one was provided
+
+
+def notEnum(value: int32) -> int32:
+    return match value:
+        .Some(_x): 1 #~ ERROR type `int32` cannot be used to pattern-match as an enum variant
+        other: 0
+
+
+def payloadType(value: Maybe[bool]) -> int32:
+    return match value:
+        .Some(x):
+            let y: int32 = x #~ ERROR mismatched types in variable assignment: expected `int32`, but found `bool`
+            return y
+        .Nothing: 0

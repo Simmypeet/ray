@@ -1,0 +1,71 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+enum Color:
+    Red
+    Green
+    Blue
+
+
+def allVariants(color: Color) -> int32:
+    return match color:
+        .Red:   0
+        .Green: 1
+        .Blue:  2
+
+
+def catchAll(color: Color) -> int32:
+    return match color:
+        .Red:  0
+        other: 1
+
+
+def unitFirst(value: Maybe[int32]) -> int32:
+    return match value:
+        .Nothing: 0
+        .Some(x): x
+
+
+def nested(value: Maybe[Maybe[int32]]) -> int32:
+    return match value:
+        .Some(.Some(x)): x
+        .Some(.Nothing): 0
+        .Nothing:        0
+
+
+def pair(pair: (Maybe[int32], Maybe[int32])) -> int32:
+    return match pair:
+        (.Some(a), .Some(b)): a + b
+        (.Some(a), .Nothing): a
+        (.Nothing, other):    0
+
+
+def throughReference(value: &Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x.*
+        .Nothing: 0
+
+
+def missingVariant(color: Color) -> int32:
+    return match color: #~ ERROR match expression is not exhaustive
+        .Red: 0
+        .Green: 1
+
+
+def onlyUnit(value: Maybe[int32]) -> int32:
+    return match value: #~ ERROR match expression is not exhaustive
+        .Nothing: 0
+
+
+def missingNested(value: Maybe[Maybe[int32]]) -> int32:
+    return match value: #~ ERROR match expression is not exhaustive
+        .Some(.Some(x)): x
+        .Nothing: 0
+
+
+def missingPair(pair: (Maybe[int32], Maybe[int32])) -> int32:
+    return match pair: #~ ERROR match expression is not exhaustive
+        (.Some(a), other): a
+        (.Nothing, .Some(b)): b

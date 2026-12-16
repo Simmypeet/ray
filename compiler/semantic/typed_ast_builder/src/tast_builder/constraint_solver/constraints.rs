@@ -279,7 +279,7 @@ impl TAstBuilder {
         let source = EffectFlowSource::HandledEffect { handled: handled_row.clone() };
 
         // TODO: This is a very hacky way to force two effect labels to be the
-        // same. Using effect-flow constraints to do this is very overblown. 
+        // same. Using effect-flow constraints to do this is very overblown.
         let cause_id = self.insert_root_cause(
             EffectFlowOrigin::builder()
                 .lesser(first_row)

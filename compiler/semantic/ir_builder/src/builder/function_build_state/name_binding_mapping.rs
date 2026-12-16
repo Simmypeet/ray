@@ -4,7 +4,9 @@ use rayc_ir::{
     address::{Address, Local},
     ir_expr::{IRExpr, IRExprKind, load::Load, ref_of::RefOf},
 };
-use rayc_typed_ast::name_binding::{BindingMode, NameBindingGroupID, NameBindingID};
+use rayc_typed_ast::name_binding::{
+    BindingMode, NameBindingGroupID, NameBindingID, PatternProjection,
+};
 
 use crate::{builder::Builder, context::LoweringContext};
 
@@ -38,21 +40,28 @@ impl Builder {
                     .variable_ids_by_name_binding_id
                     .insert(name_binding_id, local);
             } else {
-                let address = Address::from_local_and_pattern_projections(
-                    local,
-                    name_binding.pattern_binding().projections(),
-                    &self.engine,
-                );
+                let projections = name_binding.pattern_binding().projections();
+                let span = *name_binding.span();
+                let ty = name_binding.ty().clone();
 
-                let expr = match name_binding.pattern_binding().binding_mode() {
-                    BindingMode::Value => IRExprKind::Load(Load::new(address)),
-                    BindingMode::Reference(_) => IRExprKind::RefOf(RefOf::new(address)),
+                // TODO: project into variant payloads; only a rejected
+                // irrefutable pattern binds through one for now
+                let expr = if projections.iter().copied().any(PatternProjection::is_variant_payload)
+                {
+                    IRExpr::new_error(span, ty)
+                } else {
+                    let address = Address::from_local_and_pattern_projections(
+                        local,
+                        projections,
+                        &self.engine,
+                    );
+                    let expr = match name_binding.pattern_binding().binding_mode() {
+                        BindingMode::Value => IRExprKind::Load(Load::new(address)),
+                        BindingMode::Reference(_) => IRExprKind::RefOf(RefOf::new(address)),
+                    };
+                    IRExpr::new(expr, span, ty)
                 };
-                let expr_id = self.emit_expression(IRExpr::new(
-                    expr,
-                    *name_binding.span(),
-                    name_binding.ty().clone(),
-                ));
+                let expr_id = self.emit_expression(expr);
 
                 let new_variable =
                     self.create_variable_in_scope(name_binding.ty().clone(), *name_binding.span());

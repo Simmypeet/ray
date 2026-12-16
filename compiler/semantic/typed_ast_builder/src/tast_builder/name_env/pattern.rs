@@ -283,15 +283,11 @@ impl PatternState {
         let nested_pattern = variant.payload().and_then(|x| x.pattern());
         let variant_payload_ty = typed_ast_builder.engine.get_variant_payload_ty(variant_id).await;
 
+        check.push(Check::new_variant_check(variant_id, self.projection.clone(), variant.span()));
+
         match (nested_pattern, variant_payload_ty) {
             (Some(nested), Some(mut ty)) => {
                 ty.apply_in_place(&subst, &typed_ast_builder.engine).await;
-
-                check.push(Check::new_variant_check(
-                    variant_id,
-                    self.projection.clone(),
-                    variant.span(),
-                ));
 
                 self.current_ty = ty;
                 self.projection.push(PatternProjection::VariantPayload(variant_id));
@@ -313,7 +309,7 @@ impl PatternState {
                         .pattern_span(variant.span())
                         .variant_id(variant_id)
                         .provided_payload(nested_pattern.is_some())
-                        .variant_expects_payload(variant_payload_ty.is_none())
+                        .variant_expects_payload(variant_payload_ty.is_some())
                         .build(),
                 );
             }

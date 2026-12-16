@@ -27,6 +27,16 @@ pub enum PatternProjection {
     VariantPayload(GlobalSymbolID),
 }
 
+impl PatternProjection {
+    #[must_use]
+    pub const fn is_variant_payload(self) -> bool {
+        match self {
+            Self::VariantPayload(_) => true,
+            Self::Deref | Self::Tuple(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum BindingMode {
     Value,

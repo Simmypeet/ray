@@ -1,0 +1,34 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+eff Ask:
+    def ask(value: Maybe[int32]) -> int32
+
+def asks() -> int32 \ Ask:
+    return Ask.ask(Maybe.Some(1))
+
+def parameter(.Some(x): Maybe[int32]) -> int32: #~ ERROR refutable patterns are not allowed here
+    return x
+
+def letStatement(value: Maybe[int32], pair: (int32, Maybe[int32])) -> int32:
+    let .Some(x) = value     #~ ERROR refutable patterns are not allowed here
+    let (a, .Nothing) = pair #~ ERROR refutable patterns are not allowed here
+    let .Nothing = value     #~ ERROR refutable patterns are not allowed here
+    return x + a
+
+def clauseParameter() -> int32:
+    return handle coro asks():
+        Ask.ask(.Some(x)) resume k: x #~ ERROR refutable patterns are not allowed here
+        return y: y
+
+def handlerParameter() -> int32:
+    return run:
+        return Ask.ask(Maybe.Nothing)
+    with Ask:
+        def ask(.Some(x)): #~ ERROR refutable patterns are not allowed here
+            return x
+
+def irrefutable(pair: (int32, Maybe[int32])) -> int32:
+    let (a, b) = pair
+    return a
