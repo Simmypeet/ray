@@ -1,16 +1,22 @@
+use std::collections::hash_set;
+
 use bon::Builder;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
+use rayc_arena::ID;
 use rayc_hash::FxHashMap;
 use rayc_symbol::GlobalSymbolID;
 
 use super::BlockID;
-use crate::ir_expr::IRExprID;
+use crate::{
+    cfg::{Block, Cfg},
+    ir_expr::IRExprID,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Conditional {
     condition: IRExprID,
-    pub(super) true_block: BlockID,
-    pub(super) false_block: BlockID,
+    true_block: BlockID,
+    false_block: BlockID,
 }
 
 impl Conditional {
@@ -38,8 +44,8 @@ impl Conditional {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Suspend {
     expression: IRExprID,
-    pub(super) resume: BlockID,
-    pub(super) abandon: BlockID,
+    resume: BlockID,
+    abandon: BlockID,
 }
 
 impl Suspend {
@@ -68,7 +74,7 @@ impl Suspend {
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct HandleClause {
     yielded: Vec<IRExprID>,
-    pub(super) block: BlockID,
+    block: BlockID,
 }
 
 impl HandleClause {
@@ -102,9 +108,9 @@ impl HandleClause {
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct Handle {
     expression: IRExprID,
-    pub(super) return_block: BlockID,
+    return_block: BlockID,
     clauses: FxHashMap<GlobalSymbolID, HandleClause>,
-    pub(super) abandon: Option<BlockID>,
+    abandon: Option<BlockID>,
 }
 
 impl Handle {
@@ -178,9 +184,9 @@ pub enum ControlFlowEdgeKind {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Builder,
 )]
 pub struct ControlFlowEdge {
-    pub(super) kind: ControlFlowEdgeKind,
-    pub(super) source: BlockID,
-    pub(super) target: BlockID,
+    kind: ControlFlowEdgeKind,
+    source: BlockID,
+    target: BlockID,
 }
 
 impl ControlFlowEdge {
@@ -232,6 +238,174 @@ pub enum Terminator {
     /// Ends a block that control never reaches the end of, such as one after a
     /// call that returns `!`.
     Unreachable,
+}
+
+/// Iterates over the outgoing edges of a block. Only the edges of a
+/// [`Terminator::Handle`], which has any number of clauses, are allocated on
+/// the heap.
+#[derive(Debug, Clone)]
+pub struct OutgoingEdges {
+    cursor: OutgoingEdgeCursor,
+}
+
+#[derive(Debug, Clone)]
+enum OutgoingEdgeCursor {
+    Empty,
+    Unconditional(Option<ControlFlowEdge>),
+    Conditional {
+        true_edge: Option<ControlFlowEdge>,
+        false_edge: Option<ControlFlowEdge>,
+    },
+    Suspend {
+        resume_edge: Option<ControlFlowEdge>,
+        abandon_edge: Option<ControlFlowEdge>,
+    },
+    Handle {
+        return_edge: Option<ControlFlowEdge>,
+        clause_edges: std::vec::IntoIter<ControlFlowEdge>,
+        abandon_edge: Option<ControlFlowEdge>,
+    },
+}
+
+impl Iterator for OutgoingEdges {
+    type Item = ControlFlowEdge;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match &mut self.cursor {
+            OutgoingEdgeCursor::Empty => None,
+
+            OutgoingEdgeCursor::Unconditional(edge) => edge.take(),
+
+            OutgoingEdgeCursor::Conditional { true_edge, false_edge } => {
+                true_edge.take().or_else(|| false_edge.take())
+            }
+
+            OutgoingEdgeCursor::Suspend { resume_edge, abandon_edge } => {
+                resume_edge.take().or_else(|| abandon_edge.take())
+            }
+
+            OutgoingEdgeCursor::Handle { return_edge, clause_edges, abandon_edge } => {
+                return_edge.take().or_else(|| clause_edges.next()).or_else(|| abandon_edge.take())
+            }
+        }
+    }
+}
+
+/// Iterates over the incoming edges of a block without heap allocation.
+#[derive(Debug, Clone)]
+pub struct IncomingEdges<'a> {
+    graph: &'a Cfg,
+    target: ID<Block>,
+    predecessors: hash_set::Iter<'a, BlockID>,
+    current_outgoing: Option<OutgoingEdges>,
+}
+
+impl Iterator for IncomingEdges<'_> {
+    type Item = ControlFlowEdge;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(edge) = self.current_outgoing.as_mut().and_then(Iterator::next) {
+                if edge.target == self.target {
+                    return Some(edge);
+                }
+
+                continue;
+            }
+
+            let predecessor = *self.predecessors.next()?;
+            self.current_outgoing = self.graph.outgoing_edges(predecessor);
+        }
+    }
+}
+
+impl Cfg {
+    /// Returns the outgoing edges from the given block.
+    #[must_use]
+    pub fn outgoing_edges(&self, block_id: ID<Block>) -> Option<OutgoingEdges> {
+        let block = self.blocks.get(block_id)?;
+
+        let cursor = match block.terminator() {
+            None
+            | Some(
+                Terminator::Return(_)
+                | Terminator::Abandon
+                | Terminator::Panic(_)
+                | Terminator::Unreachable,
+            ) => OutgoingEdgeCursor::Empty,
+
+            Some(Terminator::Jump(unconditional)) => {
+                OutgoingEdgeCursor::Unconditional(Some(ControlFlowEdge {
+                    source: block_id,
+                    target: *unconditional,
+                    kind: ControlFlowEdgeKind::Jump,
+                }))
+            }
+
+            Some(Terminator::Conditional(conditional)) => OutgoingEdgeCursor::Conditional {
+                true_edge: Some(ControlFlowEdge {
+                    source: block_id,
+                    target: conditional.true_block,
+                    kind: ControlFlowEdgeKind::ConditionalTrue,
+                }),
+                false_edge: Some(ControlFlowEdge {
+                    source: block_id,
+                    target: conditional.false_block,
+                    kind: ControlFlowEdgeKind::ConditionalFalse,
+                }),
+            },
+
+            Some(Terminator::Suspend(suspend)) => OutgoingEdgeCursor::Suspend {
+                resume_edge: Some(ControlFlowEdge {
+                    source: block_id,
+                    target: suspend.resume,
+                    kind: ControlFlowEdgeKind::SuspendResume,
+                }),
+                abandon_edge: Some(ControlFlowEdge {
+                    source: block_id,
+                    target: suspend.abandon,
+                    kind: ControlFlowEdgeKind::SuspendAbandon,
+                }),
+            },
+
+            Some(Terminator::Handle(handle)) => OutgoingEdgeCursor::Handle {
+                return_edge: Some(ControlFlowEdge {
+                    source: block_id,
+                    target: handle.return_block,
+                    kind: ControlFlowEdgeKind::HandleReturn,
+                }),
+                clause_edges: handle
+                    .clauses()
+                    .map(|(operation_id, clause)| ControlFlowEdge {
+                        source: block_id,
+                        target: clause.block,
+                        kind: ControlFlowEdgeKind::HandleClause(operation_id),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_iter(),
+                abandon_edge: handle.abandon.map(|abandon| ControlFlowEdge {
+                    source: block_id,
+                    target: abandon,
+                    kind: ControlFlowEdgeKind::HandleAbandon,
+                }),
+            },
+        };
+
+        Some(OutgoingEdges { cursor })
+    }
+
+    /// Returns the incoming edges to the given block.
+    #[must_use]
+    pub fn incoming_edges(&self, block_id: ID<Block>) -> Option<IncomingEdges<'_>> {
+        let block = self.blocks.get(block_id)?;
+
+        Some(IncomingEdges {
+            graph: self,
+            target: block_id,
+            predecessors: block.predecessors.iter(),
+            current_outgoing: None,
+        })
+    }
 }
 
 impl Terminator {
