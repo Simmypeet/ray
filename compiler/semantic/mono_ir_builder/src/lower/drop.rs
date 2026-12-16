@@ -1,6 +1,3 @@
-//! Lowers drops. A generated nominal `Drop.drop` has no source function, so
-//! what does not read the source function is available on the [`Emitter`].
-
 use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::savable::Savable;
 use rayc_ir::{
@@ -22,16 +19,7 @@ use super::coro::Upvars;
 use crate::{context::Context, emitter::Emitter, resolver::InstanceCallable};
 
 impl Emitter<'_> {
-    /// Drops the unused value of an expression statement with the dictionary
-    /// selected during type checking.
-    ///
-    /// A boxed `Coroutine` expression ends here when its owner is abandoned
-    /// before the store that would move it, so its box is freed once it is
-    /// dropped. In theory, this never happens: the frame never holds the
-    /// expression, which the store right after it ends.
     pub(super) async fn lower_expr_discard(&mut self, discard: &ExprDiscard, ctx: &Context<'_>) {
-        // `Drop.drop` returns unit, which is itself unused, so every call
-        // writes to one scratch temporary.
         let destination = self.new_unit_place();
 
         let value = ctx.expression_place(discard.expression());
@@ -39,28 +27,12 @@ impl Emitter<'_> {
         self.free_frame_box(Savable::Expression(discard.expression()), ctx);
     }
 
-    /// Drops the value held in a place with the dictionary selected by drop
-    /// elaboration. The place is passed to the drop directly, so no
-    /// temporary holds the moved value.
-    ///
-    /// A boxed `coro` storage ends here, on the normal path and in every
-    /// abandon block, so its box is freed once it is dropped. The drop of a
-    /// frame switches on its state, and the free follows both arms.
-    ///
-    /// ```c
-    ///     ...drop *frame->storage...
-    ///     ray_free(frame->storage);                  // boxed only
-    /// ```
     pub(super) async fn lower_address_drop(&mut self, drop: &AddressDrop, ctx: &Context<'_>) {
-        // `Drop.drop` returns unit, which is unused, so every call writes to
-        // one scratch temporary.
         let destination = self.new_unit_place();
 
-        let value = self.lower_address(drop.address(), ctx);
+        let value = self.lower_address(drop.address(), ctx).await;
         self.lower_drop(value, drop.drop_instance(), destination).await;
-        // A boxed local is the storage of a `coro`, which nothing names, so
-        // it is only ever dropped whole. Dropping a part of it would leave
-        // its box without a free.
+
         match drop.address().whole_local() {
             Some(local) => self.free_frame_box(Savable::Local(local), ctx),
             None => assert!(
@@ -74,9 +46,6 @@ impl Emitter<'_> {
 }
 
 impl Emitter<'_> {
-    /// Drops `value` with the implementation selected by `dictionary`. Every
-    /// emitted call writes its unit result to `destination`, and passes on
-    /// `handlers` to what it calls.
     pub(crate) async fn lower_drop(
         &mut self,
         value: Place,
@@ -108,45 +77,30 @@ impl Emitter<'_> {
         }
     }
 
-    /// Expands a built-in tuple `Drop` call into the selected element calls.
     pub(crate) async fn lower_tuple_drop(
         &mut self,
         tuple: &Place,
         element_instances: &[Interned<Ty>],
         destination: Place,
     ) {
-        // Destroy fields in reverse declaration order, matching scope teardown.
         for (index, element_instance) in element_instances.iter().enumerate().rev() {
             let field = self.project(tuple).tuple_field(FieldIndex::from_usize(index));
             self.lower_drop(field, element_instance, destination.clone()).await;
         }
     }
 
-    /// Expands a built-in closure `Drop` call into the selected capture calls,
-    /// one per capture with its `Drop` dictionary.
     pub(crate) async fn lower_closure_drop(
         &mut self,
         closure: &Place,
         captures: &[(CaptureID, Interned<Ty>)],
         destination: Place,
     ) {
-        // A closure value is its inline environment, whose fields are the
-        // captures. Destroy them in reverse order, matching tuple Drop.
         for (capture, capture_instance) in captures.iter().rev() {
             let capture = self.project(closure).environment_capture(*capture);
             self.lower_drop(capture, capture_instance, destination.clone()).await;
         }
     }
 
-    /// Expands the built-in `Drop` call of the frame at `frame`, of
-    /// `coroutine`, whose upvars have the `Drop` dictionaries `upvars`. What
-    /// the frame holds depends on its state, so the drop switches on it, and
-    /// leaves the block after the switch selected.
-    ///
-    /// Only a frame that has not started holds its upvars, which are dropped
-    /// with the dictionaries of the `coro` that created it. Any other frame is
-    /// dropped by the `coroutine_drop` of the coroutine.
-    ///
     /// ```c
     ///     switch (frame.state) {
     ///     case NOT_STARTED: goto drop_upvars;
@@ -176,15 +130,12 @@ impl Emitter<'_> {
         let state = Operand::Copy(self.project(frame).coroutine_frame_state());
         let not_started = FrameState::NotStarted.tag(&layout);
 
-        // Only a frame that has not started drops its upvars here.
         let drop_upvars = self.create_block();
         let drop_started = self.create_block();
         let done = self.create_block();
         let targets = vec![(not_started, drop_upvars)];
         self.set_terminator(Terminator::Switch(Switch::new(state, targets, drop_started)));
 
-        // A drop may leave another block selected, so the jump to `done` ends
-        // whichever block is selected after the upvars.
         self.select_block(drop_upvars);
         self.drop_not_started_upvars(frame, coroutine, upvars, destination.clone()).await;
         self.set_terminator(Terminator::Goto(done));
@@ -197,9 +148,6 @@ impl Emitter<'_> {
         self.select_block(done);
     }
 
-    /// Calls the `coroutine_drop` of `coroutine` on the frame at `frame`,
-    /// which has started, writing its unit result to `destination`.
-    ///
     /// ```c
     ///     frame_pointer = &frame;
     ///     coroutine_drop(frame_pointer);
@@ -221,9 +169,6 @@ impl Emitter<'_> {
         self.lower_call_with_args(callee, arguments, Vec::new(), destination).await;
     }
 
-    /// Drops the upvars of the frame at `frame`, of `coroutine`, which has not
-    /// started, with their dictionaries `upvars`. The last argument goes
-    /// first, as when a function drops its parameters.
     async fn drop_not_started_upvars(
         &mut self,
         frame: &Place,

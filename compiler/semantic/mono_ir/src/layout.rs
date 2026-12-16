@@ -1,12 +1,3 @@
-//! The layouts of nominal aggregates: what fields a value of each type has, and
-//! the tags that tell its variants apart.
-//!
-//! A nominal aggregate type only names what it is, so lowering a type never
-//! lowers its fields. The queries here derive those fields on demand.
-//!
-//! The fields of a `coroutine_frame_t` come from the body of the suspended
-//! function, so [`BuildCoroutineFrame`] reads its semantic IR.
-
 use std::collections::{BTreeMap, hash_map::Entry};
 
 use linkme::distributed_slice;
@@ -28,8 +19,9 @@ use rayc_semantic_element::{
     variant_payload_ty::get_variant_payload_ty,
 };
 use rayc_symbol::{
-    GlobalSymbolID,
+    GlobalSymbolID, SymbolID,
     member::{get_enum_variants, get_members},
+    parent::get_parent_global,
 };
 use rayc_type::{signature::get_return_type, subst::Subst};
 
@@ -96,10 +88,6 @@ impl TagType {
     }
 
     /// The tag `value` as a constant of this type.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `value` does not fit, so a tag is never silently truncated.
     #[must_use]
     pub fn constant(self, value: u64) -> Constant {
         const FITS: &str = "a tag should fit the type chosen for its variant count";
@@ -109,6 +97,10 @@ impl TagType {
             Self::Uint32 => Constant::Uint32(value.try_into().expect(FITS)),
             Self::Uint64 => Constant::Uint64(value),
         }
+    }
+
+    pub async fn of_variant_enum(variant_id: GlobalSymbolID, engine: &TrackedEngine) -> Self {
+        Self::for_variant_count(declared_variants(variant_id, engine).await.len())
     }
 }
 
@@ -150,10 +142,6 @@ pub struct VariantIndex(u32);
 
 impl VariantIndex {
     /// The variant at a position counted in `usize`, as an iterator gives it.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` does not fit in `u32`.
     #[must_use]
     pub fn from_usize(index: usize) -> Self {
         Self(index.try_into().expect("a variant index should fit in u32"))
@@ -161,6 +149,24 @@ impl VariantIndex {
 
     #[must_use]
     pub const fn index(self) -> u32 { self.0 }
+
+    pub async fn of_variant(variant_id: GlobalSymbolID, engine: &TrackedEngine) -> Self {
+        let variants = declared_variants(variant_id, engine).await;
+        let index = variants
+            .iter()
+            .position(|id| *id == variant_id.id)
+            .expect("the variant should be one of its enum's");
+        Self::from_usize(index)
+    }
+}
+
+/// The variants declared by the enum of `variant_id`, in declaration order.
+async fn declared_variants(
+    variant_id: GlobalSymbolID,
+    engine: &TrackedEngine,
+) -> Interned<[SymbolID]> {
+    let enum_id = engine.get_parent_global(variant_id).await.expect("a variant has an enum");
+    engine.get_enum_variants(enum_id).await
 }
 
 /// One variant of a concrete enum.

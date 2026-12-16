@@ -42,7 +42,7 @@ impl Emitter<'_> {
             }
             IRExprKind::RefOf(reference) => {
                 let ty = ctx.expression_type(expression_id).assert_as_pointer();
-                let address = self.lower_address(reference.address(), ctx);
+                let address = self.lower_address(reference.address(), ctx).await;
                 let value = Rvalue::AddressOf(AddressOf::new(address, ty.mutability()));
                 self.assign(destination, value);
             }
@@ -52,7 +52,8 @@ impl Emitter<'_> {
                 self.store(destination, ctx.expression_operand(coercion.reference()));
             }
             IRExprKind::Load(load) => {
-                self.store(destination, Operand::Copy(self.lower_address(load.address(), ctx)));
+                let source = self.lower_address(load.address(), ctx).await;
+                self.store(destination, Operand::Copy(source));
             }
             IRExprKind::Phi(_) => {}
             IRExprKind::Binary(binary) => self.lower_binary(binary, destination, ctx),

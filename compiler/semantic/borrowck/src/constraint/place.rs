@@ -9,6 +9,7 @@ use rayc_ir::{
 };
 use rayc_semantic_element::{
     drop_plan::get_drop_plan, parameter::get_parameter_map, struct_body::get_struct_body,
+    variant_payload_ty::get_variant_payload_ty,
 };
 use rayc_type::{
     subst::Substitutable,
@@ -232,7 +233,19 @@ impl ConstraintCollector<'_> {
                 body[field_id].ty().apply_subst_or_clone(&substitution, engine).await
             }
 
-            Projection::VariantPayload(_) => todo!(),
+            Projection::VariantPayload(variant_id) => {
+                let enum_ty = base
+                    .as_enum_view()
+                    .unwrap_or_else(|| panic!("variant projection does not match {base:?}"));
+                let engine = self.solver.engine();
+                let substitution = enum_ty.create_subst(engine).await;
+                engine
+                    .get_variant_payload_ty(variant_id)
+                    .await
+                    .expect("a projected variant has a payload")
+                    .apply_subst_or_clone(&substitution, engine)
+                    .await
+            }
         }
     }
 

@@ -119,7 +119,15 @@ impl DropRegionCollector<'_> {
                     body[*field_id].ty().apply_subst_or_clone(&substitution, self.engine).await
                 }
 
-                Projection::VariantPayload(_) => todo!("implement it"),
+                Projection::VariantPayload(variant_id) => {
+                    let enum_ = ty.as_enum_view()?;
+                    let substitution = enum_.create_subst(self.engine).await;
+                    self.engine
+                        .get_variant_payload_ty(*variant_id)
+                        .await?
+                        .apply_subst_or_clone(&substitution, self.engine)
+                        .await
+                }
 
                 Projection::Deref | Projection::RawDeref => return None,
             };

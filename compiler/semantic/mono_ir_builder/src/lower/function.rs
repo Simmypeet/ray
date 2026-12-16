@@ -37,7 +37,7 @@ impl Emitter<'_> {
             IRInstruction::Expression(expression_id) => {
                 self.lower_expression(*expression_id, ctx).await;
             }
-            IRInstruction::Store(store) => self.lower_store(store, ctx),
+            IRInstruction::Store(store) => self.lower_store(store, ctx).await,
         }
     }
 
@@ -58,7 +58,7 @@ impl Emitter<'_> {
     ///     *frame->storage = *e_box;                        // or `e`, unboxed
     ///     ray_free(e_box);                                 // a boxed expression only
     /// ```
-    fn lower_store(&mut self, store: &Store, ctx: &Context<'_>) {
+    async fn lower_store(&mut self, store: &Store, ctx: &Context<'_>) {
         let expression = store.expression();
 
         // The member of the expression may share memory with the storage,
@@ -83,7 +83,7 @@ impl Emitter<'_> {
             );
         }
 
-        let destination = self.lower_address(store.address(), ctx);
+        let destination = self.lower_address(store.address(), ctx).await;
         self.store(destination, value);
 
         // The value has moved out of the box.

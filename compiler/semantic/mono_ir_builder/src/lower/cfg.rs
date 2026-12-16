@@ -1,10 +1,15 @@
 use rayc_ir::{
-    cfg::{BlockID as IRBlockID, Instruction as IRInstruction, Terminator as IRTerminator},
+    cfg::{
+        BlockID as IRBlockID, Instruction as IRInstruction, Terminator as IRTerminator,
+        VariantSwitch,
+    },
     ir_expr::IRExprKind,
 };
 use rayc_mono_ir::{
-    cfg::{BlockID, Branch, Terminator},
+    cfg::{BlockID, Branch, Switch, Terminator},
+    layout::{TagType, VariantIndex},
     operand::{Constant, Operand},
+    rvalue::Rvalue,
 };
 
 use crate::{context::Context, emitter::Emitter};
@@ -17,9 +22,6 @@ impl Emitter<'_> {
         ctx: &Context<'_>,
     ) {
         let terminator = match terminator {
-            // In direct form a suspension point evaluates its expression and
-            // continues with the value. Its abandon edge is never taken. A
-            // coroutine only does so where the substitution emptied the row.
             IRTerminator::Suspend(suspend) => {
                 if let Some(point) = ctx.suspension_point(source_block) {
                     self.lower_suspension(point, suspend, ctx).await;
@@ -28,7 +30,10 @@ impl Emitter<'_> {
                 self.lower_expression(suspend.expression(), ctx).await;
                 Terminator::Goto(self.lower_edge(source_block, suspend.resume_block(), ctx))
             }
-            IRTerminator::VariantSwitch(_) => todo!(),
+            IRTerminator::VariantSwitch(switch) => {
+                self.lower_variant_switch(source_block, switch, ctx).await;
+                return;
+            }
             IRTerminator::Handle(handle) => {
                 self.lower_handle(source_block, handle, ctx).await;
                 return;
@@ -65,11 +70,47 @@ impl Emitter<'_> {
         self.set_terminator(terminator);
     }
 
-    /// Splits an incoming edge when its successor contains phi expressions.
-    ///
-    /// All incoming values are first copied to temporaries, then written to
-    /// their phi destinations. This preserves parallel-copy semantics when phi
-    /// inputs and destinations overlap.
+    async fn lower_variant_switch(
+        &mut self,
+        source_block: IRBlockID,
+        switch: &VariantSwitch,
+        ctx: &Context<'_>,
+    ) {
+        let engine = self.engine();
+        let otherwise =
+            switch.otherwise().map(|otherwise| self.lower_edge(source_block, otherwise, ctx));
+
+        // every variant goes to `otherwise`, so the discriminant is not read
+        let Some((first_variant, _)) = switch.cases().next() else {
+            self.set_terminator(otherwise.map_or(Terminator::Unreachable, Terminator::Goto));
+            return;
+        };
+
+        let discriminant_type = TagType::of_variant_enum(first_variant, engine).await;
+        let scrutinee = self.lower_address(switch.address(), ctx).await;
+        let discriminant = self.new_temporary_place(engine.intern(discriminant_type.mono_type()));
+        self.assign(discriminant.clone(), Rvalue::Discriminant(scrutinee));
+
+        let mut targets = Vec::with_capacity(switch.cases().len());
+        for (variant_id, target) in switch.cases() {
+            let index = VariantIndex::of_variant(variant_id, engine).await;
+            let target = self.lower_edge(source_block, target, ctx);
+            targets.push((discriminant_type.constant(u64::from(index.index())), target));
+        }
+
+        let discriminant = Operand::Copy(discriminant);
+        match otherwise {
+            Some(otherwise) => {
+                self.set_terminator(Terminator::Switch(Switch::new(
+                    discriminant,
+                    targets,
+                    otherwise,
+                )));
+            }
+            None => self.set_switch_terminator(discriminant, targets),
+        }
+    }
+
     pub(super) fn lower_edge(
         &mut self,
         predecessor: IRBlockID,

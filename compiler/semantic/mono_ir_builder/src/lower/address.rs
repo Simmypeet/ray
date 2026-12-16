@@ -1,10 +1,13 @@
 use rayc_ir::address::{Address, AddressRoot, Projection as IRProjection};
-use rayc_mono_ir::place::{FieldIndex, Place};
+use rayc_mono_ir::{
+    layout::VariantIndex,
+    place::{FieldIndex, Place},
+};
 
 use crate::{context::Context, emitter::Emitter};
 
 impl Emitter<'_> {
-    pub(super) fn lower_address(&self, address: &Address, ctx: &Context<'_>) -> Place {
+    pub(super) async fn lower_address(&self, address: &Address, ctx: &Context<'_>) -> Place {
         let mut place = match address.root() {
             AddressRoot::Error => {
                 panic!("compiler-internal invariant violation: error address reached MonoIR")
@@ -22,7 +25,8 @@ impl Emitter<'_> {
             place = match projection {
                 IRProjection::Tuple(index) => projector.tuple_field(FieldIndex::from_usize(*index)),
                 IRProjection::Field(id) => projector.struct_field(*id),
-                IRProjection::VariantPayload(_) => todo!(),
+                IRProjection::VariantPayload(variant_id) => projector
+                    .variant_payload(VariantIndex::of_variant(*variant_id, self.engine()).await),
                 // References and raw pointers have the same representation.
                 IRProjection::Deref | IRProjection::RawDeref => projector.dereference(),
             };

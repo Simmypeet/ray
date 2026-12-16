@@ -370,10 +370,10 @@ impl ConstraintCollector<'_> {
                 }
             }
 
-            Some(Terminator::VariantSwitch(_)) => todo!(),
-
+            // TODO: decide what reading the discriminant constrains.
             Some(
-                Terminator::Return(None)
+                Terminator::VariantSwitch(_)
+                | Terminator::Return(None)
                 | Terminator::Jump(_)
                 | Terminator::Conditional(_)
                 | Terminator::Abandon
