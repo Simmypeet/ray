@@ -26,7 +26,7 @@ pub use terminator::{
     Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Panic, Suspend,
     Terminator,
 };
-pub use traversal::{BoundaryBlocks, IncomingEdges, OutgoingEdges, Reachables, Traverser};
+pub use traversal::{BoundaryBlocks, Reachables, Traverser};
 
 /// Identifies a basic block stored in a function's control-flow graph.
 pub type BlockID = ID<Block>;
@@ -274,15 +274,12 @@ impl Cfg {
         // Take a snapshot before mutating the graph so every original critical
         // edge is split exactly once.
         for block_id in self.blocks.iter().map(|(block_id, _)| block_id) {
-            let outgoing_edges = self.outgoing_edges(block_id).expect("Block should exist");
-
-            if outgoing_edges.clone().count() < 2 {
+            if self.outgoing_edges(block_id).count() < 2 {
                 continue;
             }
 
-            for edge in outgoing_edges {
-                let incoming_edge_count =
-                    self.incoming_edges(edge.target).expect("Target block should exist").count();
+            for edge in self.outgoing_edges(block_id) {
+                let incoming_edge_count = self.incoming_edges(edge.target()).count();
 
                 if incoming_edge_count >= 2 {
                     critical_edges.push(edge);
@@ -298,84 +295,6 @@ impl Cfg {
         }
 
         critical_edges.len()
-    }
-
-    /// Redirects `edge` through a new empty block that unconditionally jumps
-    /// to the original target, and returns the new block.
-    ///
-    /// Instructions placed in the new block run only when control follows
-    /// this edge.
-    ///
-    /// The graph holds no expressions, so the phis of the target are left
-    /// pointing at the old source. Use [`IRFunction::split_edge`], which
-    /// rewires them, outside of this crate.
-    ///
-    /// [`IRFunction::split_edge`]: crate::ir_function::IRFunction::split_edge
-    pub(crate) fn split_edge(&mut self, edge: ControlFlowEdge) -> BlockID {
-        let split_block = self.create_block();
-        self.set_terminator(split_block, Terminator::Jump(edge.target));
-        self.redirect_edge(edge, split_block);
-        split_block
-    }
-
-    fn redirect_edge(&mut self, edge: ControlFlowEdge, new_target: BlockID) {
-        // Update the selected terminator arm and determine whether another arm
-        // still connects the original source and target.
-        let source = self.blocks.get_mut(edge.source).expect("Source block should exist");
-        let terminator = source.terminator.as_mut().expect("Source block should be sealed");
-        let target = match (edge.kind, &mut *terminator) {
-            (ControlFlowEdgeKind::Jump, Terminator::Jump(target)) => target,
-            (ControlFlowEdgeKind::ConditionalTrue, Terminator::Conditional(conditional)) => {
-                &mut conditional.true_block
-            }
-            (ControlFlowEdgeKind::ConditionalFalse, Terminator::Conditional(conditional)) => {
-                &mut conditional.false_block
-            }
-            (ControlFlowEdgeKind::SuspendResume, Terminator::Suspend(suspend)) => {
-                &mut suspend.resume
-            }
-            (ControlFlowEdgeKind::SuspendAbandon, Terminator::Suspend(suspend)) => {
-                &mut suspend.abandon
-            }
-            (ControlFlowEdgeKind::HandleReturn, Terminator::Handle(handle)) => {
-                &mut handle.return_block
-            }
-            (ControlFlowEdgeKind::HandleClause(operation_id), Terminator::Handle(handle)) => {
-                handle.clause_block_mut(operation_id)
-            }
-            (ControlFlowEdgeKind::HandleAbandon, Terminator::Handle(handle)) => {
-                handle.abandon.as_mut().expect("Abandon edge should have an abandon block")
-            }
-
-            (
-                ControlFlowEdgeKind::Jump
-                | ControlFlowEdgeKind::ConditionalTrue
-                | ControlFlowEdgeKind::ConditionalFalse
-                | ControlFlowEdgeKind::SuspendResume
-                | ControlFlowEdgeKind::SuspendAbandon
-                | ControlFlowEdgeKind::HandleReturn
-                | ControlFlowEdgeKind::HandleClause(_)
-                | ControlFlowEdgeKind::HandleAbandon,
-                Terminator::Jump(_)
-                | Terminator::Conditional(_)
-                | Terminator::Return(_)
-                | Terminator::Suspend(_)
-                | Terminator::Handle(_)
-                | Terminator::Abandon
-                | Terminator::Panic(_)
-                | Terminator::Unreachable,
-            ) => panic!("Edge kind should match its terminator"),
-        };
-        assert_eq!(*target, edge.target, "Edge target should match its terminator");
-        *target = new_target;
-        let still_targets_original = terminator.jump_targets().any(|target| target == edge.target);
-
-        // Keep the cached predecessor sets consistent with the rewritten
-        // terminator, including parallel edges between the same two blocks.
-        self.blocks[new_target].predecessors.insert(edge.source);
-        if !still_targets_original {
-            self.blocks[edge.target].predecessors.remove(&edge.source);
-        }
     }
 
     #[must_use]

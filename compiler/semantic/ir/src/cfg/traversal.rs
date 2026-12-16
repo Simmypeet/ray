@@ -82,7 +82,7 @@ impl Iterator for BoundaryBlocks<'_> {
             }
 
             Direction::Backward => self.traverser.find_map(|(block_id, _)| {
-                self.graph.outgoing_edges(block_id)?.next().is_none().then_some(block_id)
+                self.graph.outgoing_edges(block_id).next().is_none().then_some(block_id)
             }),
         }
     }

@@ -183,7 +183,7 @@ pub async fn solve<P: DataflowProblem>(
     }
 
     for block_id in reachable_blocks.iter().copied() {
-        for edge in cfg.outgoing_edges(block_id).unwrap() {
+        for edge in cfg.outgoing_edges(block_id) {
             if let Some(edge_states) = &mut edge_states {
                 let edge_bottom = match P::DIRECTION {
                     Direction::Forward => block_exits.get(&edge.source()).unwrap().clone(),
@@ -263,7 +263,7 @@ pub async fn solve<P: DataflowProblem>(
                     continue;
                 }
 
-                for edge in cfg.outgoing_edges(block_id).unwrap() {
+                for edge in cfg.outgoing_edges(block_id) {
                     if let Some(edge_states) = &mut edge_states {
                         let mut edge_state = candidate_state.clone();
                         problem.transfer_edge(&edge, &mut edge_state).await?;
@@ -316,7 +316,7 @@ pub async fn solve<P: DataflowProblem>(
                     continue;
                 }
 
-                for edge in cfg.incoming_edges(block_id).unwrap() {
+                for edge in cfg.incoming_edges(block_id) {
                     // An unreachable block may still jump to a reachable
                     // one, such as the merge block of an `if` whose arms all
                     // leave the enclosing loop, which then falls through to

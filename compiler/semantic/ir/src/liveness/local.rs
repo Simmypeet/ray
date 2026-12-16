@@ -125,9 +125,13 @@ impl DataflowProblem for LocalLivenessProblem<'_> {
     async fn transfer_terminator(
         &mut self,
         _block_id: BlockID,
-        _terminator: &Terminator,
-        _state: &mut LiveLocals,
+        terminator: &Terminator,
+        state: &mut LiveLocals,
     ) -> Result<(), Infallible> {
+        if let Some(address) = terminator.read_address() {
+            use_address(address, state);
+        }
+
         Ok(())
     }
 

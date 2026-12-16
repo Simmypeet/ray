@@ -3,10 +3,10 @@ use super::*;
 fn critical_edges(cfg: &Cfg) -> Vec<ControlFlowEdge> {
     cfg.blocks
         .iter()
-        .flat_map(|(block_id, _)| cfg.outgoing_edges(block_id).expect("Block should exist"))
+        .flat_map(|(block_id, _)| cfg.outgoing_edges(block_id))
         .filter(|edge| {
-            cfg.outgoing_edges(edge.source).expect("Source block should exist").count() >= 2
-                && cfg.incoming_edges(edge.target).expect("Target block should exist").count() >= 2
+            cfg.outgoing_edges(edge.source()).count() >= 2
+                && cfg.incoming_edges(edge.target()).count() >= 2
         })
         .collect()
 }
@@ -34,7 +34,7 @@ fn splits_critical_edge_through_an_intermediate_block() {
     assert_eq!(conditional.else_block(), other);
     assert_eq!(cfg.terminator(split_block), Some(&Terminator::Jump(merge)));
     let incoming_sources =
-        cfg.incoming_edges(merge).unwrap().map(|edge| edge.source()).collect::<FxHashSet<_>>();
+        cfg.incoming_edges(merge).map(|edge| edge.source()).collect::<FxHashSet<_>>();
     assert_eq!(incoming_sources, FxHashSet::from_iter([other, split_block]));
     assert!(critical_edges(&cfg).is_empty());
 }
@@ -59,7 +59,7 @@ fn splits_parallel_critical_edges_independently() {
     assert_eq!(cfg.terminator(conditional.then_block()), Some(&Terminator::Jump(merge)));
     assert_eq!(cfg.terminator(conditional.else_block()), Some(&Terminator::Jump(merge)));
     let incoming_sources =
-        cfg.incoming_edges(merge).unwrap().map(|edge| edge.source()).collect::<FxHashSet<_>>();
+        cfg.incoming_edges(merge).map(|edge| edge.source()).collect::<FxHashSet<_>>();
     assert_eq!(
         incoming_sources,
         FxHashSet::from_iter([conditional.then_block(), conditional.else_block()])

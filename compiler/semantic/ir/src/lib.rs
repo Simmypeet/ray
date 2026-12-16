@@ -1,3 +1,5 @@
+#![feature(coroutines, iter_from_coroutine)]
+
 pub mod address;
 pub mod borrowed_locals;
 pub mod cfg;

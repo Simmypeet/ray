@@ -63,7 +63,6 @@ impl FunctionBuilder {
             .get_function(self.function_id)
             .cfg
             .outgoing_edges(source)
-            .unwrap()
             .find(|edge| edge.kind() == kind)
             .unwrap();
         self.functions.split_edge(self.function_id, edge)

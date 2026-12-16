@@ -81,6 +81,7 @@ impl ExprLivenessProblem<'_> {
             | Terminator::Jump(_)
             | Terminator::Abandon
             | Terminator::Panic(_)
+            | Terminator::VariantSwitch(_)
             | Terminator::Unreachable => {}
         }
     }
