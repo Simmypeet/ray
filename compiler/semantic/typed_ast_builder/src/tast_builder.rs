@@ -417,6 +417,29 @@ impl TAstBuilder {
         });
     }
 
+    pub(crate) async fn enter_statement_block2<R>(
+        &mut self,
+        kind: StatementBlockKind,
+        span: RelativeSpan,
+        f: impl AsyncFnOnce(&mut Self) -> R,
+    ) -> (Vec<Statement>, R) {
+        self.enter_statement_block(kind, span);
+        let result = f(self).await;
+        let statements = self.exit_statement_block();
+        (statements, result)
+    }
+
+    pub(crate) async fn enter_scope<R>(
+        &mut self,
+        span: RelativeSpan,
+        f: impl AsyncFnOnce(&mut Self) -> R,
+    ) -> R {
+        self.name_env.enter_scope(span, None);
+        let result = f(self).await;
+        self.name_env.exit_scope();
+        result
+    }
+
     /// Closes the innermost statement block and returns its statements.
     #[must_use]
     pub fn exit_statement_block(&mut self) -> Vec<Statement> {

@@ -1,4 +1,5 @@
 use qbice::{Decode, Encode, StableHash};
+use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_type::subst::{MutSubstitutable, Subst};
 
@@ -76,5 +77,23 @@ impl MutSubstitutable for Arm {
                 }
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub struct ArmWithSpan {
+    arm: Arm,
+    span: RelativeSpan,
+}
+
+impl ArmWithSpan {
+    #[must_use]
+    pub const fn new_expression(arm: TypedExprID, span: RelativeSpan) -> Self {
+        Self { arm: Arm::Expression(arm), span }
+    }
+
+    #[must_use]
+    pub const fn new_block(arm: Vec<Statement>, span: RelativeSpan) -> Self {
+        Self { arm: Arm::Block(arm), span }
     }
 }

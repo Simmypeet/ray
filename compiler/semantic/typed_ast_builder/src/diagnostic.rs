@@ -1800,6 +1800,25 @@ impl Explain for UnexpectedRefutablePattern {
     }
 }
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
+)]
+pub struct NonExhaustiveMatch {
+    match_span: RelativeSpan,
+}
+
+impl Explain for NonExhaustiveMatch {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message("match expression is not exhaustive")
+            .primary_highlight(
+                Highlight::builder().span(engine.to_absolute_span(&self.match_span).await).build(),
+            )
+            .help_message("consider adding a wildcard arm to handle all remaining cases")
+            .build()
+    }
+}
+
 /// An implicit given of a call or a path that no instance satisfies.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct UnsatisfiedGoal(ExplainedGoal);
@@ -1897,4 +1916,5 @@ pub enum Diagnostic {
     UnknownVariantNameInPatternMatching(UnknownVariantNameInPatternMatching),
     MismatchedVariantBidingExpectation(MismatchedVariantBidingExpectation),
     UnexpectedRefutablePattern(UnexpectedRefutablePattern),
+    NonExhaustiveMatch(NonExhaustiveMatch),
 }

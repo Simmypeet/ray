@@ -13,8 +13,8 @@ use crate::{
     typed_expr::{
         binary::Binary, call::Call, closure::Closure, coro::Coro, deref::Deref, errored::Errored,
         field_access::FieldAccess, handle::Handle, hole::Hole, identifier::Identifier,
-        if_else::IfElse, literal::Literal, r#move::Move, never_to_any::NeverToAny, panic::Panic,
-        paren::Paren, ref_of::RefOf, ref_to_pointer::RefToPointer, run_with::RunWith,
+        if_else::IfElse, literal::Literal, r#match::Match, r#move::Move, never_to_any::NeverToAny,
+        panic::Panic, paren::Paren, ref_of::RefOf, ref_to_pointer::RefToPointer, run_with::RunWith,
         statement_block::StatementBlock, struct_initialization::StructInitialization, tuple::Tuple,
         tuple_index::TupleIndex, variant::Variant, while_loop::While,
     },
@@ -33,6 +33,7 @@ pub mod hole;
 pub mod identifier;
 pub mod if_else;
 pub mod literal;
+pub mod r#match;
 pub mod r#move;
 pub mod never_to_any;
 pub mod panic;
@@ -47,7 +48,6 @@ pub mod tuple;
 pub mod tuple_index;
 pub mod variant;
 pub mod while_loop;
-pub mod r#match;
 
 /// Retrieves the child expressions of the current expression node.
 pub trait SubExprs {
@@ -80,6 +80,7 @@ pub enum TypedExprKind {
     Panic(Panic),
     NeverToAny(NeverToAny),
     Hole(Hole),
+    Match(Match),
     Errored(Errored),
 }
 
@@ -87,7 +88,7 @@ pub enum TypedExprKind {
 // iterator 😭
 /// The iterator of the child expressions of a [`TypedExprKind`], one variant
 /// per kind of expression.
-enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y> {
+enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z> {
     A(A),
     B(B),
     C(C),
@@ -113,10 +114,11 @@ enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X
     W(W),
     X(X),
     Y(Y),
+    Z(Z), // yayyyy, we have used all the alphabet letters
 }
 
-impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y> Iterator
-    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y>
+impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z> Iterator
+    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z>
 where
     A: Iterator<Item = TypedExprID>,
     B: Iterator<Item = TypedExprID>,
@@ -143,6 +145,7 @@ where
     W: Iterator<Item = TypedExprID>,
     X: Iterator<Item = TypedExprID>,
     Y: Iterator<Item = TypedExprID>,
+    Z: Iterator<Item = TypedExprID>,
 {
     type Item = TypedExprID;
 
@@ -173,6 +176,7 @@ where
             Self::W(iter) => iter.next(),
             Self::X(iter) => iter.next(),
             Self::Y(iter) => iter.next(),
+            Self::Z(iter) => iter.next(),
         }
     }
 }
@@ -205,6 +209,7 @@ impl SubExprs for TypedExprKind {
             Self::Panic(x) => Iter::W(x.sub_exprs()),
             Self::NeverToAny(x) => Iter::X(x.sub_exprs()),
             Self::Hole(x) => Iter::Y(x.sub_exprs()),
+            Self::Match(x) => Iter::Z(x.sub_exprs()),
         }
     }
 }
@@ -271,6 +276,7 @@ impl MutSubstitutable for TypedExpr {
             TypedExprKind::IfElse(if_else) => if_else.apply_mut_subst(subst, engine).await,
             TypedExprKind::While(while_loop) => while_loop.apply_mut_subst(subst, engine).await,
             TypedExprKind::StatementBlock(block) => block.apply_mut_subst(subst, engine).await,
+            TypedExprKind::Match(m) => m.apply_mut_subst(subst, engine).await,
             TypedExprKind::Errored(errored) => errored.apply_mut_subst(subst, engine).await,
             TypedExprKind::Identifier(_)
             | TypedExprKind::Literal(_)
@@ -361,6 +367,7 @@ impl TypedExprMap {
             | TypedExprKind::Panic(_)
             | TypedExprKind::NeverToAny(_)
             | TypedExprKind::Hole(_)
+            | TypedExprKind::Match(_)
             | TypedExprKind::Variant(_) => LvalueClassification::NotLvalue,
         }
     }

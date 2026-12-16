@@ -51,7 +51,8 @@ impl Member {
 
     /// Retrieves all the member IDs of the symbol that have a name associated
     /// to it.
-    pub fn namable_members(&self) -> impl Iterator<Item = SymbolID> + '_ {
+    #[must_use]
+    pub fn namable_members(&self) -> impl ExactSizeIterator<Item = SymbolID> + '_ {
         self.member_ids_by_name.values().copied()
     }
 

@@ -127,6 +127,7 @@ async fn instantiation_of(expression: &TypedExpr, engine: &TrackedEngine) -> Opt
         | TypedExprKind::Panic(_)
         | TypedExprKind::NeverToAny(_)
         | TypedExprKind::Hole(_)
+        | TypedExprKind::Match(_)
         | TypedExprKind::Errored(_) => None,
     }
 }
@@ -159,6 +160,7 @@ impl TypeAnnotationSubject {
             Source::Variable(_) | Source::Parameter(_) | Source::OperationHandlerParameter(_) => {
                 Self::NameBinding(name)
             }
+            Source::MatchScrutinee(_) => todo!("pattern-matching"),
         }
     }
 }

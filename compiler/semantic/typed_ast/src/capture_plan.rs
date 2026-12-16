@@ -18,6 +18,7 @@ use crate::{
         call::{Call, CallTarget},
         handle::Handle,
         if_else::IfElse,
+        r#match::Match,
         run_with::RunWith,
         while_loop::While,
     },
@@ -315,7 +316,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             .await;
     }
 
-    #[expect(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines, clippy::cognitive_complexity)]
     async fn visit_expression_kind(
         &mut self,
         function_id: TypedFunctionID,
@@ -338,6 +339,9 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                 );
             }
             TypedExprKind::Panic(_) | TypedExprKind::Hole(_) | TypedExprKind::Literal(_) => {}
+            TypedExprKind::Match(mat) => {
+                self.visit_match(function_id, functions, mat, plan).await;
+            }
             TypedExprKind::TupleIndex(tuple_index) => {
                 self.visit_projection(
                     function_id,
@@ -547,10 +551,31 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                 plan,
             )
             .await;
-            self.visit_if_arm(function_id, functions, conditional_arm.arm(), plan).await;
+            self.visit_arm(function_id, functions, conditional_arm.arm(), plan).await;
         }
         if let Some(else_arm) = if_else.else_arm() {
-            self.visit_if_arm(function_id, functions, else_arm, plan).await;
+            self.visit_arm(function_id, functions, else_arm, plan).await;
+        }
+    }
+
+    async fn visit_match(
+        &mut self,
+        function_id: TypedFunctionID,
+        functions: &TypedFunctionMap,
+        mat: &Match,
+        plan: &mut FunctionCapturePlan,
+    ) {
+        self.visit_expression(
+            function_id,
+            functions,
+            mat.scrutinee(),
+            UseMode::new_value_implicit(),
+            plan,
+        )
+        .await;
+
+        for (_, arm) in mat.arms() {
+            self.visit_arm(function_id, functions, arm.arm(), plan).await;
         }
     }
 
@@ -575,7 +600,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             .await;
         }
         for arm in handle.arms() {
-            self.visit_if_arm(function_id, functions, arm, plan).await;
+            self.visit_arm(function_id, functions, arm, plan).await;
         }
     }
 
@@ -625,7 +650,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
         }
     }
 
-    async fn visit_if_arm(
+    async fn visit_arm(
         &mut self,
         function_id: TypedFunctionID,
         functions: &TypedFunctionMap,

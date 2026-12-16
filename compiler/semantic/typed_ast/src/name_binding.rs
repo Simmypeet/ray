@@ -15,8 +15,9 @@ use rayc_type::{
 };
 
 use crate::{
-    typed_closure::TypedClosureParameterID, typed_function::TypedFunctionID,
-    typed_operation_handler::TypedOperationHandlerParameterID, typed_variable::TypedVariableID,
+    typed_closure::TypedClosureParameterID, typed_expr::TypedExprID,
+    typed_function::TypedFunctionID, typed_operation_handler::TypedOperationHandlerParameterID,
+    typed_variable::TypedVariableID,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -84,6 +85,7 @@ pub enum Source {
     Parameter(ParameterID),
     ClosureParameter(TypedClosureParameterID),
     OperationHandlerParameter(TypedOperationHandlerParameterID),
+    MatchScrutinee(TypedExprID),
 }
 
 #[derive(

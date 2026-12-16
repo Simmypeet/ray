@@ -22,3 +22,6 @@ symbol_impl::invalid_effect_operation_declaration (rayc_symbol_impl::diagnostic:
 typed_ast_builder::conflicting_instance (rayc_typed_ast_builder::diagnostic::ConflictingInstance)
 typed_ast_builder::expected_pointer_type (rayc_typed_ast_builder::diagnostic::ExpectedPointerType)
 typed_ast_builder::expected_tuple_type (rayc_typed_ast_builder::diagnostic::ExpectedTupleType)
+typed_ast_builder::mismatched_variant_biding_expectation (rayc_typed_ast_builder::diagnostic::MismatchedVariantBidingExpectation)
+typed_ast_builder::unexpected_refutable_pattern (rayc_typed_ast_builder::diagnostic::UnexpectedRefutablePattern)
+typed_ast_builder::unknown_variant_name_in_pattern_matching (rayc_typed_ast_builder::diagnostic::UnknownVariantNameInPatternMatching)

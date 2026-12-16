@@ -43,6 +43,11 @@ expression: canonical_completions(&response)
   },
   {
     "kind": 14,
+    "label": "match",
+    "sortText": "2match"
+  },
+  {
+    "kind": 14,
     "label": "move",
     "sortText": "2move"
   },
