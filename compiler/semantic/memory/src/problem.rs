@@ -344,7 +344,9 @@ impl<'a> StackStateProblem<'a> {
                 });
                 (components, projected)
             }
-            // TODO: project into enum payloads once places can name a variant.
+            (ApplicationView::Enum(_), Projection::VariantPayload(_)) => {
+                todo!("project into enum payloads once places can name a variant")
+            }
             (
                 ApplicationView::Primitive(_)
                 | ApplicationView::Never
@@ -365,11 +367,11 @@ impl<'a> StackStateProblem<'a> {
                 | ApplicationView::CoroutineInstance(_)
                 | ApplicationView::CoroutineDropInstance(_)
                 | ApplicationView::GeneratedAdtDropInstance(_)
+                | ApplicationView::Tuple(_)
+                | ApplicationView::Struct(_)
                 | ApplicationView::Error,
-                Projection::Tuple(_) | Projection::Field(_),
-            )
-            | (ApplicationView::Tuple(_), Projection::Field(_))
-            | (ApplicationView::Struct(_), Projection::Tuple(_)) => {
+                Projection::Tuple(_) | Projection::Field(_) | Projection::VariantPayload(_),
+            ) => {
                 panic!("projection {projection:?} does not match normalized type {ty:?}");
             }
         }

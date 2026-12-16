@@ -28,6 +28,7 @@ impl Emitter<'_> {
                 self.lower_expression(suspend.expression(), ctx).await;
                 Terminator::Goto(self.lower_edge(source_block, suspend.resume_block(), ctx))
             }
+            IRTerminator::VariantSwitch(_) => todo!(),
             IRTerminator::Handle(handle) => {
                 self.lower_handle(source_block, handle, ctx).await;
                 return;

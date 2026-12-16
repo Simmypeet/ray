@@ -370,6 +370,8 @@ impl ConstraintCollector<'_> {
                 }
             }
 
+            Some(Terminator::VariantSwitch(_)) => todo!(),
+
             Some(
                 Terminator::Return(None)
                 | Terminator::Jump(_)

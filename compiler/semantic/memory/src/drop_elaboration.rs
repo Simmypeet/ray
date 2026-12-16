@@ -451,6 +451,7 @@ fn edge_drop_point(
         Some(Terminator::Conditional(_) | Terminator::Suspend(_) | Terminator::Handle(_)) => {
             functions.split_edge(function_id, edge)
         }
+        Some(Terminator::VariantSwitch(_)) => todo!("decide it"),
         Some(
             Terminator::Return(_)
             | Terminator::Abandon

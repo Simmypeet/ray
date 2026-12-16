@@ -2,6 +2,7 @@ use derive_more::From;
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::{parameter::ParameterID, struct_body::FieldID};
+use rayc_symbol::GlobalSymbolID;
 use rayc_typed_ast::name_binding::PatternProjection;
 
 use crate::{
@@ -87,6 +88,7 @@ impl Local {
 pub enum Projection {
     Tuple(usize),
     Field(FieldID),
+    VariantPayload(GlobalSymbolID),
 
     /// Dereferences the reference stored at the address so far.
     ///
@@ -308,7 +310,7 @@ impl Projection {
     pub const fn is_deref(self) -> bool {
         match self {
             Self::Deref | Self::RawDeref => true,
-            Self::Tuple(_) | Self::Field(_) => false,
+            Self::Tuple(_) | Self::VariantPayload(_) | Self::Field(_) => false,
         }
     }
 }
@@ -318,7 +320,7 @@ impl From<PatternProjection> for Projection {
         match projection {
             PatternProjection::Tuple(index) => Self::Tuple(index),
             PatternProjection::Deref => Self::Deref,
-            PatternProjection::VariantPayload(_) => todo!("VariantPayload"),
+            PatternProjection::VariantPayload(payload) => Self::VariantPayload(payload),
         }
     }
 }

@@ -22,6 +22,7 @@ impl Emitter<'_> {
             place = match projection {
                 IRProjection::Tuple(index) => projector.tuple_field(FieldIndex::from_usize(*index)),
                 IRProjection::Field(id) => projector.struct_field(*id),
+                IRProjection::VariantPayload(_) => todo!(),
                 // References and raw pointers have the same representation.
                 IRProjection::Deref | IRProjection::RawDeref => projector.dereference(),
             };

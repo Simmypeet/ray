@@ -119,6 +119,8 @@ impl DropRegionCollector<'_> {
                     body[*field_id].ty().apply_subst_or_clone(&substitution, self.engine).await
                 }
 
+                Projection::VariantPayload(_) => todo!("implement it"),
+
                 Projection::Deref | Projection::RawDeref => return None,
             };
         }
