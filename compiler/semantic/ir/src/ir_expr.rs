@@ -2,27 +2,13 @@ use derive_more::From;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID};
 use rayc_lexical::tree::RelativeSpan;
-use rayc_qbice::TrackedEngine;
 use rayc_type::ty::Ty;
 
 use crate::{
-    ir_closure::CaptureOperands,
     ir_expr::{
-        binary::Binary,
-        call::Call,
-        closure::Closure,
-        coroutine::Coroutine,
-        handle::{Handle, Yielded},
-        hole::Hole,
-        literal::Literal,
-        load::Load,
-        perform::Perform,
-        ref_of::RefOf,
-        ref_to_pointer::RefToPointer,
-        run_with::{OperationHandler, RunWith},
-        struct_initialization::StructInitialization,
-        tuple::Tuple,
-        variant::Variant,
+        binary::Binary, closure::Closure, coroutine::Coroutine, hole::Hole, literal::Literal,
+        load::Load, ref_of::RefOf, ref_to_pointer::RefToPointer,
+        struct_initialization::StructInitialization, tuple::Tuple, variant::Variant,
     },
     ir_function::IRFunctionID,
     visit::{
@@ -32,37 +18,19 @@ use crate::{
 };
 
 pub mod binary;
-pub mod call;
 pub mod closure;
 pub mod coroutine;
-pub mod handle;
 pub mod hole;
 pub mod literal;
 pub mod load;
-pub mod perform;
 pub mod ref_of;
 pub mod ref_to_pointer;
-pub mod run_with;
 pub mod struct_initialization;
 pub mod tuple;
 pub mod variant;
 
 /// Identifies an expression value stored in a function's expression arena.
 pub type IRExprID = ID<IRExpr>;
-
-/// Whether evaluating an expression may suspend the function; see
-/// [`IRExprKind::suspension`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Suspension {
-    /// The expression never suspends.
-    Never,
-
-    /// The expression always suspends: a `perform`.
-    Always,
-
-    /// The expression suspends unless this effect row is empty.
-    UnlessEmpty(Interned<Ty>),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, From)]
 pub enum IRExprKind {
@@ -75,19 +43,17 @@ pub enum IRExprKind {
     Load(Load),
     BlockParam,
     Binary(Binary),
-    Call(Call),
-    Perform(Perform),
-    RunWith(RunWith),
     Tuple(Tuple),
     Closure(Closure),
     Coroutine(Coroutine),
-    Handle(Handle),
-    Yielded(Yielded),
     StructInitialization(StructInitialization),
     Variant(Variant),
 }
 
 impl IRExprKind {
+    #[must_use]
+    pub const fn is_block_param(&self) -> bool { matches!(self, Self::BlockParam) }
+
     /// Returns the `Coroutine` this expression is, if it is one.
     #[must_use]
     pub const fn as_coroutine(&self) -> Option<&Coroutine> {
@@ -102,104 +68,26 @@ impl IRExprKind {
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
-            | Self::RunWith(_)
             | Self::Tuple(_)
             | Self::Closure(_)
-            | Self::Handle(_)
-            | Self::Yielded(_)
             | Self::StructInitialization(_)
             | Self::Variant(_) => None,
-        }
-    }
-
-    /// Returns the `Handle` this expression is, if it is one.
-    #[must_use]
-    pub const fn as_handle(&self) -> Option<&Handle> {
-        match self {
-            Self::Handle(handle) => Some(handle),
-            Self::Error
-            | Self::Unreachable
-            | Self::Hole(_)
-            | Self::Literal(_)
-            | Self::RefOf(_)
-            | Self::RefToPointer(_)
-            | Self::Load(_)
-            | Self::BlockParam
-            | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
-            | Self::RunWith(_)
-            | Self::Tuple(_)
-            | Self::Closure(_)
-            | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_) => None,
-        }
-    }
-
-    pub async fn suspension(&self, engine: &TrackedEngine) -> Suspension {
-        match self {
-            Self::Perform(_) => Suspension::Always,
-            Self::Call(call) => Suspension::UnlessEmpty(call.callee_effect_row(engine).await),
-            Self::RunWith(run_with) => Suspension::UnlessEmpty(run_with.residual_effect().clone()),
-
-            // Resuming a coroutine suspends the function when it forwards an
-            // operation, which only happens when there is one to forward.
-            Self::Handle(handle) => Suspension::UnlessEmpty(handle.forwarded_effect().clone()),
-
-            Self::Error
-            | Self::Unreachable
-            | Self::Hole(_)
-            | Self::Literal(_)
-            | Self::RefOf(_)
-            | Self::RefToPointer(_)
-            | Self::Load(_)
-            | Self::BlockParam
-            | Self::Binary(_)
-            | Self::Tuple(_)
-            | Self::Closure(_)
-            | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_) => Suspension::Never,
         }
     }
 
     pub fn capture_operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
-        let (captures, handler_captures) = match self {
-            Self::Closure(closure) => (Some(closure.captures()), None),
-            Self::RunWith(run_with) => {
-                (Some(run_with.captures()), Some(run_with.handler_captures()))
-            }
-            Self::Error
-            | Self::Unreachable
-            | Self::Hole(_)
-            | Self::Literal(_)
-            | Self::RefOf(_)
-            | Self::RefToPointer(_)
-            | Self::Load(_)
-            | Self::BlockParam
-            | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
-            | Self::Tuple(_)
-            | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::Handle(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_) => (None, None),
-        };
-
-        captures.into_iter().chain(handler_captures).flat_map(CaptureOperands::operands)
+        self.as_closure().into_iter().flat_map(|closure| closure.captures().operands())
     }
 
     pub fn created_functions(&self) -> impl Iterator<Item = IRFunctionID> + '_ {
-        let (function, handlers): (Option<IRFunctionID>, &[OperationHandler]) = match self {
-            Self::Closure(closure) => (Some(closure.function_id()), &[]),
-            Self::RunWith(run_with) => (Some(run_with.body().function_id()), run_with.handlers()),
+        self.as_closure().map(Closure::function_id).into_iter()
+    }
+
+    /// Returns the `Closure` this expression is, if it is one.
+    #[must_use]
+    pub const fn as_closure(&self) -> Option<&Closure> {
+        match self {
+            Self::Closure(closure) => Some(closure),
             Self::Error
             | Self::Unreachable
             | Self::Hole(_)
@@ -209,39 +97,31 @@ impl IRExprKind {
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
             | Self::Tuple(_)
             | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::Handle(_)
             | Self::StructInitialization(_)
-            | Self::Variant(_) => (None, &[]),
-        };
-
-        function.into_iter().chain(handlers.iter().map(OperationHandler::function_id))
+            | Self::Variant(_) => None,
+        }
     }
 
     pub fn operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
         // One variant per shape of operand list, which avoids boxing the
         // iterator.
-        enum Iter<A, B, C, D, E, F, G, H> {
+        enum Iter<A, B, C, E, F, G, H> {
             None(A),
             Optional(H),
             Single(F),
             Pair(B),
             Slice(C),
             Captures(G),
-            RunWithCaptures(D),
             Fields(E),
         }
 
-        impl<A, B, C, D, E, F, G, H> Iterator for Iter<A, B, C, D, E, F, G, H>
+        impl<A, B, C, E, F, G, H> Iterator for Iter<A, B, C, E, F, G, H>
         where
             A: Iterator<Item = IRExprID>,
             B: Iterator<Item = IRExprID>,
             C: Iterator<Item = IRExprID>,
-            D: Iterator<Item = IRExprID>,
             E: Iterator<Item = IRExprID>,
             F: Iterator<Item = IRExprID>,
             G: Iterator<Item = IRExprID>,
@@ -257,7 +137,6 @@ impl IRExprKind {
                     Self::Pair(iter) => iter.next(),
                     Self::Slice(iter) => iter.next(),
                     Self::Captures(iter) => iter.next(),
-                    Self::RunWithCaptures(iter) => iter.next(),
                     Self::Fields(iter) => iter.next(),
                 }
             }
@@ -270,19 +149,12 @@ impl IRExprKind {
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::Load(_)
-            | Self::BlockParam
-            | Self::Yielded(_) => Iter::None(std::iter::empty()),
-            Self::Handle(handle) => Iter::Pair([handle.continuation(), handle.value()].into_iter()),
+            | Self::BlockParam => Iter::None(std::iter::empty()),
             Self::Binary(binary) => Iter::Pair([binary.left(), binary.right()].into_iter()),
-            Self::Call(call) => Iter::Slice(call.arguments().iter().copied()),
-            Self::Perform(perform) => Iter::Slice(perform.arguments().iter().copied()),
             Self::Tuple(tuple) => Iter::Slice(tuple.elements().iter().copied()),
             Self::RefToPointer(coercion) => Iter::Single(std::iter::once(coercion.reference())),
             Self::Closure(closure) => Iter::Captures(closure.captures().operands()),
             Self::Coroutine(coroutine) => Iter::Slice(coroutine.arguments().iter().copied()),
-            Self::RunWith(run_with) => Iter::RunWithCaptures(
-                run_with.captures().operands().chain(run_with.handler_captures().operands()),
-            ),
             Self::StructInitialization(initialization) => {
                 Iter::Fields(initialization.initializers().values().copied())
             }
@@ -352,16 +224,10 @@ impl VisitType for IRExpr {
     }
 }
 
-/// Visits the types the operation itself uses, such as the substitution of a
-/// call, but not the type of the value it produces; see [`IRExpr::ty`].
+// No kind holds a type yet; the matches make a new kind decide whether it does.
 impl VisitType for IRExprKind {
-    fn visit_types<V: TypeVisitor>(&self, site: TypeSite, visitor: &mut V) {
+    fn visit_types<V: TypeVisitor>(&self, _site: TypeSite, _visitor: &mut V) {
         match self {
-            Self::Call(call) => call.visit_types(site, visitor),
-            Self::Perform(perform) => perform.visit_types(site, visitor),
-            Self::RunWith(run_with) => run_with.visit_types(site, visitor),
-            Self::Handle(handle) => handle.visit_types(site, visitor),
-
             Self::Error
             | Self::Unreachable
             | Self::Hole(_)
@@ -372,11 +238,56 @@ impl VisitType for IRExprKind {
             | Self::BlockParam
             | Self::Binary(_)
             | Self::Tuple(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_)
+            | Self::Closure(_)
             | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::Closure(_) => {}
+            | Self::StructInitialization(_)
+            | Self::Variant(_) => {}
+        }
+    }
+}
+
+impl VisitTypeMut for IRExprKind {
+    fn visit_types_mut<V: TypeVisitorMut>(&mut self, _site: TypeSite, _visitor: &mut V) {
+        match self {
+            Self::Error
+            | Self::Unreachable
+            | Self::Hole(_)
+            | Self::Literal(_)
+            | Self::RefOf(_)
+            | Self::RefToPointer(_)
+            | Self::Load(_)
+            | Self::BlockParam
+            | Self::Binary(_)
+            | Self::Tuple(_)
+            | Self::Closure(_)
+            | Self::Coroutine(_)
+            | Self::StructInitialization(_)
+            | Self::Variant(_) => {}
+        }
+    }
+}
+
+impl VisitTypeMutAsync for IRExprKind {
+    async fn visit_types_mut_async<V: TypeVisitorMutAsync>(
+        &mut self,
+        _site: TypeSite,
+        _visitor: &mut V,
+    ) {
+        match self {
+            Self::Error
+            | Self::Unreachable
+            | Self::Hole(_)
+            | Self::Literal(_)
+            | Self::RefOf(_)
+            | Self::RefToPointer(_)
+            | Self::Load(_)
+            | Self::BlockParam
+            | Self::Binary(_)
+            | Self::Tuple(_)
+            | Self::Closure(_)
+            | Self::Coroutine(_)
+            | Self::StructInitialization(_)
+            | Self::Variant(_) => {}
         }
     }
 }
@@ -392,29 +303,7 @@ impl VisitType for IRExpressionMap {
 impl VisitTypeMut for IRExpr {
     fn visit_types_mut<V: TypeVisitorMut>(&mut self, site: TypeSite, visitor: &mut V) {
         visitor.visit_type_mut(&mut self.ty, site);
-
-        match &mut self.kind {
-            IRExprKind::Call(call) => call.visit_types_mut(site, visitor),
-            IRExprKind::Perform(perform) => perform.visit_types_mut(site, visitor),
-            IRExprKind::RunWith(run_with) => run_with.visit_types_mut(site, visitor),
-            IRExprKind::Handle(handle) => handle.visit_types_mut(site, visitor),
-
-            IRExprKind::Error
-            | IRExprKind::Unreachable
-            | IRExprKind::Hole(_)
-            | IRExprKind::Literal(_)
-            | IRExprKind::RefOf(_)
-            | IRExprKind::RefToPointer(_)
-            | IRExprKind::Load(_)
-            | IRExprKind::BlockParam
-            | IRExprKind::Binary(_)
-            | IRExprKind::Tuple(_)
-            | IRExprKind::StructInitialization(_)
-            | IRExprKind::Variant(_)
-            | IRExprKind::Coroutine(_)
-            | IRExprKind::Yielded(_)
-            | IRExprKind::Closure(_) => {}
-        }
+        self.kind.visit_types_mut(site, visitor);
     }
 }
 
@@ -425,29 +314,7 @@ impl VisitTypeMutAsync for IRExpr {
         visitor: &mut V,
     ) {
         visitor.visit_type_mut_async(&mut self.ty, site).await;
-
-        match &mut self.kind {
-            IRExprKind::Call(call) => call.visit_types_mut_async(site, visitor).await,
-            IRExprKind::Perform(perform) => perform.visit_types_mut_async(site, visitor).await,
-            IRExprKind::RunWith(run_with) => run_with.visit_types_mut_async(site, visitor).await,
-            IRExprKind::Handle(handle) => handle.visit_types_mut_async(site, visitor).await,
-
-            IRExprKind::Error
-            | IRExprKind::Unreachable
-            | IRExprKind::Hole(_)
-            | IRExprKind::Literal(_)
-            | IRExprKind::RefOf(_)
-            | IRExprKind::RefToPointer(_)
-            | IRExprKind::Load(_)
-            | IRExprKind::BlockParam
-            | IRExprKind::Binary(_)
-            | IRExprKind::Tuple(_)
-            | IRExprKind::StructInitialization(_)
-            | IRExprKind::Variant(_)
-            | IRExprKind::Coroutine(_)
-            | IRExprKind::Yielded(_)
-            | IRExprKind::Closure(_) => {}
-        }
+        self.kind.visit_types_mut_async(site, visitor).await;
     }
 }
 
