@@ -7,8 +7,8 @@ use rayc_type::ty::{Integer, Primitive, Ty};
 
 use super::{ExprLiveness, LiveExprs};
 use crate::{
-    cfg::{BlockID, Conditional, Point, Terminator},
-    ir_expr::{IRExpr, IRExprID, IRExprKind, phi::Phi, tuple::Tuple},
+    cfg::{BlockID, Conditional, Jump, Point, Terminator},
+    ir_expr::{IRExpr, IRExprID, IRExprKind, tuple::Tuple},
     ir_function::{IRFunctionID, IRFunctionMap},
     liveness::{LiveMode, LiveRanges},
 };
@@ -49,6 +49,11 @@ impl FunctionBuilder {
             .insert_expression(self.function_id, IRExpr::new(kind, test_span(), self.ty.clone()));
         self.functions.push_expression(self.function_id, block_id, expression);
         (expression, point)
+    }
+
+    /// Adds a parameter to `block_id`.
+    fn param(&mut self, block_id: BlockID) -> IRExprID {
+        self.functions.set_block_param(self.function_id, block_id, test_span(), self.ty.clone())
     }
 
     /// Defines a value with no operands at the end of `block_id`.
@@ -154,7 +159,7 @@ async fn no_op_discard_does_not_keep_the_expression_live() {
     let exit = builder.block();
     let v = builder.value(entry);
     let jump = builder.next_point(entry);
-    builder.terminate(entry, Terminator::Jump(exit));
+    builder.terminate(entry, Terminator::Jump(Jump::new(exit)));
     let no_op = Ty::new_no_op_drop_instance(builder.ty.clone(), &builder.engine);
     let discard = builder.discard(exit, v, no_op);
     builder.terminate(exit, Terminator::Return(None));
@@ -168,18 +173,19 @@ async fn no_op_discard_does_not_keep_the_expression_live() {
 
 // input: liveness at the jumps into `merge` and on entry to `merge`
 // premise: entry: c = ..; if c then then_block else else_block
-//          then_block: x = ..; jump merge
-//          else_block: y = ..; jump merge
-//          merge: p = phi(then_block: x, else_block: y); return p
+//          then_block: x = ..; jump merge(x)
+//          else_block: y = ..; jump merge(y)
+//          merge(p): return p
 // output: `x` is live only at the jump from `then_block`, `y` only at the
-//         jump from `else_block`, and neither is live on entry to `merge`
+//         jump from `else_block`, and only `p` is live on entry to `merge`
 #[tokio::test]
-async fn phi_operand_is_live_only_on_its_incoming_edge() {
+async fn jump_argument_is_live_only_on_its_own_edge() {
     let mut builder = FunctionBuilder::new().await;
     let entry = builder.entry();
     let then_block = builder.block();
     let else_block = builder.block();
     let merge = builder.block();
+    let merged = builder.param(merge);
 
     let condition = builder.value(entry);
     builder.terminate(
@@ -188,12 +194,10 @@ async fn phi_operand_is_live_only_on_its_incoming_edge() {
     );
     let then_value = builder.value(then_block);
     let then_jump = builder.next_point(then_block);
-    builder.terminate(then_block, Terminator::Jump(merge));
+    builder.terminate(then_block, Terminator::Jump(Jump::with_argument(merge, then_value)));
     let else_value = builder.value(else_block);
     let else_jump = builder.next_point(else_block);
-    builder.terminate(else_block, Terminator::Jump(merge));
-    let incoming = [(then_block, then_value), (else_block, else_value)].into_iter().collect();
-    let (merged, _) = builder.define(merge, Phi::new(incoming));
+    builder.terminate(else_block, Terminator::Jump(Jump::with_argument(merge, else_value)));
     builder.terminate(merge, Terminator::Return(Some(merged)));
 
     assert_eq!(builder.live_before(then_jump).await.use_live().collect::<Vec<_>>(), vec![
@@ -202,7 +206,10 @@ async fn phi_operand_is_live_only_on_its_incoming_edge() {
     assert_eq!(builder.live_before(else_jump).await.use_live().collect::<Vec<_>>(), vec![
         else_value
     ]);
-    assert_eq!(builder.liveness().await.block_entry(merge), Some(&LiveExprs::default()));
+    assert_eq!(
+        builder.liveness().await.block_entry(merge).unwrap().use_live().collect::<Vec<_>>(),
+        vec![merged]
+    );
 }
 
 // input: live modes of `v` and `t` at every point of the block
@@ -221,20 +228,21 @@ async fn expression_live_range_includes_the_terminator_that_consumes_it() {
     assert_eq!(builder.modes_in_block(t, entry).await, vec![None, None, Some(LiveMode::Use)]);
 }
 
-// input: live mode of the `then_block` operand of a phi in each block
+// input: live mode of the `then_block` jump argument in each block
 // premise: entry: c = ..; if c then then_block else else_block
-//          then_block: x = ..; jump merge
-//          else_block: y = ..; jump merge
-//          merge: p = phi(then_block: x, else_block: y); return p
+//          then_block: x = ..; jump merge(x)
+//          else_block: y = ..; jump merge(y)
+//          merge(p): return p
 // output: `x` is use-live only at the jump from `then_block`, and dead in
 //         `else_block` and `merge`
 #[tokio::test]
-async fn phi_operand_live_range_ends_at_the_jump_from_its_predecessor() {
+async fn jump_argument_live_range_ends_at_its_jump() {
     let mut builder = FunctionBuilder::new().await;
     let entry = builder.entry();
     let then_block = builder.block();
     let else_block = builder.block();
     let merge = builder.block();
+    let merged = builder.param(merge);
 
     let condition = builder.value(entry);
     builder.terminate(
@@ -242,11 +250,9 @@ async fn phi_operand_live_range_ends_at_the_jump_from_its_predecessor() {
         Terminator::Conditional(Conditional::new(condition, then_block, else_block)),
     );
     let then_value = builder.value(then_block);
-    builder.terminate(then_block, Terminator::Jump(merge));
+    builder.terminate(then_block, Terminator::Jump(Jump::with_argument(merge, then_value)));
     let else_value = builder.value(else_block);
-    builder.terminate(else_block, Terminator::Jump(merge));
-    let incoming = [(then_block, then_value), (else_block, else_value)].into_iter().collect();
-    let (merged, _) = builder.define(merge, Phi::new(incoming));
+    builder.terminate(else_block, Terminator::Jump(Jump::with_argument(merge, else_value)));
     builder.terminate(merge, Terminator::Return(Some(merged)));
 
     assert_eq!(builder.modes_in_block(then_value, then_block).await, vec![
@@ -254,7 +260,7 @@ async fn phi_operand_live_range_ends_at_the_jump_from_its_predecessor() {
         Some(LiveMode::Use)
     ]);
     assert_eq!(builder.modes_in_block(then_value, else_block).await, vec![None, None]);
-    assert_eq!(builder.modes_in_block(then_value, merge).await, vec![None, None]);
+    assert_eq!(builder.modes_in_block(then_value, merge).await, vec![None]);
 }
 
 // input: the sets `for_each_point_rev` gives for the block

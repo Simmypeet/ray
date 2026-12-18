@@ -25,7 +25,7 @@ pub use instruction::{
     AddressDrop, EnumDrop, ExprDiscard, Instruction, InstructionInsertion, PayloadDrop, Store,
 };
 pub use terminator::{
-    Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Panic, Suspend,
+    Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Jump, Panic, Suspend,
     Terminator, VariantSwitch,
 };
 pub use traversal::{BoundaryBlocks, Reachables, Traverser};
@@ -69,34 +69,12 @@ impl Point {
             Self::Terminator(block_id) => *block_id,
         }
     }
-
-    /// Returns whether `self` lies in the block of `other`, at or before it.
-    #[must_use]
-    pub fn is_at_or_before_in_block(&self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Instruction(point), Self::Instruction(other)) => {
-                point.block_id == other.block_id && point.instruction_idx <= other.instruction_idx
-            }
-            (_, Self::Terminator(block_id)) => self.block_id() == block_id,
-            (Self::Terminator(_), Self::Instruction(_)) => false,
-        }
-    }
 }
 
-/// A basic block whose instructions execute in insertion order.
-///
-/// Expression instructions define their value exactly once at their position in
-/// the block. An expression that may suspend is evaluated by the terminator
-/// instead; see [`Suspend`]. Non-phi operands must already be defined on every
-/// path reaching that instruction. Phi operands are instead defined on their
-/// corresponding incoming predecessor. Store instructions consume an
-/// already-defined value and perform their write at their position in the
-/// block. Expression discard instructions drop an evaluated value that is
-/// otherwise unused. A block is sealed when its single terminator is set and
-/// cannot then be changed or extended.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
 pub struct Block {
     predecessors: FxHashSet<BlockID>,
+    param: Option<IRExprID>,
     instructions: Vec<Instruction>,
     terminator: Option<Terminator>,
 }
@@ -183,6 +161,17 @@ impl Cfg {
     #[must_use]
     pub fn create_block(&mut self) -> BlockID { self.blocks.insert(Block::default()) }
 
+    pub(crate) fn set_block_param(&mut self, block_id: BlockID, param: IRExprID) {
+        let block = self.blocks.get_mut(block_id).expect("Block should exist");
+        assert!(block.predecessors.is_empty(), "Cannot add a parameter to a targeted block");
+        assert!(block.param.replace(param).is_none(), "A block has at most one parameter");
+    }
+
+    #[must_use]
+    pub fn block_param(&self, block_id: BlockID) -> Option<IRExprID> {
+        self.blocks.get(block_id).expect("Block should exist").param
+    }
+
     pub fn push_expression(&mut self, block_id: BlockID, expression: IRExprID) {
         self.push_instruction(block_id, Instruction::Expression(expression));
     }
@@ -249,6 +238,14 @@ impl Cfg {
     }
 
     pub fn set_terminator(&mut self, block_id: BlockID, terminator: Terminator) {
+        for target in terminator.jump_targets() {
+            assert_eq!(
+                self.blocks[target].param.is_some(),
+                terminator.jump_argument().is_some(),
+                "A jump must pass an argument exactly when its target has a parameter"
+            );
+        }
+
         // set the predecessors of the successor blocks to include this block
         for target in terminator.jump_targets() {
             self.blocks[target].predecessors.insert(block_id);
@@ -266,9 +263,6 @@ impl Cfg {
     /// target has multiple incoming edges. Each such edge is replaced by an
     /// edge to a new empty block that unconditionally jumps to the original
     /// target.
-    ///
-    /// Like [`Self::split_edge`], this leaves the phis of each target
-    /// pointing at the old source, so only the graph's own tests use it.
     #[cfg(test)]
     pub(crate) fn split_critical_edges(&mut self) -> usize {
         let mut critical_edges = Vec::new();

@@ -164,6 +164,11 @@ impl Cfg {
             reachable_blocks.push(block_id);
 
             let block = self.blocks.get(block_id).expect("Reachable block should exist");
+            if let Some(param) = block.param
+                && visited_expressions.insert(param)
+            {
+                reachable_expressions.push(param);
+            }
             for instruction in &block.instructions {
                 match instruction {
                     Instruction::ScopePush(_)

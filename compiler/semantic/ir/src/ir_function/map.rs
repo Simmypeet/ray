@@ -405,6 +405,18 @@ impl IRFunctionMap {
         self.get_function_mut(function_id).create_block()
     }
 
+    /// Gives `block_id`, which has no parameter and nothing targets yet, a
+    /// parameter of type `ty`, and returns it.
+    pub fn set_block_param(
+        &mut self,
+        function_id: IRFunctionID,
+        block_id: BlockID,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> IRExprID {
+        self.get_function_mut(function_id).set_block_param(block_id, span, ty)
+    }
+
     #[must_use]
     pub fn insert_expression(&mut self, function_id: IRFunctionID, expression: IRExpr) -> IRExprID {
         self.get_function_mut(function_id).insert_expression(expression)
@@ -499,8 +511,7 @@ impl IRFunctionMap {
     }
 
     /// Redirects `edge` of `function_id` through a new empty block and
-    /// returns that block, rewiring the phis of its target to take their
-    /// value from the new block.
+    /// returns that block.
     pub fn split_edge(&mut self, function_id: IRFunctionID, edge: ControlFlowEdge) -> BlockID {
         self.get_function_mut(function_id).split_edge(edge)
     }

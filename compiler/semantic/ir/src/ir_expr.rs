@@ -17,7 +17,6 @@ use crate::{
         literal::Literal,
         load::Load,
         perform::Perform,
-        phi::Phi,
         ref_of::RefOf,
         ref_to_pointer::RefToPointer,
         run_with::{OperationHandler, RunWith},
@@ -41,7 +40,6 @@ pub mod hole;
 pub mod literal;
 pub mod load;
 pub mod perform;
-pub mod phi;
 pub mod ref_of;
 pub mod ref_to_pointer;
 pub mod run_with;
@@ -75,7 +73,7 @@ pub enum IRExprKind {
     RefOf(RefOf),
     RefToPointer(RefToPointer),
     Load(Load),
-    Phi(Phi),
+    BlockParam,
     Binary(Binary),
     Call(Call),
     Perform(Perform),
@@ -90,32 +88,6 @@ pub enum IRExprKind {
 }
 
 impl IRExprKind {
-    /// Returns the phi this expression is, if it is one.
-    #[must_use]
-    pub const fn as_phi(&self) -> Option<&Phi> {
-        match self {
-            Self::Phi(phi) => Some(phi),
-            Self::Error
-            | Self::Unreachable
-            | Self::Hole(_)
-            | Self::Literal(_)
-            | Self::RefOf(_)
-            | Self::RefToPointer(_)
-            | Self::Load(_)
-            | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
-            | Self::RunWith(_)
-            | Self::Tuple(_)
-            | Self::Closure(_)
-            | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::Handle(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_) => None,
-        }
-    }
-
     /// Returns the `Coroutine` this expression is, if it is one.
     #[must_use]
     pub const fn as_coroutine(&self) -> Option<&Coroutine> {
@@ -128,7 +100,7 @@ impl IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Call(_)
             | Self::Perform(_)
@@ -154,7 +126,7 @@ impl IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Call(_)
             | Self::Perform(_)
@@ -163,32 +135,6 @@ impl IRExprKind {
             | Self::Closure(_)
             | Self::Coroutine(_)
             | Self::Yielded(_)
-            | Self::StructInitialization(_)
-            | Self::Variant(_) => None,
-        }
-    }
-
-    /// Returns the phi this expression is, if it is one, for rewiring its
-    /// incoming blocks.
-    pub(crate) const fn as_phi_mut(&mut self) -> Option<&mut Phi> {
-        match self {
-            Self::Phi(phi) => Some(phi),
-            Self::Error
-            | Self::Unreachable
-            | Self::Hole(_)
-            | Self::Literal(_)
-            | Self::RefOf(_)
-            | Self::RefToPointer(_)
-            | Self::Load(_)
-            | Self::Binary(_)
-            | Self::Call(_)
-            | Self::Perform(_)
-            | Self::RunWith(_)
-            | Self::Tuple(_)
-            | Self::Closure(_)
-            | Self::Coroutine(_)
-            | Self::Yielded(_)
-            | Self::Handle(_)
             | Self::StructInitialization(_)
             | Self::Variant(_) => None,
         }
@@ -211,7 +157,7 @@ impl IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Tuple(_)
             | Self::Closure(_)
@@ -235,7 +181,7 @@ impl IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Call(_)
             | Self::Perform(_)
@@ -261,7 +207,7 @@ impl IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Call(_)
             | Self::Perform(_)
@@ -279,19 +225,18 @@ impl IRExprKind {
     pub fn operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
         // One variant per shape of operand list, which avoids boxing the
         // iterator.
-        enum Iter<A, B, C, D, E, F, G, H, I> {
+        enum Iter<A, B, C, D, E, F, G, H> {
             None(A),
-            Optional(I),
-            Single(G),
+            Optional(H),
+            Single(F),
             Pair(B),
             Slice(C),
-            Captures(H),
+            Captures(G),
             RunWithCaptures(D),
-            Phi(E),
-            Fields(F),
+            Fields(E),
         }
 
-        impl<A, B, C, D, E, F, G, H, I> Iterator for Iter<A, B, C, D, E, F, G, H, I>
+        impl<A, B, C, D, E, F, G, H> Iterator for Iter<A, B, C, D, E, F, G, H>
         where
             A: Iterator<Item = IRExprID>,
             B: Iterator<Item = IRExprID>,
@@ -301,7 +246,6 @@ impl IRExprKind {
             F: Iterator<Item = IRExprID>,
             G: Iterator<Item = IRExprID>,
             H: Iterator<Item = IRExprID>,
-            I: Iterator<Item = IRExprID>,
         {
             type Item = IRExprID;
 
@@ -314,7 +258,6 @@ impl IRExprKind {
                     Self::Slice(iter) => iter.next(),
                     Self::Captures(iter) => iter.next(),
                     Self::RunWithCaptures(iter) => iter.next(),
-                    Self::Phi(iter) => iter.next(),
                     Self::Fields(iter) => iter.next(),
                 }
             }
@@ -327,9 +270,9 @@ impl IRExprKind {
             | Self::Literal(_)
             | Self::RefOf(_)
             | Self::Load(_)
+            | Self::BlockParam
             | Self::Yielded(_) => Iter::None(std::iter::empty()),
             Self::Handle(handle) => Iter::Pair([handle.continuation(), handle.value()].into_iter()),
-            Self::Phi(phi) => Iter::Phi(phi.incoming().map(|(_, value)| value)),
             Self::Binary(binary) => Iter::Pair([binary.left(), binary.right()].into_iter()),
             Self::Call(call) => Iter::Slice(call.arguments().iter().copied()),
             Self::Perform(perform) => Iter::Slice(perform.arguments().iter().copied()),
@@ -397,11 +340,6 @@ impl IRExpressionMap {
         self.expressions.insert(expression)
     }
 
-    /// Returns the phi the expression `id` is, if it is one.
-    pub(crate) fn phi_mut(&mut self, id: IRExprID) -> Option<&mut Phi> {
-        self.expressions.get_mut(id).unwrap().kind.as_phi_mut()
-    }
-
     pub(crate) fn expressions(&self) -> impl ExactSizeIterator<Item = (IRExprID, &IRExpr)> {
         self.expressions.iter()
     }
@@ -431,7 +369,7 @@ impl VisitType for IRExprKind {
             | Self::RefOf(_)
             | Self::RefToPointer(_)
             | Self::Load(_)
-            | Self::Phi(_)
+            | Self::BlockParam
             | Self::Binary(_)
             | Self::Tuple(_)
             | Self::StructInitialization(_)
@@ -468,7 +406,7 @@ impl VisitTypeMut for IRExpr {
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
             | IRExprKind::Load(_)
-            | IRExprKind::Phi(_)
+            | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
             | IRExprKind::Tuple(_)
             | IRExprKind::StructInitialization(_)
@@ -501,7 +439,7 @@ impl VisitTypeMutAsync for IRExpr {
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
             | IRExprKind::Load(_)
-            | IRExprKind::Phi(_)
+            | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
             | IRExprKind::Tuple(_)
             | IRExprKind::StructInitialization(_)

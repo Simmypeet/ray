@@ -45,13 +45,8 @@ impl ExprLivenessProblem<'_> {
         // The value is defined here, after its operands are consumed.
         state.mark_defined(expression_id);
 
-        // A phi's incoming values are consumed on the edges into its block
-        // instead; see `IRFunction::edge_phi_operands`.
-        let kind = self.function.get_expression(expression_id).kind();
-        if kind.as_phi().is_none() {
-            for operand in kind.operands() {
-                state.mark_used(operand);
-            }
+        for operand in self.function.get_expression(expression_id).kind().operands() {
+            state.mark_used(operand);
         }
     }
 
@@ -62,12 +57,15 @@ impl ExprLivenessProblem<'_> {
         state: &mut impl LiveEffects<IRExprID>,
     ) {
         match terminator {
-            Terminator::Conditional(conditional) => state.mark_used(conditional.condition()),
-            Terminator::Return(Some(value)) => state.mark_used(*value),
+            Terminator::Conditional(_) | Terminator::Return(Some(_)) | Terminator::Jump(_) => {
+                for value in terminator.used_values() {
+                    state.mark_used(value);
+                }
+            }
 
             // The value is defined on the resume edge, so it is dead at the
             // terminator and live from the entry of the resume block.
-            Terminator::Suspend(suspend) => self.evaluate(suspend.expression(), state),
+            Terminator::Suspend(suspend) => self.evaluate(suspend.evaluating_expression(), state),
 
             // The continuation and the resume value are consumed here. The
             // returned value is defined on the return edge, and what a
@@ -81,7 +79,6 @@ impl ExprLivenessProblem<'_> {
             }
 
             Terminator::Return(None)
-            | Terminator::Jump(_)
             | Terminator::Abandon
             | Terminator::Panic(_)
             | Terminator::VariantSwitch(_)
@@ -96,8 +93,8 @@ impl DataflowProblem for ExprLivenessProblem<'_> {
 
     const DIRECTION: Direction = Direction::Backward;
 
-    // A phi operand is consumed on one incoming edge only, so it must not be
-    // live on the other edges into the same block.
+    // Block parameters are defined on the edges into their block, so they
+    // must not be live in its predecessors.
     const EDGE_SENSITIVE: bool = true;
 
     async fn bottom(&mut self, _block_id: BlockID) -> Result<LiveExprs, Infallible> {
@@ -133,8 +130,8 @@ impl DataflowProblem for ExprLivenessProblem<'_> {
         edge: &ControlFlowEdge,
         state: &mut LiveExprs,
     ) -> Result<(), Infallible> {
-        for operand in self.function.edge_phi_operands(*edge) {
-            state.mark_used(operand);
+        for value in self.function.edge_definitions(*edge) {
+            state.mark_defined(value);
         }
         Ok(())
     }

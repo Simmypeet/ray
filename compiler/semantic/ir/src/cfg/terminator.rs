@@ -10,7 +10,30 @@ use crate::{
     address::Address,
     cfg::{Block, Cfg},
     ir_expr::IRExprID,
+    ir_function::IRFunction,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub struct Jump {
+    target: BlockID,
+    argument: Option<IRExprID>,
+}
+
+impl Jump {
+    #[must_use]
+    pub const fn new(target: BlockID) -> Self { Self { target, argument: None } }
+
+    #[must_use]
+    pub const fn with_argument(target: BlockID, argument: IRExprID) -> Self {
+        Self { target, argument: Some(argument) }
+    }
+
+    #[must_use]
+    pub const fn target(&self) -> BlockID { self.target }
+
+    #[must_use]
+    pub const fn argument(&self) -> Option<IRExprID> { self.argument }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Conditional {
@@ -37,77 +60,53 @@ impl Conditional {
 
 /// Ends a block at a suspension point: an expression from which control may
 /// not come back, because the function may be suspended there.
-///
-/// The expression is still an expression and still defines its value. The
-/// terminator only says where it is evaluated: at the point of the
-/// terminator, with the value defined on the resume edge only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Suspend {
-    expression: IRExprID,
+    evaluating_expression: IRExprID,
     resume: BlockID,
     abandon: BlockID,
 }
 
 impl Suspend {
     #[must_use]
-    pub const fn new(expression: IRExprID, resume: BlockID, abandon: BlockID) -> Self {
-        Self { expression, resume, abandon }
+    pub const fn new(evaluating_expression: IRExprID, resume: BlockID, abandon: BlockID) -> Self {
+        Self { evaluating_expression, resume, abandon }
     }
 
-    /// Returns the `Call`, `Perform` or `RunWith` expression evaluated here.
     #[must_use]
-    pub const fn expression(&self) -> IRExprID { self.expression }
+    pub const fn evaluating_expression(&self) -> IRExprID { self.evaluating_expression }
 
-    /// Returns the block that continues with the value of the expression.
     #[must_use]
     pub const fn resume_block(&self) -> BlockID { self.resume }
 
-    /// Returns the block taken when the function is dropped while it is
-    /// suspended here.
     #[must_use]
     pub const fn abandon_block(&self) -> BlockID { self.abandon }
 }
 
-/// One operation clause of a [`Handle`]: the block that runs when the
-/// coroutine performs the operation, and the values the coroutine suspended
-/// with. The [`Handle`] keys it by the operation.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct HandleClause {
-    yielded: Vec<IRExprID>,
+    received_yielded_values: Vec<IRExprID>,
     block: BlockID,
 }
 
 impl HandleClause {
     #[must_use]
-    pub const fn new(yielded: Vec<IRExprID>, block: BlockID) -> Self { Self { yielded, block } }
+    pub const fn new(received_yielded_values: Vec<IRExprID>, block: BlockID) -> Self {
+        Self { received_yielded_values, block }
+    }
 
-    /// Returns the `Yielded` expressions the clause receives: the arguments
-    /// of the operation, followed by the continuation of the rest of the
-    /// coroutine.
-    ///
-    /// The terminator defines them, on the edge into the clause only. No
-    /// instruction evaluates them.
     #[must_use]
-    pub fn yielded(&self) -> &[IRExprID] { &self.yielded }
+    pub fn received_yielded_values(&self) -> &[IRExprID] { &self.received_yielded_values }
 
-    /// Returns the block of the clause.
     #[must_use]
     pub const fn block(&self) -> BlockID { self.block }
 }
 
-/// Ends a block by resuming a coroutine, and continues in exactly one of its
-/// successors: the return block when the coroutine completes, or the block of
-/// the clause for the operation it performs.
-///
-/// The clauses are branches of the function, like the arms of a conditional.
-/// None is a nested function, and there are no captures.
-///
-/// An operation without a clause is forwarded, and the coroutine is resumed
-/// with its result. That polling loop is not written out: one `Handle` stands
-/// for all of it.
+/// Represents the `handle coro(arg)` expression.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct Handle {
-    expression: IRExprID,
+    #[allow(clippy::struct_field_names)]
+    handle_expression: IRExprID,
     return_block: BlockID,
     clauses: FxHashMap<GlobalSymbolID, HandleClause>,
     abandon: Option<BlockID>,
@@ -116,72 +115,47 @@ pub struct Handle {
 impl Handle {
     #[must_use]
     pub const fn new(
-        expression: IRExprID,
+        handle_expression: IRExprID,
         return_block: BlockID,
         clauses: FxHashMap<GlobalSymbolID, HandleClause>,
         abandon: Option<BlockID>,
     ) -> Self {
-        Self { expression, return_block, clauses, abandon }
+        Self { handle_expression, return_block, clauses, abandon }
     }
 
-    /// Returns the `Handle` expression evaluated here, which holds the
-    /// continuation and the value it is resumed with.
     #[must_use]
-    pub const fn expression(&self) -> IRExprID { self.expression }
+    pub const fn handle_expression(&self) -> IRExprID { self.handle_expression }
 
-    /// Returns the block taken when the coroutine completes. The value it
-    /// returned is the value of the expression, defined on this edge only.
     #[must_use]
     pub const fn return_block(&self) -> BlockID { self.return_block }
 
-    /// Iterates over the operation clauses with the operation each runs for,
-    /// in no particular order.
     #[must_use]
     pub fn clauses(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, &HandleClause)> {
         self.clauses.iter().map(|(operation_id, clause)| (*operation_id, clause))
     }
 
-    /// Returns the block of the clause for `operation_id`, which the
-    /// [`ControlFlowEdgeKind::HandleClause`] edge of that operation targets.
     pub(super) fn clause_block_mut(&mut self, operation_id: GlobalSymbolID) -> &mut BlockID {
         &mut self.clauses.get_mut(&operation_id).expect("Clause edge should have a clause").block
     }
 
-    /// Returns the block taken when the function is dropped while it waits
-    /// for a forwarded operation, if there is one.
     #[must_use]
     pub const fn abandon_block(&self) -> Option<BlockID> { self.abandon }
 }
 
-/// Describes the kind of control-flow edge between two blocks in a control-flow
-/// graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum ControlFlowEdgeKind {
-    /// A control-flow edge that is always taken.
     Jump,
-    /// A control-flow edge that is taken when a condition evaluates to true.
     ConditionalTrue,
-    /// A control-flow edge that is taken when a condition evaluates to false.
     ConditionalFalse,
-    /// A control-flow edge that is taken when a suspension point continues
-    /// with its value.
     SuspendResume,
-    /// A control-flow edge that is taken when the function is dropped while
-    /// it is suspended.
     SuspendAbandon,
-    /// A control-flow edge that is taken when a resumed coroutine completes.
     HandleReturn,
-    /// A control-flow edge that is taken when a resumed coroutine performs
-    /// this operation, which has a clause.
     HandleClause(GlobalSymbolID),
-    /// A control-flow edge that is taken when the function is dropped while
-    /// a resumed coroutine waits for an operation it forwarded.
     HandleAbandon,
     VariantSwitchCase(GlobalSymbolID),
     VariantSwitchOtherwise,
 }
 
-/// Describes a control-flow edge between two blocks in a control-flow graph.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Builder,
 )]
@@ -207,7 +181,6 @@ impl ControlFlowEdge {
     pub const fn target(&self) -> BlockID { self.target }
 }
 
-/// Aborts the program with an optional message, without dropping anything.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Panic {
     message: Option<Interned<str>>,
@@ -257,22 +230,14 @@ impl VariantSwitch {
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub enum Terminator {
-    Jump(BlockID),
+    Jump(Jump),
     Conditional(Conditional),
     Return(Option<IRExprID>),
     VariantSwitch(VariantSwitch),
-    /// Evaluates an expression at a suspension point. See [`Suspend`].
     Suspend(Suspend),
-    /// Resumes a coroutine and branches on how it stops. See [`Handle`].
     Handle(Handle),
-    /// Leaves the function without a value, at the end of the abandon block
-    /// of a suspension point.
-    ///
-    /// It is taken when the function is dropped while it is suspended. The
-    /// abandon block pops the enclosing scopes first, as a `return` at the
-    /// same point would.
     Abandon,
-    /// Aborts the program. See [`Panic`].
+    // TODO: Let's rather make a `Panic` instruction instead of making this a terminator.
     Panic(Panic),
     /// Ends a block that control never reaches the end of, such as one after a
     /// call that returns `!`.
@@ -287,8 +252,8 @@ impl Cfg {
         std::iter::from_coroutine(
             #[coroutine]
             move || match block.terminator() {
-                Some(Terminator::Jump(target)) => {
-                    yield ControlFlowEdge::new(ControlFlowEdgeKind::Jump, block_id, *target);
+                Some(Terminator::Jump(jump)) => {
+                    yield ControlFlowEdge::new(ControlFlowEdgeKind::Jump, block_id, jump.target);
                 }
                 Some(Terminator::Conditional(conditional)) => {
                     yield ControlFlowEdge::new(
@@ -386,30 +351,26 @@ impl Cfg {
 
     /// Redirects `edge` through a new empty block that unconditionally jumps
     /// to the original target, and returns the new block.
-    ///
-    /// Instructions placed in the new block run only when control follows
-    /// this edge.
-    ///
-    /// The graph holds no expressions, so the phis of the target are left
-    /// pointing at the old source. Use [`IRFunction::split_edge`], which
-    /// rewires them, outside of this crate.
-    ///
-    /// [`IRFunction::split_edge`]: crate::ir_function::IRFunction::split_edge
     pub(crate) fn split_edge(&mut self, edge: ControlFlowEdge) -> BlockID {
         let split_block = self.create_block();
-        self.set_terminator(split_block, Terminator::Jump(edge.target()));
-        self.redirect_edge(edge, split_block);
+        let argument = self.redirect_edge(edge, split_block);
+        self.set_terminator(split_block, Terminator::Jump(Jump { target: edge.target, argument }));
         split_block
     }
 
-    fn redirect_edge(&mut self, edge: ControlFlowEdge, new_target: BlockID) {
+    /// Points `edge` at `new_target` and returns the argument it passed.
+    fn redirect_edge(&mut self, edge: ControlFlowEdge, new_target: BlockID) -> Option<IRExprID> {
         // Update the selected terminator arm and determine whether another arm
         // still connects the original source and target.
         let source = self.blocks.get_mut(edge.source()).expect("Source block should exist");
         let terminator = source.terminator.as_mut().expect("Source block should be sealed");
 
+        let mut argument = None;
         let target = match (edge.kind, &mut *terminator) {
-            (ControlFlowEdgeKind::Jump, Terminator::Jump(target)) => target,
+            (ControlFlowEdgeKind::Jump, Terminator::Jump(jump)) => {
+                argument = jump.argument.take();
+                &mut jump.target
+            }
             (ControlFlowEdgeKind::ConditionalTrue, Terminator::Conditional(conditional)) => {
                 &mut conditional.true_block
             }
@@ -477,6 +438,8 @@ impl Cfg {
         if !still_targets_original {
             self.blocks[edge.target].predecessors.remove(&edge.source);
         }
+
+        argument
     }
 }
 
@@ -486,8 +449,8 @@ impl Terminator {
     #[must_use]
     pub const fn suspending_expr(&self) -> Option<IRExprID> {
         match self {
-            Self::Suspend(suspend) => Some(suspend.expression),
-            Self::Handle(handle) if handle.abandon.is_some() => Some(handle.expression),
+            Self::Suspend(suspend) => Some(suspend.evaluating_expression),
+            Self::Handle(handle) if handle.abandon.is_some() => Some(handle.handle_expression),
 
             Self::Handle(_)
             | Self::Abandon
@@ -526,8 +489,8 @@ impl Terminator {
         std::iter::from_coroutine(
             #[coroutine]
             || match self {
-                Self::Jump(id) => {
-                    yield *id;
+                Self::Jump(jump) => {
+                    yield jump.target;
                 }
                 Self::Conditional(conditional) => {
                     yield conditional.true_block;
@@ -626,17 +589,14 @@ impl Terminator {
         }
     }
 
-    /// Returns the value this terminator consumes, if any: the condition of
-    /// a branch, or the returned value.
-    ///
-    /// The operands of an [evaluated expression](Self::evaluated_expressions)
-    /// are consumed by that expression, not by the terminator.
+    /// Returns the argument this terminator passes to the parameter of its
+    /// target: none unless it is a [`Jump`].
     #[must_use]
-    pub const fn used_value(&self) -> Option<IRExprID> {
+    pub const fn jump_argument(&self) -> Option<IRExprID> {
         match self {
-            Self::Conditional(conditional) => Some(conditional.condition()),
-            Self::Return(value) => *value,
-            Self::Jump(_)
+            Self::Jump(jump) => jump.argument,
+            Self::Conditional(_)
+            | Self::Return(_)
             | Self::Suspend(_)
             | Self::Handle(_)
             | Self::Abandon
@@ -646,6 +606,27 @@ impl Terminator {
         }
     }
 
+    /// Iterates over the values this terminator consumes: the condition of a
+    /// branch, the returned value, or the argument of a jump.
+    ///
+    /// The operands of an [evaluated expression](Self::evaluated_expressions)
+    /// are consumed by that expression, not by the terminator.
+    pub fn used_values(&self) -> impl Iterator<Item = IRExprID> + '_ {
+        let value = match self {
+            Self::Conditional(conditional) => Some(conditional.condition()),
+            Self::Return(value) => *value,
+            Self::Jump(_)
+            | Self::Suspend(_)
+            | Self::Handle(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::VariantSwitch(_)
+            | Self::Unreachable => None,
+        };
+
+        value.into_iter().chain(self.jump_argument())
+    }
+
     /// Returns the expressions this terminator evaluates, which no
     /// instruction does. Each is defined on one of its outgoing edges only:
     ///
@@ -653,12 +634,10 @@ impl Terminator {
     /// - the `Handle` expression of a resumed coroutine, on the return edge,
     ///   followed by the `Yielded` expressions of each clause, on the edge into
     ///   that clause.
-    ///
-    /// The expression that the terminator is written for comes first.
     pub fn evaluated_expressions(&self) -> impl Iterator<Item = IRExprID> + '_ {
         let (expression, clauses) = match self {
-            Self::Suspend(suspend) => (Some(suspend.expression), None),
-            Self::Handle(handle) => (Some(handle.expression), Some(&handle.clauses)),
+            Self::Suspend(suspend) => (Some(suspend.evaluating_expression), None),
+            Self::Handle(handle) => (Some(handle.handle_expression), Some(&handle.clauses)),
             Self::Jump(_)
             | Self::Conditional(_)
             | Self::Return(_)
@@ -672,13 +651,11 @@ impl Terminator {
             clauses
                 .into_iter()
                 .flat_map(FxHashMap::values)
-                .flat_map(|clause| clause.yielded.iter().copied()),
+                .flat_map(|clause| clause.received_yielded_values.iter().copied()),
         )
     }
 
-    /// Returns the [evaluated expressions](Self::evaluated_expressions) this
-    /// terminator defines on its outgoing edge of `kind`.
-    pub fn expressions_defined_on(
+    fn expressions_defined_on_source(
         &self,
         kind: ControlFlowEdgeKind,
     ) -> impl Iterator<Item = IRExprID> + '_ {
@@ -695,7 +672,7 @@ impl Terminator {
                 };
                 let clause =
                     handle.clauses.get(&operation_id).expect("clause edge should have a clause");
-                (None, clause.yielded())
+                (None, clause.received_yielded_values())
             }
 
             ControlFlowEdgeKind::Jump
@@ -708,5 +685,17 @@ impl Terminator {
         };
 
         expression.into_iter().chain(yielded.iter().copied())
+    }
+}
+
+impl IRFunction {
+    /// Returns the values defined when control flows along `edge`: those the
+    /// terminator of its source defines on that edge only, such as the value
+    /// a suspension point resumes with, and the parameter of its target.
+    pub fn edge_definitions(&self, edge: ControlFlowEdge) -> impl Iterator<Item = IRExprID> + '_ {
+        self.block_terminator(edge.source())
+            .into_iter()
+            .flat_map(move |terminator| terminator.expressions_defined_on_source(edge.kind()))
+            .chain(self.block_param(edge.target()))
     }
 }

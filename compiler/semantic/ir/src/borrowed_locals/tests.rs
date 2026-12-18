@@ -9,7 +9,7 @@ use rayc_type::ty::{Integer, Primitive, Ty};
 use super::MaybeBorrowedLocals;
 use crate::{
     address::{Address, Local},
-    cfg::{BlockID, Conditional, Point, Terminator},
+    cfg::{BlockID, Conditional, Jump, Point, Terminator},
     ir_expr::{IRExpr, ref_of::RefOf},
     ir_function::{IRFunctionID, IRFunctionMap},
     scope::ScopeID,
@@ -160,7 +160,7 @@ async fn borrow_flows_around_a_loop() {
     let exit = builder.block();
 
     builder.push_scope(entry, scope);
-    builder.terminate(entry, Terminator::Jump(head));
+    builder.terminate(entry, Terminator::Jump(Jump::new(head)));
 
     let condition = builder
         .functions
@@ -171,7 +171,7 @@ async fn borrow_flows_around_a_loop() {
 
     let address = builder.address(x);
     builder.borrow(body, address);
-    builder.terminate(body, Terminator::Jump(head));
+    builder.terminate(body, Terminator::Jump(Jump::new(head)));
 
     builder.pop_scope(exit, scope);
     builder.terminate(exit, Terminator::Return(None));

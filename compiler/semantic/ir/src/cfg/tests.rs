@@ -21,7 +21,7 @@ fn splits_critical_edge_through_an_intermediate_block() {
         entry,
         Terminator::Conditional(Conditional::new(IRExprID::new(0), merge, other)),
     );
-    cfg.set_terminator(other, Terminator::Jump(merge));
+    cfg.set_terminator(other, Terminator::Jump(Jump::new(merge)));
     cfg.set_terminator(merge, Terminator::Return(None));
 
     assert_eq!(cfg.split_critical_edges(), 1);
@@ -32,7 +32,7 @@ fn splits_critical_edge_through_an_intermediate_block() {
     let split_block = conditional.then_block();
     assert_ne!(split_block, merge);
     assert_eq!(conditional.else_block(), other);
-    assert_eq!(cfg.terminator(split_block), Some(&Terminator::Jump(merge)));
+    assert_eq!(cfg.terminator(split_block), Some(&Terminator::Jump(Jump::new(merge))));
     let incoming_sources =
         cfg.incoming_edges(merge).map(|edge| edge.source()).collect::<FxHashSet<_>>();
     assert_eq!(incoming_sources, FxHashSet::from_iter([other, split_block]));
@@ -56,8 +56,8 @@ fn splits_parallel_critical_edges_independently() {
         panic!("Entry block should remain conditional");
     };
     assert_ne!(conditional.then_block(), conditional.else_block());
-    assert_eq!(cfg.terminator(conditional.then_block()), Some(&Terminator::Jump(merge)));
-    assert_eq!(cfg.terminator(conditional.else_block()), Some(&Terminator::Jump(merge)));
+    assert_eq!(cfg.terminator(conditional.then_block()), Some(&Terminator::Jump(Jump::new(merge))));
+    assert_eq!(cfg.terminator(conditional.else_block()), Some(&Terminator::Jump(Jump::new(merge))));
     let incoming_sources =
         cfg.incoming_edges(merge).map(|edge| edge.source()).collect::<FxHashSet<_>>();
     assert_eq!(
@@ -72,7 +72,7 @@ fn leaves_graph_without_critical_edges_unchanged() {
     let mut cfg = Cfg::new();
     let entry = cfg.entry_block();
     let exit = cfg.create_block();
-    cfg.set_terminator(entry, Terminator::Jump(exit));
+    cfg.set_terminator(entry, Terminator::Jump(Jump::new(exit)));
     cfg.set_terminator(exit, Terminator::Return(None));
     let original = cfg.clone();
 

@@ -138,7 +138,7 @@ impl<'a> SuspendingExpr<'a> {
             | IRExprKind::RefOf(_)
             | IRExprKind::RefToPointer(_)
             | IRExprKind::Load(_)
-            | IRExprKind::Phi(_)
+            | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
             | IRExprKind::Tuple(_)
             | IRExprKind::Closure(_)

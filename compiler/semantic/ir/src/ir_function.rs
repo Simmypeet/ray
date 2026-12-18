@@ -16,7 +16,7 @@ use crate::{
     ir_closure::{
         CaptureMapID, IRClosureContext, IRClosureParameter, IRClosureParameterID, IRThunkContext,
     },
-    ir_expr::{IRExpr, IRExprID, IRExpressionMap},
+    ir_expr::{IRExpr, IRExprID, IRExprKind, IRExpressionMap},
     ir_operation_handler::{
         IROperationHandlerContext, IROperationHandlerParameter, IROperationHandlerParameterID,
     },
@@ -267,6 +267,24 @@ impl IRFunction {
         variable_id
     }
 
+    /// Gives `block_id`, which has no parameter and nothing targets yet, a
+    /// parameter of type `ty`, and returns it.
+    pub fn set_block_param(
+        &mut self,
+        block_id: BlockID,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> IRExprID {
+        let param = self.insert_expression(IRExpr::new(IRExprKind::BlockParam, span, ty));
+        self.cfg.set_block_param(block_id, param);
+        param
+    }
+
+    #[must_use]
+    pub fn block_param(&self, block_id: BlockID) -> Option<IRExprID> {
+        self.cfg.block_param(block_id)
+    }
+
     pub fn push_expression(&mut self, block_id: BlockID, expression: IRExprID) {
         self.cfg.push_expression(block_id, expression);
     }
@@ -303,33 +321,9 @@ impl IRFunction {
         self.cfg.insert_instructions(insertion);
     }
 
-    /// Redirects `edge` through a new empty block and returns that block.
-    ///
-    /// Every phi in the edge's target then takes the value that flowed in
-    /// along the edge from the new block.
-    pub fn split_edge(&mut self, edge: ControlFlowEdge) -> BlockID {
-        let split_block = self.cfg.split_edge(edge);
-
-        // The source may still reach the target through another edge, as when
-        // both arms of a conditional target it. The phis then keep the value
-        // on that edge as well.
-        let source_still_incoming = self
-            .cfg
-            .terminator(edge.source())
-            .is_some_and(|terminator| terminator.jump_targets().any(|t| t == edge.target()));
-
-        // Move the value the phis took from the source onto the new block.
-        for instruction in self.cfg.instructions(edge.target()) {
-            let Instruction::Expression(expression_id) = instruction else {
-                continue;
-            };
-            if let Some(phi) = self.expression_map.phi_mut(*expression_id) {
-                phi.split_incoming(edge.source(), split_block, source_still_incoming);
-            }
-        }
-
-        split_block
-    }
+    /// Redirects `edge` through a new empty block and returns that block; see
+    /// [`Cfg::split_edge`].
+    pub fn split_edge(&mut self, edge: ControlFlowEdge) -> BlockID { self.cfg.split_edge(edge) }
 
     pub fn set_terminator(&mut self, block_id: BlockID, terminator: Terminator) {
         self.cfg.set_terminator(block_id, terminator);
@@ -388,27 +382,6 @@ impl IRFunction {
         self.cfg.terminator(block_id)
     }
 
-    /// Returns the values defined when control flows along `edge`: those the
-    /// terminator of its source defines on that edge only, such as the value
-    /// a suspension point resumes with.
-    pub fn edge_definitions(&self, edge: ControlFlowEdge) -> impl Iterator<Item = IRExprID> + '_ {
-        self.block_terminator(edge.source())
-            .into_iter()
-            .flat_map(move |terminator| terminator.expressions_defined_on(edge.kind()))
-    }
-
-    /// Returns the phi operands consumed when control flows along `edge`:
-    /// the values the phis of its target take from its source.
-    pub fn edge_phi_operands(&self, edge: ControlFlowEdge) -> impl Iterator<Item = IRExprID> + '_ {
-        let source = edge.source();
-        self.block_instructions(edge.target()).iter().filter_map(move |instruction| {
-            let Instruction::Expression(expression_id) = instruction else {
-                return None;
-            };
-            self.get_expression(*expression_id).kind().as_phi()?.value_from(source)
-        })
-    }
-
     /// Iterates over the expressions `block_id` evaluates, in order, each
     /// with the point it is evaluated at: its expression instructions, then
     /// the expression of a suspension point that ends it.
@@ -439,7 +412,7 @@ impl IRFunction {
 
     /// Returns the source of the instruction or terminator at `point`, or
     /// `None` for one that has no source of its own: a scope instruction, a
-    /// jump, or a bare return.
+    /// jump without arguments, or a bare return.
     #[must_use]
     pub fn point_span(&self, point: Point) -> Option<RelativeSpan> {
         match point {
@@ -468,7 +441,8 @@ impl IRFunction {
                     return Some(switch.scrutinee_span());
                 }
                 terminator
-                    .used_value()
+                    .used_values()
+                    .next()
                     .or_else(|| terminator.evaluated_expressions().next())
                     .map(|value| self.get_expression(value).span())
             }

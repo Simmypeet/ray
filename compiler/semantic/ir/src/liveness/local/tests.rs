@@ -9,7 +9,8 @@ use super::{LiveLocals, LocalLiveness};
 use crate::{
     address::{Address, Local},
     cfg::{
-        AddressDrop, BlockID, Conditional, Instruction, InstructionInsertion, Point, Terminator,
+        AddressDrop, BlockID, Conditional, Instruction, InstructionInsertion, Jump, Point,
+        Terminator,
     },
     ir_expr::{IRExpr, load::Load},
     ir_function::{IRFunctionID, IRFunctionMap},
@@ -220,7 +221,7 @@ async fn no_op_drop_does_not_keep_the_local_live() {
     let entry = builder.entry();
     let exit = builder.block();
     let read = builder.read(entry, x);
-    builder.terminate(entry, Terminator::Jump(exit));
+    builder.terminate(entry, Terminator::Jump(Jump::new(exit)));
     let no_op = Ty::new_no_op_drop_instance(builder.ty.clone(), &builder.engine);
     let drop = builder.drop(exit, x, no_op);
     builder.terminate(exit, Terminator::Return(None));
@@ -253,9 +254,9 @@ async fn use_on_one_branch_subsumes_drop_on_another() {
         Terminator::Conditional(Conditional::new(condition, then_block, else_block)),
     );
     builder.read(then_block, x);
-    builder.terminate(then_block, Terminator::Jump(merge));
+    builder.terminate(then_block, Terminator::Jump(Jump::new(merge)));
     builder.drop(else_block, x, builder.ty.clone());
-    builder.terminate(else_block, Terminator::Jump(merge));
+    builder.terminate(else_block, Terminator::Jump(Jump::new(merge)));
     builder.terminate(merge, Terminator::Return(None));
 
     let live = builder.live_before(branch).await;
@@ -274,9 +275,9 @@ async fn local_read_in_a_loop_without_exit_is_live() {
     let loop_block = builder.block();
 
     let jump = builder.next_point(entry);
-    builder.terminate(entry, Terminator::Jump(loop_block));
+    builder.terminate(entry, Terminator::Jump(Jump::new(loop_block)));
     builder.read(loop_block, x);
-    builder.terminate(loop_block, Terminator::Jump(loop_block));
+    builder.terminate(loop_block, Terminator::Jump(Jump::new(loop_block)));
 
     assert!(builder.live_before(jump).await.is_use_live(x));
 }
@@ -316,9 +317,9 @@ async fn local_live_range_spans_a_block_that_does_not_mention_it() {
     let entry = builder.entry();
     let middle = builder.block();
     let exit = builder.block();
-    builder.terminate(entry, Terminator::Jump(middle));
+    builder.terminate(entry, Terminator::Jump(Jump::new(middle)));
     builder.read(middle, y);
-    builder.terminate(middle, Terminator::Jump(exit));
+    builder.terminate(middle, Terminator::Jump(Jump::new(exit)));
     builder.read(exit, x);
     builder.terminate(exit, Terminator::Return(None));
 

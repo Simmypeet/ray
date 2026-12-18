@@ -1,5 +1,4 @@
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashMap;
 use rayc_lexical::tree::{OffsetMode, ROOT_BRANCH_ID, RelativeLocation, RelativeSpan};
 use rayc_qbice::create_minimal_engine;
 use rayc_source_file::GlobalSourceID;
@@ -8,8 +7,8 @@ use rayc_type::ty::{Integer, Primitive, Ty};
 
 use super::{IRFunctionID, IRFunctionMap};
 use crate::{
-    cfg::{BlockID, Conditional, ControlFlowEdgeKind, Terminator},
-    ir_expr::{IRExpr, IRExprID, phi::Phi},
+    cfg::{BlockID, ControlFlowEdgeKind, Jump, Terminator},
+    ir_expr::{IRExpr, IRExprID},
 };
 
 /// Builds the root function of an [`IRFunctionMap`].
@@ -44,12 +43,13 @@ impl FunctionBuilder {
         self.define(block_id, IRExpr::new_error(test_span(), self.ty.clone()))
     }
 
-    /// Defines a phi at the end of `block_id`, which then returns it.
-    fn phi(&mut self, block_id: BlockID, incoming: &[(BlockID, IRExprID)]) -> IRExprID {
-        let phi = Phi::new(incoming.iter().copied().collect());
-        let phi = self.define(block_id, IRExpr::new(phi, test_span(), self.ty.clone()));
-        self.terminate(block_id, Terminator::Return(Some(phi)));
-        phi
+    /// Adds a parameter to `block_id`.
+    fn param(&mut self, block_id: BlockID) -> IRExprID {
+        self.functions.set_block_param(self.function_id, block_id, test_span(), self.ty.clone())
+    }
+
+    fn terminator(&self, block_id: BlockID) -> &Terminator {
+        self.functions.block_terminator(self.function_id, block_id).unwrap()
     }
 
     fn terminate(&mut self, block_id: BlockID, terminator: Terminator) {
@@ -67,12 +67,6 @@ impl FunctionBuilder {
             .unwrap();
         self.functions.split_edge(self.function_id, edge)
     }
-
-    /// Returns the incoming values of `phi`, keyed by predecessor block.
-    fn incoming(&self, phi: IRExprID) -> FxHashMap<BlockID, IRExprID> {
-        let function = self.functions.get_function(self.function_id);
-        function.get_expression(phi).kind().as_phi().unwrap().incoming().collect()
-    }
 }
 
 fn test_span() -> RelativeSpan {
@@ -84,46 +78,22 @@ fn test_span() -> RelativeSpan {
 }
 
 // input: split the edge entry -> merge
-// premise: entry: x = ..; c = ..; if c then merge else other
-//          other: y = ..; jump merge
-//          merge: p = phi(entry: x, other: y)
-// output: p = phi(split: x, other: y)
+// premise: entry: x = ..; jump merge(x)
+//          merge(p): return p
+// output: entry: jump split(); split: jump merge(x)
 #[tokio::test]
-async fn split_edge_moves_the_phi_value_to_the_new_block() {
-    let mut builder = FunctionBuilder::new().await;
-    let entry = builder.entry();
-    let other = builder.block();
-    let merge = builder.block();
-
-    let x = builder.value(entry);
-    let condition = builder.value(entry);
-    builder.terminate(entry, Terminator::Conditional(Conditional::new(condition, merge, other)));
-    let y = builder.value(other);
-    builder.terminate(other, Terminator::Jump(merge));
-    let phi = builder.phi(merge, &[(entry, x), (other, y)]);
-
-    let split = builder.split(entry, ControlFlowEdgeKind::ConditionalTrue);
-
-    assert_eq!(builder.incoming(phi), FxHashMap::from_iter([(split, x), (other, y)]));
-}
-
-// input: split the true edge entry -> merge
-// premise: entry: x = ..; c = ..; if c then merge else merge
-//          merge: p = phi(entry: x)
-// output: p = phi(entry: x, split: x), since the false edge still comes
-//         from entry
-#[tokio::test]
-async fn split_edge_keeps_the_phi_value_on_a_parallel_edge() {
+async fn split_edge_moves_the_jump_argument_to_the_new_block() {
     let mut builder = FunctionBuilder::new().await;
     let entry = builder.entry();
     let merge = builder.block();
 
+    let param = builder.param(merge);
     let x = builder.value(entry);
-    let condition = builder.value(entry);
-    builder.terminate(entry, Terminator::Conditional(Conditional::new(condition, merge, merge)));
-    let phi = builder.phi(merge, &[(entry, x)]);
+    builder.terminate(entry, Terminator::Jump(Jump::with_argument(merge, x)));
+    builder.terminate(merge, Terminator::Return(Some(param)));
 
-    let split = builder.split(entry, ControlFlowEdgeKind::ConditionalTrue);
+    let split = builder.split(entry, ControlFlowEdgeKind::Jump);
 
-    assert_eq!(builder.incoming(phi), FxHashMap::from_iter([(entry, x), (split, x)]));
+    assert_eq!(builder.terminator(entry), &Terminator::Jump(Jump::new(split)));
+    assert_eq!(builder.terminator(split), &Terminator::Jump(Jump::with_argument(merge, x)));
 }
