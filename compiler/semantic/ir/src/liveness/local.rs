@@ -86,6 +86,16 @@ impl LocalLivenessProblem<'_> {
             Instruction::ExprDiscard(_) => {}
         }
     }
+
+    /// Moves `state` from just after the terminator of `block_id` to just
+    /// before it.
+    fn transfer_terminator(&self, block_id: BlockID, state: &mut impl LiveEffects<Local>) {
+        if let Some(address) =
+            self.function.block_terminator(block_id).and_then(Terminator::read_address)
+        {
+            use_address(address, state);
+        }
+    }
 }
 
 /// Records a read of the place `address`, which uses its local, or the
@@ -121,18 +131,13 @@ impl DataflowProblem for LocalLivenessProblem<'_> {
         Ok(())
     }
 
-    // Terminators only read evaluated expressions, and so does the
-    // expression a suspension point evaluates.
     async fn transfer_terminator(
         &mut self,
-        _block_id: BlockID,
-        terminator: &Terminator,
+        block_id: BlockID,
+        _terminator: &Terminator,
         state: &mut LiveLocals,
     ) -> Result<(), Infallible> {
-        if let Some(address) = terminator.read_address() {
-            use_address(address, state);
-        }
-
+        LocalLivenessProblem::transfer_terminator(self, block_id, state);
         Ok(())
     }
 
@@ -154,14 +159,17 @@ pub struct LocalLiveness {
 impl LocalLiveness {
     #[must_use]
     pub fn use_at(function: &IRFunction, point: Point, local: Local) -> Option<LiveMode> {
-        let Point::Instruction(point) = point else {
-            return None;
-        };
-
-        let instruction = &function.block_instructions(point.block_id)[point.instruction_idx];
-
+        let problem = LocalLivenessProblem { function };
         let mut probe = UseProbe::new(local);
-        LocalLivenessProblem { function }.transfer(instruction, &mut probe);
+
+        match point {
+            Point::Instruction(point) => {
+                let instruction =
+                    &function.block_instructions(point.block_id)[point.instruction_idx];
+                problem.transfer(instruction, &mut probe);
+            }
+            Point::Terminator(block_id) => problem.transfer_terminator(block_id, &mut probe),
+        }
         probe.mode
     }
 
@@ -175,6 +183,7 @@ impl LocalLiveness {
     pub fn live_before(&self, function: &IRFunction, point: Point) -> Option<LiveLocals> {
         let mut state = self.solution.block_exit(point.block_id())?.clone();
         let problem = LocalLivenessProblem { function };
+        problem.transfer_terminator(point.block_id(), &mut state);
 
         let instructions = function.block_instructions(point.block_id());
         let instruction_idx = match point {
@@ -200,7 +209,8 @@ impl LocalLiveness {
         let problem = LocalLivenessProblem { function };
         let mut state = exit.clone();
 
-        // A terminator reads no local, so the exit facts hold at its point.
+        // A switch reads its scrutinee at the terminator.
+        problem.transfer_terminator(block_id, &mut state);
         f(Point::Terminator(block_id), &state);
 
         // Each instruction moves the state to just before itself.
@@ -218,11 +228,10 @@ impl LocalLiveness {
             let exit = self.solution.block_exit(block_id).expect("reachable blocks are solved");
             let instructions = function.block_instructions(block_id);
 
-            // Terminators only read evaluated expressions.
             let ranges = block_live_ranges(
                 exit,
                 instructions,
-                |_| {},
+                |recorder| problem.transfer_terminator(block_id, recorder),
                 |instruction, recorder| {
                     problem.transfer(instruction, recorder);
                 },

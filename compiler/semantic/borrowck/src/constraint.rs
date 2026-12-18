@@ -377,7 +377,6 @@ impl ConstraintCollector<'_> {
                 }
             }
 
-            // TODO: decide what reading the discriminant constrains.
             Some(
                 Terminator::VariantSwitch(_)
                 | Terminator::Return(None)

@@ -54,12 +54,9 @@ pub(crate) async fn check_conflicts(
     let reachables = function.reachables();
     for block_id in reachables.blocks() {
         activity
-            .visit_block(block_id, async |point, instruction, active| {
-                // A terminator accesses no place: the expression of a
-                // suspension point only takes evaluated values.
-                if let Some(instruction) = instruction {
-                    checker.check_instruction(point, instruction, active).await;
-                }
+            .visit_block(block_id, async |point, instruction, active| match instruction {
+                Some(instruction) => checker.check_instruction(point, instruction, active).await,
+                None => checker.check_terminator(block_id, point, active),
             })
             .await;
     }
@@ -205,6 +202,31 @@ impl<'a> ConflictChecker<'a> {
             // held in no place a loan could be of.
             Instruction::ScopePush(_) | Instruction::ExprDiscard(_) => {}
         }
+    }
+
+    /// Checks the place a terminator reads: only a switch reads one, its
+    /// discriminant.
+    fn check_terminator(&mut self, block_id: BlockID, point: Point, active: &ActiveLoans) {
+        let Some(switch) =
+            self.function.block_terminator(block_id).and_then(Terminator::as_variant_switch)
+        else {
+            return;
+        };
+
+        // A shallow read: a loan within a payload cannot change the variant.
+        let switched = switch.address();
+        let conflicts = |loan: &Loan| {
+            loan.mutability() == Mutability::Mutable && loan.address().contains(switched)
+        };
+        let Some(loan_id) = self.first_conflict(active, conflicts) else {
+            return;
+        };
+
+        let conflict = self.conflicting_loan(loan_id, point);
+        self.diagnostics.push(Diagnostic::UseOfMutablyBorrowed(UseOfMutablyBorrowed::new(
+            AccessSite::new(switch.scrutinee_span(), false),
+            conflict,
+        )));
     }
 
     /// Checks that `store` does not assign a borrowed place.
