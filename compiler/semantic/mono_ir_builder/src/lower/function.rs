@@ -33,7 +33,14 @@ impl Emitter<'_> {
         match instruction {
             IRInstruction::ScopePush(_) | IRInstruction::ScopePop(_) => {}
             IRInstruction::ExprDiscard(discard) => self.lower_expr_discard(discard, ctx).await,
-            IRInstruction::AddressDrop(drop) => self.lower_address_drop(drop, ctx).await,
+            IRInstruction::AddressDrop(drop) => {
+                assert!(
+                    !drop.address().projections().iter().any(|p| p.as_variant_payload().is_some()),
+                    "only an arm of an enum drop drops a payload, which is checked first"
+                );
+                self.lower_address_drop(drop, ctx).await;
+            }
+            IRInstruction::EnumDrop(drop) => self.lower_enum_drop(drop, ctx).await,
             IRInstruction::Expression(expression_id) => {
                 self.lower_expression(*expression_id, ctx).await;
             }

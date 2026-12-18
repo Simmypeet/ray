@@ -2,15 +2,16 @@ use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::savable::Savable;
 use rayc_ir::{
     address::Local,
-    cfg::{AddressDrop, ExprDiscard},
+    cfg::{AddressDrop, EnumDrop, ExprDiscard, PayloadDrop},
     ir_closure::CaptureID,
 };
 use rayc_mono_ir::{
     MonoCoroutineInstance, MonoFunctionInstance,
     cfg::{Switch, Terminator},
-    layout::coroutine::FrameState,
+    layout::{TagType, VariantIndex, coroutine::FrameState},
     operand::Operand,
     place::{FieldIndex, Place},
+    rvalue::Rvalue,
     ty::{AggregateType, MonoType},
 };
 use rayc_type::ty::Ty;
@@ -42,6 +43,48 @@ impl Emitter<'_> {
                 "a boxed local holds a frame, which is only dropped whole"
             ),
         }
+    }
+
+    /// Runs the drops of the arm of the variant the enum holds.
+    ///
+    /// ```c
+    ///     d = discriminant(e);
+    ///     switch (d) { case 0: goto arm_0; ...; default: goto after; }
+    /// arm_0:
+    ///     drop(e.variant0...);
+    ///     goto after;
+    /// after:
+    /// ```
+    pub(super) async fn lower_enum_drop(&mut self, drop: &EnumDrop, ctx: &Context<'_>) {
+        let engine = self.engine();
+        let (first_variant, _) = drop.arms().next().expect("an enum drop has an arm");
+        let discriminant_type = TagType::of_variant_enum(first_variant, engine).await;
+        let enum_place = self.lower_address(drop.address(), ctx).await;
+        let discriminant = self.new_temporary_place(engine.intern(discriminant_type.mono_type()));
+        self.assign(discriminant.clone(), Rvalue::Discriminant(enum_place));
+
+        let switch_block = self.selected_block();
+        let after = self.create_block();
+        let mut targets = Vec::with_capacity(drop.arms().len());
+        for (variant_id, drops) in drop.arms() {
+            let arm = self.create_block();
+            self.select_block(arm);
+            for drop in drops {
+                match drop {
+                    PayloadDrop::Address(drop) => self.lower_address_drop(drop, ctx).await,
+                    PayloadDrop::Enum(drop) => Box::pin(self.lower_enum_drop(drop, ctx)).await,
+                }
+            }
+            self.set_terminator(Terminator::Goto(after));
+
+            let index = VariantIndex::of_variant(variant_id, engine).await;
+            targets.push((discriminant_type.constant(u64::from(index.index())), arm));
+        }
+
+        self.select_block(switch_block);
+        let discriminant = Operand::Copy(discriminant);
+        self.set_terminator(Terminator::Switch(Switch::new(discriminant, targets, after)));
+        self.select_block(after);
     }
 }
 

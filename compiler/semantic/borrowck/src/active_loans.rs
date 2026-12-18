@@ -73,7 +73,8 @@ impl ActiveLoansProblem<'_> {
             // scope has no loans yet.
             Instruction::ScopePush(_)
             | Instruction::ExprDiscard(_)
-            | Instruction::AddressDrop(_) => {}
+            | Instruction::AddressDrop(_)
+            | Instruction::EnumDrop(_) => {}
         }
     }
 

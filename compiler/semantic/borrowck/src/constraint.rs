@@ -3,7 +3,7 @@ use rayc_arena::{Arena, ID};
 use rayc_hash::FxHashMap;
 use rayc_ir::{
     address::{Address, Local},
-    cfg::{BlockID, Instruction, Point, Terminator},
+    cfg::{AddressDrop, BlockID, Instruction, Point, Terminator},
     ir_closure::CaptureMap,
     ir_expr::{IRExprID, IRExprKind},
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
@@ -337,14 +337,21 @@ impl ConstraintCollector<'_> {
                 let value_ty = self.function.get_expression(discard.expression()).ty();
                 self.collect_drop(point, value_ty, discard.drop_instance()).await;
             }
-            Instruction::AddressDrop(drop) => {
-                let Some(place_ty) = self.place_type(point, drop.address()).await else {
-                    return;
-                };
-
-                self.collect_drop(point, &place_ty, drop.drop_instance()).await;
+            Instruction::AddressDrop(drop) => self.collect_address_drop(point, drop).await,
+            Instruction::EnumDrop(drop) => {
+                for drop in drop.address_drops() {
+                    self.collect_address_drop(point, drop).await;
+                }
             }
         }
+    }
+
+    async fn collect_address_drop(&mut self, point: Point, drop: &AddressDrop) {
+        let Some(place_ty) = self.place_type(point, drop.address()).await else {
+            return;
+        };
+
+        self.collect_drop(point, &place_ty, drop.drop_instance()).await;
     }
 
     /// Collects the constraints of the terminator of `block_id`.

@@ -195,6 +195,11 @@ impl<'a> ConflictChecker<'a> {
                 self.check_scope_end(point, *scope_id, active).await;
             }
             Instruction::AddressDrop(drop) => self.check_drop(point, drop, active),
+            Instruction::EnumDrop(drop) => {
+                for drop in drop.address_drops() {
+                    self.check_drop(point, drop, active);
+                }
+            }
 
             // A new scope has no storage in use yet, and a discarded value is
             // held in no place a loan could be of.
