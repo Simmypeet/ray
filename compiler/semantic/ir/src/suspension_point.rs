@@ -1,46 +1,25 @@
 //! What a function holds at each of its suspension points.
 
+use rayc_lexical::tree::RelativeSpan;
+
 use crate::{
     address::Local,
     borrowed_locals::MaybeBorrowedLocals,
-    cfg::Point,
-    ir_expr::{IRExprID, IRExprKind, call::Call, handle::Handle, run_with::RunWith},
+    cfg::{Point, Suspendable},
+    ir_expr::IRExprID,
     ir_function::IRFunction,
     liveness::{expr::ExprLiveness, local::LocalLiveness},
 };
-
-/// The expression that a suspension point evaluates, by what it waits for
-/// while the function is suspended there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SuspendingExpr<'a> {
-    /// A `perform`, which waits for the handler of the operation, outside the
-    /// function. Its arguments leave with the operation.
-    Perform,
-
-    /// A call, which waits for the callee to complete. The arguments of the
-    /// call are held by the callee.
-    Call(&'a Call),
-
-    /// A `run ... with`, which waits for its handled body and its operation
-    /// handlers. Each is a nested function of the same function map, created
-    /// from its capture operands.
-    RunWith(&'a RunWith),
-
-    /// A `handle` that forwards an operation, which waits for the
-    /// continuation operand, consumed by the `handle`.
-    Handle(&'a Handle),
-}
 
 /// One suspension point of a function, with what the function holds while it
 /// is suspended there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuspensionPoint<'a> {
     point: Point,
-    expression: IRExprID,
     held_locals: Vec<Local>,
     held_expressions: Vec<IRExprID>,
     borrowed: Vec<Local>,
-    suspending_expr: SuspendingExpr<'a>,
+    suspending: &'a Suspendable,
 }
 
 impl<'a> SuspensionPoint<'a> {
@@ -57,7 +36,7 @@ impl<'a> SuspensionPoint<'a> {
                 continue;
             };
 
-            let Some(expression) = terminator.suspending_expr() else {
+            let Some(suspending) = terminator.suspending() else {
                 continue;
             };
 
@@ -68,23 +47,16 @@ impl<'a> SuspensionPoint<'a> {
                 .live()
                 .filter(|local| !matches!(local, Local::Capture(_)))
                 .collect();
-            let held_expressions = expr_liveness
-                .block_exit(block_id)
-                .expect(traversed)
-                .live()
-                .filter(|value| {
-                    !terminator.evaluated_expressions().any(|defined| defined == *value)
-                })
-                .collect();
+            let held_expressions =
+                expr_liveness.block_exit(block_id).expect(traversed).live().collect();
             let borrowed = borrowed_locals.block_exit(block_id).expect(traversed).iter().collect();
 
             suspension_points.push(Self {
                 point: Point::Terminator(block_id),
-                expression,
                 held_locals,
                 held_expressions,
                 borrowed,
-                suspending_expr: SuspendingExpr::of(function.get_expression(expression).kind()),
+                suspending,
             });
         }
 
@@ -96,10 +68,9 @@ impl<'a> SuspensionPoint<'a> {
     #[must_use]
     pub const fn point(&self) -> Point { self.point }
 
-    /// Returns the `Call`, `Perform`, `RunWith` or `Handle` expression the
-    /// terminator evaluates.
+    /// Returns the source of what the terminator suspends on.
     #[must_use]
-    pub const fn expression(&self) -> IRExprID { self.expression }
+    pub const fn span(&self) -> RelativeSpan { self.suspending.span() }
 
     /// Returns the locals held across the suspension point, in order.
     #[must_use]
@@ -115,39 +86,7 @@ impl<'a> SuspensionPoint<'a> {
     #[must_use]
     pub fn borrowed(&self) -> &[Local] { &self.borrowed }
 
-    /// Returns the evaluated expression, by what it waits for.
+    /// Returns what the terminator suspends on.
     #[must_use]
-    pub const fn suspending_expr(&self) -> SuspendingExpr<'a> { self.suspending_expr }
-}
-
-impl<'a> SuspendingExpr<'a> {
-    /// Returns what the expression `kind`, evaluated at a suspension point,
-    /// waits for.
-    #[must_use]
-    pub fn of(kind: &'a IRExprKind) -> Self {
-        match kind {
-            IRExprKind::Perform(_) => Self::Perform,
-            IRExprKind::Call(call) => Self::Call(call),
-            IRExprKind::RunWith(run_with) => Self::RunWith(run_with),
-            IRExprKind::Handle(handle) => Self::Handle(handle),
-
-            IRExprKind::Error
-            | IRExprKind::Unreachable
-            | IRExprKind::Hole(_)
-            | IRExprKind::Literal(_)
-            | IRExprKind::RefOf(_)
-            | IRExprKind::RefToPointer(_)
-            | IRExprKind::Load(_)
-            | IRExprKind::BlockParam
-            | IRExprKind::Binary(_)
-            | IRExprKind::Tuple(_)
-            | IRExprKind::Closure(_)
-            | IRExprKind::Coroutine(_)
-            | IRExprKind::Yielded(_)
-            | IRExprKind::StructInitialization(_)
-            | IRExprKind::Variant(_) => {
-                unreachable!("only a call, a perform, a run or a handle suspends")
-            }
-        }
-    }
+    pub const fn suspending(&self) -> &'a Suspendable { self.suspending }
 }

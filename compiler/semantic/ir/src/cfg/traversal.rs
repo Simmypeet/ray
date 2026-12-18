@@ -52,6 +52,7 @@ impl Reachables {
         self.reachable_blocks.iter().copied()
     }
 
+    /// Iterates over the reachable values.
     #[must_use]
     pub fn expressions(&self) -> impl ExactSizeIterator<Item = IRExprID> + '_ {
         self.reachable_expressions.iter().copied()
@@ -164,10 +165,10 @@ impl Cfg {
             reachable_blocks.push(block_id);
 
             let block = self.blocks.get(block_id).expect("Reachable block should exist");
-            if let Some(param) = block.param
-                && visited_expressions.insert(param)
-            {
-                reachable_expressions.push(param);
+            for &param in &block.params {
+                if visited_expressions.insert(param) {
+                    reachable_expressions.push(param);
+                }
             }
             for instruction in &block.instructions {
                 match instruction {
@@ -190,15 +191,6 @@ impl Cfg {
             }
             let terminator =
                 block.terminator.as_ref().expect("Reachable block should have a terminator");
-
-            // A terminator evaluates its expressions after the instructions
-            // of its block.
-            for expression_id in terminator.evaluated_expressions() {
-                if visited_expressions.insert(expression_id) {
-                    reachable_expressions.push(expression_id);
-                }
-            }
-
             pending.extend(successors(terminator));
         }
 

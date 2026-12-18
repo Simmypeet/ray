@@ -25,8 +25,9 @@ pub use instruction::{
     AddressDrop, EnumDrop, ExprDiscard, Instruction, InstructionInsertion, PayloadDrop, Store,
 };
 pub use terminator::{
-    Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandleClause, Jump, Panic, Suspend,
-    Terminator, VariantSwitch,
+    Call, CallTarget, Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandledEffect,
+    HandledFunction, Invocation, Invoke, Jump, OperationHandler, Panic, Perform, RunWith,
+    Suspendable, Suspension, Terminator, VariantSwitch,
 };
 pub use traversal::{BoundaryBlocks, Reachables, Traverser};
 
@@ -74,7 +75,7 @@ impl Point {
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
 pub struct Block {
     predecessors: FxHashSet<BlockID>,
-    param: Option<IRExprID>,
+    params: Vec<IRExprID>,
     instructions: Vec<Instruction>,
     terminator: Option<Terminator>,
 }
@@ -112,6 +113,9 @@ impl VisitType for Cfg {
             for instruction in &block.instructions {
                 instruction.visit_types(site, visitor);
             }
+            if let Some(terminator) = &block.terminator {
+                terminator.visit_types(site, visitor);
+            }
         }
     }
 }
@@ -121,6 +125,9 @@ impl VisitTypeMut for Cfg {
         for (_, block) in self.blocks.iter_mut() {
             for instruction in &mut block.instructions {
                 instruction.visit_types_mut(site, visitor);
+            }
+            if let Some(terminator) = &mut block.terminator {
+                terminator.visit_types_mut(site, visitor);
             }
         }
     }
@@ -135,6 +142,9 @@ impl VisitTypeMutAsync for Cfg {
         for (_, block) in self.blocks.iter_mut() {
             for instruction in &mut block.instructions {
                 instruction.visit_types_mut_async(site, visitor).await;
+            }
+            if let Some(terminator) = &mut block.terminator {
+                terminator.visit_types_mut_async(site, visitor).await;
             }
         }
     }
@@ -161,15 +171,15 @@ impl Cfg {
     #[must_use]
     pub fn create_block(&mut self) -> BlockID { self.blocks.insert(Block::default()) }
 
-    pub(crate) fn set_block_param(&mut self, block_id: BlockID, param: IRExprID) {
+    pub(crate) fn push_block_param(&mut self, block_id: BlockID, param: IRExprID) {
         let block = self.blocks.get_mut(block_id).expect("Block should exist");
         assert!(block.predecessors.is_empty(), "Cannot add a parameter to a targeted block");
-        assert!(block.param.replace(param).is_none(), "A block has at most one parameter");
+        block.params.push(param);
     }
 
     #[must_use]
-    pub fn block_param(&self, block_id: BlockID) -> Option<IRExprID> {
-        self.blocks.get(block_id).expect("Block should exist").param
+    pub fn block_params(&self, block_id: BlockID) -> &[IRExprID] {
+        &self.blocks.get(block_id).expect("Block should exist").params
     }
 
     pub fn push_expression(&mut self, block_id: BlockID, expression: IRExprID) {
@@ -238,12 +248,21 @@ impl Cfg {
     }
 
     pub fn set_terminator(&mut self, block_id: BlockID, terminator: Terminator) {
-        for target in terminator.jump_targets() {
-            assert_eq!(
-                self.blocks[target].param.is_some(),
-                terminator.jump_argument().is_some(),
-                "A jump must pass an argument exactly when its target has a parameter"
-            );
+        for edge in terminator.outgoing_edges(block_id) {
+            let target = &self.blocks[edge.target()];
+            if edge.kind().gives_results() {
+                assert!(
+                    target.predecessors.is_empty(),
+                    "A block given results has one predecessor"
+                );
+                assert!(!target.params.is_empty(), "A block given results has parameters");
+            } else {
+                assert_eq!(
+                    target.params.len(),
+                    usize::from(terminator.jump_argument().is_some()),
+                    "A jump must pass an argument exactly when its target has a parameter"
+                );
+            }
         }
 
         // set the predecessors of the successor blocks to include this block
@@ -417,6 +436,11 @@ impl Cfg {
     #[must_use]
     pub fn terminator(&self, block_id: BlockID) -> Option<&Terminator> {
         self.blocks.get(block_id).expect("Block should exist").terminator.as_ref()
+    }
+
+    /// Iterates over the terminators of every block, reachable or not.
+    pub fn terminators(&self) -> impl Iterator<Item = &Terminator> {
+        self.blocks.iter().filter_map(|(_, block)| block.terminator.as_ref())
     }
 
     /// Iterates over blocks that do not have a terminator.

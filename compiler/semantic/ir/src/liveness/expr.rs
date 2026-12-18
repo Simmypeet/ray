@@ -51,38 +51,9 @@ impl ExprLivenessProblem<'_> {
     }
 
     /// Moves `state` from just after `terminator` to just before it.
-    fn transfer_across_terminator(
-        &self,
-        terminator: &Terminator,
-        state: &mut impl LiveEffects<IRExprID>,
-    ) {
-        match terminator {
-            Terminator::Conditional(_) | Terminator::Return(Some(_)) | Terminator::Jump(_) => {
-                for value in terminator.used_values() {
-                    state.mark_used(value);
-                }
-            }
-
-            // The value is defined on the resume edge, so it is dead at the
-            // terminator and live from the entry of the resume block.
-            Terminator::Suspend(suspend) => self.evaluate(suspend.evaluating_expression(), state),
-
-            // The continuation and the resume value are consumed here. The
-            // returned value is defined on the return edge, and what a
-            // clause receives on the edge into it. Each is dead at the
-            // terminator, and stays dead on the edges that do not define
-            // it, where nothing uses it.
-            Terminator::Handle(_) => {
-                for expression_id in terminator.evaluated_expressions() {
-                    self.evaluate(expression_id, state);
-                }
-            }
-
-            Terminator::Return(None)
-            | Terminator::Abandon
-            | Terminator::Panic(_)
-            | Terminator::VariantSwitch(_)
-            | Terminator::Unreachable => {}
+    fn transfer_across_terminator(terminator: &Terminator, state: &mut impl LiveEffects<IRExprID>) {
+        for value in terminator.operands() {
+            state.mark_used(value);
         }
     }
 }
@@ -121,7 +92,7 @@ impl DataflowProblem for ExprLivenessProblem<'_> {
         terminator: &Terminator,
         state: &mut LiveExprs,
     ) -> Result<(), Infallible> {
-        self.transfer_across_terminator(terminator, state);
+        Self::transfer_across_terminator(terminator, state);
         Ok(())
     }
 
@@ -130,8 +101,8 @@ impl DataflowProblem for ExprLivenessProblem<'_> {
         edge: &ControlFlowEdge,
         state: &mut LiveExprs,
     ) -> Result<(), Infallible> {
-        for value in self.function.edge_definitions(*edge) {
-            state.mark_defined(value);
+        for &param in self.function.block_params(edge.target()) {
+            state.mark_defined(param);
         }
         Ok(())
     }
@@ -159,7 +130,7 @@ impl ExprLiveness {
 
             Point::Terminator(block_id) => {
                 if let Some(terminator) = function.block_terminator(block_id) {
-                    problem.transfer_across_terminator(terminator, &mut probe);
+                    ExprLivenessProblem::transfer_across_terminator(terminator, &mut probe);
                 }
             }
         }
@@ -183,7 +154,7 @@ impl ExprLiveness {
 
         // Replay the block backward from its exit, terminator first.
         if let Some(terminator) = function.block_terminator(point.block_id()) {
-            problem.transfer_across_terminator(terminator, &mut state);
+            ExprLivenessProblem::transfer_across_terminator(terminator, &mut state);
         }
 
         let instructions = function.block_instructions(point.block_id());
@@ -212,7 +183,7 @@ impl ExprLiveness {
 
         // The values the terminator consumes are live at its point.
         if let Some(terminator) = function.block_terminator(block_id) {
-            problem.transfer_across_terminator(terminator, &mut state);
+            ExprLivenessProblem::transfer_across_terminator(terminator, &mut state);
         }
         f(Point::Terminator(block_id), &state);
 
@@ -237,7 +208,7 @@ impl ExprLiveness {
                 instructions,
                 |recorder| {
                     if let Some(terminator) = terminator {
-                        problem.transfer_across_terminator(terminator, recorder);
+                        ExprLivenessProblem::transfer_across_terminator(terminator, recorder);
                     }
                 },
                 |instruction, recorder| problem.transfer(instruction, recorder),
