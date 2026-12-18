@@ -11,6 +11,17 @@ use crate::{
     cfg::{Block, Cfg},
     ir_expr::IRExprID,
     ir_function::IRFunction,
+    visit::{
+        TypeSite, TypeVisitor, TypeVisitorMut, TypeVisitorMutAsync, VisitType, VisitTypeMut,
+        VisitTypeMutAsync,
+    },
+};
+
+mod suspendable;
+
+pub use suspendable::{
+    Call, CallTarget, Handle, HandledEffect, HandledFunction, Invocation, Invoke, OperationHandler,
+    Perform, RunWith, Suspendable, Suspension,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -58,102 +69,36 @@ impl Conditional {
     pub const fn else_block(&self) -> BlockID { self.false_block }
 }
 
-/// Ends a block at a suspension point: an expression from which control may
-/// not come back, because the function may be suspended there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub struct Suspend {
-    evaluating_expression: IRExprID,
-    resume: BlockID,
-    abandon: BlockID,
-}
-
-impl Suspend {
-    #[must_use]
-    pub const fn new(evaluating_expression: IRExprID, resume: BlockID, abandon: BlockID) -> Self {
-        Self { evaluating_expression, resume, abandon }
-    }
-
-    #[must_use]
-    pub const fn evaluating_expression(&self) -> IRExprID { self.evaluating_expression }
-
-    #[must_use]
-    pub const fn resume_block(&self) -> BlockID { self.resume }
-
-    #[must_use]
-    pub const fn abandon_block(&self) -> BlockID { self.abandon }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
-pub struct HandleClause {
-    received_yielded_values: Vec<IRExprID>,
-    block: BlockID,
-}
-
-impl HandleClause {
-    #[must_use]
-    pub const fn new(received_yielded_values: Vec<IRExprID>, block: BlockID) -> Self {
-        Self { received_yielded_values, block }
-    }
-
-    #[must_use]
-    pub fn received_yielded_values(&self) -> &[IRExprID] { &self.received_yielded_values }
-
-    #[must_use]
-    pub const fn block(&self) -> BlockID { self.block }
-}
-
-/// Represents the `handle coro(arg)` expression.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
-pub struct Handle {
-    #[allow(clippy::struct_field_names)]
-    handle_expression: IRExprID,
-    return_block: BlockID,
-    clauses: FxHashMap<GlobalSymbolID, HandleClause>,
-    abandon: Option<BlockID>,
-}
-
-impl Handle {
-    #[must_use]
-    pub const fn new(
-        handle_expression: IRExprID,
-        return_block: BlockID,
-        clauses: FxHashMap<GlobalSymbolID, HandleClause>,
-        abandon: Option<BlockID>,
-    ) -> Self {
-        Self { handle_expression, return_block, clauses, abandon }
-    }
-
-    #[must_use]
-    pub const fn handle_expression(&self) -> IRExprID { self.handle_expression }
-
-    #[must_use]
-    pub const fn return_block(&self) -> BlockID { self.return_block }
-
-    #[must_use]
-    pub fn clauses(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, &HandleClause)> {
-        self.clauses.iter().map(|(operation_id, clause)| (*operation_id, clause))
-    }
-
-    pub(super) fn clause_block_mut(&mut self, operation_id: GlobalSymbolID) -> &mut BlockID {
-        &mut self.clauses.get_mut(&operation_id).expect("Clause edge should have a clause").block
-    }
-
-    #[must_use]
-    pub const fn abandon_block(&self) -> Option<BlockID> { self.abandon }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum ControlFlowEdgeKind {
     Jump,
     ConditionalTrue,
     ConditionalFalse,
-    SuspendResume,
-    SuspendAbandon,
+    InvokeResume,
+    InvokeAbandon,
     HandleReturn,
     HandleClause(GlobalSymbolID),
     HandleAbandon,
     VariantSwitchCase(GlobalSymbolID),
     VariantSwitchOtherwise,
+}
+
+impl ControlFlowEdgeKind {
+    /// Returns whether the source's terminator gives its results to the
+    /// target's parameters, which then has this edge as its only one.
+    #[must_use]
+    pub const fn gives_results(self) -> bool {
+        match self {
+            Self::InvokeResume | Self::HandleReturn | Self::HandleClause(_) => true,
+            Self::Jump
+            | Self::ConditionalTrue
+            | Self::ConditionalFalse
+            | Self::InvokeAbandon
+            | Self::HandleAbandon
+            | Self::VariantSwitchCase(_)
+            | Self::VariantSwitchOtherwise => false,
+        }
+    }
 }
 
 #[derive(
@@ -234,8 +179,7 @@ pub enum Terminator {
     Conditional(Conditional),
     Return(Option<IRExprID>),
     VariantSwitch(VariantSwitch),
-    Suspend(Suspend),
-    Handle(Handle),
+    Suspendable(Suspendable),
     Abandon,
     // TODO: Let's rather make a `Panic` instruction instead of making this a terminator.
     Panic(Panic),
@@ -248,89 +192,10 @@ impl Cfg {
     /// Returns the outgoing edges from the given block.
     pub fn outgoing_edges(&self, block_id: ID<Block>) -> impl Iterator<Item = ControlFlowEdge> {
         let block = self.blocks.get(block_id).unwrap();
-
-        std::iter::from_coroutine(
-            #[coroutine]
-            move || match block.terminator() {
-                Some(Terminator::Jump(jump)) => {
-                    yield ControlFlowEdge::new(ControlFlowEdgeKind::Jump, block_id, jump.target);
-                }
-                Some(Terminator::Conditional(conditional)) => {
-                    yield ControlFlowEdge::new(
-                        ControlFlowEdgeKind::ConditionalTrue,
-                        block_id,
-                        conditional.true_block,
-                    );
-                    yield ControlFlowEdge::new(
-                        ControlFlowEdgeKind::ConditionalFalse,
-                        block_id,
-                        conditional.false_block,
-                    );
-                }
-
-                Some(Terminator::VariantSwitch(variant_switch)) => {
-                    for (variant_id, target) in &variant_switch.cases {
-                        yield ControlFlowEdge::new(
-                            ControlFlowEdgeKind::VariantSwitchCase(*variant_id),
-                            block_id,
-                            *target,
-                        );
-                    }
-
-                    if let Some(otherwise) = variant_switch.otherwise {
-                        yield ControlFlowEdge::new(
-                            ControlFlowEdgeKind::VariantSwitchOtherwise,
-                            block_id,
-                            otherwise,
-                        );
-                    }
-                }
-
-                Some(Terminator::Suspend(suspend)) => {
-                    yield ControlFlowEdge::new(
-                        ControlFlowEdgeKind::SuspendResume,
-                        block_id,
-                        suspend.resume,
-                    );
-                    yield ControlFlowEdge::new(
-                        ControlFlowEdgeKind::SuspendAbandon,
-                        block_id,
-                        suspend.abandon,
-                    );
-                }
-
-                Some(Terminator::Handle(handle)) => {
-                    yield ControlFlowEdge::new(
-                        ControlFlowEdgeKind::HandleReturn,
-                        block_id,
-                        handle.return_block,
-                    );
-
-                    for (operation_id, clause) in &handle.clauses {
-                        yield ControlFlowEdge::new(
-                            ControlFlowEdgeKind::HandleClause(*operation_id),
-                            block_id,
-                            clause.block,
-                        );
-                    }
-
-                    if let Some(abandon) = handle.abandon {
-                        yield ControlFlowEdge::new(
-                            ControlFlowEdgeKind::HandleAbandon,
-                            block_id,
-                            abandon,
-                        );
-                    }
-                }
-                Some(
-                    Terminator::Return(_)
-                    | Terminator::Abandon
-                    | Terminator::Panic(_)
-                    | Terminator::Unreachable,
-                )
-                | None => {}
-            },
-        )
+        block
+            .terminator()
+            .into_iter()
+            .flat_map(move |terminator| terminator.outgoing_edges(block_id))
     }
 
     /// Returns the incoming edges to the given block.
@@ -354,6 +219,12 @@ impl Cfg {
     pub(crate) fn split_edge(&mut self, edge: ControlFlowEdge) -> BlockID {
         let split_block = self.create_block();
         let argument = self.redirect_edge(edge, split_block);
+
+        if edge.kind().gives_results() {
+            let params = std::mem::take(&mut self.blocks[edge.target].params);
+            self.blocks[split_block].params = params;
+        }
+
         self.set_terminator(split_block, Terminator::Jump(Jump { target: edge.target, argument }));
         split_block
     }
@@ -377,21 +248,26 @@ impl Cfg {
             (ControlFlowEdgeKind::ConditionalFalse, Terminator::Conditional(conditional)) => {
                 &mut conditional.false_block
             }
-            (ControlFlowEdgeKind::SuspendResume, Terminator::Suspend(suspend)) => {
-                &mut suspend.resume
-            }
-            (ControlFlowEdgeKind::SuspendAbandon, Terminator::Suspend(suspend)) => {
-                &mut suspend.abandon
-            }
-            (ControlFlowEdgeKind::HandleReturn, Terminator::Handle(handle)) => {
-                &mut handle.return_block
-            }
-            (ControlFlowEdgeKind::HandleClause(operation_id), Terminator::Handle(handle)) => {
-                handle.clause_block_mut(operation_id)
-            }
-            (ControlFlowEdgeKind::HandleAbandon, Terminator::Handle(handle)) => {
-                handle.abandon.as_mut().expect("Abandon edge should have an abandon block")
-            }
+            (
+                ControlFlowEdgeKind::InvokeResume,
+                Terminator::Suspendable(Suspendable::Invoke(invoke)),
+            ) => &mut invoke.resume,
+            (
+                ControlFlowEdgeKind::InvokeAbandon,
+                Terminator::Suspendable(Suspendable::Invoke(invoke)),
+            ) => invoke.abandon.as_mut().expect("Abandon edge should have an abandon block"),
+            (
+                ControlFlowEdgeKind::HandleReturn,
+                Terminator::Suspendable(Suspendable::Handle(handle)),
+            ) => &mut handle.return_block(),
+            (
+                ControlFlowEdgeKind::HandleClause(operation_id),
+                Terminator::Suspendable(Suspendable::Handle(handle)),
+            ) => handle.clause_block_mut(operation_id),
+            (
+                ControlFlowEdgeKind::HandleAbandon,
+                Terminator::Suspendable(Suspendable::Handle(handle)),
+            ) => handle.abandon_block_mut(),
             (
                 ControlFlowEdgeKind::VariantSwitchCase(variant_id),
                 Terminator::VariantSwitch(variant_switch),
@@ -410,8 +286,8 @@ impl Cfg {
                 ControlFlowEdgeKind::Jump
                 | ControlFlowEdgeKind::ConditionalTrue
                 | ControlFlowEdgeKind::ConditionalFalse
-                | ControlFlowEdgeKind::SuspendResume
-                | ControlFlowEdgeKind::SuspendAbandon
+                | ControlFlowEdgeKind::InvokeResume
+                | ControlFlowEdgeKind::InvokeAbandon
                 | ControlFlowEdgeKind::HandleReturn
                 | ControlFlowEdgeKind::HandleClause(_)
                 | ControlFlowEdgeKind::VariantSwitchCase(_)
@@ -420,8 +296,7 @@ impl Cfg {
                 Terminator::Jump(_)
                 | Terminator::Conditional(_)
                 | Terminator::Return(_)
-                | Terminator::Suspend(_)
-                | Terminator::Handle(_)
+                | Terminator::Suspendable(_)
                 | Terminator::Abandon
                 | Terminator::Panic(_)
                 | Terminator::VariantSwitch(_)
@@ -444,22 +319,24 @@ impl Cfg {
 }
 
 impl Terminator {
-    /// Determines whether this terminator is a suspension point. And if it is,
-    /// returns the expression it evaluates
+    /// Returns the [`Suspendable`] this terminator suspends on, if it is a
+    /// suspension point.
     #[must_use]
-    pub const fn suspending_expr(&self) -> Option<IRExprID> {
-        match self {
-            Self::Suspend(suspend) => Some(suspend.evaluating_expression),
-            Self::Handle(handle) if handle.abandon.is_some() => Some(handle.handle_expression),
+    pub fn suspending(&self) -> Option<&Suspendable> {
+        self.as_suspendable().filter(|suspendable| suspendable.abandon_block().is_some())
+    }
 
-            Self::Handle(_)
+    #[must_use]
+    pub const fn as_suspendable(&self) -> Option<&Suspendable> {
+        match self {
+            Self::Suspendable(suspendable) => Some(suspendable),
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::VariantSwitch(_)
             | Self::Abandon
             | Self::Panic(_)
-            | Self::Unreachable
-            | Self::Jump(_)
-            | Self::Conditional(_)
-            | Self::VariantSwitch(_)
-            | Self::Return(_) => None,
+            | Self::Unreachable => None,
         }
     }
 
@@ -474,8 +351,7 @@ impl Terminator {
             Self::Jump(_)
             | Self::Conditional(_)
             | Self::Return(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
+            | Self::Suspendable(_)
             | Self::Abandon
             | Self::Panic(_)
             | Self::Unreachable => None,
@@ -505,14 +381,14 @@ impl Terminator {
                         yield otherwise;
                     }
                 }
-                Self::Suspend(suspend) => {
-                    yield suspend.resume;
+                Self::Suspendable(Suspendable::Invoke(invoke)) => {
+                    yield invoke.resume;
                 }
-                Self::Handle(handle) => {
-                    yield handle.return_block;
+                Self::Suspendable(Suspendable::Handle(handle)) => {
+                    yield handle.return_block();
 
-                    for clause in handle.clauses.values() {
-                        yield clause.block;
+                    for (_, block) in handle.clauses() {
+                        yield block;
                     }
                 }
 
@@ -526,8 +402,7 @@ impl Terminator {
     #[must_use]
     pub const fn abandon_block(&self) -> Option<BlockID> {
         match self {
-            Self::Suspend(suspend) => Some(suspend.abandon),
-            Self::Handle(handle) => handle.abandon,
+            Self::Suspendable(suspendable) => suspendable.abandon_block(),
             Self::Jump(_)
             | Self::Conditional(_)
             | Self::Return(_)
@@ -550,8 +425,7 @@ impl Terminator {
             Self::Return(_) | Self::Abandon => true,
             Self::Jump(_)
             | Self::Conditional(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
+            | Self::Suspendable(_)
             | Self::Panic(_)
             | Self::VariantSwitch(_)
             | Self::Unreachable => false,
@@ -565,8 +439,7 @@ impl Terminator {
             Self::Return(value) => *value,
             Self::Jump(_)
             | Self::Conditional(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
+            | Self::Suspendable(_)
             | Self::Abandon
             | Self::Panic(_)
             | Self::VariantSwitch(_)
@@ -581,8 +454,7 @@ impl Terminator {
             Self::Jump(_)
             | Self::Conditional(_)
             | Self::Return(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
+            | Self::Suspendable(_)
             | Self::Abandon
             | Self::Panic(_)
             | Self::Unreachable => None,
@@ -597,8 +469,7 @@ impl Terminator {
             Self::Jump(jump) => jump.argument,
             Self::Conditional(_)
             | Self::Return(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
+            | Self::Suspendable(_)
             | Self::Abandon
             | Self::Panic(_)
             | Self::VariantSwitch(_)
@@ -606,96 +477,135 @@ impl Terminator {
         }
     }
 
-    /// Iterates over the values this terminator consumes: the condition of a
-    /// branch, the returned value, or the argument of a jump.
-    ///
-    /// The operands of an [evaluated expression](Self::evaluated_expressions)
-    /// are consumed by that expression, not by the terminator.
-    pub fn used_values(&self) -> impl Iterator<Item = IRExprID> + '_ {
-        let value = match self {
-            Self::Conditional(conditional) => Some(conditional.condition()),
-            Self::Return(value) => *value,
-            Self::Jump(_)
-            | Self::Suspend(_)
-            | Self::Handle(_)
-            | Self::Abandon
-            | Self::Panic(_)
-            | Self::VariantSwitch(_)
-            | Self::Unreachable => None,
+    /// Iterates over the values the terminator consumes.
+    pub fn operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
+        let (value, suspendable) = match self {
+            Self::Conditional(conditional) => (Some(conditional.condition()), None),
+            Self::Return(value) => (*value, None),
+            Self::Jump(jump) => (jump.argument, None),
+            Self::Suspendable(suspendable) => (None, Some(suspendable)),
+            Self::Abandon | Self::Panic(_) | Self::VariantSwitch(_) | Self::Unreachable => {
+                (None, None)
+            }
         };
 
-        value.into_iter().chain(self.jump_argument())
+        value.into_iter().chain(suspendable.into_iter().flat_map(Suspendable::operands))
     }
 
-    /// Returns the expressions this terminator evaluates, which no
-    /// instruction does. Each is defined on one of its outgoing edges only:
-    ///
-    /// - the expression of a suspension point, on the resume edge;
-    /// - the `Handle` expression of a resumed coroutine, on the return edge,
-    ///   followed by the `Yielded` expressions of each clause, on the edge into
-    ///   that clause.
-    pub fn evaluated_expressions(&self) -> impl Iterator<Item = IRExprID> + '_ {
-        let (expression, clauses) = match self {
-            Self::Suspend(suspend) => (Some(suspend.evaluating_expression), None),
-            Self::Handle(handle) => (Some(handle.handle_expression), Some(&handle.clauses)),
-            Self::Jump(_)
-            | Self::Conditional(_)
-            | Self::Return(_)
-            | Self::Abandon
-            | Self::Panic(_)
-            | Self::VariantSwitch(_)
-            | Self::Unreachable => (None, None),
-        };
+    /// Returns the outgoing edges of this terminator, which ends `source`.
+    pub fn outgoing_edges(&self, source: BlockID) -> impl Iterator<Item = ControlFlowEdge> + '_ {
+        let edge = move |kind, target| ControlFlowEdge::new(kind, source, target);
 
-        expression.into_iter().chain(
-            clauses
-                .into_iter()
-                .flat_map(FxHashMap::values)
-                .flat_map(|clause| clause.received_yielded_values.iter().copied()),
+        std::iter::from_coroutine(
+            #[coroutine]
+            move || match self {
+                Self::Jump(jump) => yield edge(ControlFlowEdgeKind::Jump, jump.target),
+                Self::Conditional(conditional) => {
+                    yield edge(ControlFlowEdgeKind::ConditionalTrue, conditional.true_block);
+                    yield edge(ControlFlowEdgeKind::ConditionalFalse, conditional.false_block);
+                }
+                Self::VariantSwitch(variant_switch) => {
+                    for (variant_id, target) in &variant_switch.cases {
+                        yield edge(ControlFlowEdgeKind::VariantSwitchCase(*variant_id), *target);
+                    }
+                    if let Some(otherwise) = variant_switch.otherwise {
+                        yield edge(ControlFlowEdgeKind::VariantSwitchOtherwise, otherwise);
+                    }
+                }
+                Self::Suspendable(Suspendable::Invoke(invoke)) => {
+                    yield edge(ControlFlowEdgeKind::InvokeResume, invoke.resume);
+                    if let Some(abandon) = invoke.abandon {
+                        yield edge(ControlFlowEdgeKind::InvokeAbandon, abandon);
+                    }
+                }
+                Self::Suspendable(Suspendable::Handle(handle)) => {
+                    yield edge(ControlFlowEdgeKind::HandleReturn, handle.return_block());
+                    for (operation_id, block) in handle.clauses() {
+                        yield edge(ControlFlowEdgeKind::HandleClause(operation_id), block);
+                    }
+                    if let Some(abandon) = handle.abandon() {
+                        yield edge(ControlFlowEdgeKind::HandleAbandon, abandon);
+                    }
+                }
+                Self::Return(_) | Self::Abandon | Self::Panic(_) | Self::Unreachable => {}
+            },
         )
-    }
-
-    fn expressions_defined_on_source(
-        &self,
-        kind: ControlFlowEdgeKind,
-    ) -> impl Iterator<Item = IRExprID> + '_ {
-        let (expression, yielded) = match kind {
-            // The value of the expression the terminator is written for.
-            ControlFlowEdgeKind::SuspendResume | ControlFlowEdgeKind::HandleReturn => {
-                (self.evaluated_expressions().next(), [].as_slice())
-            }
-
-            // What the coroutine suspended with.
-            ControlFlowEdgeKind::HandleClause(operation_id) => {
-                let Self::Handle(handle) = self else {
-                    panic!("only a `Handle` has clause edges");
-                };
-                let clause =
-                    handle.clauses.get(&operation_id).expect("clause edge should have a clause");
-                (None, clause.received_yielded_values())
-            }
-
-            ControlFlowEdgeKind::Jump
-            | ControlFlowEdgeKind::ConditionalTrue
-            | ControlFlowEdgeKind::ConditionalFalse
-            | ControlFlowEdgeKind::SuspendAbandon
-            | ControlFlowEdgeKind::VariantSwitchOtherwise
-            | ControlFlowEdgeKind::VariantSwitchCase(_)
-            | ControlFlowEdgeKind::HandleAbandon => (None, [].as_slice()),
-        };
-
-        expression.into_iter().chain(yielded.iter().copied())
     }
 }
 
 impl IRFunction {
-    /// Returns the values defined when control flows along `edge`: those the
-    /// terminator of its source defines on that edge only, such as the value
-    /// a suspension point resumes with, and the parameter of its target.
-    pub fn edge_definitions(&self, edge: ControlFlowEdge) -> impl Iterator<Item = IRExprID> + '_ {
-        self.block_terminator(edge.source())
-            .into_iter()
-            .flat_map(move |terminator| terminator.expressions_defined_on_source(edge.kind()))
-            .chain(self.block_param(edge.target()))
+    /// Iterates over the parameters of the targets of `terminator`, which it
+    /// defines.
+    pub fn successor_params<'a>(
+        &'a self,
+        terminator: &'a Terminator,
+    ) -> impl Iterator<Item = IRExprID> + 'a {
+        terminator.jump_targets().flat_map(|target| self.block_params(target).iter().copied())
+    }
+
+    /// Returns the parameter that receives the result of `suspendable`.
+    #[must_use]
+    pub fn result_param(&self, suspendable: &Suspendable) -> IRExprID {
+        *self
+            .block_params(suspendable.result_block())
+            .first()
+            .expect("a result block has a parameter")
+    }
+
+    /// Returns the parameter `jump` passes its argument to.
+    #[must_use]
+    pub fn jump_param(&self, jump: &Jump) -> Option<IRExprID> {
+        self.block_params(jump.target()).first().copied()
+    }
+}
+
+impl VisitType for Terminator {
+    fn visit_types<V: TypeVisitor>(&self, site: TypeSite, visitor: &mut V) {
+        match self {
+            Self::Suspendable(suspendable) => suspendable.visit_types(site, visitor),
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::VariantSwitch(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => {}
+        }
+    }
+}
+
+impl VisitTypeMut for Terminator {
+    fn visit_types_mut<V: TypeVisitorMut>(&mut self, site: TypeSite, visitor: &mut V) {
+        match self {
+            Self::Suspendable(suspendable) => suspendable.visit_types_mut(site, visitor),
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::VariantSwitch(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => {}
+        }
+    }
+}
+
+impl VisitTypeMutAsync for Terminator {
+    async fn visit_types_mut_async<V: TypeVisitorMutAsync>(
+        &mut self,
+        site: TypeSite,
+        visitor: &mut V,
+    ) {
+        match self {
+            Self::Suspendable(suspendable) => {
+                suspendable.visit_types_mut_async(site, visitor).await;
+            }
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::VariantSwitch(_)
+            | Self::Abandon
+            | Self::Panic(_)
+            | Self::Unreachable => {}
+        }
     }
 }
