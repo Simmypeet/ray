@@ -10,7 +10,7 @@ use crate::{
     address::{Address, Local},
     cfg::{
         BlockID, Cfg, ControlFlowEdge, Instruction, InstructionInsertion, InstructionPoint, Point,
-        Reachables, Terminator, Traverser,
+        Reachables, Suspendable, Terminator, Traverser,
     },
     dataflow::{DataflowProblem, DataflowSolution, solve},
     ir_closure::{
@@ -22,7 +22,6 @@ use crate::{
     },
     ir_variable::{IRVariable, IRVariableID, IRVariableMap},
     scope::{Scope, ScopeID, ScopeMap},
-    suspension_point::SuspendingExpr,
     visit::{
         TypeSite, TypeVisitor, TypeVisitorMut, TypeVisitorMutAsync, VisitType, VisitTypeMut,
         VisitTypeMutAsync,
@@ -141,14 +140,21 @@ impl IRFunction {
         self.context.environment_lifetime()
     }
 
-    /// Iterates over the nested functions the expressions of this function
-    /// create, in unspecified order; see [`IRExprKind::created_functions`].
-    ///
-    /// [`IRExprKind::created_functions`]: crate::ir_expr::IRExprKind::created_functions
+    /// Iterates over the nested functions the expressions and invocations of
+    /// this function create, in unspecified order.
     pub fn created_functions(&self) -> impl Iterator<Item = IRFunctionID> + '_ {
-        self.expression_map
+        let expressions = self
+            .expression_map
             .expressions()
-            .flat_map(|(_, expression)| expression.kind().created_functions())
+            .flat_map(|(_, expression)| expression.kind().created_functions());
+
+        let invocations = self
+            .cfg
+            .terminators()
+            .filter_map(Terminator::as_suspendable)
+            .flat_map(Suspendable::created_functions);
+
+        expressions.chain(invocations)
     }
 
     /// Returns the parameters of this function, which belongs to the
@@ -191,15 +197,6 @@ impl IRFunction {
 
     #[must_use]
     pub fn get_expression(&self, id: IRExprID) -> &IRExpr { self.expression_map.get_expression(id) }
-
-    /// Gets the expression that is evaluated at a suspension point as a
-    /// [`SuspendingExpr`]. Will panic if the expression cannot be evaluated at
-    /// a suspension point.
-    #[must_use]
-    pub fn get_suspending_expr(&self, id: IRExprID) -> SuspendingExpr<'_> {
-        let expression = self.get_expression(id);
-        SuspendingExpr::of(expression.kind())
-    }
 
     #[must_use]
     pub fn get_variable(&self, id: IRVariableID) -> &IRVariable {
@@ -267,23 +264,21 @@ impl IRFunction {
         variable_id
     }
 
-    /// Gives `block_id`, which has no parameter and nothing targets yet, a
-    /// parameter of type `ty`, and returns it.
-    pub fn set_block_param(
+    /// Appends a parameter of type `ty` to `block_id`, which nothing targets
+    /// yet, and returns it.
+    pub fn push_block_param(
         &mut self,
         block_id: BlockID,
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> IRExprID {
         let param = self.insert_expression(IRExpr::new(IRExprKind::BlockParam, span, ty));
-        self.cfg.set_block_param(block_id, param);
+        self.cfg.push_block_param(block_id, param);
         param
     }
 
     #[must_use]
-    pub fn block_param(&self, block_id: BlockID) -> Option<IRExprID> {
-        self.cfg.block_param(block_id)
-    }
+    pub fn block_params(&self, block_id: BlockID) -> &[IRExprID] { self.cfg.block_params(block_id) }
 
     pub fn push_expression(&mut self, block_id: BlockID, expression: IRExprID) {
         self.cfg.push_expression(block_id, expression);
@@ -383,31 +378,22 @@ impl IRFunction {
     }
 
     /// Iterates over the expressions `block_id` evaluates, in order, each
-    /// with the point it is evaluated at: its expression instructions, then
-    /// the expression of a suspension point that ends it.
+    /// with the point it is evaluated at.
     pub fn block_evaluations(
         &self,
         block_id: BlockID,
     ) -> impl Iterator<Item = (Point, IRExprID)> + '_ {
-        let instructions =
-            self.block_instructions_with_points(block_id).filter_map(|(point, instruction)| {
-                match instruction {
-                    Instruction::Expression(expression_id) => Some((point.into(), *expression_id)),
-                    Instruction::ScopePush(_)
-                    | Instruction::ScopePop(_)
-                    | Instruction::ExprDiscard(_)
-                    | Instruction::AddressDrop(_)
-                    | Instruction::EnumDrop(_)
-                    | Instruction::Store(_) => None,
-                }
-            });
-        let terminator = self
-            .block_terminator(block_id)
-            .into_iter()
-            .flat_map(Terminator::evaluated_expressions)
-            .map(move |expression_id| (Point::Terminator(block_id), expression_id));
-
-        instructions.chain(terminator)
+        self.block_instructions_with_points(block_id).filter_map(|(point, instruction)| {
+            match instruction {
+                Instruction::Expression(expression_id) => Some((point.into(), *expression_id)),
+                Instruction::ScopePush(_)
+                | Instruction::ScopePop(_)
+                | Instruction::ExprDiscard(_)
+                | Instruction::AddressDrop(_)
+                | Instruction::EnumDrop(_)
+                | Instruction::Store(_) => None,
+            }
+        })
     }
 
     /// Returns the source of the instruction or terminator at `point`, or
@@ -434,17 +420,15 @@ impl IRFunction {
                 }
             }
             Point::Terminator(id) => {
-                // A terminator has the source of the value it consumes, or of
-                // the expression it evaluates.
+                // A terminator has the source of what it may suspend on, or
+                // of the value it consumes.
                 let terminator = self.block_terminator(id).unwrap();
                 if let Some(switch) = terminator.as_variant_switch() {
                     return Some(switch.scrutinee_span());
                 }
-                terminator
-                    .used_values()
-                    .next()
-                    .or_else(|| terminator.evaluated_expressions().next())
-                    .map(|value| self.get_expression(value).span())
+                terminator.as_suspendable().map(Suspendable::span).or_else(|| {
+                    terminator.operands().next().map(|value| self.get_expression(value).span())
+                })
             }
         }
     }

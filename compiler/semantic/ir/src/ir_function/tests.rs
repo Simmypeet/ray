@@ -45,7 +45,7 @@ impl FunctionBuilder {
 
     /// Adds a parameter to `block_id`.
     fn param(&mut self, block_id: BlockID) -> IRExprID {
-        self.functions.set_block_param(self.function_id, block_id, test_span(), self.ty.clone())
+        self.functions.push_block_param(self.function_id, block_id, test_span(), self.ty.clone())
     }
 
     fn terminator(&self, block_id: BlockID) -> &Terminator {

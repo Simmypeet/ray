@@ -405,16 +405,16 @@ impl IRFunctionMap {
         self.get_function_mut(function_id).create_block()
     }
 
-    /// Gives `block_id`, which has no parameter and nothing targets yet, a
-    /// parameter of type `ty`, and returns it.
-    pub fn set_block_param(
+    /// Appends a parameter of type `ty` to `block_id`, which nothing targets
+    /// yet, and returns it.
+    pub fn push_block_param(
         &mut self,
         function_id: IRFunctionID,
         block_id: BlockID,
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> IRExprID {
-        self.get_function_mut(function_id).set_block_param(block_id, span, ty)
+        self.get_function_mut(function_id).push_block_param(block_id, span, ty)
     }
 
     #[must_use]
