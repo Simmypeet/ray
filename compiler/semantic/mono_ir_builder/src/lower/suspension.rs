@@ -13,12 +13,12 @@ impl Emitter<'_> {
         suspend: &Suspend,
         ctx: &Context<'_>,
     ) {
-        let kind = ctx.source_expression(suspend.expression()).kind();
+        let kind = ctx.source_expression(suspend.evaluating_expression()).kind();
         match SuspendingExpr::of(kind) {
             SuspendingExpr::Perform => self.lower_yield_perform(point, suspend, ctx).await,
             SuspendingExpr::Call(call) => {
-                let done = self.lower_edge(point.block_id(), suspend.resume_block(), ctx);
-                let destination = ctx.expression_place(suspend.expression());
+                let done = ctx.block(suspend.resume_block());
+                let destination = ctx.expression_place(suspend.evaluating_expression());
 
                 // A continuation already has its frame somewhere else, while
                 // any other callee gets a new one in this coroutine's frame.

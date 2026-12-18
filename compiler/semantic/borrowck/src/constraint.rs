@@ -365,7 +365,7 @@ impl ConstraintCollector<'_> {
             // A suspension point evaluates its expression here.
             Some(Terminator::Suspend(suspend)) => {
                 let point = Point::Terminator(block_id);
-                self.collect_expression(point, suspend.expression()).await;
+                self.collect_expression(point, suspend.evaluating_expression()).await;
             }
 
             // A resumed coroutine is given its continuation and value here,
@@ -377,10 +377,14 @@ impl ConstraintCollector<'_> {
                 }
             }
 
+            Some(Terminator::Jump(jump)) => {
+                let point = Point::Terminator(block_id);
+                self.collect_jump(point, jump).await;
+            }
+
             Some(
                 Terminator::VariantSwitch(_)
                 | Terminator::Return(None)
-                | Terminator::Jump(_)
                 | Terminator::Conditional(_)
                 | Terminator::Abandon
                 | Terminator::Panic(_)
@@ -412,8 +416,6 @@ impl ConstraintCollector<'_> {
                 self.collect_coroutine(point, coroutine, expression.ty()).await;
             }
 
-            // The incoming values are related where they flow in, not here.
-            IRExprKind::Phi(phi) => self.collect_phi(phi, expression.ty()).await,
             IRExprKind::StructInitialization(initialization) => {
                 self.collect_struct_initialization(point, initialization, expression.ty()).await;
             }
@@ -426,6 +428,9 @@ impl ConstraintCollector<'_> {
             | IRExprKind::Unreachable
             | IRExprKind::Hole(_)
             | IRExprKind::Literal(_) => {}
+
+            // The arguments are related at the jumps that pass them.
+            IRExprKind::BlockParam => {}
 
             // The memory behind a raw pointer is not tracked.
             IRExprKind::RefToPointer(_) => {}

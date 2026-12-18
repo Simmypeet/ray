@@ -287,7 +287,7 @@ impl<'a> ConflictChecker<'a> {
             | IRExprKind::Hole(_)
             | IRExprKind::Literal(_)
             | IRExprKind::RefToPointer(_)
-            | IRExprKind::Phi(_)
+            | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
             | IRExprKind::Call(_)
             | IRExprKind::Perform(_)

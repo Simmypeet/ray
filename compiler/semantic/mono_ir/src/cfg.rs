@@ -95,9 +95,9 @@ impl BasicBlock {
 
 /// A function's C-like control-flow graph.
 ///
-/// Every reachable block is expected to have one terminator. Phi nodes are not
-/// part of `MonoIR`; lowering represents merge values with locals and explicit
-/// assignments on incoming control-flow edges.
+/// Every reachable block is expected to have one terminator. Block parameters
+/// are not part of `MonoIR`; lowering stores each jump argument into the local
+/// of its parameter before the jump.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct MonoCfg {
     blocks: Arena<BasicBlock>,

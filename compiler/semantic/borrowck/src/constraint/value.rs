@@ -1,14 +1,13 @@
 //! The constraints of building a value from other values, and of passing a
 //! value along the control flow: tuples, struct initializations, variants,
-//! phis and returns.
+//! jumps and returns.
 
 use qbice::storage::intern::Interned;
 use rayc_ir::{
     address::Projection,
-    cfg::Point,
+    cfg::{Jump, Point},
     ir_expr::{
-        IRExprID, phi::Phi, struct_initialization::StructInitialization, tuple::Tuple,
-        variant::Variant,
+        IRExprID, struct_initialization::StructInitialization, tuple::Tuple, variant::Variant,
     },
 };
 use rayc_semantic_element::variant_payload_ty::get_variant_payload_ty;
@@ -28,15 +27,18 @@ impl ConstraintCollector<'_> {
         }
     }
 
-    /// Collects the constraints of `phi`, whose value has type `ty`:
-    /// `typeof(incoming value) <: ty`, at the terminator of the block each
-    /// value comes from.
-    pub(super) async fn collect_phi(&mut self, phi: &Phi, ty: &Interned<Ty>) {
-        for (predecessor, value) in phi.incoming() {
-            let point = Point::Terminator(predecessor);
-            let value_ty = self.function.get_expression(value).ty();
-            self.relate(point, value_ty, ty, Variance::Covariant).await;
-        }
+    /// Collects the constraints of `jump` at `point`: `typeof(argument) <:
+    /// typeof(parameter)` when its target has a parameter.
+    pub(super) async fn collect_jump(&mut self, point: Point, jump: &Jump) {
+        let (Some(argument), Some(param)) =
+            (jump.argument(), self.function.block_param(jump.target()))
+        else {
+            return;
+        };
+
+        let argument_ty = self.function.get_expression(argument).ty();
+        let param_ty = self.function.get_expression(param).ty();
+        self.relate(point, argument_ty, param_ty, Variance::Covariant).await;
     }
 
     /// Collects the constraints of returning `value` at `point`: `typeof(value)

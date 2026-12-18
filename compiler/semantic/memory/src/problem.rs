@@ -67,11 +67,8 @@ impl<'a> StackStateProblem<'a> {
     }
 
     fn evaluate(&self, slots: &mut StackSlots, value: IRExprID) {
-        let kind = self.function.get_expression(value).kind();
-        if kind.as_phi().is_none() {
-            for operand in kind.operands() {
-                slots.consume_value(operand);
-            }
+        for operand in self.function.get_expression(value).kind().operands() {
+            slots.consume_value(operand);
         }
 
         slots.define_value(value);
@@ -489,9 +486,10 @@ impl DataflowProblem for StackStateProblem<'_> {
         // `Handle` consumes.
         //
         // A terminator does consume values: the condition of a branch, the
-        // returned value, and the operands of the expressions it evaluates.
-        // Those expressions are defined on the edges, by `transfer_edge`.
-        if let Some(value) = terminator.used_value() {
+        // returned value, the arguments of a jump, and the operands of the
+        // expressions it evaluates. Those expressions are defined on the
+        // edges, by `transfer_edge`.
+        for value in terminator.used_values() {
             slots.consume_value(value);
         }
         for expression_id in terminator.evaluated_expressions() {
@@ -512,12 +510,8 @@ impl DataflowProblem for StackStateProblem<'_> {
             return Ok(());
         };
 
-        // The phis of the target consume their incoming values from the
-        // source, and the source's terminator defines some values on this
-        // edge only.
-        for operand in self.function.edge_phi_operands(*edge) {
-            slots.consume_value(operand);
-        }
+        // The source's terminator defines some values on this edge only, and
+        // the target's parameters are defined on every edge into it.
         for value in self.function.edge_definitions(*edge) {
             slots.define_value(value);
         }

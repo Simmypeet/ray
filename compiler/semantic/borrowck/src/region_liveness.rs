@@ -22,10 +22,6 @@ enum RegionOwner {
     /// An expression whose value type mentions the region.
     Expression(IRExprID),
 
-    /// A phi, evaluated at this point, whose value type mentions the region.
-    /// Its regions are live from the entry of its block.
-    Phi(IRExprID, Point),
-
     /// The instruction or terminator at this point, whose operation uses a
     /// type that mentions the region.
     Instruction(Point),
@@ -97,7 +93,7 @@ impl RegionLiveness {
 
         let mode = match *owner {
             RegionOwner::Local(local) => LocalLiveness::use_at(function, point, local),
-            RegionOwner::Expression(expression_id) | RegionOwner::Phi(expression_id, _) => {
+            RegionOwner::Expression(expression_id) => {
                 ExprLiveness::use_at(function, point, expression_id)
             }
             RegionOwner::Instruction(instruction_point) => {
@@ -115,15 +111,6 @@ impl RegionLiveness {
                 self.expressions.live_mode(expression_id, point)
             }
 
-            // The incoming values are held from the terminators of the
-            // predecessors until the phi is evaluated.
-            RegionOwner::Phi(expression_id, phi_point) => {
-                if point.is_at_or_before_in_block(phi_point) {
-                    Some(LiveMode::Use)
-                } else {
-                    self.expressions.live_mode(expression_id, point)
-                }
-            }
             RegionOwner::Instruction(instruction_point) => {
                 (instruction_point == point).then_some(LiveMode::Use)
             }
@@ -153,6 +140,11 @@ fn collect_owners(
 
     let reachables = function.reachables();
     for block_id in reachables.blocks() {
+        if let Some(param) = function.block_param(block_id) {
+            let ty = function.get_expression(param).ty();
+            collector.record(ty, RegionOwner::Expression(param));
+        }
+
         for (point, instruction) in function.block_instructions_with_points(block_id) {
             collector.record_instruction(function, point.into(), instruction);
         }
@@ -218,12 +210,7 @@ impl OwnerCollector {
     /// its operation uses to the instruction or terminator at `point`.
     fn record_expression(&mut self, function: &IRFunction, point: Point, expression_id: IRExprID) {
         let expression = function.get_expression(expression_id);
-        let owner = if expression.kind().as_phi().is_some() {
-            RegionOwner::Phi(expression_id, point)
-        } else {
-            RegionOwner::Expression(expression_id)
-        };
-        self.record(expression.ty(), owner);
+        self.record(expression.ty(), RegionOwner::Expression(expression_id));
         expression.kind().visit_types(self.site, &mut |ty: &Interned<Ty>, _| {
             self.record(ty, RegionOwner::Instruction(point));
         });

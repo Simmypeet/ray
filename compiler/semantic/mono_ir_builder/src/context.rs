@@ -168,6 +168,10 @@ impl<'a> Context<'a> {
         self.source_function().direct_reachables()
     }
 
+    pub(crate) fn source_block_param(&self, block: IRBlockID) -> Option<IRExprID> {
+        self.source_function().block_param(block)
+    }
+
     pub(crate) fn source_block_instructions(&self, block: IRBlockID) -> &[IRInstruction] {
         self.source_function().block_instructions(block)
     }

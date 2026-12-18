@@ -134,7 +134,7 @@ impl Emitter<'_> {
         run_with: &RunWith,
         ctx: &Context<'_>,
     ) {
-        let instance = ctx.run_with_instance(suspend.expression());
+        let instance = ctx.run_with_instance(suspend.evaluating_expression());
         let layout = self.resolver().run_with_layout(&instance).await;
         let site =
             RunWithSite { point, run_with, layout: &layout, frames: ctx.child_frame_place(point) };
@@ -156,8 +156,8 @@ impl Emitter<'_> {
 
         // The body completes the `run ... with`, or starts the clause of an
         // operation it handles, and forwards any other operation.
-        let done = self.lower_edge(point.block_id(), suspend.resume_block(), ctx);
-        let destination = ctx.expression_place(suspend.expression());
+        let done = ctx.block(suspend.resume_block());
+        let destination = ctx.expression_place(suspend.evaluating_expression());
         let return_arm = self.body_return_arm(&site, &body, destination, done, ctx).await;
         let mut handled = Vec::with_capacity(clauses.len());
         for clause in &clauses {

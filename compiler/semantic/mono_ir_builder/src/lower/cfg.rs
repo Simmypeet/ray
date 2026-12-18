@@ -1,12 +1,6 @@
-use rayc_ir::{
-    cfg::{
-        BlockID as IRBlockID, Instruction as IRInstruction, Terminator as IRTerminator,
-        VariantSwitch,
-    },
-    ir_expr::IRExprKind,
-};
+use rayc_ir::cfg::{BlockID as IRBlockID, Terminator as IRTerminator, VariantSwitch};
 use rayc_mono_ir::{
-    cfg::{BlockID, Branch, Switch, Terminator},
+    cfg::{Branch, Switch, Terminator},
     layout::{TagType, VariantIndex},
     operand::{Constant, Operand},
     rvalue::Rvalue,
@@ -27,24 +21,28 @@ impl Emitter<'_> {
                     self.lower_suspension(point, suspend, ctx).await;
                     return;
                 }
-                self.lower_expression(suspend.expression(), ctx).await;
-                Terminator::Goto(self.lower_edge(source_block, suspend.resume_block(), ctx))
+                self.lower_expression(suspend.evaluating_expression(), ctx).await;
+                Terminator::Goto(ctx.block(suspend.resume_block()))
             }
             IRTerminator::VariantSwitch(switch) => {
-                self.lower_variant_switch(source_block, switch, ctx).await;
+                self.lower_variant_switch(switch, ctx).await;
                 return;
             }
             IRTerminator::Handle(handle) => {
                 self.lower_handle(source_block, handle, ctx).await;
                 return;
             }
-            IRTerminator::Jump(successor) => {
-                Terminator::Goto(self.lower_edge(source_block, *successor, ctx))
+            IRTerminator::Jump(jump) => {
+                let param = ctx.source_block_param(jump.target());
+                if let (Some(param), Some(argument)) = (param, jump.argument()) {
+                    self.store(ctx.expression_place(param), ctx.expression_operand(argument));
+                }
+                Terminator::Goto(ctx.block(jump.target()))
             }
             IRTerminator::Conditional(conditional) => Terminator::Branch(Branch::new(
                 ctx.expression_operand(conditional.condition()),
-                self.lower_edge(source_block, conditional.then_block(), ctx),
-                self.lower_edge(source_block, conditional.else_block(), ctx),
+                ctx.block(conditional.then_block()),
+                ctx.block(conditional.else_block()),
             )),
             // Only an abandon edge reaches it, which neither direct form nor
             // `coroutine_resume` takes. Only `coroutine_drop` lowers abandon
@@ -70,15 +68,9 @@ impl Emitter<'_> {
         self.set_terminator(terminator);
     }
 
-    async fn lower_variant_switch(
-        &mut self,
-        source_block: IRBlockID,
-        switch: &VariantSwitch,
-        ctx: &Context<'_>,
-    ) {
+    async fn lower_variant_switch(&mut self, switch: &VariantSwitch, ctx: &Context<'_>) {
         let engine = self.engine();
-        let otherwise =
-            switch.otherwise().map(|otherwise| self.lower_edge(source_block, otherwise, ctx));
+        let otherwise = switch.otherwise().map(|otherwise| ctx.block(otherwise));
 
         // every variant goes to `otherwise`, so the discriminant is not read
         let Some((first_variant, _)) = switch.cases().next() else {
@@ -94,7 +86,7 @@ impl Emitter<'_> {
         let mut targets = Vec::with_capacity(switch.cases().len());
         for (variant_id, target) in switch.cases() {
             let index = VariantIndex::of_variant(variant_id, engine).await;
-            let target = self.lower_edge(source_block, target, ctx);
+            let target = ctx.block(target);
             targets.push((discriminant_type.constant(u64::from(index.index())), target));
         }
 
@@ -109,46 +101,5 @@ impl Emitter<'_> {
             }
             None => self.set_switch_terminator(discriminant, targets),
         }
-    }
-
-    pub(super) fn lower_edge(
-        &mut self,
-        predecessor: IRBlockID,
-        successor: IRBlockID,
-        ctx: &Context<'_>,
-    ) -> BlockID {
-        let target = ctx.block(successor);
-
-        // place all incoming phi values into their destination locals.
-        let copies = ctx
-            .source_block_instructions(successor)
-            .iter()
-            .filter_map(|instruction| {
-                let IRInstruction::Expression(expression_id) = instruction else {
-                    return None;
-                };
-                let IRExprKind::Phi(phi) = ctx.source_expression(*expression_id).kind() else {
-                    return None;
-                };
-                let incoming = phi.value_from(predecessor).unwrap_or_else(|| {
-                    panic!("phi {expression_id:?} has no input for predecessor {predecessor:?}")
-                });
-                Some((ctx.expression_place(*expression_id), ctx.expression_operand(incoming)))
-            })
-            .collect::<Vec<_>>();
-
-        if copies.is_empty() {
-            return target;
-        }
-
-        // create a temporary block between the predecessor and successor to
-        // perform the phi copies
-        self.in_new_block(|emit| {
-            for (destination, value) in copies {
-                emit.store(destination, value);
-            }
-
-            emit.set_terminator(Terminator::Goto(target));
-        })
     }
 }

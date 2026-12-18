@@ -4,7 +4,7 @@
 use qbice::storage::intern::Interned;
 use rayc_ir::{
     address::{Address, Local, Projection},
-    cfg::{BlockID, Conditional, Point, Terminator},
+    cfg::{BlockID, Conditional, Jump, Point, Terminator},
     ir_expr::{IRExpr, IRExprID, IRExprKind, load::Load, ref_of::RefOf},
     ir_function::{IRFunctionID, IRFunctionMap},
     scope::ScopeID,
@@ -287,10 +287,10 @@ pub fn running_example(builder: &mut FunctionBuilder) -> RunningExample {
 
     builder.copy(bb2, p, q);
     let x_after_reassign = builder.write(bb2, builder.address(x), builder.int32());
-    builder.terminate(bb2, Terminator::Jump(bb4));
+    builder.terminate(bb2, Terminator::Jump(Jump::new(bb4)));
 
     let y_on_else_path = builder.write(bb3, builder.address(y), builder.int32());
-    builder.terminate(bb3, Terminator::Jump(bb4));
+    builder.terminate(bb3, Terminator::Jump(Jump::new(bb4)));
 
     let y_before_use = builder.write(bb4, builder.address(y), builder.int32());
     builder.read(bb4, p);

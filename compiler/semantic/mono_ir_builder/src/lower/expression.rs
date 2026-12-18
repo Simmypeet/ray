@@ -55,7 +55,7 @@ impl Emitter<'_> {
                 let source = self.lower_address(load.address(), ctx).await;
                 self.store(destination, Operand::Copy(source));
             }
-            IRExprKind::Phi(_) => {}
+            IRExprKind::BlockParam => {}
             IRExprKind::Binary(binary) => self.lower_binary(binary, destination, ctx),
             IRExprKind::Call(call) => {
                 self.lower_call_in_callback_style(call, expression_id, ctx).await;

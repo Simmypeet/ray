@@ -21,7 +21,8 @@ impl Emitter<'_> {
         terminator: &HandleTerminator,
         ctx: &Context<'_>,
     ) {
-        let IRExprKind::Handle(handle) = ctx.source_expression(terminator.expression()).kind()
+        let IRExprKind::Handle(handle) =
+            ctx.source_expression(terminator.handle_expression()).kind()
         else {
             panic!("a `Handle` terminator evaluates a `Handle` expression")
         };
@@ -38,8 +39,8 @@ impl Emitter<'_> {
         let poll = self.begin_poll(PollSite::of(source_block, ctx), instance, resumee, ctx).await;
 
         // A completed coroutine defines the value of the `Handle` expression.
-        let done = self.lower_edge(source_block, terminator.return_block(), ctx);
-        let destination = ctx.expression_place(terminator.expression());
+        let done = ctx.block(terminator.return_block());
+        let destination = ctx.expression_place(terminator.handle_expression());
         let return_arm = self.return_arm(&poll, destination, done);
 
         // Each clause handles its operation.
@@ -47,7 +48,7 @@ impl Emitter<'_> {
         for (operation_id, clause) in terminator.clauses() {
             let effect = ctx.lower_handled_effect(handle, operation_id).await;
             let operation = poll.row_operation(&RowOperationKey::new(operation_id, effect));
-            let arm = self.clause_arm(source_block, clause, &poll, operation, ctx).await;
+            let arm = self.clause_arm(clause, &poll, operation, ctx).await;
             handled.push((operation, arm));
         }
 
@@ -58,20 +59,19 @@ impl Emitter<'_> {
     /// and a new continuation that waits for the result of the operation.
     async fn clause_arm(
         &mut self,
-        source_block: IRBlockID,
         clause: &HandleClause,
         poll: &PollLoop,
         operation: RowOperationID,
         ctx: &Context<'_>,
     ) -> BlockID {
-        let edge = self.lower_edge(source_block, clause.block(), ctx);
+        let edge = ctx.block(clause.block());
         let arguments = self.yielded_arguments(poll, operation);
 
         // Each `Yielded` expression of the clause is an argument, or the
         // continuation, whose only field is the pointer to the frame that was
         // resumed.
-        let mut stores = Vec::with_capacity(clause.yielded().len());
-        for yielded_id in clause.yielded() {
+        let mut stores = Vec::with_capacity(clause.received_yielded_values().len());
+        for yielded_id in clause.received_yielded_values() {
             let IRExprKind::Yielded(value) = ctx.source_expression(*yielded_id).kind() else {
                 panic!("a clause receives `Yielded` expressions")
             };
