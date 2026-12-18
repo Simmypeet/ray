@@ -2,6 +2,7 @@ use bon::Builder;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_arena::ID;
 use rayc_hash::FxHashMap;
+use rayc_lexical::tree::RelativeSpan;
 use rayc_symbol::GlobalSymbolID;
 
 use super::BlockID;
@@ -225,6 +226,7 @@ pub struct VariantSwitch {
     address: Address,
     cases: FxHashMap<GlobalSymbolID, BlockID>,
     otherwise: Option<BlockID>,
+    scrutinee_span: RelativeSpan,
 }
 
 impl VariantSwitch {
@@ -233,9 +235,13 @@ impl VariantSwitch {
         address: Address,
         cases: FxHashMap<GlobalSymbolID, BlockID>,
         otherwise: Option<BlockID>,
+        scrutinee_span: RelativeSpan,
     ) -> Self {
-        Self { address, cases, otherwise }
+        Self { address, cases, otherwise, scrutinee_span }
     }
+
+    #[must_use]
+    pub const fn scrutinee_span(&self) -> RelativeSpan { self.scrutinee_span }
 
     #[must_use]
     pub const fn address(&self) -> &Address { &self.address }
@@ -601,6 +607,21 @@ impl Terminator {
             | Self::Abandon
             | Self::Panic(_)
             | Self::VariantSwitch(_)
+            | Self::Unreachable => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_variant_switch(&self) -> Option<&VariantSwitch> {
+        match self {
+            Self::VariantSwitch(switch) => Some(switch),
+            Self::Jump(_)
+            | Self::Conditional(_)
+            | Self::Return(_)
+            | Self::Suspend(_)
+            | Self::Handle(_)
+            | Self::Abandon
+            | Self::Panic(_)
             | Self::Unreachable => None,
         }
     }

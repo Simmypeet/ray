@@ -32,7 +32,10 @@ impl ExprLivenessProblem<'_> {
             Instruction::Store(store) => state.mark_used(store.expression()),
 
             // A drop reads a place, not an evaluated expression.
-            Instruction::ScopePush(_) | Instruction::ScopePop(_) | Instruction::AddressDrop(_) => {}
+            Instruction::ScopePush(_)
+            | Instruction::ScopePop(_)
+            | Instruction::AddressDrop(_)
+            | Instruction::EnumDrop(_) => {}
         }
     }
 

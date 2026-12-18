@@ -424,6 +424,7 @@ impl IRFunction {
                     | Instruction::ScopePop(_)
                     | Instruction::ExprDiscard(_)
                     | Instruction::AddressDrop(_)
+                    | Instruction::EnumDrop(_)
                     | Instruction::Store(_) => None,
                 }
             });
@@ -455,6 +456,7 @@ impl IRFunction {
                         Some(self.get_expression(discard.expression()).span())
                     }
                     Instruction::AddressDrop(drop) => Some(drop.span()),
+                    Instruction::EnumDrop(drop) => Some(drop.span()),
                     Instruction::ScopePush(_) | Instruction::ScopePop(_) => None,
                 }
             }
@@ -462,6 +464,9 @@ impl IRFunction {
                 // A terminator has the source of the value it consumes, or of
                 // the expression it evaluates.
                 let terminator = self.block_terminator(id).unwrap();
+                if let Some(switch) = terminator.as_variant_switch() {
+                    return Some(switch.scrutinee_span());
+                }
                 terminator
                     .used_value()
                     .or_else(|| terminator.evaluated_expressions().next())

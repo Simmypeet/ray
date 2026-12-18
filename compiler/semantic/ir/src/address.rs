@@ -303,6 +303,19 @@ impl Address {
     }
 }
 
+impl Address {
+    /// Returns whether this place is within the payload of `variant_id` held
+    /// by the enum at `base`.
+    #[must_use]
+    pub fn is_under_payload(&self, base: &Self, variant_id: GlobalSymbolID) -> bool {
+        let Some(rest) = self.projections.strip_prefix(&*base.projections) else {
+            return false;
+        };
+
+        self.root == base.root && rest.first() == Some(&Projection::VariantPayload(variant_id))
+    }
+}
+
 impl Projection {
     /// Returns whether this projection reads a pointer and continues at the
     /// memory it points to.
@@ -311,6 +324,14 @@ impl Projection {
         match self {
             Self::Deref | Self::RawDeref => true,
             Self::Tuple(_) | Self::VariantPayload(_) | Self::Field(_) => false,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_variant_payload(self) -> Option<GlobalSymbolID> {
+        match self {
+            Self::VariantPayload(variant_id) => Some(variant_id),
+            Self::Tuple(_) | Self::Field(_) | Self::Deref | Self::RawDeref => None,
         }
     }
 }

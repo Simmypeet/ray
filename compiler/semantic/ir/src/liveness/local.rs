@@ -49,9 +49,6 @@ impl LocalLivenessProblem<'_> {
                 }
             }
 
-            // Overwriting a whole local ends its previous value. A store
-            // through a dereference reads the pointer instead, and a store to
-            // a part of a local leaves the rest of it live.
             Instruction::Store(store) => {
                 let address = store.address();
                 let Some(local) = address.local() else {
@@ -65,18 +62,22 @@ impl LocalLivenessProblem<'_> {
                 }
             }
 
-            // A local does not hold a value outside its scope.
             Instruction::ScopePush(scope_id) | Instruction::ScopePop(scope_id) => {
                 for variable_id in self.function.declared_variables(*scope_id) {
                     state.mark_defined(Local::Variable(variable_id));
                 }
             }
 
-            // A drop only passes the value to its `Drop.drop` call.
             Instruction::AddressDrop(drop) => {
                 if drop.drop_instance().is_no_op_drop_instance() {
                     return;
                 }
+                if let Some(local) = drop.address().local() {
+                    state.mark_dropped(local);
+                }
+            }
+
+            Instruction::EnumDrop(drop) => {
                 if let Some(local) = drop.address().local() {
                     state.mark_dropped(local);
                 }

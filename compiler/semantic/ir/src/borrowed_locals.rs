@@ -66,7 +66,10 @@ impl BorrowedLocalsProblem<'_> {
 
             // A store or a drop may end the value of a local, but not its
             // storage, which a borrow still points to.
-            Instruction::Store(_) | Instruction::AddressDrop(_) | Instruction::ExprDiscard(_) => {}
+            Instruction::Store(_)
+            | Instruction::AddressDrop(_)
+            | Instruction::EnumDrop(_)
+            | Instruction::ExprDiscard(_) => {}
         }
     }
 }
