@@ -4,9 +4,10 @@ use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_ir::{
     address::Local,
+    cfg::{Invocation, Suspendable},
     get_ir,
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
-    suspension_point::{SuspendingExpr, SuspensionPoint},
+    suspension_point::SuspensionPoint,
 };
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
@@ -38,7 +39,7 @@ impl Collector<'_> {
             let function = self.functions.get_function(function_id);
 
             for suspension_point in SuspensionPoint::collect(function).await {
-                let suspension_span = function.get_expression(suspension_point.expression()).span();
+                let suspension_span = suspension_point.span();
 
                 for &local in
                     suspension_point.held_locals().iter().chain(suspension_point.borrowed())
@@ -58,60 +59,63 @@ impl Collector<'_> {
                     .await;
                 }
 
-                self.collect_waited(function, suspension_point.suspending_expr(), suspension_span)
-                    .await;
+                self.collect_waited(function, suspension_point.suspending(), suspension_span).await;
             }
         })
         .await;
     }
 
-    /// Collects what the expression of a suspension point at
-    /// `suspension_span` waits for.
+    /// Collects what a suspension point at `suspension_span` waits for.
     async fn collect_waited(
         &mut self,
         function: &IRFunction,
-        suspending: SuspendingExpr<'_>,
+        suspending: &Suspendable,
         suspension_span: RelativeSpan,
     ) {
         match suspending {
-            // The arguments of a `perform` leave with the operation.
-            SuspendingExpr::Perform => {}
+            Suspendable::Invoke(invoke) => match invoke.invocation() {
+                // The arguments of a `perform` leave with the operation.
+                Invocation::Perform(_) => {}
 
-            // The arguments of a call are the callee's upvars, so they are in
-            // its coroutine type. An `extern def` has no body to wait in.
-            SuspendingExpr::Call(call) => {
-                if let Some(coroutine) = call.coroutine_ty(self.engine).await {
-                    self.push(coroutine, SavedLocalKind::Callee, suspension_span, suspension_span)
+                // The arguments of a call are the callee's upvars, so they are
+                // in its coroutine type. An `extern def` has no body to wait in.
+                Invocation::Call(call) => {
+                    if let Some(coroutine) = call.coroutine_ty(self.engine).await {
+                        self.push(
+                            coroutine,
+                            SavedLocalKind::Callee,
+                            suspension_span,
+                            suspension_span,
+                        )
                         .await;
-                }
-            }
-
-            // The captures are the environment of the nested bodies, which
-            // hold their own saved locals.
-            SuspendingExpr::RunWith(run_with) => {
-                for capture in
-                    run_with.captures().operands().chain(run_with.handler_captures().operands())
-                {
-                    let expression = function.get_expression(capture);
-                    self.push(
-                        expression.ty().clone(),
-                        SavedLocalKind::RunCapture,
-                        expression.span(),
-                        suspension_span,
-                    )
-                    .await;
+                    }
                 }
 
-                self.runs.push(suspension_span);
-                self.collect(run_with.body().function_id()).await;
-                for handler in run_with.handlers() {
-                    self.collect(handler.function_id()).await;
-                }
-                self.runs.pop();
-            }
+                // The captures are the environment of the nested bodies, which
+                // hold their own saved locals.
+                Invocation::RunWith(run_with) => {
+                    for capture in suspending.capture_operands() {
+                        let expression = function.get_expression(capture);
+                        self.push(
+                            expression.ty().clone(),
+                            SavedLocalKind::RunCapture,
+                            expression.span(),
+                            suspension_span,
+                        )
+                        .await;
+                    }
 
-            SuspendingExpr::Handle(continuation) => {
-                let expression = function.get_expression(continuation.continuation());
+                    self.runs.push(suspension_span);
+                    self.collect(run_with.body().function_id()).await;
+                    for handler in run_with.handlers() {
+                        self.collect(handler.function_id()).await;
+                    }
+                    self.runs.pop();
+                }
+            },
+
+            Suspendable::Handle(handle) => {
+                let expression = function.get_expression(handle.continuation());
                 self.push(
                     expression.ty().clone(),
                     SavedLocalKind::Continuation,

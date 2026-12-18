@@ -1,10 +1,7 @@
 use rayc_hash::FxHashMap;
 use rayc_ir::{
+    cfg::{HandledFunction, OperationHandler, RunWith as IRRunWith},
     ir_closure::CaptureOperands,
-    ir_expr::{
-        IRExpr, IRExprKind,
-        run_with::{HandledFunction, OperationHandler, RunWith as IRRunWith},
-    },
 };
 use rayc_typed_ast::typed_expr::run_with::RunWith;
 
@@ -87,11 +84,11 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
         );
 
         LoweredExpression::RValue(
-            self.emit_suspendable_expression(IRExpr::new(
-                IRExprKind::RunWith(ir_run_with),
+            self.emit_invocation(
+                ir_run_with.into(),
                 typed_expression.span(),
                 typed_expression.ty().clone(),
-            ))
+            )
             .await,
         )
     }

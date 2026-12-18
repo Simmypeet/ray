@@ -1,4 +1,7 @@
-use rayc_ir::ir_expr::{IRExpr, IRExprID, IRExprKind, call::Call as IrCall, perform::Perform};
+use rayc_ir::{
+    cfg::{Call as IrCall, Perform},
+    ir_expr::IRExprID,
+};
 use rayc_typed_ast::typed_expr::call::{Call, CallTarget};
 
 use crate::{
@@ -37,10 +40,7 @@ impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
             CallTarget::Direct { function_id, subst } => {
                 let arguments = self.lower_call_arguments(context, call).await;
                 let call = IrCall::new_direct(*function_id, arguments, subst.clone());
-                LoweredExpression::RValue(
-                    self.emit_suspendable_expression(IRExpr::new(IRExprKind::Call(call), span, ty))
-                        .await,
-                )
+                LoweredExpression::RValue(self.emit_invocation(call.into(), span, ty).await)
             }
 
             CallTarget::UnresolvedInstanceAssociated {
@@ -55,23 +55,13 @@ impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
                     trait_def_subst.clone(),
                     arguments,
                 );
-                LoweredExpression::RValue(
-                    self.emit_suspendable_expression(IRExpr::new(IRExprKind::Call(call), span, ty))
-                        .await,
-                )
+                LoweredExpression::RValue(self.emit_invocation(call.into(), span, ty).await)
             }
 
             CallTarget::EffectOperation { effect_id, operation_id, subst } => {
                 let arguments = self.lower_call_arguments(context, call).await;
                 let perform = Perform::new(*effect_id, *operation_id, arguments, subst.clone());
-                LoweredExpression::RValue(
-                    self.emit_suspendable_expression(IRExpr::new(
-                        IRExprKind::Perform(perform),
-                        span,
-                        ty,
-                    ))
-                    .await,
-                )
+                LoweredExpression::RValue(self.emit_invocation(perform.into(), span, ty).await)
             }
         }
     }

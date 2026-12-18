@@ -1,10 +1,9 @@
 use qbice::storage::intern::Interned;
 use rayc_ir::{
-    cfg::{BlockID, Handle as HandleTerminator, HandleClause, Terminator},
-    ir_expr::{
-        IRExpr, IRExprID, IRExprKind,
-        handle::{Handle as IRHandle, HandledEffect, Yielded, YieldedValue},
+    cfg::{
+        BlockID, Handle as HandleTerminator, HandledEffect, Suspendable, Suspension, Terminator,
     },
+    ir_expr::IRExprID,
     scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
@@ -29,37 +28,29 @@ struct LoweredClause<'a> {
     clause: &'a OperationClause,
     block: BlockID,
 
-    /// What the clause receives, in the order of [`clause_variables`].
-    yielded: Vec<IRExprID>,
+    /// The parameters of the block, in the order of [`clause_variables`].
+    received: Vec<IRExprID>,
 }
 
 impl LoweredClause<'_> {
     /// Returns the clause as the terminator has it, keyed by its operation.
-    fn to_handle_clause(&self) -> (GlobalSymbolID, HandleClause) {
-        (self.clause.operation(), HandleClause::new(self.yielded.clone(), self.block))
+    const fn to_handle_clause(&self) -> (GlobalSymbolID, BlockID) {
+        (self.clause.operation(), self.block)
     }
 }
 
-/// Iterates over what `clause` receives with the variable each is bound to:
-/// the arguments of the operation, followed by the continuation of the rest
-/// of the coroutine, which the clause may leave unnamed.
+/// Iterates over the variable each value `clause` receives is bound to: the
+/// arguments of the operation, then the continuation, which may be unnamed.
 fn clause_variables(
     clause: &OperationClause,
-) -> impl Iterator<Item = (Option<TypedVariableID>, YieldedValue)> + '_ {
-    let arguments = clause
-        .parameters()
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(index, parameter)| (Some(parameter), YieldedValue::Argument(index)));
-
-    arguments.chain([(clause.continuation(), YieldedValue::Continuation)])
+) -> impl Iterator<Item = Option<TypedVariableID>> + '_ {
+    clause.parameters().iter().copied().map(Some).chain([clause.continuation()])
 }
 
 /// The value the coroutine completed with, which the return clause receives.
 struct ReturnedValue {
-    /// The `Handle` expression, whose value it is.
-    expression: IRExprID,
+    /// The parameter of the return block.
+    block_param: IRExprID,
     ty: Interned<Ty>,
 }
 
@@ -83,27 +74,44 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         // branches of this function: each gets a block and a scope of its
         // own, like the arms of an `if`.
         let coro_return_ty = handle.coro_return_ty(self.engine()).await;
-        let handle_expression =
-            self.lower_handle_expression(context, handle, coro_return_ty.clone(), &answer).await;
-        let clauses = self.create_clauses(context, handle, handle_expression);
-        let return_block = self.create_block();
+
+        // The continuation is evaluated before the value, as a callee is
+        // before its arguments.
+        let continuation = self.lower_rvalue_by_id(context, handle.continuation()).await;
+        let value = self.lower_rvalue_by_id(context, handle.value()).await;
+
+        let clauses = self.create_clauses(context, handle);
+        let (return_block, returned) =
+            self.create_block_with_param(answer.span, coro_return_ty.clone());
         let (merge_block, merged) = self.create_block_with_param(answer.span, answer.ty.clone());
         let mut arm_scopes = self.create_scope_branch(clauses.len() + 1).into_iter();
 
         // A `Handle` that forwards an operation suspends this function
         // while the operation is handled further out, so it may be dropped
         // there.
-        let abandon_block = if self.is_suspension_point(handle_expression).await {
+        let forwarded = Suspension::UnlessEmpty(handle.forwarded_effect().clone());
+        let abandon_block = if self.may_suspend(forwarded).await {
             Some(self.create_abandon_block())
         } else {
             None
         };
-        self.terminate(Terminator::Handle(HandleTerminator::new(
-            handle_expression,
+        let handled_effects = handle
+            .handled_effects()
+            .map(|(effect_id, effect)| {
+                (effect_id, HandledEffect::new(effect.effect_substitution().clone()))
+            })
+            .collect();
+        self.terminate(Terminator::Suspendable(Suspendable::Handle(HandleTerminator::new(
+            continuation,
+            value,
+            handle.coroutine_instance().clone(),
+            handled_effects,
+            handle.forwarded_effect().clone(),
+            answer.span,
             return_block,
             clauses.iter().map(LoweredClause::to_handle_clause).collect(),
             abandon_block,
-        )));
+        ))));
 
         // Lower every successor, collecting the value each gives the
         // `handle` unless control never leaves it through its end.
@@ -122,12 +130,12 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         let scope = arm_scopes.next().expect("a return clause scope should exist");
         let value = match handle.return_clause() {
             Some(clause) => {
-                let returned = ReturnedValue { expression: handle_expression, ty: coro_return_ty };
+                let returned = ReturnedValue { block_param: returned, ty: coro_return_ty };
                 self.lower_return_clause(context, clause, returned, scope, &answer).await
             }
 
             // Without a return clause, the returned value passes through.
-            None => Some(handle_expression),
+            None => Some(returned),
         };
         if let Some(value) = value {
             self.jump_with(merge_block, value);
@@ -145,49 +153,17 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
 }
 
 impl Builder {
-    async fn lower_handle_expression(
-        &mut self,
-        context: &LoweringContext<'_>,
-        handle: &Handle,
-        coro_return_ty: Interned<Ty>,
-        answer: &Answer,
-    ) -> IRExprID {
-        // The continuation is evaluated before the value, as a callee is
-        // before its arguments.
-        let continuation = self.lower_rvalue_by_id(context, handle.continuation()).await;
-        let value = self.lower_rvalue_by_id(context, handle.value()).await;
-
-        let handled_effects = handle
-            .handled_effects()
-            .map(|(effect_id, effect)| {
-                (effect_id, HandledEffect::new(effect.effect_substitution().clone()))
-            })
-            .collect();
-
-        self.insert_expression(IRExpr::new(
-            IRExprKind::Handle(IRHandle::new(
-                continuation,
-                value,
-                handle.coroutine_instance().clone(),
-                handled_effects,
-                handle.forwarded_effect().clone(),
-            )),
-            answer.span,
-            coro_return_ty,
-        ))
-    }
-
     fn create_clauses<'a>(
         &mut self,
         context: &LoweringContext<'_>,
         handle: &'a Handle,
-        handle_expression: IRExprID,
     ) -> Vec<LoweredClause<'a>> {
         let mut clauses = Vec::new();
 
         for clause in handle.handled_effects().flat_map(|(_, effect)| effect.clauses()) {
-            let yielded = clause_variables(clause)
-                .map(|(variable_id, value)| {
+            let block = self.create_block();
+            let received = clause_variables(clause)
+                .map(|variable_id| {
                     // Only the continuation may be unnamed.
                     let (ty, span) = variable_id.map_or_else(
                         || (clause.continuation_ty().clone(), clause.span()),
@@ -196,14 +172,12 @@ impl Builder {
                             (variable.ty().clone(), variable.span())
                         },
                     );
-                    let yielded = Yielded::new(handle_expression, clause.operation(), value);
 
-                    self.insert_expression(IRExpr::new(IRExprKind::Yielded(yielded), span, ty))
+                    self.push_block_param(block, span, ty)
                 })
                 .collect();
 
-            let block = self.create_block();
-            clauses.push(LoweredClause { clause, block, yielded });
+            clauses.push(LoweredClause { clause, block, received });
         }
 
         clauses
@@ -218,8 +192,7 @@ impl Builder {
     ) -> Option<IRExprID> {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
 
-        let variables = clause_variables(clause.clause).map(|(variable_id, _)| variable_id);
-        for (variable_id, value) in variables.zip(&clause.yielded) {
+        for (variable_id, value) in clause_variables(clause.clause).zip(&clause.received) {
             match variable_id {
                 Some(variable_id) => self.bind_clause_variable(context, variable_id, *value),
 
@@ -247,10 +220,10 @@ impl Builder {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
         match clause.variable() {
             Some(variable_id) => {
-                self.bind_clause_variable(context, variable_id, returned.expression);
+                self.bind_clause_variable(context, variable_id, returned.block_param);
             }
             None => {
-                self.bind_unnamed_clause_value(returned.expression, returned.ty, clause.span());
+                self.bind_unnamed_clause_value(returned.block_param, returned.ty, clause.span());
             }
         }
 

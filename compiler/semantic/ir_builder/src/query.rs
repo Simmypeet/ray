@@ -4,7 +4,7 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_ir::ir_function::IRFunctionMap;
-use rayc_memory::analyze;
+use rayc_memory::{analyze, verify_drops};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -14,7 +14,10 @@ use rayc_target::{TargetID, get_ir_verification};
 use rayc_type::signature::get_return_type;
 use rayc_typed_ast::get_typed_ast;
 
-use crate::{deferred_marker::EntailDeferredMarkers, diagnostic::Diagnostic, lower_function};
+use crate::{
+    deferred_marker::EntailDeferredMarkers, diagnostic::Diagnostic, lower_function,
+    verification::verify,
+};
 
 /// Lowers a definition to IR and runs memory analysis on it.
 ///
@@ -80,11 +83,15 @@ async fn build_ir_executor(
     function.set_no_error(well_typed && diagnostics.is_empty());
     function.extend_deferred_markers(typed_function.deferred_markers().iter().cloned());
 
-    if engine.get_ir_verification(def_id.target_id).await
-        && let Err(error) = crate::verification::verify(&function).await
-    {
-        panic!("IR verification failed for {def_id:?}: {error}");
+    if engine.get_ir_verification(def_id.target_id).await {
+        verify(&function).await;
+
+        // Drops are only complete when memory analysis found no error.
+        if function.no_error() {
+            verify_drops(engine, def_id, &function).await;
+        }
     }
+
     (engine.intern(function), engine.intern_unsized(diagnostics))
 }
 

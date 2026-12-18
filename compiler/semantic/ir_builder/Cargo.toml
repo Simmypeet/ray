@@ -28,6 +28,7 @@ derive_more.workspace = true
 linkme.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
 rayc_arena.path = "../../base/arena"
 rayc_source_file.path = "../../base/source_file"
 rayc_symbol.path = "../symbol"

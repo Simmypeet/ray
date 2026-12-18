@@ -4,9 +4,9 @@ use qbice::storage::intern::Interned;
 use rayc_ir::{
     self,
     address::{Address, Projection},
-    cfg::{BlockID, Jump, Suspend, Terminator},
+    cfg::{BlockID, Invocation, Invoke, Jump, Suspendable, Suspension, Terminator},
     ir_closure::{CaptureMapID, CaptureMode as IrCaptureMode, CaptureOperands},
-    ir_expr::{IRExpr, IRExprID, IRExprKind, Suspension, load::Load, tuple::Tuple},
+    ir_expr::{IRExpr, IRExprID, IRExprKind, load::Load, tuple::Tuple},
     ir_function::{IRFunctionID as IrFunctionID, IRFunctionMap},
     ir_variable::IRVariableID,
     scope::ScopeID,
@@ -533,32 +533,34 @@ impl Builder {
         expression_id
     }
 
-    /// Emits an expression that may be a suspension point: a call, a
-    /// `perform` or a `run ... with`.
+    /// Ends the current block with `invocation`, whose value, of type `ty`,
+    /// the resume block receives, and continues lowering there.
     ///
-    /// One that suspends ends the current block with a
-    /// [`Terminator::Suspend`], and lowering continues in the resume block,
-    /// where its value is defined. Its abandon block is created on the way;
-    /// see [`Self::create_abandon_block`]. Any other is an ordinary
-    /// instruction; see [`Self::suspends`].
-    pub async fn emit_suspendable_expression(&mut self, expression: IRExpr) -> IRExprID {
-        if !self.suspends(expression.kind()).await {
-            return self.emit_expression(expression);
-        }
+    /// One that may suspend also gets an abandon block; see
+    /// [`Self::create_abandon_block`] and [`Self::may_suspend`].
+    pub async fn emit_invocation(
+        &mut self,
+        invocation: Invocation,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> IRExprID {
+        let (resume_block, value) = self.create_block_with_param(span, ty);
+        let suspension = invocation.suspension(&self.engine).await;
+        let abandon_block = if self.may_suspend(suspension).await {
+            Some(self.create_abandon_block())
+        } else {
+            None
+        };
 
-        let function_id = self.building_function.ir_function_id;
-        let expression_id = self.ir_functions.insert_expression(function_id, expression);
-
-        let resume_block = self.create_block();
-        let abandon_block = self.create_abandon_block();
-        self.terminate(Terminator::Suspend(Suspend::new(
-            expression_id,
+        self.terminate(Terminator::Suspendable(Suspendable::Invoke(Invoke::new(
+            invocation,
+            span,
             resume_block,
             abandon_block,
-        )));
+        ))));
         self.select_block(resume_block);
 
-        expression_id
+        value
     }
 
     /// Creates the block taken when the function is dropped while it is
@@ -580,35 +582,20 @@ impl Builder {
         abandon_block
     }
 
-    /// Returns whether the inserted expression `expression_id` is a
-    /// suspension point; see [`IRExprKind::suspension`].
-    pub async fn is_suspension_point(&self, expression_id: IRExprID) -> bool {
-        let function = self.ir_functions.get_function(self.building_function.ir_function_id);
-        self.suspends(function.get_expression(expression_id).kind()).await
-    }
-
-    /// Returns whether evaluating `kind` is a suspension point; see
-    /// [`IRExprKind::suspension`].
+    /// Returns whether a [`Suspendable`] of `suspension` may suspend the
+    /// function.
     ///
     /// The row is normalized under the givens of the function first. The
     /// effect of a call through an instance is written as a projection, such
     /// as `DefInstance(C).Effect` for a call of a closure, and is empty only
     /// once it reduces.
-    async fn suspends(&self, kind: &IRExprKind) -> bool {
-        match kind.suspension(&self.engine).await {
-            Suspension::Never => false,
+    pub async fn may_suspend(&self, suspension: Suspension) -> bool {
+        match suspension {
             Suspension::Always => true,
             Suspension::UnlessEmpty(effect) => {
                 !self.solver.normalize(&effect).await.is_empty_effect_row()
             }
         }
-    }
-
-    /// Inserts an expression that no instruction evaluates: one that a
-    /// terminator evaluates instead, such as the `Handle` expression of a
-    /// resumed coroutine and what it gives its clauses.
-    pub fn insert_expression(&mut self, expression: IRExpr) -> IRExprID {
-        self.ir_functions.insert_expression(self.building_function.ir_function_id, expression)
     }
 
     /// Emits the unit value `()`.
@@ -725,10 +712,20 @@ impl Builder {
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> (BlockID, IRExprID) {
-        let function_id = self.building_function.ir_function_id;
-        let block = self.ir_functions.create_block(function_id);
-        let param = self.ir_functions.set_block_param(function_id, block, span, ty);
+        let block = self.create_block();
+        let param = self.push_block_param(block, span, ty);
         (block, param)
+    }
+
+    /// Appends a parameter of type `ty` to `block`, which nothing targets yet.
+    pub fn push_block_param(
+        &mut self,
+        block: BlockID,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> IRExprID {
+        let function_id = self.building_function.ir_function_id;
+        self.ir_functions.push_block_param(function_id, block, span, ty)
     }
 
     pub const fn select_block(&mut self, block: BlockID) {
