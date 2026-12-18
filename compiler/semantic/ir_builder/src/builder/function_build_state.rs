@@ -4,7 +4,7 @@ use qbice::storage::intern::Interned;
 use rayc_ir::{
     self,
     address::{Address, Projection},
-    cfg::{BlockID, Suspend, Terminator},
+    cfg::{BlockID, Jump, Suspend, Terminator},
     ir_closure::{CaptureMapID, CaptureMode as IrCaptureMode, CaptureOperands},
     ir_expr::{IRExpr, IRExprID, IRExprKind, Suspension, load::Load, tuple::Tuple},
     ir_function::{IRFunctionID as IrFunctionID, IRFunctionMap},
@@ -696,12 +696,13 @@ impl Builder {
         self.emit_expression(IRExpr::new_unreachable(span, ty))
     }
 
-    /// Adds a jump to the specified target block and returns the current block
-    /// as the predecessor of the jump.
-    pub fn jump_to(&mut self, target: BlockID) -> BlockID {
-        let predecessor = self.building_function.current_block;
-        self.terminate(Terminator::Jump(target));
-        predecessor
+    pub fn jump_to(&mut self, target: BlockID) {
+        self.terminate(Terminator::Jump(Jump::new(target)));
+    }
+
+    /// Jumps to `target`, passing `argument` to its only parameter.
+    pub fn jump_with(&mut self, target: BlockID, argument: IRExprID) {
+        self.terminate(Terminator::Jump(Jump::with_argument(target, argument)));
     }
 
     pub fn is_terminated(&self) -> bool {
@@ -715,6 +716,19 @@ impl Builder {
 
     pub fn create_block(&mut self) -> BlockID {
         self.ir_functions.create_block(self.building_function.ir_function_id)
+    }
+
+    /// Creates a block with one parameter of type `ty`, the value control
+    /// brings to it, and returns both.
+    pub fn create_block_with_param(
+        &mut self,
+        span: RelativeSpan,
+        ty: Interned<Ty>,
+    ) -> (BlockID, IRExprID) {
+        let function_id = self.building_function.ir_function_id;
+        let block = self.ir_functions.create_block(function_id);
+        let param = self.ir_functions.set_block_param(function_id, block, span, ty);
+        (block, param)
     }
 
     pub const fn select_block(&mut self, block: BlockID) {

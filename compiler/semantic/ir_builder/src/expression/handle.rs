@@ -4,7 +4,6 @@ use rayc_ir::{
     ir_expr::{
         IRExpr, IRExprID, IRExprKind,
         handle::{Handle as IRHandle, HandledEffect, Yielded, YieldedValue},
-        phi::Phi,
     },
     scope::ScopeID,
 };
@@ -88,7 +87,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
             self.lower_handle_expression(context, handle, coro_return_ty.clone(), &answer).await;
         let clauses = self.create_clauses(context, handle, handle_expression);
         let return_block = self.create_block();
-        let merge_block = self.create_block();
+        let (merge_block, merged) = self.create_block_with_param(answer.span, answer.ty.clone());
         let mut arm_scopes = self.create_scope_branch(clauses.len() + 1).into_iter();
 
         // A `Handle` that forwards an operation suspends this function
@@ -108,13 +107,14 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
 
         // Lower every successor, collecting the value each gives the
         // `handle` unless control never leaves it through its end.
-        let mut incoming = Vec::new();
+        let mut reaches_merge = false;
         for clause in &clauses {
             self.select_block(clause.block);
             let scope = arm_scopes.next().expect("an operation clause scope should exist");
             let value = self.lower_operation_clause(context, clause, scope, &answer).await;
             if let Some(value) = value {
-                incoming.push((self.jump_to(merge_block), value));
+                self.jump_with(merge_block, value);
+                reaches_merge = true;
             }
         }
 
@@ -130,19 +130,16 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
             None => Some(handle_expression),
         };
         if let Some(value) = value {
-            incoming.push((self.jump_to(merge_block), value));
+            self.jump_with(merge_block, value);
+            reaches_merge = true;
         }
 
         // The value of the clause that ran is the value of the `handle`.
         self.select_block(merge_block);
-        if incoming.is_empty() {
-            LoweredExpression::RValue(self.emit_unit(answer.span))
+        if reaches_merge {
+            LoweredExpression::RValue(merged)
         } else {
-            LoweredExpression::RValue(self.emit_expression(IRExpr::new(
-                IRExprKind::Phi(Phi::new(incoming.into_iter().collect())),
-                answer.span,
-                answer.ty,
-            )))
+            LoweredExpression::RValue(self.emit_unit(answer.span))
         }
     }
 }

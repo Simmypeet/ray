@@ -3,7 +3,6 @@ use rayc_hash::FxHashMap;
 use rayc_ir::{
     address::Address,
     cfg::{Block, BlockID, Terminator, VariantSwitch},
-    ir_expr::{IRExpr, IRExprID, IRExprKind, phi::Phi},
     scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
@@ -17,7 +16,7 @@ use crate::{
 
 struct LoweredArm {
     entry: ID<Block>,
-    exit: Option<(BlockID, IRExprID)>,
+    reaches_merge: bool,
 }
 
 /// The place a match tests, with its source.
@@ -37,7 +36,9 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
         let address = self.lower_to_address_or_temporary2(context, scrutinee).await;
         self.register_match_scrutinee(scrutinee, address.clone());
 
-        let merge_block = self.create_block();
+        let span = context.span_of_expression(expression.id());
+        let ty = context.type_of_expression(expression.id()).clone();
+        let (merge_block, merged) = self.create_block_with_param(span, ty.clone());
         let lowered_arms = self.lower_arms(context, merge_block, expression).await;
 
         // connect the decision tree to the lowered arms
@@ -52,28 +53,10 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
         .await;
 
         self.select_block(merge_block);
-        let mut phi = FxHashMap::default();
-
-        for (_, lowered_arm) in lowered_arms {
-            if let Some((exit, expression)) = lowered_arm.exit {
-                phi.insert(exit, expression);
-            }
-        }
-
-        let span = context.span_of_expression(expression.id());
-
-        if phi.is_empty() {
-            LoweredExpression::RValue(self.diverge(
-                Terminator::Unreachable,
-                span,
-                context.type_of_expression(expression.id()).clone(),
-            ))
+        if lowered_arms.values().any(|arm| arm.reaches_merge) {
+            LoweredExpression::RValue(merged)
         } else {
-            LoweredExpression::RValue(self.emit_expression(IRExpr::new(
-                IRExprKind::Phi(Phi::new(phi)),
-                span,
-                context.type_of_expression(expression.id()).clone(),
-            )))
+            LoweredExpression::RValue(self.diverge(Terminator::Unreachable, span, ty))
         }
     }
 }
@@ -105,7 +88,7 @@ impl Builder {
         scope_id: ScopeID,
         merge_block: BlockID,
     ) -> LoweredArm {
-        let (entry, exit) = self
+        let (entry, reaches_merge) = self
             .in_new_block(async move |builder| {
                 let value = builder
                     .in_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
@@ -114,11 +97,15 @@ impl Builder {
                     })
                     .await;
 
-                value.map(|value| (builder.jump_to(merge_block), value))
+                let Some(value) = value else {
+                    return false;
+                };
+                builder.jump_with(merge_block, value);
+                true
             })
             .await;
 
-        LoweredArm { entry, exit }
+        LoweredArm { entry, reaches_merge }
     }
 
     async fn lower_decision_tree(

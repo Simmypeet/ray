@@ -5,7 +5,6 @@ use rayc_ir::{
         IRExpr, IRExprKind,
         binary::{Binary as IrBinary, BinaryOp as IrBinaryOp},
         literal::Literal,
-        phi::Phi,
     },
 };
 use rayc_lexical::tree::RelativeSpan;
@@ -94,7 +93,7 @@ async fn lower_logical(
     let left = builder.lower_rvalue_by_id(context, binary.left()).await;
     let rhs_block = builder.create_block();
     let short_circuit_block = builder.create_block();
-    let merge_block = builder.create_block();
+    let (merge_block, merged) = builder.create_block_with_param(span, ty.clone());
 
     let (then_block, else_block) = if short_circuit_value {
         (short_circuit_block, rhs_block)
@@ -107,20 +106,14 @@ async fn lower_logical(
     let constant = builder.emit_expression(IRExpr::new(
         IRExprKind::Literal(Literal::Bool(short_circuit_value)),
         span,
-        ty.clone(),
+        ty,
     ));
-    let short_circuit_predecessor = builder.jump_to(merge_block);
+    builder.jump_with(merge_block, constant);
 
     builder.select_block(rhs_block);
     let rhs = builder.lower_rvalue_by_id(context, binary.right()).await;
-    let rhs_predecessor = builder.jump_to(merge_block);
+    builder.jump_with(merge_block, rhs);
 
     builder.select_block(merge_block);
-    let incoming =
-        [(short_circuit_predecessor, constant), (rhs_predecessor, rhs)].into_iter().collect();
-    LoweredExpression::RValue(builder.emit_expression(IRExpr::new(
-        IRExprKind::Phi(Phi::new(incoming)),
-        span,
-        ty,
-    )))
+    LoweredExpression::RValue(merged)
 }

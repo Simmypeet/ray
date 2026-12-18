@@ -207,7 +207,7 @@ pub async fn verify(functions: &IRFunctionMap) -> Result<(), VerificationError> 
 mod test {
     use rayc_arena::ID;
     use rayc_ir::{
-        cfg::{Cfg, Conditional, Terminator},
+        cfg::{Cfg, Conditional, Jump, Terminator},
         ir_expr::IRExpr,
         scope::Scope,
     };
@@ -263,8 +263,8 @@ mod test {
             Terminator::Conditional(Conditional::new(ID::<IRExpr>::new(0), then_block, else_block)),
         );
         cfg.push_scope_push_instruction(then_block, ID::<Scope>::new(0));
-        cfg.set_terminator(then_block, Terminator::Jump(merge_block));
-        cfg.set_terminator(else_block, Terminator::Jump(merge_block));
+        cfg.set_terminator(then_block, Terminator::Jump(Jump::new(merge_block)));
+        cfg.set_terminator(else_block, Terminator::Jump(Jump::new(merge_block)));
         cfg.set_terminator(merge_block, Terminator::Return(None));
 
         // Which stack is reported first depends on the order the branches
