@@ -2,15 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qbice::storage::intern::Interned;
 use rayc_ir::{address::Projection, cfg::Point};
+use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 
 use crate::StackStateProblem;
 
 /// CFG locations which may be the most recent move of a place.
-///
-/// A single execution path has at most one most-recent move, but multiple
-/// incoming paths can contribute different locations. The history separately
-/// records whether an incoming path was uninitialized without a preceding move.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveHistory {
     may_be_uninitialized_without_move: bool,
@@ -18,29 +15,24 @@ pub struct MoveHistory {
 }
 
 impl MoveHistory {
-    /// Creates a history for a place which has not been initialized.
     #[must_use]
     pub const fn uninitialized() -> Self {
         Self { may_be_uninitialized_without_move: true, points: BTreeSet::new() }
     }
 
-    /// Creates a history whose most recent move occurred at `point`.
     #[must_use]
     pub fn moved_at(point: Point) -> Self {
         Self { may_be_uninitialized_without_move: false, points: BTreeSet::from([point]) }
     }
 
-    /// Returns whether no incoming path has a known move location.
     #[must_use]
     pub fn is_empty(&self) -> bool { self.points.is_empty() }
 
-    /// Returns whether an incoming path was uninitialized without being moved.
     #[must_use]
     pub const fn may_be_uninitialized_without_move(&self) -> bool {
         self.may_be_uninitialized_without_move
     }
 
-    /// Iterates over the possible most-recent move locations.
     #[must_use]
     pub fn points(&self) -> impl ExactSizeIterator<Item = Point> + '_ {
         self.points.iter().copied()
@@ -62,26 +54,19 @@ impl Default for MoveHistory {
     fn default() -> Self { Self::uninitialized() }
 }
 
-/// Whether a place is initialized on every path reaching a program point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PossibleStates {
-    /// The place is initialized on every incoming path.
     Initialized,
-
-    /// The place is uninitialized on at least one incoming path.
     Uninitialized(MoveHistory),
 }
 
 impl PossibleStates {
-    /// Creates the state of a place which has not been initialized.
     #[must_use]
     pub const fn uninitialized() -> Self { Self::Uninitialized(MoveHistory::uninitialized()) }
 
-    /// Creates the state produced by moving from a place at `point`.
     #[must_use]
     pub fn moved_at(point: Point) -> Self { Self::Uninitialized(MoveHistory::moved_at(point)) }
 
-    /// Returns whether the place is initialized on every incoming path.
     #[must_use]
     pub const fn is_initialized(&self) -> bool {
         match self {
@@ -90,7 +75,6 @@ impl PossibleStates {
         }
     }
 
-    /// Returns the move history when the place may be uninitialized.
     #[must_use]
     pub const fn move_history(&self) -> Option<&MoveHistory> {
         match self {
@@ -123,18 +107,11 @@ impl PossibleStates {
     }
 }
 
-/// Initialization state of a place, including independently tracked fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaceState {
-    /// The place and all of its descendants have the same state.
     Uniform(PossibleStates),
-
-    /// Immediate tuple or struct components have independently tracked states.
-    ///
-    /// The map contains every immediate component of the aggregate. Keeping it
-    /// complete lets the analysis determine when individually initialized
-    /// components make the whole aggregate initialized again.
     Partial(BTreeMap<Projection, Self>),
+    Variant { variant_id: GlobalSymbolID, payload: Box<Self> },
 }
 
 #[derive(Clone, Copy)]
@@ -146,58 +123,75 @@ enum PlaceUpdate {
 impl PlaceUpdate {
     fn can_traverse(self, state: &PlaceState) -> bool {
         match self {
-            // A uniformly uninitialized place has no movable descendant, but
-            // a partial place may still contain an initialized component.
             Self::Move => !matches!(state, PlaceState::Uniform(PossibleStates::Uninitialized(_))),
-
-            // An initialized place implies that all descendants are already
-            // initialized, so restoring beneath it cannot change the state.
             Self::Restore => !state.is_initialized(),
         }
     }
 }
 
 impl PlaceState {
-    /// Creates a uniformly initialized place.
     #[must_use]
-    pub const fn initialized() -> Self { Self::Uniform(PossibleStates::Initialized) }
+    pub const fn new_initialized() -> Self { Self::Uniform(PossibleStates::Initialized) }
 
-    /// Creates a uniformly uninitialized place with no recorded move.
     #[must_use]
-    pub const fn uninitialized() -> Self { Self::Uniform(PossibleStates::uninitialized()) }
+    pub const fn new_uninitialized() -> Self { Self::Uniform(PossibleStates::uninitialized()) }
 
-    /// Creates a uniformly moved place.
     #[must_use]
-    pub fn moved_at(point: Point) -> Self { Self::Uniform(PossibleStates::moved_at(point)) }
+    pub fn new_moved_at(point: Point) -> Self { Self::Uniform(PossibleStates::moved_at(point)) }
 
-    /// Creates a place whose immediate components are tracked independently.
     #[must_use]
-    pub const fn partial(components: BTreeMap<Projection, Self>) -> Self {
+    pub const fn new_partial(components: BTreeMap<Projection, Self>) -> Self {
         Self::Partial(components)
     }
 
-    /// Returns whether the entire place is initialized on every incoming path.
+    #[must_use]
+    pub fn new_variant(variant_id: GlobalSymbolID, payload: Self) -> Self {
+        Self::Variant { variant_id, payload: Box::new(payload) }
+    }
+
     #[must_use]
     pub fn is_initialized(&self) -> bool {
         match self {
             Self::Uniform(state) => state.is_initialized(),
             Self::Partial(components) => components.values().all(Self::is_initialized),
+            Self::Variant { payload, .. } => payload.is_initialized(),
         }
     }
 
-    /// Returns the state of the immediate component selected by `projection`.
-    ///
-    /// A uniform state describes every component, so it is returned as is.
     pub(crate) fn component(&self, projection: Projection) -> &Self {
         match self {
             Self::Uniform(_) => self,
             Self::Partial(components) => components
                 .get(&projection)
                 .expect("the type-checked projection must exist in the place state"),
+            Self::Variant { variant_id, payload } => {
+                assert_eq!(
+                    projection,
+                    Projection::VariantPayload(*variant_id),
+                    "a payload of a variant other than the held one is unreachable",
+                );
+                payload
+            }
         }
     }
 
-    /// Visits every uninitialized leaf beneath this place.
+    fn component_mut(&mut self, projection: Projection) -> &mut Self {
+        match self {
+            Self::Uniform(_) => unreachable!("a uniform place has no tracked component"),
+            Self::Partial(components) => components
+                .get_mut(&projection)
+                .expect("the type-checked projection must exist in the place state"),
+            Self::Variant { variant_id, payload } => {
+                assert_eq!(
+                    projection,
+                    Projection::VariantPayload(*variant_id),
+                    "a payload of a variant other than the held one is unreachable",
+                );
+                payload
+            }
+        }
+    }
+
     pub(crate) fn visit_uninitialized(&self, visitor: &mut impl FnMut(&MoveHistory)) {
         match self {
             Self::Uniform(PossibleStates::Initialized) => {}
@@ -207,6 +201,7 @@ impl PlaceState {
                     component.visit_uninitialized(visitor);
                 }
             }
+            Self::Variant { payload, .. } => payload.visit_uninitialized(visitor),
         }
     }
 
@@ -226,7 +221,7 @@ impl PlaceState {
         if !selected.is_initialized() {
             return false;
         }
-        *selected = Self::moved_at(point);
+        *selected = Self::new_moved_at(point);
         true
     }
 
@@ -245,10 +240,8 @@ impl PlaceState {
         if selected.is_initialized() {
             return false;
         }
-        *selected = Self::initialized();
+        *selected = Self::new_initialized();
 
-        // Canonicalize aggregates whose final uninitialized descendant was
-        // restored so future operations can use their uniform state directly.
         self.collapse_initialized();
         true
     }
@@ -267,24 +260,17 @@ impl PlaceState {
                 return None;
             }
 
-            // Resolve and expand only the layer being traversed. This keeps
-            // recursive types finite and preserves every sibling's state.
             let uniform = match &*selected {
                 Self::Uniform(state) => Some(state),
-                Self::Partial(_) => None,
+                Self::Partial(_) | Self::Variant { .. } => None,
             };
-            let (components, projected_ty) =
+            let (expanded, projected_ty) =
                 dataflow_problem_ctx.projection_layer(&ty, *projection, uniform).await;
-            if let Some(components) = components {
-                *selected = Self::Partial(components);
+            if let Some(expanded) = expanded {
+                *selected = expanded;
             }
 
-            let Self::Partial(components) = selected else {
-                unreachable!("the uniform aggregate should have been expanded");
-            };
-            selected = components
-                .get_mut(projection)
-                .expect("the type-checked projection must exist in the place state");
+            selected = selected.component_mut(*projection);
             ty = projected_ty;
         }
 
@@ -292,23 +278,51 @@ impl PlaceState {
     }
 
     fn collapse_initialized(&mut self) {
-        let Self::Partial(components) = self else {
-            return;
+        let all_initialized = match self {
+            Self::Uniform(_) => return,
+            Self::Partial(components) => {
+                for component in components.values_mut() {
+                    component.collapse_initialized();
+                }
+                components.values().all(Self::is_uniformly_initialized)
+            }
+            Self::Variant { payload, .. } => {
+                payload.collapse_initialized();
+                payload.is_uniformly_initialized()
+            }
         };
 
-        for component in components.values_mut() {
-            component.collapse_initialized();
+        if all_initialized {
+            *self = Self::new_initialized();
         }
-        if components
-            .values()
-            .all(|component| matches!(component, Self::Uniform(PossibleStates::Initialized)))
-        {
-            *self = Self::initialized();
+    }
+
+    const fn is_uniformly_initialized(&self) -> bool {
+        matches!(self, Self::Uniform(PossibleStates::Initialized))
+    }
+
+    pub(crate) const fn held_variant(&self) -> Option<GlobalSymbolID> {
+        match self {
+            Self::Uniform(_) | Self::Partial(_) => None,
+            Self::Variant { variant_id, .. } => Some(*variant_id),
         }
     }
 
     pub(crate) fn join_in_place(&mut self, other: &Self) -> bool {
         match (&mut *self, other) {
+            (
+                Self::Variant { variant_id: current_id, payload: current },
+                Self::Variant { variant_id: incoming_id, payload: incoming },
+            ) if current_id == incoming_id => current.join_in_place(incoming),
+
+            (Self::Variant { .. }, Self::Partial(_)) | (Self::Partial(_), Self::Variant { .. }) => {
+                panic!("Variant and Partial places are mutually exclusive ")
+            }
+
+            (Self::Variant { .. }, _) | (_, Self::Variant { .. }) => {
+                self.join_as_uniform_for_variant(other)
+            }
+
             (Self::Uniform(current), Self::Uniform(incoming)) => current.join_in_place(incoming),
             (Self::Uniform(uniform), Self::Partial(incoming)) => {
                 // Expand the uniform state to the incoming component shape,
@@ -341,5 +355,24 @@ impl PlaceState {
                 })
             }
         }
+    }
+
+    fn join_as_uniform_for_variant(&mut self, other: &Self) -> bool {
+        let mut history = None::<MoveHistory>;
+        let mut visit = |incoming: &MoveHistory| match &mut history {
+            Some(history) => {
+                let _ = history.join_in_place(incoming);
+            }
+            None => history = Some(incoming.clone()),
+        };
+        self.visit_uninitialized(&mut visit);
+        other.visit_uninitialized(&mut visit);
+
+        let joined = history.map_or_else(Self::new_initialized, |history| {
+            Self::Uniform(PossibleStates::Uninitialized(history))
+        });
+        let changed = *self != joined;
+        *self = joined;
+        changed
     }
 }
