@@ -10,21 +10,11 @@ use rayc_ir::{
 
 use crate::{PlaceState, StackStateProblem};
 
-/// Initialization state of the stack allocations in one function, and the
-/// evaluated values it still owns.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StackSlots {
     states: FxHashMap<Local, PlaceState>,
-
-    /// The active scopes, innermost last.
-    scopes: Vec<ScopeID>,
-
-    /// The values evaluated but not consumed yet, such as the earlier
-    /// arguments of a call whose later arguments are still being evaluated.
-    /// Each is owned by the scope that drops it if its consumer is never
-    /// reached: the innermost scope active when it was evaluated, or an
-    /// enclosing scope it flowed out to.
-    pending: BTreeMap<IRExprID, ScopeID>,
+    active_scopes: Vec<ScopeID>,
+    unused_exprs_in_scope: BTreeMap<IRExprID, ScopeID>,
 }
 
 impl StackSlots {
@@ -46,28 +36,18 @@ impl StackSlots {
 
     pub(crate) fn remove(&mut self, root: Local) { self.states.remove(&root); }
 
-    /// Begins `scope_id` inside the innermost active scope.
-    pub(crate) fn push_scope(&mut self, scope_id: ScopeID) { self.scopes.push(scope_id); }
+    pub(crate) fn push_scope(&mut self, scope_id: ScopeID) { self.active_scopes.push(scope_id); }
 
-    /// Ends `scope_id`, the innermost active scope.
-    ///
-    /// The values it owns which `is_used_later` are handed to the enclosing
-    /// scope, like the value of a block flowing out of the block. The others
-    /// are never consumed, so they are dropped as the scope ends and are no
-    /// longer owned.
     pub(crate) fn pop_scope(
         &mut self,
         scope_id: ScopeID,
         mut is_used_later: impl FnMut(IRExprID) -> bool,
     ) {
-        let popped = self.scopes.pop();
+        let popped = self.active_scopes.pop();
         assert_eq!(popped, Some(scope_id), "only the innermost active scope can end");
 
-        // Nothing encloses the root scope. The only value which outlives it
-        // is the returned one, which the return consumes right after, so it
-        // keeps the root as its owner.
-        let enclosing = self.scopes.last().copied().unwrap_or(scope_id);
-        self.pending.retain(|value, owner| {
+        let enclosing = self.active_scopes.last().copied().unwrap_or(scope_id);
+        self.unused_exprs_in_scope.retain(|value, owner| {
             if *owner != scope_id {
                 return true;
             }
@@ -80,29 +60,29 @@ impl StackSlots {
         });
     }
 
-    /// Records that `value` was just evaluated, owned by the innermost active
-    /// scope.
     pub(crate) fn define_value(&mut self, value: IRExprID) {
-        let owner = *self.scopes.last().expect("a value is evaluated inside a scope");
-        self.pending.insert(value, owner);
+        let owner = *self.active_scopes.last().expect("a value is evaluated inside a scope");
+        self.unused_exprs_in_scope.insert(value, owner);
     }
 
-    /// Records that `value` was consumed, so it is no longer owned here.
-    pub(crate) fn consume_value(&mut self, value: IRExprID) { self.pending.remove(&value); }
+    pub(crate) fn consume_value(&mut self, value: IRExprID) {
+        self.unused_exprs_in_scope.remove(&value);
+    }
 
-    /// Returns whether `value` was evaluated and is not consumed yet.
     #[must_use]
-    pub fn is_pending(&self, value: IRExprID) -> bool { self.pending.contains_key(&value) }
-
-    /// Iterates over the values evaluated and not consumed yet, newest first.
-    pub fn pending_values(&self) -> impl Iterator<Item = IRExprID> + '_ {
-        self.pending.keys().rev().copied()
+    pub fn is_value_unconsumed(&self, value: IRExprID) -> bool {
+        self.unused_exprs_in_scope.contains_key(&value)
     }
 
-    /// Iterates over the values not consumed yet which `scope_id` owns,
-    /// newest first.
-    pub fn values_owned_by(&self, scope_id: ScopeID) -> impl Iterator<Item = IRExprID> + '_ {
-        self.pending
+    pub fn unconsumed_values(&self) -> impl Iterator<Item = IRExprID> + '_ {
+        self.unused_exprs_in_scope.keys().rev().copied()
+    }
+
+    pub fn unconsumed_values_owned_by(
+        &self,
+        scope_id: ScopeID,
+    ) -> impl Iterator<Item = IRExprID> + '_ {
+        self.unused_exprs_in_scope
             .iter()
             .rev()
             .filter(move |(_, owner)| **owner == scope_id)
@@ -115,11 +95,14 @@ impl StackSlots {
             incoming.states.len(),
             "incoming stack states have different live allocation counts",
         );
-        assert_eq!(self.scopes, incoming.scopes, "incoming stack states have different scopes");
+        assert_eq!(
+            self.active_scopes, incoming.active_scopes,
+            "incoming stack states have different scopes"
+        );
 
-        let pending_count = self.pending.len();
-        self.pending.retain(|value, owner| {
-            if let Some(other_owner) = incoming.pending.get(value) {
+        let pending_count = self.unused_exprs_in_scope.len();
+        self.unused_exprs_in_scope.retain(|value, owner| {
+            if let Some(other_owner) = incoming.unused_exprs_in_scope.get(value) {
                 assert_eq!(
                     owner, other_owner,
                     "incoming stack states have different owners for the same value",
@@ -129,7 +112,7 @@ impl StackSlots {
 
             false
         });
-        let mut changed = pending_count != self.pending.len();
+        let mut changed = pending_count != self.unused_exprs_in_scope.len();
 
         // Scope verification guarantees matching live roots and place shapes,
         // so update each state directly in place.
@@ -142,12 +125,6 @@ impl StackSlots {
 }
 
 /// Memory-checker facts at a point in the control-flow graph.
-///
-/// Only places in a local's own storage are tracked, the ones selected by an
-/// address with a [`Address::direct_local`]. Memory reached through a pointer
-/// is not owned by the stack frame, so tracking stops at the first
-/// dereference: the pointer itself is tracked through
-/// [`Address::deref_base`], but nothing beyond it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StackState {
     /// Lattice bottom: no control-flow path reaches this point.
@@ -160,7 +137,7 @@ pub enum StackState {
 impl StackState {
     /// Creates reachable state with no registered stack allocations.
     #[must_use]
-    pub fn reachable() -> Self { Self::Reachable(StackSlots::new()) }
+    pub fn new_reachable() -> Self { Self::Reachable(StackSlots::new()) }
 
     /// Returns whether at least one control-flow path reaches this state.
     #[must_use]
@@ -172,9 +149,6 @@ impl StackState {
     }
 
     /// Moves from `address` and records `point` as its most recent move.
-    ///
-    /// Returns `false` without changing the state when the address is not a
-    /// tracked stack place or the selected place is not fully initialized.
     pub async fn move_out(
         &mut self,
         address: &Address,
@@ -189,9 +163,6 @@ impl StackState {
     }
 
     /// Returns the current state of the place selected by `address`.
-    ///
-    /// Untracked addresses have no stack state. Traversal stops at the first
-    /// uniform state because it describes every descendant of that place.
     #[must_use]
     pub fn place_state(&self, address: &Address) -> Option<&PlaceState> {
         let root = address.direct_local()?;
@@ -201,23 +172,16 @@ impl StackState {
 
         let mut selected = slots.state(root)?;
         for projection in address.projections() {
-            match selected {
-                PlaceState::Uniform(_) => return Some(selected),
-                PlaceState::Partial(components) => {
-                    selected = components
-                        .get(projection)
-                        .expect("the type-checked projection must exist in the place state");
-                }
+            if let PlaceState::Uniform(_) = selected {
+                return Some(selected);
             }
+            selected = selected.component(*projection);
         }
 
         Some(selected)
     }
 
     /// Moves from a stack root and projection path.
-    ///
-    /// This lower-level form is useful when an analysis already decomposed an
-    /// [`Address`] into its stack root and projections.
     pub async fn move_place(
         &mut self,
         root: Local,
@@ -235,9 +199,6 @@ impl StackState {
     }
 
     /// Restores `address` to the initialized state after assigning to it.
-    ///
-    /// Returns whether the tracked state changed. Assignments through an
-    /// untracked address do not change the stack state.
     pub async fn restore(
         &mut self,
         address: &Address,
@@ -251,9 +212,6 @@ impl StackState {
     }
 
     /// Restores a stack root and projection path after assigning to it.
-    ///
-    /// This lower-level form is useful when an analysis already decomposed an
-    /// [`Address`] into its stack root and projections.
     pub async fn restore_place(
         &mut self,
         root: Local,

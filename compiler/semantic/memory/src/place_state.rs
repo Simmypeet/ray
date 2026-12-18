@@ -111,7 +111,7 @@ impl PossibleStates {
 pub enum PlaceState {
     Uniform(PossibleStates),
     Partial(BTreeMap<Projection, Self>),
-    Variant { variant_id: GlobalSymbolID, payload: Box<Self> },
+    Enum(BTreeMap<GlobalSymbolID, Self>),
 }
 
 #[derive(Clone, Copy)]
@@ -144,9 +144,13 @@ impl PlaceState {
         Self::Partial(components)
     }
 
+    /// Expands `state` to an enum whose payloads are `variants`.
     #[must_use]
-    pub fn new_variant(variant_id: GlobalSymbolID, payload: Self) -> Self {
-        Self::Variant { variant_id, payload: Box::new(payload) }
+    pub fn new_enum(
+        state: &PossibleStates,
+        variants: impl IntoIterator<Item = GlobalSymbolID>,
+    ) -> Self {
+        Self::Enum(variants.into_iter().map(|id| (id, Self::Uniform(state.clone()))).collect())
     }
 
     #[must_use]
@@ -154,7 +158,16 @@ impl PlaceState {
         match self {
             Self::Uniform(state) => state.is_initialized(),
             Self::Partial(components) => components.values().all(Self::is_initialized),
-            Self::Variant { payload, .. } => payload.is_initialized(),
+            Self::Enum(payloads) => payloads.values().all(Self::is_initialized),
+        }
+    }
+
+    /// Returns whether only some parts of the value were moved.
+    #[must_use]
+    pub fn is_partially_moved(&self) -> bool {
+        match self {
+            Self::Uniform(_) => false,
+            Self::Partial(_) | Self::Enum(_) => !self.is_initialized(),
         }
     }
 
@@ -164,14 +177,9 @@ impl PlaceState {
             Self::Partial(components) => components
                 .get(&projection)
                 .expect("the type-checked projection must exist in the place state"),
-            Self::Variant { variant_id, payload } => {
-                assert_eq!(
-                    projection,
-                    Projection::VariantPayload(*variant_id),
-                    "a payload of a variant other than the held one is unreachable",
-                );
-                payload
-            }
+            Self::Enum(payloads) => payloads
+                .get(&projection.unwrap_as_variant_payload())
+                .expect("the type-checked variant must have a payload state"),
         }
     }
 
@@ -181,14 +189,9 @@ impl PlaceState {
             Self::Partial(components) => components
                 .get_mut(&projection)
                 .expect("the type-checked projection must exist in the place state"),
-            Self::Variant { variant_id, payload } => {
-                assert_eq!(
-                    projection,
-                    Projection::VariantPayload(*variant_id),
-                    "a payload of a variant other than the held one is unreachable",
-                );
-                payload
-            }
+            Self::Enum(payloads) => payloads
+                .get_mut(&projection.unwrap_as_variant_payload())
+                .expect("the type-checked variant must have a payload state"),
         }
     }
 
@@ -201,7 +204,11 @@ impl PlaceState {
                     component.visit_uninitialized(visitor);
                 }
             }
-            Self::Variant { payload, .. } => payload.visit_uninitialized(visitor),
+            Self::Enum(payloads) => {
+                for payload in payloads.values() {
+                    payload.visit_uninitialized(visitor);
+                }
+            }
         }
     }
 
@@ -262,7 +269,7 @@ impl PlaceState {
 
             let uniform = match &*selected {
                 Self::Uniform(state) => Some(state),
-                Self::Partial(_) | Self::Variant { .. } => None,
+                Self::Partial(_) | Self::Enum(_) => None,
             };
             let (expanded, projected_ty) =
                 dataflow_problem_ctx.projection_layer(&ty, *projection, uniform).await;
@@ -286,9 +293,11 @@ impl PlaceState {
                 }
                 components.values().all(Self::is_uniformly_initialized)
             }
-            Self::Variant { payload, .. } => {
-                payload.collapse_initialized();
-                payload.is_uniformly_initialized()
+            Self::Enum(payloads) => {
+                for payload in payloads.values_mut() {
+                    payload.collapse_initialized();
+                }
+                payloads.values().all(Self::is_uniformly_initialized)
             }
         };
 
@@ -301,78 +310,54 @@ impl PlaceState {
         matches!(self, Self::Uniform(PossibleStates::Initialized))
     }
 
-    pub(crate) const fn held_variant(&self) -> Option<GlobalSymbolID> {
-        match self {
-            Self::Uniform(_) | Self::Partial(_) => None,
-            Self::Variant { variant_id, .. } => Some(*variant_id),
-        }
-    }
-
     pub(crate) fn join_in_place(&mut self, other: &Self) -> bool {
         match (&mut *self, other) {
-            (
-                Self::Variant { variant_id: current_id, payload: current },
-                Self::Variant { variant_id: incoming_id, payload: incoming },
-            ) if current_id == incoming_id => current.join_in_place(incoming),
-
-            (Self::Variant { .. }, Self::Partial(_)) | (Self::Partial(_), Self::Variant { .. }) => {
-                panic!("Variant and Partial places are mutually exclusive ")
-            }
-
-            (Self::Variant { .. }, _) | (_, Self::Variant { .. }) => {
-                self.join_as_uniform_for_variant(other)
-            }
-
             (Self::Uniform(current), Self::Uniform(incoming)) => current.join_in_place(incoming),
-            (Self::Uniform(uniform), Self::Partial(incoming)) => {
-                // Expand the uniform state to the incoming component shape,
-                // then join each corresponding component in place.
-                let mut components = BTreeMap::new();
-                for (projection, incoming) in incoming {
-                    let mut state = Self::Uniform(uniform.clone());
-                    let _ = state.join_in_place(incoming);
-                    components.insert(*projection, state);
-                }
-                *self = Self::Partial(components);
+
+            // expand the uniform state to the incoming shape, then join it
+            (Self::Uniform(uniform), incoming) => {
+                let mut expanded = incoming.expand_uniform_to_join(uniform);
+                let _ = expanded.join_in_place(incoming);
+                *self = expanded;
                 true
             }
+
             (Self::Partial(current), incoming @ Self::Uniform(_)) => current
                 .values_mut()
                 .fold(false, |changed, state| state.join_in_place(incoming) || changed),
+            (Self::Enum(current), incoming @ Self::Uniform(_)) => current
+                .values_mut()
+                .fold(false, |changed, state| state.join_in_place(incoming) || changed),
 
-            (Self::Partial(current), Self::Partial(incoming)) => {
-                assert_eq!(
-                    current.len(),
-                    incoming.len(),
-                    "partial place states have different component counts",
-                );
+            (Self::Partial(current), Self::Partial(incoming)) => join_components(current, incoming),
+            (Self::Enum(current), Self::Enum(incoming)) => join_components(current, incoming),
 
-                current.iter_mut().fold(false, |changed, (projection, current)| {
-                    let incoming = incoming
-                        .get(projection)
-                        .expect("partial place states have different component projections");
-                    current.join_in_place(incoming) || changed
-                })
+            (Self::Partial(_), Self::Enum(_)) | (Self::Enum(_), Self::Partial(_)) => {
+                panic!("a place is either an enum or a tuple or struct")
             }
         }
     }
 
-    fn join_as_uniform_for_variant(&mut self, other: &Self) -> bool {
-        let mut history = None::<MoveHistory>;
-        let mut visit = |incoming: &MoveHistory| match &mut history {
-            Some(history) => {
-                let _ = history.join_in_place(incoming);
-            }
-            None => history = Some(incoming.clone()),
-        };
-        self.visit_uninitialized(&mut visit);
-        other.visit_uninitialized(&mut visit);
-
-        let joined = history.map_or_else(Self::new_initialized, |history| {
-            Self::Uniform(PossibleStates::Uninitialized(history))
-        });
-        let changed = *self != joined;
-        *self = joined;
-        changed
+    fn expand_uniform_to_join(&self, uniform: &PossibleStates) -> Self {
+        match self {
+            Self::Uniform(_) => Self::Uniform(uniform.clone()),
+            Self::Partial(components) => Self::Partial(
+                components.keys().map(|key| (*key, Self::Uniform(uniform.clone()))).collect(),
+            ),
+            Self::Enum(payloads) => Self::new_enum(uniform, payloads.keys().copied()),
+        }
     }
+}
+
+/// Joins `incoming` into `current`, which track the same components.
+fn join_components<K: Ord + std::fmt::Debug>(
+    current: &mut BTreeMap<K, PlaceState>,
+    incoming: &BTreeMap<K, PlaceState>,
+) -> bool {
+    assert_eq!(current.len(), incoming.len(), "joined places have different component counts");
+
+    current.iter_mut().fold(false, |changed, (key, current)| {
+        let incoming = incoming.get(key).expect("joined places have different components");
+        current.join_in_place(incoming) || changed
+    })
 }

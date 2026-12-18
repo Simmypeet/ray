@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, collections::BTreeMap, convert::Infallible};
+use std::{cmp::Reverse, convert::Infallible};
 
 use qbice::storage::intern::Interned;
 use rayc_ir::{
@@ -15,9 +15,16 @@ use rayc_ir::{
     scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
-use rayc_semantic_element::{parameter::get_parameter_map, struct_body::get_struct_body};
+use rayc_semantic_element::{
+    parameter::get_parameter_map, struct_body::get_struct_body,
+    variant_payload_ty::get_variant_payload_ty,
+};
 use rayc_solver::Solver;
-use rayc_symbol::core_item::{CoreItem, get_core_item};
+use rayc_symbol::{
+    GlobalSymbolID,
+    core_item::{CoreItem, get_core_item},
+    member::get_enum_variants,
+};
 use rayc_type::{
     subst::Substitutable,
     ty::{Ty, application::View as ApplicationView},
@@ -26,12 +33,6 @@ use rayc_type::{
 
 use crate::{PlaceState, PossibleStates, StackSlots, StackState};
 
-/// Dataflow context for stack initialization and move state.
-///
-/// It borrows the IR function and its optional shared capture layout so stack
-/// roots, scopes, and expressions have one source of truth. Types are
-/// normalized and aggregate structure is queried lazily when an address
-/// projects into that aggregate, so recursive types are never expanded eagerly.
 #[derive(Debug)]
 pub struct StackStateProblem<'a> {
     solver: Solver,
@@ -53,27 +54,18 @@ impl<'a> StackStateProblem<'a> {
         Self { solver, function, captures, value_liveness }
     }
 
-    /// Returns whether `value` may still be consumed, or dropped by a
-    /// discard written in the IR, at or after `point`.
     pub(crate) fn is_value_live(&self, value: IRExprID, point: Point) -> bool {
         self.value_liveness.live_mode(value, point).is_some()
     }
 
-    /// Returns the type of the evaluated `value`.
     pub(crate) fn value_type(&self, value: IRExprID) -> Interned<Ty> {
         self.function.get_expression(value).ty().clone()
     }
 
-    /// Returns the source of the evaluated `value`.
     pub(crate) fn value_span(&self, value: IRExprID) -> RelativeSpan {
         self.function.get_expression(value).span()
     }
 
-    /// Records the evaluation of `value` in `slots`: it consumes its
-    /// operands and is then owned by the innermost active scope.
-    ///
-    /// A phi consumes each incoming value on the edge from its predecessor
-    /// instead; see [`IRFunction::edge_phi_operands`].
     fn evaluate(&self, slots: &mut StackSlots, value: IRExprID) {
         let kind = self.function.get_expression(value).kind();
         if kind.as_phi().is_none() {
@@ -115,7 +107,6 @@ impl<'a> StackStateProblem<'a> {
         }
     }
 
-    /// Returns the declaration span of a stack root's binding.
     pub(crate) async fn binding_span(&self, root: Local) -> RelativeSpan {
         match root {
             Local::Variable(variable_id) => self.function.get_variable(variable_id).span(),
@@ -144,12 +135,6 @@ impl<'a> StackStateProblem<'a> {
         }
     }
 
-    /// Returns the stack roots whose lifetime ends with `scope_id`, in the
-    /// order their values are dropped.
-    ///
-    /// Values are dropped in reverse of the order they came into scope. Local
-    /// variables drop in reverse declaration order. The root scope then drops
-    /// the function inputs, as [`Self::push_inputs_in_drop_order`] orders them.
     pub(crate) async fn scope_roots_in_drop_order(&self, scope_id: ScopeID) -> Vec<Local> {
         let mut roots =
             self.function.declared_variables(scope_id).map(Local::Variable).collect::<Vec<_>>();
@@ -162,9 +147,6 @@ impl<'a> StackStateProblem<'a> {
         roots
     }
 
-    /// Returns every stack root of the function in the order their values are
-    /// dropped: local variables in reverse declaration order, then the
-    /// function inputs, as [`Self::push_inputs_in_drop_order`] orders them.
     pub(crate) async fn roots_in_drop_order(&self) -> Vec<Local> {
         let mut variables = self
             .function
@@ -181,12 +163,6 @@ impl<'a> StackStateProblem<'a> {
         roots
     }
 
-    /// Appends the function inputs in the order their values are dropped when
-    /// the root scope ends: parameters in reverse, followed by captures in
-    /// reverse, since the capture environment precedes the parameters.
-    ///
-    /// An operation handler only borrows its captures, which the enclosing
-    /// function drops after the handled body, so they are not included.
     async fn push_inputs_in_drop_order(&self, roots: &mut Vec<Local>) {
         let parameters_start = roots.len();
         self.push_parameter_roots(roots).await;
@@ -199,26 +175,11 @@ impl<'a> StackStateProblem<'a> {
         }
     }
 
-    /// Returns whether `address` selects a capture which this function only
-    /// borrows, or a field of one, so no value may be moved out of it.
-    ///
-    /// A place reached through a pointer or reference held in the capture is
-    /// not part of the capture.
-    ///
-    /// Operation handlers may run many times over one shared environment, so
-    /// every call must find its captures intact.
     pub(crate) fn is_borrowed_capture(&self, address: &Address) -> bool {
         self.function.context().borrows_captures()
             && matches!(address.direct_local(), Some(Local::Capture(_)))
     }
 
-    /// Returns whether `load`, producing a value of type `ty`, moves out of
-    /// its place: a forced move always does, and an implicit load does unless
-    /// the value is `Copy`.
-    ///
-    /// A load through a dereference never moves: memory behind a raw pointer
-    /// is copied bitwise, and moving out of memory behind a reference is an
-    /// error reported separately.
     pub(crate) async fn load_moves(&mut self, load: &Load, ty: Interned<Ty>) -> bool {
         match load.effect() {
             LoadEffect::Copies => false,
@@ -250,8 +211,6 @@ impl<'a> StackStateProblem<'a> {
         self.solver.entails_marker_predicate(MarkerPredicate::new(marker_id, ty)).await.holds()
     }
 
-    /// Returns every function input: its parameters in declaration order,
-    /// followed by its captures in capture-layout order.
     async fn input_roots(&self) -> Vec<Local> {
         let mut roots = Vec::new();
         self.push_parameter_roots(&mut roots).await;
@@ -259,23 +218,15 @@ impl<'a> StackStateProblem<'a> {
         roots
     }
 
-    /// Appends the function's parameters, in declaration order.
     async fn push_parameter_roots(&self, roots: &mut Vec<Local>) {
         let site = self.solver.site();
         roots.extend(self.function.parameter_locals(site, self.solver.engine()).await);
     }
 
-    /// Returns the function's captures, in capture-layout order. Only nested
-    /// functions have captures.
     fn capture_roots(&self) -> impl Iterator<Item = Local> + '_ {
         self.captures.into_iter().flat_map(CaptureMap::locals)
     }
 
-    /// Returns the type of the component of `ty` selected by `projection`.
-    ///
-    /// # Panics
-    ///
-    /// Panics under the same conditions as [`Self::projection_layer`].
     pub(crate) async fn projected_type(
         &self,
         ty: &Interned<Ty>,
@@ -284,31 +235,25 @@ impl<'a> StackStateProblem<'a> {
         self.projection_layer(ty, projection, None).await.1
     }
 
-    /// Resolves one projection into its component states and selected type.
-    ///
-    /// [`PlaceState::move_at`] calls this immediately before traversing each
-    /// projection. When the traversed place is uniform, its state is passed as
-    /// `uniform`, and this directly constructs the component map used to
-    /// expand it, avoiding an intermediate collection of sibling projections.
-    /// Without a uniform state, no component map is built. The selected type
-    /// becomes the input to the next projection.
-    ///
-    /// The type is normalized before its shape is inspected. Struct bodies and
-    /// generic field substitutions are queried only for the current
-    /// projection. Types beneath fields not selected by the address are never
-    /// traversed, and no collection of future layers is built, which keeps
-    /// recursive types finite.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the normalized type is not an application, the projection
-    /// kind does not match the type, or the requested component does not exist.
+    /// Returns the variants of `enum_id` that have a payload.
+    async fn payload_variants(&self, enum_id: GlobalSymbolID) -> Vec<GlobalSymbolID> {
+        let engine = self.solver.engine();
+        let mut variants = Vec::new();
+        for variant_id in engine.get_enum_variants(enum_id).await.iter() {
+            let variant_id = enum_id.target_id.make_global(*variant_id);
+            if engine.get_variant_payload_ty(variant_id).await.is_some() {
+                variants.push(variant_id);
+            }
+        }
+        variants
+    }
+
     pub(crate) async fn projection_layer(
         &self,
         ty: &Interned<Ty>,
         projection: Projection,
         uniform: Option<&PossibleStates>,
-    ) -> (Option<BTreeMap<Projection, PlaceState>>, Interned<Ty>) {
+    ) -> (Option<PlaceState>, Interned<Ty>) {
         let ty = self.solver.normalize(ty).await;
         let Ty::Application(application) = &*ty else {
             panic!("projected type must normalize to an application: {ty:?}");
@@ -324,12 +269,16 @@ impl<'a> StackStateProblem<'a> {
                     .get(index)
                     .unwrap_or_else(|| panic!("tuple projection index {index} is out of bounds"))
                     .clone();
-                let components = uniform.map(|state| {
-                    (0..tuple.args().len())
-                        .map(|index| (Projection::Tuple(index), PlaceState::Uniform(state.clone())))
-                        .collect()
+                let expanded = uniform.map(|state| {
+                    PlaceState::new_partial(
+                        (0..tuple.args().len())
+                            .map(|index| {
+                                (Projection::Tuple(index), PlaceState::Uniform(state.clone()))
+                            })
+                            .collect(),
+                    )
                 });
-                (components, projected)
+                (expanded, projected)
             }
             (ApplicationView::Struct(struct_ty), Projection::Field(field_id)) => {
                 let engine = self.solver.engine();
@@ -337,15 +286,34 @@ impl<'a> StackStateProblem<'a> {
                 let body = engine.get_struct_body(struct_ty.symbol_id()).await;
                 let projected =
                     body[field_id].ty().apply_subst_or_clone(&substitution, engine).await;
-                let components = uniform.map(|state| {
-                    body.iter()
-                        .map(|(id, _)| (Projection::Field(id), PlaceState::Uniform(state.clone())))
-                        .collect()
+                let expanded = uniform.map(|state| {
+                    PlaceState::new_partial(
+                        body.iter()
+                            .map(|(id, _)| {
+                                (Projection::Field(id), PlaceState::Uniform(state.clone()))
+                            })
+                            .collect(),
+                    )
                 });
-                (components, projected)
+                (expanded, projected)
             }
-            (ApplicationView::Enum(_), Projection::VariantPayload(_)) => {
-                todo!("project into enum payloads once places can name a variant")
+            (ApplicationView::Enum(enum_ty), Projection::VariantPayload(variant_id)) => {
+                let engine = self.solver.engine();
+                let substitution = enum_ty.create_subst(engine).await;
+                let projected = engine
+                    .get_variant_payload_ty(variant_id)
+                    .await
+                    .expect("a projected variant has a payload")
+                    .apply_subst_or_clone(&substitution, engine)
+                    .await;
+                let expanded = match uniform {
+                    Some(state) => {
+                        let variants = self.payload_variants(enum_ty.symbol_id()).await;
+                        Some(PlaceState::new_enum(state, variants))
+                    }
+                    None => None,
+                };
+                (expanded, projected)
             }
             (
                 ApplicationView::Primitive(_)
@@ -416,7 +384,7 @@ impl DataflowProblem for StackStateProblem<'_> {
     }
 
     async fn boundary_facts(&mut self, _block_id: BlockID) -> Result<StackState, Infallible> {
-        Ok(StackState::reachable())
+        Ok(StackState::new_reachable())
     }
 
     async fn transfer_instruction(
@@ -435,14 +403,14 @@ impl DataflowProblem for StackStateProblem<'_> {
 
                 // Local variables begin their lifetime uninitialized.
                 for variable_id in self.function.declared_variables(*scope_id) {
-                    slots.set(Local::Variable(variable_id), PlaceState::uninitialized());
+                    slots.set(Local::Variable(variable_id), PlaceState::new_uninitialized());
                 }
 
                 // Function inputs live for the root scope and arrive
                 // initialized.
                 if self.function.root_scope_id() == *scope_id {
                     for root in self.input_roots().await {
-                        slots.set(root, PlaceState::initialized());
+                        slots.set(root, PlaceState::new_initialized());
                     }
                 }
             }
@@ -487,6 +455,11 @@ impl DataflowProblem for StackStateProblem<'_> {
             // consumes the value even when it is `Copy`.
             Instruction::AddressDrop(drop) => {
                 let _ = state.move_out(drop.address(), point, self).await;
+            }
+            Instruction::EnumDrop(drop) => {
+                for drop in drop.address_drops() {
+                    let _ = state.move_out(drop.address(), point, self).await;
+                }
             }
             Instruction::Store(store) => {
                 slots.consume_value(store.expression());

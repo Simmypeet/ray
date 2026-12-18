@@ -334,6 +334,11 @@ impl Projection {
             Self::Tuple(_) | Self::Field(_) | Self::Deref | Self::RawDeref => None,
         }
     }
+
+    #[must_use]
+    pub const fn unwrap_as_variant_payload(self) -> GlobalSymbolID {
+        self.as_variant_payload().expect("projection is not a variant payload")
+    }
 }
 
 impl From<PatternProjection> for Projection {

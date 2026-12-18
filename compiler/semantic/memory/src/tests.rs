@@ -128,11 +128,11 @@ async fn projected_move_normalizes_the_type_before_inspecting_its_shape() {
         .await;
     let (functions, function_id, root) = function_with_variable(alias);
     let problem = stack_state_problem(solver, &functions, function_id).await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     assert!(state.move_place(root, &[Projection::Tuple(0)], point(1), &problem).await);
 
@@ -157,11 +157,11 @@ async fn projected_move_panics_when_the_projection_does_not_match_the_type() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     let _ = state.move_place(root, &[Projection::Tuple(0)], point(1), &problem).await;
 }
@@ -219,11 +219,11 @@ async fn move_rejects_a_never_initialized_place() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::uninitialized());
+    slots.set(root, PlaceState::new_uninitialized());
     let original = state.clone();
 
     assert!(!state.move_place(root, &[], point(1), &problem).await);
@@ -278,7 +278,7 @@ async fn scope_pop_removes_local_and_function_input_slots() {
     let mut problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     problem
         .transfer_instruction(point(0), &Instruction::ScopePush(root_scope), &mut state)
         .await
@@ -315,12 +315,12 @@ async fn load_moves_a_non_copy_place() {
         function_id,
     )
     .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
     slots.push_scope(functions.root_scope_id(function_id));
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     problem
         .transfer_instruction(point(1), &Instruction::Expression(expression_id), &mut state)
@@ -330,7 +330,7 @@ async fn load_moves_a_non_copy_place() {
     let StackState::Reachable(slots) = state else {
         unreachable!();
     };
-    assert_eq!(slots.state(root), Some(&PlaceState::moved_at(point(1))));
+    assert_eq!(slots.state(root), Some(&PlaceState::new_moved_at(point(1))));
 }
 
 #[tokio::test]
@@ -352,12 +352,12 @@ async fn load_preserves_a_copy_place() {
         function_id,
     )
     .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
     slots.push_scope(functions.root_scope_id(function_id));
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     problem
         .transfer_instruction(point(1), &Instruction::Expression(expression_id), &mut state)
@@ -367,7 +367,7 @@ async fn load_preserves_a_copy_place() {
     let StackState::Reachable(slots) = state else {
         unreachable!();
     };
-    assert_eq!(slots.state(root), Some(&PlaceState::initialized()));
+    assert_eq!(slots.state(root), Some(&PlaceState::new_initialized()));
 }
 
 #[tokio::test]
@@ -390,18 +390,18 @@ async fn store_restores_a_place() {
     let mut problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::uninitialized());
+    slots.set(root, PlaceState::new_uninitialized());
 
     problem.transfer_instruction(point(1), &instruction, &mut state).await.unwrap();
 
     let StackState::Reachable(slots) = state else {
         unreachable!();
     };
-    assert_eq!(slots.state(root), Some(&PlaceState::initialized()));
+    assert_eq!(slots.state(root), Some(&PlaceState::new_initialized()));
 }
 
 #[tokio::test]
@@ -411,11 +411,11 @@ async fn move_rejects_a_place_after_its_first_move() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     assert!(state.move_place(root, &[], point(1), &problem).await);
     assert!(!state.move_place(root, &[], point(2), &problem).await);
@@ -437,11 +437,11 @@ async fn moving_one_component_partially_initializes_its_aggregate() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     assert!(state.move_place(root, &[Projection::Tuple(0)], point(1), &problem).await);
     assert!(!state.move_place(root, &[], point(2), &problem).await);
@@ -463,11 +463,11 @@ async fn moving_an_initialized_sibling_through_a_partial_parent_succeeds() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
     assert!(state.move_place(root, &[Projection::Tuple(0)], point(1), &problem).await);
 
     assert!(state.move_place(root, &[Projection::Tuple(1)], point(2), &problem).await);
@@ -489,11 +489,11 @@ async fn restoring_a_nested_place_preserves_uninitialized_siblings() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::uninitialized());
+    slots.set(root, PlaceState::new_uninitialized());
     let mut address = Address::new_variable(IRVariableID::new(0), &engine);
     address.add_tuple_index(0, &engine);
     address.add_tuple_index(1, &engine);
@@ -521,11 +521,11 @@ async fn restoring_the_last_moved_component_reinitializes_the_aggregate() {
     let problem =
         stack_state_problem(Solver::without_givens(engine.clone()).await, &functions, function_id)
             .await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
     let projections = [Projection::Tuple(0)];
     assert!(state.move_place(root, &projections, point(1), &problem).await);
 
@@ -534,7 +534,7 @@ async fn restoring_the_last_moved_component_reinitializes_the_aggregate() {
     let StackState::Reachable(slots) = state else {
         unreachable!();
     };
-    assert_eq!(slots.state(root), Some(&PlaceState::initialized()));
+    assert_eq!(slots.state(root), Some(&PlaceState::new_initialized()));
 }
 
 #[tokio::test]
@@ -543,11 +543,11 @@ async fn projected_move_expands_recursive_structs_only_along_the_address() {
     let (functions, function_id, root) = function_with_variable(recursive_ty);
     let problem =
         stack_state_problem(Solver::without_givens(engine).await, &functions, function_id).await;
-    let mut state = StackState::reachable();
+    let mut state = StackState::new_reachable();
     let StackState::Reachable(slots) = &mut state else {
         unreachable!();
     };
-    slots.set(root, PlaceState::initialized());
+    slots.set(root, PlaceState::new_initialized());
 
     assert!(state.move_place(root, &[field, field], point(1), &problem).await);
 
@@ -572,11 +572,11 @@ async fn join_preserves_partial_initialization() {
             .await;
 
     let mut left_slots = super::StackSlots::new();
-    left_slots.set(root, PlaceState::initialized());
+    left_slots.set(root, PlaceState::new_initialized());
     let mut left = StackState::Reachable(left_slots);
     assert!(left.move_place(root, &[Projection::Tuple(0)], point(1), &problem).await);
     let mut right_slots = super::StackSlots::new();
-    right_slots.set(root, PlaceState::initialized());
+    right_slots.set(root, PlaceState::new_initialized());
     let right = StackState::Reachable(right_slots);
 
     assert!(!left.join(&right, &problem).await.unwrap());
@@ -600,10 +600,10 @@ async fn join_preserves_each_possible_last_move() {
             .await;
 
     let mut left_slots = super::StackSlots::new();
-    left_slots.set(root, PlaceState::moved_at(point(1)));
+    left_slots.set(root, PlaceState::new_moved_at(point(1)));
     let mut left = StackState::Reachable(left_slots);
     let mut right_slots = super::StackSlots::new();
-    right_slots.set(root, PlaceState::moved_at(point(2)));
+    right_slots.set(root, PlaceState::new_moved_at(point(2)));
     let right = StackState::Reachable(right_slots);
 
     assert!(left.join(&right, &problem).await.unwrap());
@@ -683,14 +683,14 @@ async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
         panic!("the abandon block should be reachable");
     };
     assert!(slots.state(Local::Variable(variable_id)).unwrap().is_initialized());
-    assert!(slots.is_pending(held));
-    assert!(!slots.is_pending(argument));
-    assert!(!slots.is_pending(suspended));
+    assert!(slots.is_value_unconsumed(held));
+    assert!(!slots.is_value_unconsumed(argument));
+    assert!(!slots.is_value_unconsumed(suspended));
 
     // The value of the suspended expression is defined on the resume edge
     // only.
     let Some(StackState::Reachable(slots)) = solution.block_entry(resume) else {
         panic!("the resume block should be reachable");
     };
-    assert!(slots.is_pending(suspended));
+    assert!(slots.is_value_unconsumed(suspended));
 }

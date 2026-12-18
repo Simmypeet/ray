@@ -1,16 +1,19 @@
+use std::collections::BTreeMap;
+
 use qbice::storage::intern::Interned;
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_ir::{
-    address::{Address, Local},
+    address::{Address, Local, Projection},
     cfg::{
-        AddressDrop, BlockID, ControlFlowEdge, ExprDiscard, Instruction, InstructionInsertion,
-        Point, Terminator,
+        AddressDrop, BlockID, ControlFlowEdge, EnumDrop, ExprDiscard, Instruction,
+        InstructionInsertion, PayloadDrop, Point, Terminator,
     },
     ir_expr::IRExprID,
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
     scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
+use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 
 use crate::{
@@ -30,13 +33,6 @@ enum DropSite {
     Edge(ControlFlowEdge),
 }
 
-/// Selects the drops that keep stack values, and evaluated values that are
-/// never consumed, from outliving their owners, and the `Drop` dictionaries
-/// they use.
-///
-/// Every drop of a function is collected against the analyzed layout and
-/// inserted at once by [`Self::insert_drops`] after the replay, so inserting
-/// them never invalidates the points of the replay.
 #[derive(Debug)]
 pub(crate) struct DropElaborator<'x> {
     /// The selected drops, in the order they run at each site: an
@@ -106,20 +102,6 @@ impl<'x> DropElaborator<'x> {
         self.analyze_result.extend_diagnostics(std::iter::once(diagnostic));
     }
 
-    /// Selects the drops which run immediately before the
-    /// `ScopePop(scope_id)` at `point`, given the stack `state` just before
-    /// that instruction.
-    ///
-    /// Once merges are balanced, every place is either initialized or
-    /// uninitialized on all paths reaching the scope end. Initialized values
-    /// are dropped, and a partially moved aggregate drops each remaining
-    /// initialized component instead.
-    ///
-    /// Before them, the values evaluated in the scope which are never
-    /// consumed are dropped, newest first. Such a value is left behind when
-    /// control leaves in the middle of an evaluation, like the earlier
-    /// arguments of a call whose later argument returns. The values are the
-    /// newest things the scope owns, and may hold borrows of its variables.
     pub(crate) async fn scope_drops(
         &mut self,
         point: Point,
@@ -134,7 +116,7 @@ impl<'x> DropElaborator<'x> {
         let site = DropSite::Before(point);
 
         // Values the scope owns, which are no longer used past its end.
-        for value in slots.values_owned_by(scope_id) {
+        for value in slots.unconsumed_values_owned_by(scope_id) {
             if !problem.is_value_live(value, point) {
                 self.discard_value(site, value, problem).await;
             }
@@ -146,7 +128,9 @@ impl<'x> DropElaborator<'x> {
             let ty = problem.binding_type(root).await;
             let address = root.to_address(problem.engine());
 
-            self.drop_place(site, root, address, place_state, ty, problem).await;
+            let mut drops = Vec::new();
+            self.drop_place(site, root, address, place_state, ty, problem, &mut drops).await;
+            self.push_drops(site, drops);
         }
     }
 
@@ -169,22 +153,22 @@ impl<'x> DropElaborator<'x> {
         problem: &mut StackStateProblem<'_>,
     ) {
         let site = DropSite::Before(point);
+        let mut drops = Vec::new();
 
         if address.is_behind_deref() {
             if let Some(root) = address.local()
                 && address.is_behind_reference()
             {
-                self.push_drop(site, root, address.clone(), ty, problem).await;
+                self.push_drop(site, root, address.clone(), ty, problem, &mut drops).await;
             }
-            return;
+        } else if let (Some(root), Some(place_state)) =
+            (address.direct_local(), state.place_state(address))
+        {
+            self.drop_place(site, root, address.clone(), place_state, ty, problem, &mut drops)
+                .await;
         }
 
-        let (Some(root), Some(place_state)) = (address.direct_local(), state.place_state(address))
-        else {
-            return;
-        };
-
-        self.drop_place(site, root, address.clone(), place_state, ty, problem).await;
+        self.push_drops(site, drops);
     }
 
     /// Selects the drops which balance the stack on a control-flow edge.
@@ -215,8 +199,8 @@ impl<'x> DropElaborator<'x> {
         let site = DropSite::Edge(edge);
 
         // Values owned on this edge but not at the merge, newest first.
-        for value in exit.pending_values() {
-            if !entry.is_pending(value) {
+        for value in exit.unconsumed_values() {
+            if !entry.is_value_unconsumed(value) {
                 self.discard_value(site, value, problem).await;
             }
         }
@@ -231,7 +215,19 @@ impl<'x> DropElaborator<'x> {
             let ty = problem.binding_type(root).await;
             let address = root.to_address(problem.engine());
 
-            self.balance_place(site, root, address, entry_state, exit_state, ty, problem).await;
+            let mut drops = Vec::new();
+            self.balance_place(
+                site,
+                root,
+                address,
+                entry_state,
+                exit_state,
+                ty,
+                problem,
+                &mut drops,
+            )
+            .await;
+            self.push_drops(site, drops);
         }
     }
 
@@ -247,16 +243,17 @@ impl<'x> DropElaborator<'x> {
         exit: &PlaceState,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
+        sink: &mut Vec<PayloadDrop>,
     ) {
         match entry {
             // Every incoming edge, this one included, holds the value.
             PlaceState::Uniform(PossibleStates::Initialized) => {}
-            PlaceState::Partial(_) if entry.is_initialized() => {}
+            PlaceState::Partial(_) | PlaceState::Enum(_) if entry.is_initialized() => {}
 
             // Some incoming edge lacks the value, so this edge drops
             // whatever part of it this edge still holds.
             PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {
-                self.drop_place(site, root, address, exit, ty, problem).await;
+                self.drop_place(site, root, address, exit, ty, problem, sink).await;
             }
 
             // Balance each component in reverse order, matching the order of
@@ -273,9 +270,37 @@ impl<'x> DropElaborator<'x> {
                         exit.component(*projection),
                         component_ty,
                         problem,
+                        sink,
                     ))
                     .await;
                 }
+            }
+
+            // Balance each payload for when the enum holds its variant.
+            PlaceState::Enum(payloads) => {
+                let mut arms = BTreeMap::new();
+                for (variant_id, entry_payload) in payloads {
+                    let projection = Projection::VariantPayload(*variant_id);
+                    let payload_ty = problem.projected_type(&ty, projection).await;
+
+                    let mut drops = Vec::new();
+                    Box::pin(self.balance_place(
+                        site,
+                        root,
+                        address.projected(projection, problem.engine()),
+                        entry_payload,
+                        exit.component(projection),
+                        payload_ty,
+                        problem,
+                        &mut drops,
+                    ))
+                    .await;
+                    if !drops.is_empty() {
+                        arms.insert(*variant_id, drops);
+                    }
+                }
+
+                Self::push_enum_drop(root, address, arms, problem, sink).await;
             }
         }
     }
@@ -289,15 +314,16 @@ impl<'x> DropElaborator<'x> {
         state: &PlaceState,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
+        sink: &mut Vec<PayloadDrop>,
     ) {
         match state {
             // A fully initialized place drops as a whole, so its type's own
             // `Drop` instance decides how the components are dropped.
             PlaceState::Uniform(PossibleStates::Initialized) => {
-                self.push_drop(site, root, address, ty, problem).await;
+                self.push_drop(site, root, address, ty, problem, sink).await;
             }
-            PlaceState::Partial(_) if state.is_initialized() => {
-                self.push_drop(site, root, address, ty, problem).await;
+            PlaceState::Partial(_) | PlaceState::Enum(_) if state.is_initialized() => {
+                self.push_drop(site, root, address, ty, problem, sink).await;
             }
 
             // The value has been moved or was never assigned.
@@ -316,11 +342,60 @@ impl<'x> DropElaborator<'x> {
                         component,
                         component_ty,
                         problem,
+                        sink,
                     ))
                     .await;
                 }
             }
+
+            // Only the payload of the variant held is dropped, which the
+            // discriminant tells at run time.
+            PlaceState::Enum(payloads) => {
+                let mut arms = BTreeMap::new();
+                for (variant_id, payload) in payloads {
+                    let projection = Projection::VariantPayload(*variant_id);
+                    let payload_ty = problem.projected_type(&ty, projection).await;
+
+                    let mut drops = Vec::new();
+                    Box::pin(self.drop_place(
+                        site,
+                        root,
+                        address.projected(projection, problem.engine()),
+                        payload,
+                        payload_ty,
+                        problem,
+                        &mut drops,
+                    ))
+                    .await;
+                    if !drops.is_empty() {
+                        arms.insert(*variant_id, drops);
+                    }
+                }
+
+                Self::push_enum_drop(root, address, arms, problem, sink).await;
+            }
         }
+    }
+
+    /// Drops the payloads of the enum at `address` with an [`EnumDrop`], if
+    /// any arm drops something.
+    async fn push_enum_drop(
+        root: Local,
+        address: Address,
+        arms: BTreeMap<GlobalSymbolID, Vec<PayloadDrop>>,
+        problem: &StackStateProblem<'_>,
+        sink: &mut Vec<PayloadDrop>,
+    ) {
+        if arms.is_empty() {
+            return;
+        }
+
+        let span = problem.binding_span(root).await;
+        sink.push(EnumDrop::new(address, arms, span).into());
+    }
+
+    fn push_drops(&mut self, site: DropSite, drops: Vec<PayloadDrop>) {
+        self.drops.extend(drops.into_iter().map(|drop| (site, drop.into())));
     }
 
     /// Drops the value held in `address` at `site` with an
@@ -336,6 +411,7 @@ impl<'x> DropElaborator<'x> {
         address: Address,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
+        sink: &mut Vec<PayloadDrop>,
     ) {
         // Each binding is a separate fix site, but a binding which leaves
         // scope on several paths is reported once.
@@ -353,8 +429,7 @@ impl<'x> DropElaborator<'x> {
 
         let drop_instance = drop_instance.instance();
         if !drop_instance.is_no_op_drop_instance() {
-            let drop = AddressDrop::new(address, drop_instance.clone(), span);
-            self.drops.push((site, Instruction::AddressDrop(drop)));
+            sink.push(AddressDrop::new(address, drop_instance.clone(), span).into());
         }
     }
 
@@ -448,10 +523,13 @@ fn edge_drop_point(
     let terminator = functions.get_function(function_id).block_terminator(edge.source());
     let block_id = match terminator {
         Some(Terminator::Jump(_)) => edge.source(),
-        Some(Terminator::Conditional(_) | Terminator::Suspend(_) | Terminator::Handle(_)) => {
-            functions.split_edge(function_id, edge)
-        }
-        Some(Terminator::VariantSwitch(_)) => todo!("decide it"),
+        // A switch reads the enum, which may be the dropped value.
+        Some(
+            Terminator::Conditional(_)
+            | Terminator::Suspend(_)
+            | Terminator::Handle(_)
+            | Terminator::VariantSwitch(_),
+        ) => functions.split_edge(function_id, edge),
         Some(
             Terminator::Return(_)
             | Terminator::Abandon

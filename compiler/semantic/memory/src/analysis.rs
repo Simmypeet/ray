@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use rayc_ir::{
     address::Address,
-    cfg::{BlockID, Instruction, Point, Terminator},
+    cfg::{BlockID, Instruction, Point, Terminator, VariantSwitch},
     dataflow::DataflowProblem,
     ir_expr::IRExprKind,
     ir_function::{IRFunctionID, IRFunctionMap},
@@ -12,7 +12,7 @@ use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
 use rayc_symbol::GlobalSymbolID;
 
 use crate::{
-    PlaceState, PossibleStates, StackState, StackStateProblem,
+    PlaceState, StackState, StackStateProblem,
     analyze_result::AnalyzeResult,
     diagnostic::{
         MoveOutOfBorrow, MoveOutOfHandlerCapture, UseAfterMove, UseAfterPartialMove,
@@ -21,28 +21,6 @@ use crate::{
     drop_elaboration::DropElaborator,
 };
 
-/// Checks every reachable load and drops every stack value that would
-/// otherwise outlive its owner.
-///
-/// Drops are inserted into `functions` as a forced move out of the value
-/// followed by a `Drop.drop` call on it:
-///
-/// - on each control-flow edge into a merge, for values initialized on that
-///   edge but not on every edge into the merge, so all paths agree on the stack
-///   at the merge;
-/// - before each scope exit, for values still initialized when their scope
-///   ends;
-/// - before each store, for the previous value of a place which is still
-///   initialized when it is reassigned.
-///
-/// Evaluated values which are never consumed, because control leaves in the
-/// middle of an evaluation, are discarded the same way: before the exit of
-/// the scope they were evaluated in, and on the edges into a merge which
-/// other edges reach without them.
-///
-/// Returns the diagnostics found, and the marker predicates of the selected
-/// drops which depend on what a coroutine holds. Those are proved once the
-/// coroutines' saved locals are known.
 pub async fn analyze(
     engine: &TrackedEngine,
     def_id: GlobalSymbolID,
@@ -64,16 +42,6 @@ pub async fn analyze(
     analyze_result
 }
 
-/// Reports loads of possibly uninitialized places, and moves out of captures
-/// which the function only borrows, and selects every drop the function needs.
-///
-/// Everything is decided from one solution of the IR as written, so an
-/// inserted drop is never reported as the site of a move. The solution also
-/// describes the IR once merges are balanced: a place which may be
-/// uninitialized on some edge into a merge is already uninitialized in the
-/// joined state, which is exactly what dropping it on the other edges
-/// produces. Later scope exits and reassignments therefore see every place
-/// initialized on all paths or on none.
 #[expect(clippy::too_many_lines)]
 async fn analyze_function(
     engine: &TrackedEngine,
@@ -103,6 +71,8 @@ async fn analyze_function(
     // Abandon blocks are replayed last. A value which cannot be dropped on
     // an ordinary path either is then reported there, as it would be in a
     // function that never suspends.
+    //
+    // This is simply for quality of diagnostics, no semantics are changed.
     let is_abandon_block = |block_id: &BlockID| {
         function.block_terminator(*block_id).is_some_and(Terminator::is_abandon)
     };
@@ -122,8 +92,6 @@ async fn analyze_function(
                     let expression = function.get_expression(*expression_id);
                     match expression.kind() {
                         IRExprKind::Load(load) => {
-                            // A load through a dereference reads the pointer
-                            // it dereferences, without moving it.
                             let read = load
                                 .address()
                                 .deref_base(engine)
@@ -141,9 +109,6 @@ async fn analyze_function(
                                 );
                             }
 
-                            // A borrowed capture is shared by every call, so
-                            // nothing may be moved out of it or any of its
-                            // fields, even briefly.
                             if problem.is_borrowed_capture(load.address())
                                 && problem.load_moves(load, expression.ty().clone()).await
                             {
@@ -187,19 +152,10 @@ async fn analyze_function(
                     }
                 }
 
-                // Values still initialized when their scope ends are dropped
-                // just before the scope pops.
                 Instruction::ScopePop(scope_id) => {
                     elaborator.scope_drops(point, *scope_id, &state, &mut problem).await;
                 }
 
-                // The previous value of a reassigned place is dropped after
-                // the new value is computed, just before it is stored. A new
-                // value which moved the old one out leaves nothing to drop.
-                //
-                // A store through a dereference writes memory the frame does
-                // not own, and reads the pointer. Behind a reference, the
-                // memory still holds a value, which is dropped as a whole.
                 Instruction::Store(store) => {
                     if let Some(base) = store.address().deref_base(engine) {
                         check_read(elaborator, store.span(), &base, &state, function);
@@ -213,10 +169,17 @@ async fn analyze_function(
 
                 Instruction::ScopePush(_)
                 | Instruction::ExprDiscard(_)
-                | Instruction::AddressDrop(_) => {}
+                | Instruction::AddressDrop(_)
+                | Instruction::EnumDrop(_) => {}
             }
 
             problem.transfer_instruction(point, instruction, &mut state).await.unwrap();
+        }
+
+        if let Some(switch) =
+            function.block_terminator(block_id).and_then(Terminator::as_variant_switch)
+        {
+            check_discriminant_read(elaborator, switch, &state, function, engine);
         }
     }
 
@@ -250,6 +213,23 @@ fn check_read(
     }
 }
 
+/// Reports a switch on an enum that may be even partly uninitialized.
+fn check_discriminant_read(
+    elaborator: &mut DropElaborator<'_>,
+    switch: &VariantSwitch,
+    state: &StackState,
+    function: &rayc_ir::ir_function::IRFunction,
+    engine: &TrackedEngine,
+) {
+    // a switch through a dereference reads the pointer it dereferences
+    if let Some(base) = switch.address().deref_base(engine) {
+        check_read(elaborator, switch.scrutinee_span(), &base, state, function);
+        return;
+    }
+
+    check_read(elaborator, switch.scrutinee_span(), switch.address(), state, function);
+}
+
 /// Returns the spans of the most recent moves which may have left `state`
 /// uninitialized.
 fn diagnostics_for_load(
@@ -274,14 +254,10 @@ fn diagnostics_for_load(
     }
 
     let move_spans = move_points.into_iter().map(|point| move_span(function, point)).collect();
-    drop_elabotor.push_diagnostic(match state {
-        PlaceState::Partial(_) => UseAfterPartialMove::new(use_span, move_spans).into(),
-        PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {
-            UseAfterMove::new(use_span, move_spans).into()
-        }
-        PlaceState::Uniform(PossibleStates::Initialized) => {
-            unreachable!("initialized loads are filtered before diagnostic construction")
-        }
+    drop_elabotor.push_diagnostic(if state.is_partially_moved() {
+        UseAfterPartialMove::new(use_span, move_spans).into()
+    } else {
+        UseAfterMove::new(use_span, move_spans).into()
     });
 }
 
