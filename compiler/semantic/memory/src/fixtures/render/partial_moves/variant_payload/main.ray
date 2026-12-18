@@ -1,0 +1,39 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+struct Resource:
+    value: int32
+
+impl !core.Copy for Resource
+
+def consume(value: Resource) -> ():
+    return ()
+
+def consumeMaybe(value: Maybe[Resource]) -> ():
+    return ()
+
+# OK: the payloads left drop at the end of the scope.
+def moveInOneArm(value: Maybe[Resource]) -> ():
+    match value:
+        .Some(x): consume(x)
+        .Nothing: ()
+    return ()
+
+# OK: a binding to the whole value is not a move.
+def bindWhole(value: Maybe[Resource]) -> ():
+    match value:
+        other: consumeMaybe(other)
+    return ()
+
+def useAfterArmMove(value: Maybe[Resource]) -> ():
+    match value:
+        .Some(x): consume(x)
+        .Nothing: ()
+
+    # ERROR: the payload of `Some` may have been moved by the first arm.
+    consumeMaybe(value)
+    return ()
+
+def main() -> ():
+    return ()

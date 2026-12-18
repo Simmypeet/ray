@@ -1,0 +1,54 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+def assignBeforeSwitch():
+    let mut x = Maybe.Some(1)
+    let shared = x.&
+    # ERROR: `shared` is still read by the switch below.
+    x = Maybe.Nothing
+    match shared.*:
+        .Some(_): ()
+        .Nothing: ()
+
+
+def switchWhileMutable():
+    let mut x = Maybe.Some(1)
+    let unique = x.&mut
+    # ERROR: `unique` is used after the switch reads `x`.
+    match x:
+        .Some(_): ()
+        .Nothing: ()
+    let _ = unique
+
+
+def switchWhileShared():
+    let x = Maybe.Some(1)
+    let shared = x.&
+    # OK: a shared loan allows reads.
+    match x:
+        .Some(_): ()
+        .Nothing: ()
+    let _ = shared
+
+
+def switchAfterLastUse():
+    let mut x = Maybe.Some(1)
+    let unique = x.&mut
+    let _ = unique
+    # OK: `unique` is not used after this point.
+    match x:
+        .Some(_): ()
+        .Nothing: ()
+
+
+def switchWhilePayloadBorrowed(value: &mut Maybe[int32]):
+    match value:
+        .Some(payload):
+            # OK: a loan of the payload cannot change the variant.
+            match value.*:
+                .Some(_): ()
+                .Nothing: ()
+            payload.* = 2
+        .Nothing: ()

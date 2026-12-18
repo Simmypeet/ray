@@ -1,0 +1,59 @@
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+struct Resource:
+    value: int32
+
+impl !core.Copy for Resource
+
+def consume(value: Resource) -> ():
+    return ()
+
+def consumeMaybe(value: Maybe[Resource]) -> ():
+    return ()
+
+def switchOnMoved(value: Maybe[Resource]) -> ():
+    consumeMaybe(value)
+
+    # ERROR: the whole value was moved.
+    match value:
+        .Some(_): ()
+        .Nothing: ()
+    return ()
+
+def switchInArm(value: Maybe[Resource]) -> ():
+    match value:
+        .Some(x):
+            consume(x)
+            # ERROR: the payload was moved by the outer arm.
+            match value:
+                .Some(_): ()
+                .Nothing: ()
+        .Nothing: ()
+    return ()
+
+def matchAgainAfterArmMove(value: Maybe[Resource]) -> ():
+    match value:
+        .Some(x): consume(x)
+        .Nothing: ()
+
+    # ERROR: the payload of `Some` may have been moved by the first match.
+    match value:
+        .Some(_): ()
+        .Nothing: ()
+    return ()
+
+def leftoverPayload(value: Maybe[(Resource, Resource)]) -> ():
+    match value:
+        .Some((first, _)): consume(first)
+        .Nothing: ()
+
+    # ERROR: an unmoved part does not make the switch valid.
+    match value:
+        .Some((_, second)): consume(second)
+        .Nothing: ()
+    return ()
+
+def main() -> ():
+    return ()

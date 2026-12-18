@@ -1,0 +1,103 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ enum Maybe[t]:
+ 2 │     Some(t)
+ 3 │     Nothing
+ 4 │
+ 5 │ struct Resource:
+ 6 │     value: int32
+ 7 │
+ 8 │ impl !core.Copy for Resource
+ 9 │
+10 │ def consume(value: Resource) -> ():
+11 │     return ()
+12 │
+13 │ def consumeMaybe(value: Maybe[Resource]) -> ():
+14 │     return ()
+15 │
+16 │ def switchOnMoved(value: Maybe[Resource]) -> ():
+17 │     consumeMaybe(value)
+18 │
+19 │     # ERROR: the whole value was moved.
+20 │     match value:
+   │           ^^^^^
+   ┆ [error][memory::use_after_move]: use of moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:20:11
+   ┆    │
+   ┆ 17 │     consumeMaybe(value)
+   ┆    │                  ───── value moved here
+   ┆    ‡
+   ┆ 20 │     match value:
+   ┆    ╰╴          ━━━━━ value used here after it was moved
+   ┆
+21 │         .Some(_): ()
+22 │         .Nothing: ()
+23 │     return ()
+24 │
+25 │ def switchInArm(value: Maybe[Resource]) -> ():
+26 │     match value:
+27 │         .Some(x):
+28 │             consume(x)
+29 │             # ERROR: the payload was moved by the outer arm.
+30 │             match value:
+   │                   ^^^^^
+   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:30:19
+   ┆    │
+   ┆ 27 │         .Some(x):
+   ┆    │               ─ a component was moved here
+   ┆    ‡
+   ┆ 30 │             match value:
+   ┆    ╰╴                  ━━━━━ value used here after one of its components was moved
+   ┆
+31 │                 .Some(_): ()
+32 │                 .Nothing: ()
+33 │         .Nothing: ()
+34 │     return ()
+35 │
+36 │ def matchAgainAfterArmMove(value: Maybe[Resource]) -> ():
+37 │     match value:
+38 │         .Some(x): consume(x)
+39 │         .Nothing: ()
+40 │
+41 │     # ERROR: the payload of `Some` may have been moved by the first match.
+42 │     match value:
+   │           ^^^^^
+   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:42:11
+   ┆    │
+   ┆ 38 │         .Some(x): consume(x)
+   ┆    │               ─ a component was moved here
+   ┆    ‡
+   ┆ 42 │     match value:
+   ┆    ╰╴          ━━━━━ value used here after one of its components was moved
+   ┆
+43 │         .Some(_): ()
+44 │         .Nothing: ()
+45 │     return ()
+46 │
+47 │ def leftoverPayload(value: Maybe[(Resource, Resource)]) -> ():
+48 │     match value:
+49 │         .Some((first, _)): consume(first)
+50 │         .Nothing: ()
+51 │
+52 │     # ERROR: an unmoved part does not make the switch valid.
+53 │     match value:
+   │           ^^^^^
+   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:53:11
+   ┆    │
+   ┆ 49 │         .Some((first, _)): consume(first)
+   ┆    │                ───── a component was moved here
+   ┆    ‡
+   ┆ 53 │     match value:
+   ┆    ╰╴          ━━━━━ value used here after one of its components was moved
+   ┆
+54 │         .Some((_, second)): consume(second)
+55 │         .Nothing: ()
+56 │     return ()
+57 │
+58 │ def main() -> ():
+59 │     return ()

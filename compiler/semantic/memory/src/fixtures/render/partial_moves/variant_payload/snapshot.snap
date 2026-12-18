@@ -1,0 +1,53 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ enum Maybe[t]:
+ 2 │     Some(t)
+ 3 │     Nothing
+ 4 │
+ 5 │ struct Resource:
+ 6 │     value: int32
+ 7 │
+ 8 │ impl !core.Copy for Resource
+ 9 │
+10 │ def consume(value: Resource) -> ():
+11 │     return ()
+12 │
+13 │ def consumeMaybe(value: Maybe[Resource]) -> ():
+14 │     return ()
+15 │
+16 │ # OK: the payloads left drop at the end of the scope.
+17 │ def moveInOneArm(value: Maybe[Resource]) -> ():
+18 │     match value:
+19 │         .Some(x): consume(x)
+20 │         .Nothing: ()
+21 │     return ()
+22 │
+23 │ # OK: a binding to the whole value is not a move.
+24 │ def bindWhole(value: Maybe[Resource]) -> ():
+25 │     match value:
+26 │         other: consumeMaybe(other)
+27 │     return ()
+28 │
+29 │ def useAfterArmMove(value: Maybe[Resource]) -> ():
+30 │     match value:
+31 │         .Some(x): consume(x)
+32 │         .Nothing: ()
+33 │
+34 │     # ERROR: the payload of `Some` may have been moved by the first arm.
+35 │     consumeMaybe(value)
+   │                  ^^^^^
+   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload/main.ray:35:18
+   ┆    │
+   ┆ 31 │         .Some(x): consume(x)
+   ┆    │               ─ a component was moved here
+   ┆    ‡
+   ┆ 35 │     consumeMaybe(value)
+   ┆    ╰╴                 ━━━━━ value used here after one of its components was moved
+   ┆
+36 │     return ()
+37 │
+38 │ def main() -> ():
+39 │     return ()
