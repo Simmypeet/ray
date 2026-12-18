@@ -6,6 +6,7 @@ use rayc_ir::{
     ir_expr::{IRExpr, IRExprID, IRExprKind, phi::Phi},
     scope::ScopeID,
 };
+use rayc_lexical::tree::RelativeSpan;
 use rayc_typed_ast::typed_expr::r#match::{DecisionTree, Match, MatchArm};
 
 use crate::{
@@ -17,6 +18,13 @@ use crate::{
 struct LoweredArm {
     entry: ID<Block>,
     exit: Option<(BlockID, IRExprID)>,
+}
+
+/// The place a match tests, with its source.
+#[derive(Clone, Copy)]
+struct Scrutinee<'a> {
+    address: &'a Address,
+    span: RelativeSpan,
 }
 
 impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
@@ -33,9 +41,11 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
         let lowered_arms = self.lower_arms(context, merge_block, expression).await;
 
         // connect the decision tree to the lowered arms
+        let scrutinee =
+            Scrutinee { address: &address, span: context.span_of_expression(scrutinee) };
         self.lower_decision_tree(
             context,
-            &address,
+            scrutinee,
             &lowered_arms,
             expression.node().decision_tree(),
         )
@@ -114,7 +124,7 @@ impl Builder {
     async fn lower_decision_tree(
         &mut self,
         context: &LoweringContext<'_>,
-        scrutinee_place: &Address,
+        scrutinee: Scrutinee<'_>,
         lowered_arms: &FxHashMap<ID<MatchArm>, LoweredArm>,
         decision_tree: &DecisionTree,
     ) {
@@ -131,7 +141,7 @@ impl Builder {
                         .in_new_block(async move |builder| {
                             Box::pin(builder.lower_decision_tree(
                                 context,
-                                scrutinee_place,
+                                scrutinee,
                                 lowered_arms,
                                 inner_decision,
                             ))
@@ -146,7 +156,7 @@ impl Builder {
                         .in_new_block(async move |builder| {
                             Box::pin(builder.lower_decision_tree(
                                 context,
-                                scrutinee_place,
+                                scrutinee,
                                 lowered_arms,
                                 otherwise,
                             ))
@@ -159,11 +169,15 @@ impl Builder {
                     None
                 };
 
-                let test_place = scrutinee_place
+                let test_place = scrutinee
+                    .address
                     .extend_with_pattern_projections(variant_switch.projections(), self.engine());
 
                 self.terminate(Terminator::VariantSwitch(VariantSwitch::new(
-                    test_place, cases, otherwise,
+                    test_place,
+                    cases,
+                    otherwise,
+                    scrutinee.span,
                 )));
             }
 

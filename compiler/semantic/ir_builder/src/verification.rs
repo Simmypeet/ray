@@ -94,6 +94,7 @@ impl DataflowProblem for ScopeStackProblem {
             Instruction::Expression(_)
             | Instruction::ExprDiscard(_)
             | Instruction::AddressDrop(_)
+            | Instruction::EnumDrop(_)
             | Instruction::Store(_) => {}
         }
 
