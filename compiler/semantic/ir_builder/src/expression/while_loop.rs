@@ -40,9 +40,7 @@ impl<'a> Lower<TypedExprWithID<&'a While>> for Builder {
         self.lower_statement_list(context, while_loop.body()).await;
         self.pop_loop_target();
         self.exit_scope();
-        if !self.is_terminated() {
-            self.jump_to(condition_block);
-        }
+        self.jump_to(condition_block);
 
         self.select_block(exit_block);
         LoweredExpression::RValue(self.emit_expression(IRExpr::new(

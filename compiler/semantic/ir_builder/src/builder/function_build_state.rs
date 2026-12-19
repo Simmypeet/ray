@@ -261,9 +261,7 @@ impl Builder {
 
     pub(crate) fn exit_scope(&mut self) {
         let scope_id = self.building_function.scopes.pop();
-        if !self.is_terminated() {
-            self.emit_scope_pop(scope_id);
-        }
+        self.emit_scope_pop(scope_id);
     }
 
     pub(crate) const fn scope_depth(&self) -> usize { self.building_function.scopes.depth() }
@@ -490,12 +488,6 @@ impl Builder {
     fn finish_current_function(&mut self) {
         let function_id = self.building_function.ir_function_id;
 
-        // Functions with only explicit returns have already unwound their root
-        // scope.
-        if self.ir_functions.get_function(function_id).unterminated_blocks().next().is_none() {
-            return;
-        }
-
         // The function requires a return value (non-unit type) but control can
         // fall off its end. Unreachable unterminated blocks, like the merge
         // block of an `if` whose arms all return, are not such a path.
@@ -665,21 +657,23 @@ impl Builder {
         );
     }
 
-    /// Ends the current block with `terminator`, unless it has already ended,
-    /// and returns a value of type `ty` for the dead code that follows.
+    /// Ends the current block with `terminator` and continues lowering in a
+    /// new block that nothing jumps to.
+    pub fn terminate_into_dead_block(&mut self, terminator: Terminator) {
+        self.terminate(terminator);
+        let dead = self.create_block();
+        self.select_block(dead);
+    }
+
+    /// Ends the current block with `terminator`, and returns a value of type
+    /// `ty` for the dead code that follows.
     pub fn diverge(
         &mut self,
         terminator: Terminator,
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> IRExprID {
-        if !self.is_terminated() {
-            self.terminate(terminator);
-        }
-
-        let unreachable = self.create_block();
-        self.select_block(unreachable);
-
+        self.terminate_into_dead_block(terminator);
         self.emit_expression(IRExpr::new_unreachable(span, ty))
     }
 
@@ -690,15 +684,6 @@ impl Builder {
     /// Jumps to `target`, passing `argument` to its only parameter.
     pub fn jump_with(&mut self, target: BlockID, argument: IRExprID) {
         self.terminate(Terminator::Jump(Jump::with_argument(target, argument)));
-    }
-
-    pub fn is_terminated(&self) -> bool {
-        self.ir_functions
-            .block_terminator(
-                self.building_function.ir_function_id,
-                self.building_function.current_block,
-            )
-            .is_some()
     }
 
     pub fn create_block(&mut self) -> BlockID {

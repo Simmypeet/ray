@@ -1,0 +1,52 @@
+struct Token:
+    value: int32
+
+
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+def consumeAndDie(token: Token) -> !:
+    panic
+
+
+def keep(token: Token) -> int32:
+    return token.value
+
+
+# OK: a match arm of type `!` never reaches the code after the `match`.
+def matchArm(maybe: Maybe[int32]) -> int32:
+    let token = Token { value = 1 }
+    let value = match maybe:
+        .Some(x): x
+        .Nothing: consumeAndDie(move token)
+
+    return value + keep(move token)
+
+
+# OK: an `if` arm of type `!` never reaches the code after the `if`.
+def ifArm(flag: bool) -> int32:
+    let token = Token { value = 1 }
+    if flag:
+        consumeAndDie(move token)
+
+    return keep(move token)
+
+
+# OK: a tuple element of type `!` ends the statement that holds it.
+def tupleElement() -> int32:
+    let token = Token { value = 1 }
+    let pair = (consumeAndDie(move token), 1)
+    return keep(move token)
+
+
+# ERROR: the value is moved on the path that continues.
+def stillChecked(maybe: Maybe[int32]) -> int32:
+    let token = Token { value = 1 }
+    let value = match maybe:
+        .Some(x): keep(move token)
+        .Nothing: consumeAndDie(move token)
+
+    return value + keep(move token)
+#                       ^^^^^^^^^^ ERROR use of moved value

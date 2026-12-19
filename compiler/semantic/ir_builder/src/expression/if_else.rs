@@ -21,7 +21,6 @@ impl<'a> Lower<TypedExprWithID<&'a IfElse>> for Builder {
         // Lower the conditional arms as a chain whose false edges advance to
         // the next condition (or the final else path).
         let (merge_block, merged) = self.create_block_with_param(span, ty);
-        let mut reaches_merge = false;
         let branch_count =
             if_else.conditional_arms().count() + usize::from(if_else.else_arm().is_some());
         let mut arm_scopes = self.create_scope_branch(branch_count).into_iter();
@@ -43,10 +42,7 @@ impl<'a> Lower<TypedExprWithID<&'a IfElse>> for Builder {
             );
             let value = self.lower_arm(context, conditional_arm.arm(), span).await;
             self.exit_scope();
-            if let Some(value) = value {
-                self.jump_with(merge_block, value);
-                reaches_merge = true;
-            }
+            self.jump_with(merge_block, value);
 
             self.select_block(next_condition_block);
         }
@@ -61,19 +57,12 @@ impl<'a> Lower<TypedExprWithID<&'a IfElse>> for Builder {
             self.exit_scope();
             value
         } else {
-            Some(self.emit_unit(span))
+            self.emit_unit(span)
         };
         assert!(arm_scopes.next().is_none(), "all if arm scopes should be lowered");
-        if let Some(value) = else_value {
-            self.jump_with(merge_block, value);
-            reaches_merge = true;
-        }
+        self.jump_with(merge_block, else_value);
 
         self.select_block(merge_block);
-        if reaches_merge {
-            LoweredExpression::RValue(merged)
-        } else {
-            LoweredExpression::RValue(self.emit_unit(span))
-        }
+        LoweredExpression::RValue(merged)
     }
 }

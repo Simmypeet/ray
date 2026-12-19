@@ -1,5 +1,5 @@
-use rayc_ir::cfg::{BlockID, Terminator};
-use rayc_typed_ast::{statement::Statement, typed_expr::TypedExprID};
+use rayc_ir::cfg::{BlockID, Jump, Terminator};
+use rayc_typed_ast::statement::Statement;
 
 use crate::{
     builder::{Builder, function_build_state::scope_tracker::ScopeKind},
@@ -35,10 +35,6 @@ impl Builder {
         statements: impl IntoIterator<Item = &'a Statement>,
     ) {
         for statement in statements {
-            if self.is_terminated() {
-                break;
-            }
-
             self.enter_scope(ScopeKind::Temporary);
             match statement {
                 Statement::Let(let_statement) => {
@@ -62,10 +58,6 @@ impl Builder {
                         self.emit_store(self.variable_address(ir_id), value, let_statement.span());
                     }
 
-                    if let Some(expr_id) = let_statement.expression() {
-                        self.terminate_if_never(context, expr_id);
-                    }
-
                     self.register_name_binding_group(
                         context,
                         let_statement.name_binding_group_id(),
@@ -74,13 +66,15 @@ impl Builder {
                 Statement::Break(_) => {
                     if let Some(loop_target) = self.current_loop_target() {
                         self.unwind_scopes_from(loop_target.scope_depth);
-                        self.jump_to(loop_target.break_target);
+                        let jump = Jump::new(loop_target.break_target);
+                        self.terminate_into_dead_block(Terminator::Jump(jump));
                     }
                 }
                 Statement::Continue(_) => {
                     if let Some(loop_target) = self.current_loop_target() {
                         self.unwind_scopes_from(loop_target.scope_depth);
-                        self.jump_to(loop_target.continue_target);
+                        let jump = Jump::new(loop_target.continue_target);
+                        self.terminate_into_dead_block(Terminator::Jump(jump));
                     }
                 }
                 Statement::Expression(statement) => {
@@ -94,8 +88,6 @@ impl Builder {
                         // where it is and nothing is loaded.
                         LoweredExpression::LValue(_) => {}
                     }
-
-                    self.terminate_if_never(context, statement.expression());
                 }
                 Statement::Return(return_statement) => {
                     let value = match return_statement.value() {
@@ -103,16 +95,10 @@ impl Builder {
                         None => None,
                     };
                     self.unwind_all_scopes();
-                    self.terminate(Terminator::Return(value));
+                    self.terminate_into_dead_block(Terminator::Return(value));
                 }
             }
             self.exit_scope();
-        }
-    }
-
-    fn terminate_if_never(&mut self, context: &LoweringContext<'_>, expression: TypedExprID) {
-        if context.expression(expression).ty().is_never() && !self.is_terminated() {
-            self.terminate(Terminator::Unreachable);
         }
     }
 }

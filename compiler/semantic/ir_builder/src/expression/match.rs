@@ -14,11 +14,6 @@ use crate::{
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-struct LoweredArm {
-    entry: ID<Block>,
-    reaches_merge: bool,
-}
-
 /// The place a match tests, with its source.
 #[derive(Clone, Copy)]
 struct Scrutinee<'a> {
@@ -38,8 +33,8 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
 
         let span = context.span_of_expression(expression.id());
         let ty = context.type_of_expression(expression.id()).clone();
-        let (merge_block, merged) = self.create_block_with_param(span, ty.clone());
-        let lowered_arms = self.lower_arms(context, merge_block, expression).await;
+        let (merge_block, merged) = self.create_block_with_param(span, ty);
+        let arm_entries = self.lower_arms(context, merge_block, expression).await;
 
         // connect the decision tree to the lowered arms
         let scrutinee =
@@ -47,17 +42,13 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
         self.lower_decision_tree(
             context,
             scrutinee,
-            &lowered_arms,
+            &arm_entries,
             expression.node().decision_tree(),
         )
         .await;
 
         self.select_block(merge_block);
-        if lowered_arms.values().any(|arm| arm.reaches_merge) {
-            LoweredExpression::RValue(merged)
-        } else {
-            LoweredExpression::RValue(self.diverge(Terminator::Unreachable, span, ty))
-        }
+        LoweredExpression::RValue(merged)
     }
 }
 
@@ -67,24 +58,24 @@ impl Builder {
         context: &LoweringContext<'_>,
         merge_block: ID<Block>,
         expression: TypedExprWithID<&Match>,
-    ) -> FxHashMap<ID<MatchArm>, LoweredArm> {
-        let mut lowered_arms = FxHashMap::default();
+    ) -> FxHashMap<ID<MatchArm>, BlockID> {
+        let mut arm_entries = FxHashMap::default();
 
         // a scope branch needs at least one scope
         let arm_count = expression.node().match_arms_in_order().len();
         if arm_count == 0 {
-            return lowered_arms;
+            return arm_entries;
         }
 
         let mut scopes = self.create_scope_branch(arm_count).into_iter();
 
         for (arm_id, arm) in expression.node().match_arms_in_order() {
-            let lowered_arm =
+            let entry =
                 self.lower_match_arm(context, arm, scopes.next().unwrap(), merge_block).await;
-            lowered_arms.insert(arm_id, lowered_arm);
+            arm_entries.insert(arm_id, entry);
         }
 
-        lowered_arms
+        arm_entries
     }
 
     async fn lower_match_arm(
@@ -93,8 +84,8 @@ impl Builder {
         arm: &MatchArm,
         scope_id: ScopeID,
         merge_block: BlockID,
-    ) -> LoweredArm {
-        let (entry, reaches_merge) = self
+    ) -> BlockID {
+        let (entry, ()) = self
             .in_new_block(async move |builder| {
                 let value = builder
                     .in_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
@@ -103,27 +94,23 @@ impl Builder {
                     })
                     .await;
 
-                let Some(value) = value else {
-                    return false;
-                };
                 builder.jump_with(merge_block, value);
-                true
             })
             .await;
 
-        LoweredArm { entry, reaches_merge }
+        entry
     }
 
     async fn lower_decision_tree(
         &mut self,
         context: &LoweringContext<'_>,
         scrutinee: Scrutinee<'_>,
-        lowered_arms: &FxHashMap<ID<MatchArm>, LoweredArm>,
+        arm_entries: &FxHashMap<ID<MatchArm>, BlockID>,
         decision_tree: &DecisionTree,
     ) {
         match decision_tree {
             DecisionTree::Leaf(id) => {
-                self.jump_to(lowered_arms[id].entry);
+                self.jump_to(arm_entries[id]);
             }
 
             DecisionTree::VariantSwitch(variant_switch) => {
@@ -135,7 +122,7 @@ impl Builder {
                             Box::pin(builder.lower_decision_tree(
                                 context,
                                 scrutinee,
-                                lowered_arms,
+                                arm_entries,
                                 inner_decision,
                             ))
                             .await;
@@ -150,7 +137,7 @@ impl Builder {
                             Box::pin(builder.lower_decision_tree(
                                 context,
                                 scrutinee,
-                                lowered_arms,
+                                arm_entries,
                                 otherwise,
                             ))
                             .await;

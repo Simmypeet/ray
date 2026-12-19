@@ -113,17 +113,12 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
             abandon_block,
         ))));
 
-        // Lower every successor, collecting the value each gives the
-        // `handle` unless control never leaves it through its end.
-        let mut reaches_merge = false;
+        // Lower every successor, each giving its value to the `handle`.
         for clause in &clauses {
             self.select_block(clause.block);
             let scope = arm_scopes.next().expect("an operation clause scope should exist");
             let value = self.lower_operation_clause(context, clause, scope, &answer).await;
-            if let Some(value) = value {
-                self.jump_with(merge_block, value);
-                reaches_merge = true;
-            }
+            self.jump_with(merge_block, value);
         }
 
         self.select_block(return_block);
@@ -135,20 +130,13 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
             }
 
             // Without a return clause, the returned value passes through.
-            None => Some(returned),
+            None => returned,
         };
-        if let Some(value) = value {
-            self.jump_with(merge_block, value);
-            reaches_merge = true;
-        }
+        self.jump_with(merge_block, value);
 
         // The value of the clause that ran is the value of the `handle`.
         self.select_block(merge_block);
-        if reaches_merge {
-            LoweredExpression::RValue(merged)
-        } else {
-            LoweredExpression::RValue(self.emit_unit(answer.span))
-        }
+        LoweredExpression::RValue(merged)
     }
 }
 
@@ -189,7 +177,7 @@ impl Builder {
         clause: &LoweredClause<'_>,
         scope: ScopeID,
         answer: &Answer,
-    ) -> Option<IRExprID> {
+    ) -> IRExprID {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
 
         for (variable_id, value) in clause_variables(clause.clause).zip(&clause.received) {
@@ -216,7 +204,7 @@ impl Builder {
         returned: ReturnedValue,
         scope: ScopeID,
         answer: &Answer,
-    ) -> Option<IRExprID> {
+    ) -> IRExprID {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
         match clause.variable() {
             Some(variable_id) => {
@@ -255,7 +243,7 @@ impl Builder {
         context: &LoweringContext<'_>,
         arm: &Arm,
         answer: &Answer,
-    ) -> Option<IRExprID> {
+    ) -> IRExprID {
         let value = self.lower_arm(context, arm, answer.span).await;
         self.exit_scope();
 
