@@ -8,7 +8,7 @@
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::import::get_imports;
+use rayc_semantic_element::{implementation::ImplHead, import::get_imports};
 use rayc_symbol::{
     GlobalSymbolID, get_target_root_module_id,
     member::{get_members, try_get_members},
@@ -99,7 +99,7 @@ impl PathPrefix {
             parent = match find_path_symbol(engine, site, Some(parent), name).await {
                 Some(member) => member,
                 None if engine.get_symbol_kind(parent).await.is_adt() => {
-                    find_inherent_member(engine, parent, name).await?
+                    find_inherent_member(engine, ImplHead::Adt(parent), name).await?
                 }
                 None => return None,
             };

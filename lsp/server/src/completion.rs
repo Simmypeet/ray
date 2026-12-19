@@ -28,7 +28,7 @@ use rayc_lexical::{kind, tree::Tree};
 use rayc_parser::concrete_tree::Node;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::{
-    implementation::{extends, get_inherent_impls, is_inherent_method},
+    implementation::{ImplHead, extends, get_inherent_impls, is_inherent_method},
     import::get_imports,
     struct_body::get_struct_body,
 };
@@ -255,8 +255,8 @@ async fn complete_methods(
     let mut items = Vec::new();
 
     // the methods of the type's implementations accessible from the def
-    if let Some(adt_id) = ty.as_adt_id() {
-        for impl_id in engine.get_inherent_impls(adt_id).await.iter().copied() {
+    if let Some(impl_head) = ImplHead::from_ty(ty) {
+        for impl_id in engine.get_inherent_impls(impl_head).await.iter().copied() {
             for member_id in engine.get_members(impl_id).await.namable_members() {
                 let member_id = impl_id.target_id.make_global(member_id);
                 if is_inherent_method(engine, member_id).await

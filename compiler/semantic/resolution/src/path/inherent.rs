@@ -1,7 +1,7 @@
 //! Members of the inherent implementations of a type, `Vector.new`.
 
 use qbice::storage::intern::Interned;
-use rayc_semantic_element::implementation::{get_implementation, get_inherent_impls};
+use rayc_semantic_element::implementation::{ImplHead, get_implementation, get_inherent_impls};
 use rayc_symbol::{GlobalSymbolID, member::get_member_by_name, parent::get_parent_global};
 use rayc_syntax::path::NameWithArguments;
 use rayc_type::{
@@ -112,10 +112,10 @@ impl Environment<'_> {
 /// `adt_id`, the first one when several declare it.
 pub async fn find_inherent_member(
     engine: &rayc_qbice::TrackedEngine,
-    adt_id: GlobalSymbolID,
+    head: ImplHead,
     name: &str,
 ) -> Option<GlobalSymbolID> {
-    for impl_id in engine.get_inherent_impls(adt_id).await.iter().copied() {
+    for impl_id in engine.get_inherent_impls(head).await.iter().copied() {
         if let Some(member_id) = engine.get_member_by_name(impl_id, name).await {
             return Some(member_id);
         }

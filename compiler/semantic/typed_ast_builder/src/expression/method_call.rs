@@ -2,7 +2,7 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_resolution::{path::find_inherent_member, resolver::find_path_symbol};
 use rayc_semantic_element::{
-    implementation::{extends, get_inherent_impls, is_inherent_method},
+    implementation::{ImplHead, extends, get_inherent_impls, is_inherent_method},
     parameter::get_parameter_map,
     struct_body::get_struct_body,
 };
@@ -188,8 +188,8 @@ impl TAstBuilder {
         let mut candidates = Vec::new();
         let mut inaccessible = None;
 
-        if let Some(adt_id) = ty.as_adt_id() {
-            for impl_id in engine.get_inherent_impls(adt_id).await.iter().copied() {
+        if let Some(impl_head) = ImplHead::from_ty(ty) {
+            for impl_id in engine.get_inherent_impls(impl_head).await.iter().copied() {
                 let Some(member_id) = engine.get_member_by_name(impl_id, name).await else {
                     continue;
                 };
@@ -231,8 +231,8 @@ impl TAstBuilder {
     /// Finds what `name` names on `ty` other than a method, for the report.
     async fn method_name_use(&self, ty: &Interned<Ty>, name: &Identifier) -> MethodNameUse {
         let engine = self.engine();
-        if let Some(adt_id) = ty.as_adt_id()
-            && find_inherent_member(engine, adt_id, &name.kind.0).await.is_some()
+        if let Some(impl_head) = ImplHead::from_ty(ty)
+            && find_inherent_member(engine, impl_head, &name.kind.0).await.is_some()
         {
             return MethodNameUse::AssociatedFunction;
         }

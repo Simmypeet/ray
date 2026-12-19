@@ -14,7 +14,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_semantic_element::implementation::{
-    Implementation, InherentImplsKey, Key, get_implementation, get_inherent_impls,
+    ImplHead, Implementation, InherentImplsKey, Key, get_implementation, get_inherent_impls,
 };
 use rayc_source_file::{GlobalSourceID, SourceElement};
 use rayc_symbol::{
@@ -26,6 +26,7 @@ use rayc_symbol::{
     symbol_kind::get_all_impl_ids,
     syntax::get_impl_type_syntax,
 };
+use rayc_target::TargetID;
 use rayc_type::{
     poly_var::{GlobalPolyVarID, get_enclosing_poly_var_maps, get_poly_var_map},
     ty::Ty,
@@ -53,15 +54,25 @@ use crate::{
 )]
 pub struct InvalidImplType {
     span: RelativeSpan,
-    foreign: bool,
+    reason: InvalidReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum InvalidReason {
+    NonAdtOutsideCore,
+    AdtFromAnotherTarget,
+    InvalidHeadType,
 }
 
 impl Explain for InvalidImplType {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
-        let label = if self.foreign {
-            "this type is declared in another target; declare an extension method instead"
-        } else {
-            "only a struct or an enum can have an `impl`"
+        let label = match self.reason {
+            InvalidReason::AdtFromAnotherTarget => {
+                "this type is declared in another target; declare an extension method instead"
+            }
+            InvalidReason::NonAdtOutsideCore | InvalidReason::InvalidHeadType => {
+                "only a struct or an enum can have an `impl`"
+            }
         };
 
         Explanation::builder()
@@ -223,19 +234,29 @@ impl Build for Key {
         };
 
         // Like Rust, only the target declaring an ADT may add to it.
-        let adt_id = self_ty.as_adt_id();
-        let local = adt_id.filter(|adt_id| adt_id.target_id == symbol_id.target_id);
+        let head = ImplHead::from_ty(&self_ty);
         let projection = self_ty.recursive_iter().any(Ty::is_projection);
 
         if let Some(syntax) = syntax.as_ref()
             && !self_ty.contains_error()
         {
-            if local.is_none() {
+            let reason = match (head, symbol_id.target_id) {
+                (None, _) => Some(InvalidReason::InvalidHeadType),
+                (Some(ImplHead::Adt(adt_id)), target) => {
+                    (adt_id.target_id != target).then_some(InvalidReason::AdtFromAnotherTarget)
+                }
+                (Some(ImplHead::MutablePtr | ImplHead::ImmutablePtr), target_id) => {
+                    (target_id != TargetID::CORE).then_some(InvalidReason::NonAdtOutsideCore)
+                }
+            };
+
+            if let Some(reason) = reason {
                 diagnostics.push(Diagnostic::InvalidImplType(InvalidImplType {
                     span: syntax.span(),
-                    foreign: adt_id.is_some(),
+                    reason,
                 }));
             }
+
             if projection {
                 diagnostics.push(Diagnostic::AssociatedTypeInImplType(AssociatedTypeInImplType {
                     span: syntax.span(),
@@ -247,12 +268,12 @@ impl Build for Key {
             }
         }
 
-        let valid = local.filter(|_| !projection);
+        let head = head.filter(|_| !projection);
 
         // the self type's obligations are implied bounds of the
         // implementation, never checked
         Output::new_with(
-            engine.intern(Implementation::new(self_ty, valid)),
+            engine.intern(Implementation::new(self_ty, head)),
             diagnostics,
             obligations,
             engine,
@@ -282,14 +303,15 @@ async fn unconstrained_parameters(
 
 #[executor(config = Config)]
 async fn inherent_impls_executor(
-    &InherentImplsKey { adt_id }: &InherentImplsKey,
+    &InherentImplsKey { head }: &InherentImplsKey,
     engine: &TrackedEngine,
 ) -> Interned<[GlobalSymbolID]> {
-    let target_id = adt_id.target_id;
+    let target_id = head.allowed_to_be_defined_in();
     let mut impls = Vec::new();
     for id in engine.get_all_impl_ids(target_id).await.iter().copied() {
         let impl_id = target_id.make_global(id);
-        if engine.get_implementation(impl_id).await.adt_id() == Some(adt_id) {
+
+        if engine.get_implementation(impl_id).await.head() == Some(head) {
             impls.push(impl_id);
         }
     }
@@ -363,7 +385,7 @@ static DUPLICATE_MEMBERS_EXECUTOR: Registration<Config> =
 /// Returns the members of every implementation of `adt_id`, in source order.
 async fn members_in_source_order(engine: &TrackedEngine, adt_id: GlobalSymbolID) -> Vec<Member> {
     let mut members = Vec::new();
-    for impl_id in engine.get_inherent_impls(adt_id).await.iter().copied() {
+    for impl_id in engine.get_inherent_impls(ImplHead::Adt(adt_id)).await.iter().copied() {
         for member_id in engine.get_members(impl_id).await.namable_members() {
             let member_id = impl_id.target_id.make_global(member_id);
             let Some(span) = engine.get_span(member_id).await else { continue };

@@ -3,6 +3,7 @@ pub trait Def[f]:
     pub type Return
     pub type Effect: Effect
 
+
     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
 
 
@@ -28,6 +29,7 @@ pub trait Coroutine[c]:
     # The type the coroutine completes with.
     pub type Return
 
+
     # The effects the coroutine may perform while it runs.
     pub type Effect: Effect
 
@@ -36,3 +38,32 @@ pub trait Coroutine[c]:
 # Only the compiler creates one.
 pub struct Continuation[r, c]:
     coroutine: c
+
+
+pub module mem:
+    # Casts a mutable reference into a mutable pointer.
+    pub def fromMutRef(self: &mut t) -> *mut t:
+        pass
+
+
+    # Casts a reference into a pointer.
+    pub def fromRef(self: &t) -> *t:
+        pass
+
+
+impl[t] *mut t:
+    # Stores the `value` at the pointer's address, without running any 
+    # destructor on the old value.
+    pub def write(self, value: t):
+        pass
+
+
+    # Reads the value at the pointer's address and returns it.
+    pub def read(self) -> t:
+        pass
+
+
+impl[t] *t:
+    # Reads the value at the pointer's address and returns it.
+    pub def read(self) -> t:
+        pass

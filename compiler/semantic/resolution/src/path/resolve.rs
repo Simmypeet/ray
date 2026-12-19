@@ -1,6 +1,7 @@
 //! Resolves a path segment by segment, from the site the path is written at.
 
 use rayc_lexical::tree::RelativeSpan;
+use rayc_semantic_element::implementation::ImplHead;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{GlobalSymbolID, symbol_kind::SymbolKind};
 use rayc_syntax::path::{NameWithArguments, Path, PathRoot, PathSegment};
@@ -265,7 +266,7 @@ impl Resolver<'_> {
         }
 
         if self.infers() && previous.is_adt() {
-            return find_inherent_member(env.engine(), scope_id, name).await;
+            return find_inherent_member(env.engine(), ImplHead::Adt(scope_id), name).await;
         }
 
         None
