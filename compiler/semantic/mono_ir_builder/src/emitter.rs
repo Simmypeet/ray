@@ -14,6 +14,10 @@ use rayc_mono_ir::{
     ty::{AggregateType, EnvironmentSlot, MonoType},
 };
 use rayc_qbice::TrackedEngine;
+use rayc_symbol::{
+    GlobalSymbolID,
+    core_item::{CoreRegistry, Intrinsic, get_core_registry},
+};
 
 use crate::{context::Context, resolver::Resolver};
 
@@ -22,17 +26,24 @@ pub(crate) struct Emitter<'a> {
     resolver: &'a Resolver,
     output: &'a mut MonoFunction,
     block: BlockID,
+    core_registry: Interned<CoreRegistry>,
 }
 
 impl<'a> Emitter<'a> {
-    pub(crate) const fn new(resolver: &'a Resolver, output: &'a mut MonoFunction) -> Self {
+    pub(crate) async fn new(resolver: &'a Resolver, output: &'a mut MonoFunction) -> Self {
         let block = output.entry_block();
-        Self { resolver, output, block }
+        let core_registry = resolver.engine().get_core_registry().await;
+        Self { resolver, output, block, core_registry }
     }
 
     pub(crate) const fn resolver(&self) -> &'a Resolver { self.resolver }
 
     pub(crate) const fn engine(&self) -> &'a TrackedEngine { self.resolver.engine() }
+
+    /// The intrinsic that `function_id` declares, if any.
+    pub(crate) fn intrinsic_of(&self, function_id: GlobalSymbolID) -> Option<Intrinsic> {
+        self.core_registry.get_core_item_from_symbol_id(function_id)?.into_intrinsic()
+    }
 
     /// The local that receives the environment, if the function has an
     /// environment slot.

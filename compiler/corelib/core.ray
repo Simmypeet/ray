@@ -54,16 +54,16 @@ pub module mem:
 impl[t] *mut t:
     # Stores the `value` at the pointer's address, without running any 
     # destructor on the old value.
-    pub def write(self, value: t):
+    pub unsafe def write(self, value: t):
         pass
 
 
     # Reads the value at the pointer's address and returns it.
-    pub def read(self) -> t:
+    pub unsafe def read(self) -> t:
         pass
 
 
 impl[t] *t:
     # Reads the value at the pointer's address and returns it.
-    pub def read(self) -> t:
+    pub unsafe def read(self) -> t:
         pass

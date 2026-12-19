@@ -1,138 +1,132 @@
-//! Structural discovery through the ordinary core symbol table.
+//! Discovers the core items by sweeping the core module tree.
 use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::{
     GlobalSymbolID, calculate_core_root_target_module_id,
-    core_item::{CoreItem, CoreRegistry, Intrinsic, PtrIntrinsic, RegistryKey},
-    member::get_members,
+    core_item::{
+        ConstPtrIntrinsic, CoreItem, CoreRegistry, Intrinsic, MemIntrinsic, MutPtrInstrinsic,
+        PtrIntrinsic, RegistryKey,
+    },
+    member::try_get_members,
     name::get_name,
-    symbol_kind::{SymbolKind, get_all_impl_ids, get_symbol_kind},
-    syntax::get_impl_type_syntax,
+    symbol_kind::{SymbolKind, get_symbol_kind},
+    syntax::{get_impl_type_syntax, get_marker_implementation_type_syntax},
 };
-use rayc_syntax::r#type::Type;
 use rayc_target::TargetID;
 
-async fn find(
+/// Walks every declaration of core, each of which must be a core item.
+async fn sweep(engine: &TrackedEngine) -> Vec<(CoreItem, GlobalSymbolID)> {
+    let root = TargetID::CORE.make_global(calculate_core_root_target_module_id());
+    let mut items = Vec::new();
+    let mut pending = vec![(None, root)];
+
+    while let Some((parent, parent_id)) = pending.pop() {
+        let Some(members) = engine.try_get_members(parent_id).await else { continue };
+
+        // Include redefinitions, so that a repeated core item is caught.
+        for id in members.all_ids() {
+            let id = TargetID::CORE.make_global(id);
+            let Some(item) = classify(engine, parent, id).await else {
+                let name = engine.get_name(id).await;
+                let kind = engine.get_symbol_kind(id).await;
+                let parent =
+                    parent.map_or_else(|| "the root module".to_owned(), |p| format!("{p:?}"));
+                panic!("invalid core: unknown {kind:?} `{}` in {parent}", &*name);
+            };
+            items.push((item, id));
+            pending.push((Some(item), id));
+        }
+    }
+
+    items
+}
+
+/// The core item that `id` declares as a member of `parent`, or of the root
+/// module when `parent` is `None`.
+async fn classify(
     engine: &TrackedEngine,
-    role: CoreItem,
-    parent: GlobalSymbolID,
-    name: &str,
-    expected: SymbolKind,
-) -> GlobalSymbolID {
-    let members = engine.get_members(parent).await;
+    parent: Option<CoreItem>,
+    id: GlobalSymbolID,
+) -> Option<CoreItem> {
+    let kind = engine.get_symbol_kind(id).await;
+    let name = engine.get_name(id).await;
 
-    // Include redefinitions kept in the ordinary table's unnamed member set.
-    let mut matches = Vec::new();
-    for id in members.all_ids() {
-        let id = TargetID::CORE.make_global(id);
-        if engine.get_name(id).await.as_ref() == name {
-            matches.push(id);
-        }
+    match parent {
+        Some(parent) => member_of(parent, kind, &name),
+        None if kind == SymbolKind::Impl => pointer_impl(engine, id).await,
+        None if kind == SymbolKind::MarkerImplementation => pointer_copy(engine, id).await,
+        None => root_member(kind, &name),
     }
-
-    assert_eq!(matches.len(), 1, "invalid core item {role:?}: expected one {name} declaration");
-    let id = matches[0];
-    let actual = engine.get_symbol_kind(id).await;
-    assert_eq!(actual, expected, "invalid core item {role:?}: wrong symbol kind for {name}");
-
-    id
 }
 
-/// Finds the core `impl[t] *t:` or `impl[t] *mut t:` by its written type.
-async fn find_pointer_impl(engine: &TrackedEngine, mutable: bool) -> GlobalSymbolID {
-    let mut matches = Vec::new();
-    for id in engine.get_all_impl_ids(TargetID::CORE).await.iter().copied() {
-        let id = TargetID::CORE.make_global(id);
-        let pointer = engine.get_impl_type_syntax(id).await.and_then(Type::into_pointer);
-        if pointer.is_some_and(|pointer| pointer.mut_keyword().is_some() == mutable) {
-            matches.push(id);
-        }
-    }
-
-    assert_eq!(matches.len(), 1, "invalid core: expected one pointer impl, mutable: {mutable}");
-    matches[0]
+fn root_member(kind: SymbolKind, name: &str) -> Option<CoreItem> {
+    let item = match (kind, name) {
+        (SymbolKind::Trait, "Def") => CoreItem::DefTrait,
+        (SymbolKind::Marker, "Copy") => CoreItem::Copy,
+        (SymbolKind::Trait, "Drop") => CoreItem::DropTrait,
+        (SymbolKind::Struct, "NoDrop") => CoreItem::NoDropStruct,
+        (SymbolKind::Trait, "Coroutine") => CoreItem::CoroutineTrait,
+        (SymbolKind::Struct, "Continuation") => CoreItem::ContinuationStruct,
+        (SymbolKind::Module, "mem") => CoreItem::MemModule,
+        _ => return None,
+    };
+    Some(item)
 }
 
-/// The core declarations whose members are core items.
-struct Parents {
-    root: GlobalSymbolID,
-    def: GlobalSymbolID,
-    drop: GlobalSymbolID,
-    coroutine: GlobalSymbolID,
-    mut_ptr: GlobalSymbolID,
-    const_ptr: GlobalSymbolID,
+/// Tells `impl[t] *mut t:` and `impl[t] *t:` apart by their written type.
+async fn pointer_impl(engine: &TrackedEngine, id: GlobalSymbolID) -> Option<CoreItem> {
+    let pointer = engine.get_impl_type_syntax(id).await?.into_pointer()?;
+    Some(if pointer.mut_keyword().is_some() {
+        CoreItem::MutPointerImpl
+    } else {
+        CoreItem::ConstPointerImpl
+    })
 }
 
-impl Parents {
-    async fn find(engine: &TrackedEngine) -> Self {
-        let root = TargetID::CORE.make_global(calculate_core_root_target_module_id());
-        let def = find(engine, CoreItem::DefTrait, root, "Def", SymbolKind::Trait).await;
-        let drop = find(engine, CoreItem::DropTrait, root, "Drop", SymbolKind::Trait).await;
-        let coroutine =
-            find(engine, CoreItem::CoroutineTrait, root, "Coroutine", SymbolKind::Trait).await;
+/// Tells `impl[t] Copy for *mut t` and `impl[t] Copy for *t` apart by their
+/// written type.
+async fn pointer_copy(engine: &TrackedEngine, id: GlobalSymbolID) -> Option<CoreItem> {
+    let pointer = engine.get_marker_implementation_type_syntax(id).await?.into_pointer()?;
+    Some(if pointer.mut_keyword().is_some() {
+        CoreItem::MutPointerCopy
+    } else {
+        CoreItem::ConstPointerCopy
+    })
+}
 
-        Self {
-            root,
-            def,
-            drop,
-            coroutine,
-            mut_ptr: find_pointer_impl(engine, true).await,
-            const_ptr: find_pointer_impl(engine, false).await,
+fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem> {
+    let item = match (parent, kind, name) {
+        (CoreItem::DefTrait, SymbolKind::TraitDef, "call") => CoreItem::DefCall,
+        (CoreItem::DefTrait, SymbolKind::TraitType, "Args") => CoreItem::DefArgs,
+        (CoreItem::DefTrait, SymbolKind::TraitType, "Return") => CoreItem::DefReturn,
+        (CoreItem::DefTrait, SymbolKind::TraitType, "Effect") => CoreItem::DefEffect,
+        (CoreItem::DropTrait, SymbolKind::TraitDef, "drop") => CoreItem::DropMethod,
+        (CoreItem::CoroutineTrait, SymbolKind::TraitType, "Return") => CoreItem::CoroutineReturn,
+        (CoreItem::CoroutineTrait, SymbolKind::TraitType, "Effect") => CoreItem::CoroutineEffect,
+        (CoreItem::MemModule, SymbolKind::Def, "fromMutRef") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::FromMutRef))
         }
-    }
-
-    async fn locate(&self, engine: &TrackedEngine, item: CoreItem) -> GlobalSymbolID {
-        match item {
-            CoreItem::DefTrait => self.def,
-            CoreItem::DefCall => find(engine, item, self.def, "call", SymbolKind::TraitDef).await,
-            CoreItem::DefArgs => find(engine, item, self.def, "Args", SymbolKind::TraitType).await,
-            CoreItem::DefReturn => {
-                find(engine, item, self.def, "Return", SymbolKind::TraitType).await
-            }
-            CoreItem::DefEffect => {
-                find(engine, item, self.def, "Effect", SymbolKind::TraitType).await
-            }
-            CoreItem::Copy => find(engine, item, self.root, "Copy", SymbolKind::Marker).await,
-            CoreItem::DropTrait => self.drop,
-            CoreItem::DropMethod => {
-                find(engine, item, self.drop, "drop", SymbolKind::TraitDef).await
-            }
-            CoreItem::NoDropStruct => {
-                find(engine, item, self.root, "NoDrop", SymbolKind::Struct).await
-            }
-            CoreItem::CoroutineTrait => self.coroutine,
-            CoreItem::CoroutineReturn => {
-                find(engine, item, self.coroutine, "Return", SymbolKind::TraitType).await
-            }
-            CoreItem::CoroutineEffect => {
-                find(engine, item, self.coroutine, "Effect", SymbolKind::TraitType).await
-            }
-            CoreItem::ContinuationStruct => {
-                find(engine, item, self.root, "Continuation", SymbolKind::Struct).await
-            }
-            CoreItem::Intrinsic(Intrinsic::Ptr(ptr)) => {
-                let impl_id = self.pointer_impl(ptr);
-                find(engine, item, impl_id, ptr.name(), SymbolKind::ImplDef).await
-            }
+        (CoreItem::MemModule, SymbolKind::Def, "fromRef") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::FromRef))
         }
-    }
-
-    const fn pointer_impl(&self, ptr: PtrIntrinsic) -> GlobalSymbolID {
-        if ptr.is_mutable() { self.mut_ptr } else { self.const_ptr }
-    }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "write") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Write)))
+        }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "read") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Read)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "read") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Read)))
+        }
+        _ => return None,
+    };
+    Some(item)
 }
 
 #[executor(config = Config)]
 async fn core_registry_executor(_: &RegistryKey, engine: &TrackedEngine) -> Interned<CoreRegistry> {
-    let parents = Parents::find(engine).await;
-
-    let mut items = Vec::with_capacity(CoreItem::ALL.len());
-    for item in CoreItem::ALL {
-        items.push((item, parents.locate(engine, item).await));
-    }
-
-    engine.intern(CoreRegistry::new(items))
+    engine.intern(CoreRegistry::new(sweep(engine).await))
 }
 
 #[distributed_slice(RAY_PROGRAM)]

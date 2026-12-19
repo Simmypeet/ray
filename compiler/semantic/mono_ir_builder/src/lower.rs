@@ -15,6 +15,7 @@ mod expression;
 mod forward;
 mod function;
 mod handle;
+mod intrinsic;
 mod poll;
 mod run_with_yield;
 mod suspension;

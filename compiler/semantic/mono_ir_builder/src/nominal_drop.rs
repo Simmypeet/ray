@@ -59,7 +59,7 @@ pub(crate) async fn lower(
     // the unit result of every field drop call.
     let signature = resolver.nominal_drop_signature(&nominal).await;
     let mut output = MonoFunction::new(instance.clone(), signature, engine);
-    let mut emit = Emitter::new(&resolver, &mut output);
+    let mut emit = Emitter::new(&resolver, &mut output).await;
 
     let value = emit.local_place(emit.parameter_ids().next().expect("should have self parameter"));
     let destination = emit.new_unit_place();

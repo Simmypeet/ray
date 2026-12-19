@@ -1,0 +1,26 @@
+struct Pair:
+    pub first: int32
+    pub second: int32
+
+
+def replace[t](slot: &mut t, value: t) -> t:
+    let pointer = core.mem.fromMutRef(slot)
+    let old = unsafe: pointer.read()
+    unsafe:
+        pointer.write(value)
+    return old
+
+
+def get[t](source: &t) -> t:
+    return unsafe: core.mem.fromRef(source).read()
+
+
+def main() -> int32:
+    let mut pair = Pair { first = 10, second = 20 }
+    let old: Pair = replace(pair.&mut, Pair { first = 1, second = 2 })
+    let current: Pair = get(pair.&)
+
+    # A struct and a scalar go through the same generic intrinsics.
+    let mut number = 9
+    let replaced: int32 = replace(number.&mut, 0)
+    return old.first + old.second + current.first + current.second + replaced + get[int32](number.&)

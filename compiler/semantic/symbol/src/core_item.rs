@@ -15,6 +15,8 @@ pub enum CoreItem {
     DefReturn,
     DefEffect,
     Copy,
+    MutPointerCopy,
+    ConstPointerCopy,
     DropTrait,
     DropMethod,
     NoDropStruct,
@@ -22,35 +24,26 @@ pub enum CoreItem {
     CoroutineReturn,
     CoroutineEffect,
     ContinuationStruct,
+    MemModule,
+    MutPointerImpl,
+    ConstPointerImpl,
 
     Intrinsic(Intrinsic),
 }
 
 impl CoreItem {
-    /// Every core item; extend it with each new variant.
-    pub const ALL: [Self; 16] = [
-        Self::DefTrait,
-        Self::DefCall,
-        Self::DefArgs,
-        Self::DefReturn,
-        Self::DefEffect,
-        Self::Copy,
-        Self::DropTrait,
-        Self::DropMethod,
-        Self::NoDropStruct,
-        Self::CoroutineTrait,
-        Self::CoroutineReturn,
-        Self::CoroutineEffect,
-        Self::ContinuationStruct,
-        Self::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Write))),
-        Self::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Read))),
-        Self::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Read))),
-    ];
+    /// Returns the intrinsic this item is, if any.
+    #[must_use]
+    pub const fn into_intrinsic(self) -> Option<Intrinsic> {
+        let Self::Intrinsic(intrinsic) = self else { return None };
+        Some(intrinsic)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
 pub enum Intrinsic {
     Ptr(PtrIntrinsic),
+    Mem(MemIntrinsic),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
@@ -70,24 +63,11 @@ pub enum ConstPtrIntrinsic {
     Read,
 }
 
-impl PtrIntrinsic {
-    /// Whether the intrinsic is a member of `impl[t] *mut t:`.
-    #[must_use]
-    pub const fn is_mutable(self) -> bool {
-        match self {
-            Self::Mut(_) => true,
-            Self::Const(_) => false,
-        }
-    }
-
-    /// Returns the name of the intrinsic's declaration in core.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Mut(MutPtrInstrinsic::Write) => "write",
-            Self::Mut(MutPtrInstrinsic::Read) | Self::Const(ConstPtrIntrinsic::Read) => "read",
-        }
-    }
+/// The members of `core.mem` that the compiler implements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+pub enum MemIntrinsic {
+    FromMutRef,
+    FromRef,
 }
 
 /// The core declarations the compiler understands, mapped both ways.
@@ -116,8 +96,8 @@ impl CoreRegistry {
 
     /// Returns the declaration of `item`.
     ///
-    /// Panics if the registry lacks `item`, which only an incomplete test mock
-    /// does.
+    /// Panics if the registry lacks `item`: core does not declare it, or a test
+    /// mock left it out.
     #[must_use]
     pub fn get_core_item_symbol_id(&self, item: CoreItem) -> GlobalSymbolID {
         *self

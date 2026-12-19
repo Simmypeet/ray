@@ -25,6 +25,8 @@ impl Emitter<'_> {
                 self.lower_yield_perform(point, perform, invoke, result, ctx).await;
             }
             Invocation::Call(call) => {
+                assert!(self.intrinsic_callee(call).is_none(), "an intrinsic call never suspends");
+
                 // A continuation already has its frame somewhere else, while
                 // any other callee gets a new one in this coroutine's frame.
                 if let Some(instance) = self.resumed_continuation(call).await {

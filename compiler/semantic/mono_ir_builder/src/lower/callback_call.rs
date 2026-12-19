@@ -84,6 +84,10 @@ impl Emitter<'_> {
         result: IRExprID,
         ctx: &Context<'_>,
     ) {
+        if self.try_lower_intrinsic_call(call, result, ctx) {
+            return;
+        }
+
         let arguments = call
             .arguments()
             .iter()

@@ -68,7 +68,7 @@ async fn lower_body(engine: &TrackedEngine, instance: MonoBodyInstance) -> MonoF
     let signature = resolver.callback_signature(&instance).await;
     let mut output = MonoFunction::new(instance.clone(), signature, engine);
 
-    let mut emit = Emitter::new(&resolver, &mut output);
+    let mut emit = Emitter::new(&resolver, &mut output).await;
     let ctx = Context::new_callback(&resolver, instance, source, &mut emit).await;
     Box::pin(emit.lower_function(&ctx)).await;
 
@@ -87,7 +87,11 @@ async fn lower_coroutine_resume(
     let mut output =
         MonoFunction::new(instance.clone(), signature.resume_signature().clone(), engine);
 
-    let mut emit = Emitter::new(&resolver, &mut output);
+    let mut emit = Emitter::new(&resolver, &mut output).await;
+    assert!(
+        emit.intrinsic_of(instance.body().def_id()).is_none(),
+        "an intrinsic is not a coroutine"
+    );
     let ctx = Context::new_coroutine(&resolver, &instance, source, &mut emit).await;
     Box::pin(emit.lower_coroutine(&ctx)).await;
 
@@ -109,7 +113,11 @@ async fn lower_coroutine_drop(
         engine,
     );
 
-    let mut emit = Emitter::new(&resolver, &mut output);
+    let mut emit = Emitter::new(&resolver, &mut output).await;
+    assert!(
+        emit.intrinsic_of(instance.body().def_id()).is_none(),
+        "an intrinsic is not a coroutine"
+    );
     let ctx = Context::new_coroutine_drop(&resolver, &instance, source, &mut emit).await;
     Box::pin(emit.lower_coroutine_drop(&ctx)).await;
 
