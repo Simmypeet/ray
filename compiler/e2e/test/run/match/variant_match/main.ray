@@ -1,0 +1,105 @@
+extern def printf(format: cstr, ...) -> c_int
+
+
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+enum Color:
+    Red
+    Green
+    Blue
+
+
+enum Shape:
+    Circle(int32)
+    Rect((int32, int32))
+    Empty
+
+
+def colorCode(color: Color) -> int32:
+    return match color:
+        .Red:   1
+        .Green: 2
+        .Blue:  3
+
+
+def isRed(color: Color) -> int32:
+    return match color:
+        .Red:  1
+        other: 0
+
+
+def unwrapOr(value: Maybe[int32], fallback: int32) -> int32:
+    return match value:
+        .Some(x): x
+        .Nothing: fallback
+
+
+def nested(value: Maybe[Maybe[int32]]) -> int32:
+    return match value:
+        .Some(.Some(x)): x
+        .Some(.Nothing): 100
+        .Nothing:        200
+
+
+def pair(pair: (Maybe[int32], Maybe[int32])) -> int32:
+    return match pair:
+        (.Some(a), .Some(b)): a + b
+        (.Some(a), .Nothing): a
+        (.Nothing, other):    0
+
+
+def throughReference(value: &Maybe[int32]) -> int32:
+    return match value:
+        .Some(x): x.*
+        .Nothing: 0
+
+
+def area(shape: Shape) -> int32:
+    return match shape:
+        .Circle(r):     3 * r * r
+        .Rect((w, h)):  w * h
+        .Empty:         0
+
+
+def pointerPayload(value: Maybe[&int32]) -> int32:
+    return match value:
+        .Some(x): x.*
+        .Nothing: 0
+
+
+def sideEffect(color: Color) -> int32:
+    match color:
+        .Red:
+            printf("red\n")
+        .Green:
+            printf("green\n")
+        .Blue:
+            return 7
+
+    return 0
+
+
+def main() -> int32:
+    printf("color %d %d %d\n", colorCode(Color.Red), colorCode(Color.Green), colorCode(Color.Blue))
+    printf("isRed %d %d\n", isRed(Color.Red), isRed(Color.Blue))
+    printf("unwrapOr %d %d\n", unwrapOr(Maybe.Some(5), 9), unwrapOr(Maybe.Nothing, 9))
+    printf("nested %d %d %d\n", nested(Maybe.Some(Maybe.Some(4))), nested(Maybe.Some(Maybe.Nothing)), nested(Maybe.Nothing))
+    printf("pair %d %d %d\n", pair((Maybe.Some(1), Maybe.Some(2))), pair((Maybe.Some(3), Maybe.Nothing)), pair((Maybe.Nothing, Maybe.Some(8))))
+
+    let some = Maybe.Some(11)
+    let nothing: Maybe[int32] = Maybe.Nothing
+    printf("reference %d %d\n", throughReference(some.&), throughReference(nothing.&))
+
+    printf("area %d %d %d\n", area(Shape.Circle(2)), area(Shape.Rect((3, 4))), area(Shape.Empty))
+
+    let answer = 42
+    printf("pointer %d %d\n", pointerPayload(Maybe.Some(answer.&)), pointerPayload(Maybe.Nothing))
+
+    printf("side %d\n", sideEffect(Color.Red))
+    printf("side %d\n", sideEffect(Color.Green))
+    printf("side %d\n", sideEffect(Color.Blue))
+
+    return 0

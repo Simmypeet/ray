@@ -1,0 +1,25 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 0
+
+stdout:
+color 1 2 3
+isRed 1 0
+unwrapOr 5 9
+nested 4 100 200
+pair 3 3 0
+reference 11 0
+area 12 12 0
+pointer 42 0
+red
+side 0
+green
+side 0
+side 7
+
+
+stderr:
