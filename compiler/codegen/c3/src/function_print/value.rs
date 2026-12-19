@@ -38,13 +38,8 @@ impl FunctionPrinter<'_, '_> {
                 self.write_operand(binary.right()).await;
                 self.writer.push(")");
             }
-            Rvalue::Cast(cast) => {
-                self.writer.push("((");
-                self.writer.write(&TypeName::new(cast.target())).await;
-                self.writer.push(")(");
-                self.write_operand(cast.operand()).await;
-                self.writer.push("))");
-            }
+            Rvalue::Cast(cast) => self.write_cast(cast.target(), cast.operand()).await,
+            Rvalue::PointerCast(cast) => self.write_cast(cast.target(), cast.operand()).await,
             Rvalue::Reinterpret(reinterpret) => self.write_reinterpret(reinterpret).await,
             Rvalue::Discriminant(place) => self.write_get_discriminant(place).await,
             // the aggregates are defined before every function, so `sizeof`
@@ -61,6 +56,14 @@ impl FunctionPrinter<'_, '_> {
             Rvalue::SizeOf(ty) => self.write_layout_query(ty, "sizeof", "0").await,
             Rvalue::AlignOf(ty) => self.write_layout_query(ty, "_Alignof", "1").await,
         }
+    }
+
+    async fn write_cast(&mut self, target: &MonoType, operand: &Operand) {
+        self.writer.push("((");
+        self.writer.write(&TypeName::new(target)).await;
+        self.writer.push(")(");
+        self.write_operand(operand).await;
+        self.writer.push("))");
     }
 
     /// `operator` of `ty` as a `usize`, or `zero_sized` for a type that C

@@ -82,7 +82,7 @@ def main() -> int32:
     # 3 * 4, then bumped once through a pointer
     let mut distance = scale(Distance { meters = Meters { value = 3 }, unit = () }, 4)
     bump(distance.meters.&mut)
-    let read_distance = read(core.mem.fromRef(distance.&))
+    let read_distance = read(core.mem.castRefToPtr(distance.&))
 
     let mut boxed = Boxed { pair = Pair { left = 7, right = 1 } }
     swap(boxed.&mut)

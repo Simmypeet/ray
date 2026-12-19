@@ -1,0 +1,28 @@
+# Only `value` is stored, so a `Meters` is an `int32`.
+struct Meters:
+    pub value: int32
+
+
+def asInt[t](pointer: *mut t) -> *mut int32:
+    return pointer.cast[int32]()
+
+
+def main() -> int32:
+    let mut meters = Meters { value = 10 }
+
+    # A cast pointer writes through to the same value.
+    let pointer = core.mem.castMutRefToPtr(meters.&mut).cast[int32]()
+    unsafe:
+        pointer.write(30)
+
+    # A generic cast, and a round trip through `*u8` and back.
+    unsafe:
+        asInt(core.mem.castMutRefToPtr(meters.&mut)).write(40)
+    let bytes: *uint8 = core.mem.castRefToPtr(meters.&).cast[uint8]()
+    let back: *Meters = bytes.cast[Meters]()
+
+    # A mutable pointer reads through as a const one.
+    let mut number = 1
+    let readOnly: *int32 = core.mem.castMutRefToPtr(number.&mut).castConst()
+
+    return unsafe: back.read().value + readOnly.read() + 1

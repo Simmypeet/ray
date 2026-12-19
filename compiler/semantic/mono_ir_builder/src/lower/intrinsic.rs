@@ -6,7 +6,7 @@ use rayc_ir::{
 use rayc_mono_ir::{
     operand::{Constant, Operand},
     place::Place,
-    rvalue::Rvalue,
+    rvalue::{PointerCast, Rvalue},
     ty::MonoType,
 };
 use rayc_symbol::core_item::{
@@ -51,13 +51,24 @@ impl Emitter<'_> {
 
         match intrinsic {
             // A reference and a raw pointer share their representation.
-            Intrinsic::Mem(MemIntrinsic::FromMutRef | MemIntrinsic::FromRef)
+            Intrinsic::Mem(MemIntrinsic::CastMutRefToPtr | MemIntrinsic::CastRefToPtr)
             | Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::ToRef)
                 | PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef),
             ) => {
                 let [source] = arguments else { panic!("{intrinsic:?} takes one argument") };
                 self.store(destination, ctx.expression_operand(*source));
+            }
+            Intrinsic::Ptr(
+                PtrIntrinsic::Mut(MutPtrInstrinsic::Cast | MutPtrInstrinsic::CastConst)
+                | PtrIntrinsic::Const(ConstPtrIntrinsic::Cast),
+            ) => {
+                let [pointer] = arguments else { panic!("{intrinsic:?} takes one argument") };
+                let cast = PointerCast::new(
+                    ctx.expression_operand(*pointer),
+                    ctx.expression_type(result).clone(),
+                );
+                self.assign(destination, Rvalue::PointerCast(cast));
             }
             Intrinsic::Mem(MemIntrinsic::SizeOf) => {
                 let ty = self.sole_type_argument(call).await;

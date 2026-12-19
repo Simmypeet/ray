@@ -104,11 +104,11 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         (CoreItem::DropTrait, SymbolKind::TraitDef, "drop") => CoreItem::DropMethod,
         (CoreItem::CoroutineTrait, SymbolKind::TraitType, "Return") => CoreItem::CoroutineReturn,
         (CoreItem::CoroutineTrait, SymbolKind::TraitType, "Effect") => CoreItem::CoroutineEffect,
-        (CoreItem::MemModule, SymbolKind::Def, "fromMutRef") => {
-            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::FromMutRef))
+        (CoreItem::MemModule, SymbolKind::Def, "castMutRefToPtr") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::CastMutRefToPtr))
         }
-        (CoreItem::MemModule, SymbolKind::Def, "fromRef") => {
-            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::FromRef))
+        (CoreItem::MemModule, SymbolKind::Def, "castRefToPtr") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::CastRefToPtr))
         }
         (CoreItem::MemModule, SymbolKind::Def, "sizeOf") => {
             CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::SizeOf))
@@ -125,11 +125,20 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "toRef") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::ToRef)))
         }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "cast") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Cast)))
+        }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "castConst") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::CastConst)))
+        }
         (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "read") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Read)))
         }
         (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "toRef") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "cast") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Cast)))
         }
         _ => return None,
     };

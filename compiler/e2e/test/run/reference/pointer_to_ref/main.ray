@@ -13,17 +13,17 @@ def overwrite[t; given core.Drop[t]](pointer: *mut t, value: t):
 
 def main() -> int32:
     let mut pair = Pair { first = 10, second = 20 }
-    let pointer = core.mem.fromMutRef(pair.&mut)
+    let pointer = core.mem.castMutRefToPtr(pair.&mut)
 
     # A mutable borrow writes through to the pointee.
     let pairRef = unsafe: pointer.toRef()
     pairRef.first = 30
 
     let mut number = 1
-    overwrite(core.mem.fromMutRef(number.&mut), 2)
+    overwrite(core.mem.castMutRefToPtr(number.&mut), 2)
 
     # A shared borrow reads what the writes left.
-    let view = unsafe: core.mem.fromRef(pair.&).toRef()
+    let view = unsafe: core.mem.castRefToPtr(pair.&).toRef()
     printf("first: %d\n", view.first)
     printf("second: %d\n", view.second)
     printf("number: %d\n", number)

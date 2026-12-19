@@ -4,7 +4,7 @@ struct Pair:
 
 
 def replace[t](slot: &mut t, value: t) -> t:
-    let pointer = core.mem.fromMutRef(slot)
+    let pointer = core.mem.castMutRefToPtr(slot)
     let old = unsafe: pointer.read()
     unsafe:
         pointer.write(value)
@@ -12,7 +12,7 @@ def replace[t](slot: &mut t, value: t) -> t:
 
 
 def get[t](source: &t) -> t:
-    return unsafe: core.mem.fromRef(source).read()
+    return unsafe: core.mem.castRefToPtr(source).read()
 
 
 def main() -> int32:

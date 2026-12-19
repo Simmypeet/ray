@@ -42,12 +42,12 @@ pub struct Continuation[r, c]:
 
 pub module mem:
     # Casts a mutable reference into a mutable pointer.
-    pub def fromMutRef(self: &mut t) -> *mut t:
+    pub def castMutRefToPtr(self: &mut t) -> *mut t:
         pass
 
 
     # Casts a reference into a pointer.
-    pub def fromRef(self: &t) -> *t:
+    pub def castRefToPtr(self: &t) -> *t:
         pass
 
 
@@ -79,6 +79,16 @@ impl[t] *mut t:
         pass
 
 
+    # Reinterprets the pointer as pointing to a `u`.
+    pub def cast[u](self) -> *mut u:
+        pass
+
+
+    # Gives up writing through the pointer.
+    pub def castConst(self) -> *t:
+        pass
+
+
 impl[t] *t:
     # Reads the value at the pointer's address and returns it.
     pub unsafe def read(self) -> t:
@@ -88,4 +98,9 @@ impl[t] *t:
     # Borrows the value at the pointer's address, for a lifetime the caller
     # picks.
     pub unsafe def toRef['a](self) -> &'a t:
+        pass
+
+
+    # Reinterprets the pointer as pointing to a `u`.
+    pub def cast[u](self) -> *u:
         pass

@@ -20,5 +20,5 @@ def main() -> ():
 #                     ^^^^^^^^^^ ERROR mismatched types in variable assignment: expected `*int32`, but found `&mut int32`
 
     let shared: &int32 = value.&mut
-    let cast: *int32 = core.mem.fromRef(value.&)
+    let cast: *int32 = core.mem.castRefToPtr(value.&)
     return ()

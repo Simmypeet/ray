@@ -123,6 +123,30 @@ impl Cast {
     pub const fn target(&self) -> &Interned<MonoType> { &self.target }
 }
 
+/// Converts a pointer to a pointer of another pointee, keeping its address.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct PointerCast {
+    operand: Operand,
+    target: Interned<MonoType>,
+}
+
+impl PointerCast {
+    /// Panics if `target` is not a pointer type.
+    #[must_use]
+    pub fn new(operand: Operand, target: Interned<MonoType>) -> Self {
+        let _ = target.assert_as_pointer();
+        Self { operand, target }
+    }
+
+    #[must_use]
+    pub const fn operand(&self) -> &Operand { &self.operand }
+
+    #[must_use]
+    pub const fn target(&self) -> &Interned<MonoType> { &self.target }
+}
+
 /// Reads the bytes of an operand of one type as a value of another type, both
 /// of which are spelled because a place alone does not tell its type.
 ///
@@ -171,6 +195,7 @@ pub enum Rvalue {
     Unary(Unary),
     Binary(Binary),
     Cast(Cast),
+    PointerCast(PointerCast),
     Reinterpret(Reinterpret),
 
     /// Allocates uninitialized heap memory for one value of the given type,

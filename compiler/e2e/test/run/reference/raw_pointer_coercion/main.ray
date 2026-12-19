@@ -10,6 +10,6 @@ def main() -> int32:
     let mut value = 0
 
     # A `&mut int32` casts to a `*mut int32`, and a `&int32` to a `*int32`.
-    write(core.mem.fromMutRef(value.&mut), 21)
-    let pointer = core.mem.fromRef(value.&)
+    write(core.mem.castMutRefToPtr(value.&mut), 21)
+    let pointer = core.mem.castRefToPtr(value.&)
     return read(pointer) + read(pointer)

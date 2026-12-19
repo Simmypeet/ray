@@ -54,8 +54,8 @@ def insideClosure(pointer: *int32) -> int32:
 
 def fromReference(value: &mut int32) -> *int32:
     # Making a pointer is safe; only reading or writing through it is not.
-    let pointer = core.mem.fromMutRef(value)
-    return core.mem.fromRef(value)
+    let pointer = core.mem.castMutRefToPtr(value)
+    return core.mem.castRefToPtr(value)
 
 
 def main() -> ():

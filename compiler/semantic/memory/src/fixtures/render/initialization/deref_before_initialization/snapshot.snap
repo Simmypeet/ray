@@ -43,7 +43,7 @@ expression: snapshot
 18 │     return ()
 19 │
 20 │ def moved(mut value: int32) -> int32:
-21 │     let pointer = core.mem.fromMutRef(value.&mut)
+21 │     let pointer = core.mem.castMutRefToPtr(value.&mut)
 22 │     consume(move pointer)
 23 │
 24 │     # ERROR: `pointer` was moved out.

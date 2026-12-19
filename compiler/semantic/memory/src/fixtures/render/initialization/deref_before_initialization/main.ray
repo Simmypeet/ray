@@ -18,7 +18,7 @@ def store() -> ():
     return ()
 
 def moved(mut value: int32) -> int32:
-    let pointer = core.mem.fromMutRef(value.&mut)
+    let pointer = core.mem.castMutRefToPtr(value.&mut)
     consume(move pointer)
 
     # ERROR: `pointer` was moved out.
