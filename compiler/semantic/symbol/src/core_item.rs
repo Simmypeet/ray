@@ -56,11 +56,13 @@ pub enum PtrIntrinsic {
 pub enum MutPtrInstrinsic {
     Write,
     Read,
+    ToRef,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
 pub enum ConstPtrIntrinsic {
     Read,
+    ToRef,
 }
 
 /// The members of `core.mem` that the compiler implements.

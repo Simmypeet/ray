@@ -1,0 +1,30 @@
+extern def printf(format: cstr, ...) -> c_int
+
+
+struct Pair:
+    pub first: int32
+    pub second: int32
+
+
+def overwrite[t; given core.Drop[t]](pointer: *mut t, value: t):
+    let slot = unsafe: pointer.toRef()
+    slot.* = value
+
+
+def main() -> int32:
+    let mut pair = Pair { first = 10, second = 20 }
+    let pointer = core.mem.fromMutRef(pair.&mut)
+
+    # A mutable borrow writes through to the pointee.
+    let pairRef = unsafe: pointer.toRef()
+    pairRef.first = 30
+
+    let mut number = 1
+    overwrite(core.mem.fromMutRef(number.&mut), 2)
+
+    # A shared borrow reads what the writes left.
+    let view = unsafe: core.mem.fromRef(pair.&).toRef()
+    printf("first: %d\n", view.first)
+    printf("second: %d\n", view.second)
+    printf("number: %d\n", number)
+    return 0

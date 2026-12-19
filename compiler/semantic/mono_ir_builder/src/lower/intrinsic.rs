@@ -51,9 +51,13 @@ impl Emitter<'_> {
 
         match intrinsic {
             // A reference and a raw pointer share their representation.
-            Intrinsic::Mem(MemIntrinsic::FromMutRef | MemIntrinsic::FromRef) => {
-                let [reference] = arguments else { panic!("{intrinsic:?} takes one argument") };
-                self.store(destination, ctx.expression_operand(*reference));
+            Intrinsic::Mem(MemIntrinsic::FromMutRef | MemIntrinsic::FromRef)
+            | Intrinsic::Ptr(
+                PtrIntrinsic::Mut(MutPtrInstrinsic::ToRef)
+                | PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef),
+            ) => {
+                let [source] = arguments else { panic!("{intrinsic:?} takes one argument") };
+                self.store(destination, ctx.expression_operand(*source));
             }
             Intrinsic::Mem(MemIntrinsic::SizeOf) => {
                 let ty = self.sole_type_argument(call).await;

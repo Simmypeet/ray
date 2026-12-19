@@ -122,8 +122,14 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "read") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Read)))
         }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "toRef") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::ToRef)))
+        }
         (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "read") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Read)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "toRef") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef)))
         }
         _ => return None,
     };

@@ -13,6 +13,17 @@ def write(pointer: *mut int32) -> ():
     return ()
 
 
+def borrow(pointer: *int32) -> int32:
+    return pointer.toRef().*
+#          ^^^^^^^^^^^^^^^ ERROR call to unsafe function `toRef` requires `unsafe`
+
+
+def borrowMut(pointer: *mut int32) -> ():
+    pointer.toRef().* = 1
+#   ^^^^^^^^^^^^^^^ ERROR call to unsafe function `toRef` requires `unsafe`
+    return ()
+
+
 def plain() -> int32:
     return danger()
 #          ^^^^^^^^ ERROR call to unsafe function `danger` requires `unsafe`

@@ -73,7 +73,19 @@ impl[t] *mut t:
         pass
 
 
+    # Borrows the value at the pointer's address mutably, for a lifetime the
+    # caller picks.
+    pub unsafe def toRef['a](self) -> &'a mut t:
+        pass
+
+
 impl[t] *t:
     # Reads the value at the pointer's address and returns it.
     pub unsafe def read(self) -> t:
+        pass
+
+
+    # Borrows the value at the pointer's address, for a lifetime the caller
+    # picks.
+    pub unsafe def toRef['a](self) -> &'a t:
         pass
