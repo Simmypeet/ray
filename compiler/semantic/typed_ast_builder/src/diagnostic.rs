@@ -928,27 +928,28 @@ impl Explain for ExpectedPointerType {
     }
 }
 
-/// A dereference of a raw pointer outside an `unsafe` expression (Rust
-/// E0133).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,
 )]
-pub struct RawPointerDerefOutsideUnsafe {
+pub struct UnsafeCallOutsideUnsafe {
+    callee: GlobalSymbolID,
     span: RelativeSpan,
 }
 
-impl Explain for RawPointerDerefOutsideUnsafe {
+impl Explain for UnsafeCallOutsideUnsafe {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        // An impl has no name of its own to qualify its methods with.
+        let callee = engine.get_name(self.callee).await;
         Explanation::builder()
-            .message("dereference of raw pointer is unsafe and requires `unsafe`")
+            .message(format!("call to unsafe function `{}` requires `unsafe`", &*callee))
             .primary_highlight(
                 Highlight::builder()
                     .span(engine.to_absolute_span(&self.span).await)
-                    .message("dereference of raw pointer")
+                    .message("call to unsafe function")
                     .build(),
             )
             .help_message(
-                "raw pointers may be null, dangling or unaligned; wrap the dereference in `unsafe`",
+                "the function relies on guarantees it cannot check; wrap the call in `unsafe`",
             )
             .build()
     }
@@ -1888,7 +1889,7 @@ pub enum Diagnostic {
     ExpectedTupleType(ExpectedTupleType),
     ExpectedStructType(ExpectedStructType),
     ExpectedPointerType(ExpectedPointerType),
-    RawPointerDerefOutsideUnsafe(RawPointerDerefOutsideUnsafe),
+    UnsafeCallOutsideUnsafe(UnsafeCallOutsideUnsafe),
     ExpectedLvalue(ExpectedLvalue),
     ImmutableLvalue(ImmutableLvalue),
     OutOfBoundsTupleIndex(OutOfBoundsTupleIndex),

@@ -4,21 +4,21 @@ def write(value: &mut int32) -> ():
 
 def writeRaw(value: *mut int32) -> ():
     unsafe:
-        value.* = 1
+        value.write(1)
     return ()
 
 def main() -> ():
     let mut value = 1
 
-    # ERROR: a shared reference does not coerce to a unique one.
     write(value.&)
 #         ^^^^^^^ ERROR mismatched argument types in function call: expected `&mut int32`, but found `&int32`
 
-    # ERROR: nor to a mutable raw pointer.
     writeRaw(value.&)
 #            ^^^^^^^ ERROR mismatched argument types in function call: expected `*mut int32`, but found `&int32`
 
-    # OK: a unique reference coerces to a shared one, and to raw pointers.
-    let shared: &int32 = value.&mut
     let raw: *int32 = value.&mut
+#                     ^^^^^^^^^^ ERROR mismatched types in variable assignment: expected `*int32`, but found `&mut int32`
+
+    let shared: &int32 = value.&mut
+    let cast: *int32 = core.mem.fromRef(value.&)
     return ()

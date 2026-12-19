@@ -1,0 +1,51 @@
+unsafe def danger() -> int32:
+    return 1
+
+
+def read(pointer: *int32) -> int32:
+    return pointer.read()
+#          ^^^^^^^^^^^^^^ ERROR call to unsafe function `read` requires `unsafe`
+
+
+def write(pointer: *mut int32) -> ():
+    pointer.write(1)
+#   ^^^^^^^^^^^^^^^^ ERROR call to unsafe function `write` requires `unsafe`
+    return ()
+
+
+def plain() -> int32:
+    return danger()
+#          ^^^^^^^^ ERROR call to unsafe function `danger` requires `unsafe`
+
+
+def suspended() -> ():
+    let coroutine = coro danger()
+#                        ^^^^^^^^ ERROR call to unsafe function `danger` requires `unsafe`
+    return ()
+
+
+unsafe def insideUnsafeDef() -> int32:
+    return danger()
+#          ^^^^^^^^ ERROR call to unsafe function `danger` requires `unsafe`
+
+
+def insideUnsafe(pointer: *mut int32) -> int32:
+    unsafe:
+        pointer.write(2)
+    return unsafe: pointer.read() + danger()
+
+
+def insideClosure(pointer: *int32) -> int32:
+    # A closure inherits the `unsafe` around it.
+    let read = unsafe: () -> pointer.read()
+    return read()
+
+
+def fromReference(value: &mut int32) -> *int32:
+    # Making a pointer is safe; only reading or writing through it is not.
+    let pointer = core.mem.fromMutRef(value)
+    return core.mem.fromRef(value)
+
+
+def main() -> ():
+    return ()

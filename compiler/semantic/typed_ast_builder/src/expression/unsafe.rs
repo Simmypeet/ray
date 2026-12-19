@@ -14,9 +14,6 @@ impl Bind<UnsafeSyntax> for TAstBuilder {
             return self.push_error_expression(syn.span());
         };
 
-        // `unsafe` only allows raw pointer dereferences inside it, so it needs
-        // no node of its own: the expression form is its inner expression, and
-        // the block form is a plain statement block.
         self.enter_unsafe();
         let expression = match arm {
             ArmSyntax::Expression(expression_arm) => {

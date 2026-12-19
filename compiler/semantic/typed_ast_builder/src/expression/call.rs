@@ -9,6 +9,7 @@ use rayc_symbol::{
     core_item::{CoreItem, get_core_item},
     symbol_kind::SymbolKind,
     syntax::is_variadic_def,
+    unsafeness::get_unsafeness,
 };
 use rayc_syntax::expression::{Call as CallSyn, DirectCall as DirectCallSyn};
 use rayc_type::{
@@ -22,7 +23,10 @@ use rayc_typed_ast::typed_expr::{TypedExprID, TypedExprKind, call::Call, tuple::
 
 use crate::{
     bind::Bind,
-    diagnostic::{Diagnostic, MismatchedArgumentCount, MismatchedIndirectArgumentCount},
+    diagnostic::{
+        Diagnostic, MismatchedArgumentCount, MismatchedIndirectArgumentCount,
+        UnsafeCallOutsideUnsafe,
+    },
     tast_builder::TAstBuilder,
 };
 
@@ -103,6 +107,16 @@ impl ResolvedCallTarget<'_> {
             Self::Direct { symbol_kind, .. } => *symbol_kind,
             Self::UnresolvedInstanceAssociated { .. } => SymbolKind::TraitDef,
             Self::EffectOperation { .. } => SymbolKind::EffectOperation,
+        }
+    }
+
+    /// Whether the callee is declared `unsafe`.
+    async fn is_unsafe(&self, engine: &TrackedEngine) -> bool {
+        match self {
+            Self::Direct { function_id, symbol_kind, .. } => {
+                symbol_kind.has_unsafeness() && engine.get_unsafeness(*function_id).await
+            }
+            Self::UnresolvedInstanceAssociated { .. } | Self::EffectOperation { .. } => false,
         }
     }
 
@@ -362,6 +376,7 @@ impl TAstBuilder {
             return self.reject_coro_operand(call_span, true, arguments, span);
         };
 
+        self.check_unsafe_call(&target, call_span).await;
         let signature_subst = target.signature_subst(&call_subst, self.engine()).await;
         self.check_resolved_call_arguments(
             &target,
@@ -384,6 +399,7 @@ impl TAstBuilder {
         // Is `Some` when the call is a closure call
         value_arguments: Option<&[TypedExprID]>,
     ) -> TypedExprID {
+        self.check_unsafe_call(&target, span).await;
         let signature_subst = target.signature_subst(&call_subst, self.engine()).await;
 
         self.check_resolved_call_arguments(
@@ -402,6 +418,17 @@ impl TAstBuilder {
         let expr_id = self.insert_expression(TypedExprKind::Call(call), span, return_type);
         self.push_effect_introduction(expr_id, &effect_row);
         expr_id
+    }
+
+    /// Reports a call of an `unsafe` function outside `unsafe`.
+    async fn check_unsafe_call(&mut self, target: &ResolvedCallTarget<'_>, span: RelativeSpan) {
+        if self.is_inside_unsafe() || !target.is_unsafe(self.engine()).await {
+            return;
+        }
+
+        self.push_diagnostic(Diagnostic::UnsafeCallOutsideUnsafe(
+            UnsafeCallOutsideUnsafe::builder().callee(target.function_id()).span(span).build(),
+        ));
     }
 
     async fn check_resolved_call_arguments(
