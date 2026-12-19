@@ -33,6 +33,7 @@ abstract_tree::abstract_tree! {
     )]
     pub struct DefSignature {
         pub access_modifier: AccessModifier = ast::<AccessModifier>().optional(),
+        pub unsafe_keyword: Keyword = expect::Keyword::Unsafe.optional(),
         pub def_keyword: Keyword = expect::Keyword::Def,
         pub name: Identifier = expect::Identifier,
         pub type_parameters: TypeParameterList = ast::<TypeParameterList>().optional(),

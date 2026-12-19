@@ -97,6 +97,9 @@ impl SymbolKind {
         )
     }
 
+    #[must_use]
+    pub const fn has_unsafeness(&self) -> bool { matches!(self, Self::Def | Self::ImplDef) }
+
     /// Checks if this kind of symbol is an ADT: a struct or an enum.
     #[must_use]
     pub const fn is_adt(&self) -> bool { matches!(self, Self::Enum | Self::Struct) }

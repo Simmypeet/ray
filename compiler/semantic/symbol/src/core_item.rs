@@ -19,6 +19,30 @@ pub enum CoreItem {
     CoroutineReturn,
     CoroutineEffect,
     ContinuationStruct,
+
+    Intrinsic(Intrinsic),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+pub enum Intrinsic {
+    Ptr(PtrIntrinsic),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+pub enum PtrIntrinsic {
+    Mut(MutPtrInstrinsic),
+    Const(ConstPtrIntrinsic),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+pub enum MutPtrInstrinsic {
+    Write,
+    Read,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash)]
+pub enum ConstPtrIntrinsic {
+    Read,
 }
 
 /// Finds an actual, unambiguous core declaration without checking signatures.

@@ -18,6 +18,7 @@ pub mod source_map;
 pub mod span;
 pub mod symbol_kind;
 pub mod syntax;
+pub mod unsafeness;
 
 /// Represents a unique identifier for the symbols in the compilation target.
 /// This ID is only unique within the context of a single target. If wants to
