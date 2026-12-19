@@ -9,6 +9,7 @@
     { "include": "#characters" },
     { "include": "#def-signature" },
     { "include": "#struct-declaration" },
+    { "include": "#enum-declaration" },
     { "include": "#trait-declaration" },
     { "include": "#effect-declaration" },
     { "include": "#instance-declaration" },
@@ -19,6 +20,7 @@
     { "include": "#let-statement" },
     { "include": "#closure-parameters" },
     { "include": "#handle-clause" },
+    { "include": "#match-arm" },
     { "include": "#resume-binding" },
     { "include": "#keywords" },
     { "include": "#constants" },
@@ -111,7 +113,8 @@
       ]
     },
     "parameter-list": {
-      "begin": "\\G(\\()",
+      "comment": "Follows the name, or the type parameters when there are any.",
+      "begin": "(?:\\G|(?<=\\]))(\\()",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.parameters.begin.ray" }
       },
@@ -125,30 +128,116 @@
           "name": "keyword.operator.variadic.ray",
           "match": "\\.\\.\\."
         },
+        { "include": "#self-parameter" },
         {
-          "comment": "`mut name: Type`",
-          "begin": "(?:\\b(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(:)",
+          "comment": "`pattern: Type`",
+          "begin": ":",
           "beginCaptures": {
-            "1": { "name": "storage.modifier.ray" },
-            "2": { "name": "variable.parameter.ray" },
-            "3": { "name": "punctuation.separator.colon.ray" }
+            "0": { "name": "punctuation.separator.colon.ray" }
           },
           "end": "(?=[,)])",
           "patterns": [{ "include": "#type-content" }]
         },
+        { "include": "#parameter-pattern" }
+      ]
+    },
+    "self-parameter": {
+      "comment": "`self`, `&self`, `&mut self`, `&'a mut self`",
+      "match": "(?:(&)\\s*(?:(')(static|_|[_\\p{L}][_\\p{L}\\p{N}]*)\\s*)?)?(?:\\b(mut)\\s+)?\\b(self)(?![_\\p{L}\\p{N}])",
+      "captures": {
+        "1": { "name": "keyword.operator.reference.ray" },
+        "2": { "name": "storage.modifier.lifetime.ray" },
+        "3": { "name": "entity.name.type.lifetime.ray" },
+        "4": { "name": "storage.modifier.ray" },
+        "5": { "name": "variable.language.self.ray" }
+      }
+    },
+    "pattern": {
+      "comment": "Binding, tuple, and variant patterns: `mut x`, `(a, b)`, `.Some((w, h))`.",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#variant-pattern" },
         {
-          "comment": "Untyped handler operation parameter: `def apply(value):`",
-          "match": "(?:\\b(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*)",
-          "captures": {
-            "1": { "name": "storage.modifier.ray" },
-            "2": { "name": "variable.parameter.ray" }
-          }
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.parameters.begin.ray" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.parameters.end.ray" }
+          },
+          "patterns": [{ "include": "#pattern" }]
+        },
+        {
+          "name": "storage.modifier.ray",
+          "match": "\\bmut\\b"
+        },
+        {
+          "name": "variable.other.ray",
+          "match": "(?<![_\\p{L}\\p{N}])[_\\p{L}][_\\p{L}\\p{N}]*"
         },
         {
           "name": "punctuation.separator.comma.ray",
           "match": ","
         }
       ]
+    },
+    "parameter-pattern": {
+      "comment": "A pattern whose bindings are parameters.",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#variant-pattern" },
+        {
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.parameters.begin.ray" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.parameters.end.ray" }
+          },
+          "patterns": [{ "include": "#parameter-pattern" }]
+        },
+        {
+          "name": "storage.modifier.ray",
+          "match": "\\bmut\\b"
+        },
+        {
+          "name": "variable.language.self.ray",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "variable.parameter.ray",
+          "match": "(?<![_\\p{L}\\p{N}])[_\\p{L}][_\\p{L}\\p{N}]*"
+        },
+        {
+          "name": "punctuation.separator.comma.ray",
+          "match": ","
+        }
+      ]
+    },
+    "variant-pattern": {
+      "comment": "`.Name`, optionally followed by a parenthesized payload pattern.",
+      "match": "(\\.)\\s*([_\\p{L}][_\\p{L}\\p{N}]*)",
+      "captures": {
+        "1": { "name": "punctuation.accessor.ray" },
+        "2": { "name": "variable.other.enummember.ray" }
+      }
+    },
+    "match-arm": {
+      "comment": "`pattern:` starting a line in a `match` body. Keywords such as `else:` are not patterns.",
+      "match": "^[ \\t]*((?!(?:match|case|if|elif|else|while|loop|for|break|continue|return|do|try|with|run|handle|resume|panic|pass|and|or|not|as|from|move|coro|pub|priv|internal|let|const|static|unsafe|extern|phantom|final|def|eff|struct|impl|enum|module|type|trait|import|tuple|express|delete|scope|inst|marker|given|where|true|false|null)(?![_\\p{L}\\p{N}]))(?:\\.\\s*[_\\p{L}][_\\p{L}\\p{N}]*(?:\\s*\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)|(?:mut\\s+)?[_\\p{L}][_\\p{L}\\p{N}]*))\\s*(:)",
+      "captures": {
+        "1": { "patterns": [{ "include": "#pattern" }] },
+        "2": { "name": "punctuation.separator.colon.ray" }
+      }
+    },
+    "lifetime": {
+      "match": "(')(static|_|[_\\p{L}][_\\p{L}\\p{N}]*)(?!')",
+      "captures": {
+        "1": { "name": "storage.modifier.lifetime.ray" },
+        "2": { "name": "entity.name.type.lifetime.ray" }
+      }
     },
     "given-parameters": {
       "comment": "`given name: Trait[...], ...` ending a type parameter list.",
@@ -209,6 +298,7 @@
         { "include": "#comments" },
         { "include": "#given-parameters" },
         { "include": "#kind-ascription" },
+        { "include": "#lifetime" },
         {
           "name": "punctuation.separator.semicolon.ray",
           "match": ";"
@@ -265,6 +355,21 @@
         {
           "name": "keyword.operator.pointer.ray",
           "match": "\\*"
+        },
+        {
+          "name": "keyword.operator.reference.ray",
+          "match": "&"
+        },
+        { "include": "#lifetime" },
+        {
+          "comment": "The never type `!`.",
+          "name": "keyword.operator.never.ray",
+          "match": "!"
+        },
+        {
+          "comment": "Effect row union and exclusion.",
+          "name": "keyword.operator.effect-row.ray",
+          "match": "[+-]"
         },
         { "include": "#type-names" },
         {
@@ -343,21 +448,25 @@
     },
     "struct-declaration": {
       "comment": "The struct body is the indented block that follows the header.",
-      "begin": "^([ \\t]*)(struct)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
+      "begin": "^([ \\t]*)(?:(pub)\\s+)?(struct)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
       "beginCaptures": {
-        "2": { "name": "storage.type.struct.ray" },
-        "3": { "name": "entity.name.type.struct.ray" }
+        "2": { "name": "storage.modifier.ray" },
+        "3": { "name": "storage.type.struct.ray" },
+        "4": { "name": "entity.name.type.struct.ray" }
       },
-      "end": "^(?![ \\t]*$)(?!\\1[ \\t]+\\S)",
+      "end": "^(?![ \\t]*(?:#|$))(?!\\1[ \\t]+\\S)",
       "patterns": [
         { "include": "#comments" },
         { "include": "#type-parameters" },
         { "include": "#where-clause" },
+        { "include": "#pass" },
         {
-          "begin": "^[ \\t]+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(:)",
+          "comment": "`pub name: Type`",
+          "begin": "^[ \\t]+(?:(pub)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(:)",
           "beginCaptures": {
-            "1": { "name": "variable.other.member.ray" },
-            "2": { "name": "punctuation.separator.colon.ray" }
+            "1": { "name": "storage.modifier.ray" },
+            "2": { "name": "variable.other.member.ray" },
+            "3": { "name": "punctuation.separator.colon.ray" }
           },
           "end": "$",
           "patterns": [{ "include": "#type-content" }]
@@ -367,6 +476,37 @@
           "match": ":"
         }
       ]
+    },
+    "enum-declaration": {
+      "comment": "The enum body is the indented block of variants, each with an optional payload type: `Some(t)`.",
+      "begin": "^([ \\t]*)(?:(pub)\\s+)?(enum)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
+      "beginCaptures": {
+        "2": { "name": "storage.modifier.ray" },
+        "3": { "name": "storage.type.enum.ray" },
+        "4": { "name": "entity.name.type.enum.ray" }
+      },
+      "end": "^(?![ \\t]*(?:#|$))(?!\\1[ \\t]+\\S)",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#type-parameters" },
+        { "include": "#where-clause" },
+        { "include": "#pass" },
+        {
+          "match": "^[ \\t]+(?!pass(?![_\\p{L}\\p{N}]))([_\\p{L}][_\\p{L}\\p{N}]*)",
+          "captures": {
+            "1": { "name": "variable.other.enummember.ray" }
+          }
+        },
+        { "include": "#type-group" },
+        {
+          "name": "punctuation.separator.colon.ray",
+          "match": ":"
+        }
+      ]
+    },
+    "pass": {
+      "name": "keyword.control.ray",
+      "match": "\\bpass\\b"
     },
     "trait-declaration": {
       "begin": "\\b(trait)\\s+([_\\p{L}][_\\p{L}\\p{N}]*)\\s*",
@@ -471,50 +611,30 @@
       ]
     },
     "let-statement": {
+      "comment": "`let pattern: Type = ...`",
+      "begin": "\\b(let)\\b",
+      "beginCaptures": {
+        "1": { "name": "storage.modifier.ray" }
+      },
+      "end": "(?==)|$",
       "patterns": [
         {
-          "comment": "`let mut name: Type = ...`",
-          "begin": "\\b(let)\\s+(?:(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*)\\s*(:)",
+          "begin": ":",
           "beginCaptures": {
-            "1": { "name": "storage.modifier.ray" },
-            "2": { "name": "storage.modifier.ray" },
-            "3": { "name": "variable.other.ray" },
-            "4": { "name": "punctuation.separator.colon.ray" }
+            "0": { "name": "punctuation.separator.colon.ray" }
           },
           "end": "(?==)|$",
           "patterns": [{ "include": "#type-content" }]
         },
-        {
-          "match": "\\b(let)\\s+(?:(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*)",
-          "captures": {
-            "1": { "name": "storage.modifier.ray" },
-            "2": { "name": "storage.modifier.ray" },
-            "3": { "name": "variable.other.ray" }
-          }
-        }
+        { "include": "#pattern" }
       ]
     },
     "closure-parameters": {
-      "comment": "`(x, mut y) -> body`",
-      "match": "(\\()\\s*((?:(?:mut\\s+)?[_\\p{L}][_\\p{L}\\p{N}]*\\s*,\\s*)*(?:(?:mut\\s+)?[_\\p{L}][_\\p{L}\\p{N}]*\\s*)?)(\\))(?=\\s*->)",
+      "comment": "`(x, (a, mut b)) -> body`",
+      "match": "(\\()((?:[\\s,._\\p{L}\\p{N}]|\\((?:[\\s,._\\p{L}\\p{N}]|\\([\\s,._\\p{L}\\p{N}]*\\))*\\))*)(\\))(?=\\s*->)",
       "captures": {
         "1": { "name": "punctuation.definition.parameters.begin.ray" },
-        "2": {
-          "patterns": [
-            {
-              "name": "storage.modifier.ray",
-              "match": "\\bmut\\b"
-            },
-            {
-              "name": "variable.parameter.ray",
-              "match": "[_\\p{L}][_\\p{L}\\p{N}]*"
-            },
-            {
-              "name": "punctuation.separator.comma.ray",
-              "match": ","
-            }
-          ]
-        },
+        "2": { "patterns": [{ "include": "#parameter-pattern" }] },
         "3": { "name": "punctuation.definition.parameters.end.ray" }
       }
     },
@@ -523,11 +643,10 @@
       "patterns": [
         {
           "comment": "`return x:` binds the value the coroutine returned; the colon tells it from a `return` statement.",
-          "match": "^\\s*(return)\\b(?:\\s+(?:(mut)\\s+)?([_\\p{L}][_\\p{L}\\p{N}]*))?(?=\\s*:)",
+          "match": "^\\s*(return)\\b((?:\\s*(?:\\.\\s*[_\\p{L}][_\\p{L}\\p{N}]*(?:\\s*\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)|(?:mut\\s+)?[_\\p{L}][_\\p{L}\\p{N}]*))?)(?=\\s*:)",
           "captures": {
             "1": { "name": "keyword.control.ray" },
-            "2": { "name": "storage.modifier.ray" },
-            "3": { "name": "variable.other.ray" }
+            "2": { "patterns": [{ "include": "#pattern" }] }
           }
         },
         {
@@ -645,6 +764,10 @@
         {
           "name": "variable.language.ray",
           "match": "\\b(?:super|target|this)\\b"
+        },
+        {
+          "name": "variable.language.self.ray",
+          "match": "\\bself\\b"
         }
       ]
     },
