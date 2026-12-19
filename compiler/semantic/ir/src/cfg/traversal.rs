@@ -175,7 +175,6 @@ impl Cfg {
                     Instruction::ScopePush(_)
                     | Instruction::ScopePop(_)
                     | Instruction::AddressDrop(_)
-                    | Instruction::EnumDrop(_)
                     | Instruction::Store(_) => {}
                     Instruction::ExprDiscard(discard) => {
                         if visited_expressions.insert(discard.expression) {

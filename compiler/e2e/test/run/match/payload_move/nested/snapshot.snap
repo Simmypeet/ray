@@ -9,11 +9,11 @@ exit_code: 0
 stdout:
 consume 1
 drop 1
-end of scope
 drop 2
-
 end of scope
+
 drop 3
+end of scope
 
 
 stderr:

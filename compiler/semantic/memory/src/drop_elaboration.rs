@@ -1,19 +1,16 @@
-use std::collections::BTreeMap;
-
 use qbice::storage::intern::Interned;
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_ir::{
     address::{Address, Local, Projection},
     cfg::{
-        AddressDrop, BlockID, ControlFlowEdge, EnumDrop, ExprDiscard, Instruction,
-        InstructionInsertion, PayloadDrop, Point, Terminator,
+        AddressDrop, BlockID, ControlFlowEdge, ExprDiscard, Instruction, InstructionInsertion,
+        Point, Terminator,
     },
     ir_expr::IRExprID,
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
     scope::ScopeID,
 };
 use rayc_lexical::tree::RelativeSpan;
-use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 
 use crate::{
@@ -128,9 +125,7 @@ impl<'x> DropElaborator<'x> {
             let ty = problem.binding_type(root).await;
             let address = root.to_address(problem.engine());
 
-            let mut drops = Vec::new();
-            self.drop_place(site, root, address, place_state, ty, problem, &mut drops).await;
-            self.push_drops(site, drops);
+            self.drop_place(site, root, address, place_state, ty, problem).await;
         }
     }
 
@@ -143,22 +138,18 @@ impl<'x> DropElaborator<'x> {
         problem: &mut StackStateProblem<'_>,
     ) {
         let site = DropSite::Before(point);
-        let mut drops = Vec::new();
 
         if address.is_behind_deref() {
             if let Some(root) = address.local()
                 && address.is_behind_reference()
             {
-                self.push_drop(site, root, address.clone(), ty, problem, &mut drops).await;
+                self.push_drop(site, root, address.clone(), ty, problem).await;
             }
         } else if let (Some(root), Some(place_state)) =
             (address.direct_local(), state.place_state(address))
         {
-            self.drop_place(site, root, address.clone(), place_state, ty, problem, &mut drops)
-                .await;
+            self.drop_place(site, root, address.clone(), place_state, ty, problem).await;
         }
-
-        self.push_drops(site, drops);
     }
 
     /// Selects the drops which balance the stack on a control-flow edge.
@@ -194,19 +185,7 @@ impl<'x> DropElaborator<'x> {
             let ty = problem.binding_type(root).await;
             let address = root.to_address(problem.engine());
 
-            let mut drops = Vec::new();
-            self.balance_place(
-                site,
-                root,
-                address,
-                entry_state,
-                exit_state,
-                ty,
-                problem,
-                &mut drops,
-            )
-            .await;
-            self.push_drops(site, drops);
+            self.balance_place(site, root, address, entry_state, exit_state, ty, problem).await;
         }
     }
 
@@ -222,17 +201,17 @@ impl<'x> DropElaborator<'x> {
         exit: &PlaceState,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
-        sink: &mut Vec<PayloadDrop>,
     ) {
         match entry {
             // Every incoming edge, this one included, holds the value.
             PlaceState::Uniform(PossibleStates::Initialized) => {}
-            PlaceState::Partial(_) | PlaceState::Enum(_) if entry.is_initialized() => {}
+            PlaceState::Partial(_) | PlaceState::Enum { .. } if entry.is_initialized() => {}
 
-            // Some incoming edge lacks the value, so this edge drops
-            // whatever part of it this edge still holds.
+            // Some incoming edge lacks the value, or the edges disagree on its
+            // variant, so this edge drops whatever part of it this edge still
+            // holds.
             PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {
-                self.drop_place(site, root, address, exit, ty, problem, sink).await;
+                self.drop_place(site, root, address, exit, ty, problem).await;
             }
 
             // Balance each component in reverse order, matching the order of
@@ -240,46 +219,43 @@ impl<'x> DropElaborator<'x> {
             PlaceState::Partial(components) => {
                 for (projection, entry_component) in components.iter().rev() {
                     let component_ty = problem.projected_type(&ty, *projection).await;
+                    let exit_component =
+                        exit.component(*projection).expect("merged places share their shape");
 
                     Box::pin(self.balance_place(
                         site,
                         root,
                         address.projected(*projection, problem.engine()),
                         entry_component,
-                        exit.component(*projection),
+                        exit_component,
                         component_ty,
                         problem,
-                        sink,
                     ))
                     .await;
                 }
             }
 
-            // Balance each payload for when the enum holds its variant.
-            PlaceState::Enum(payloads) => {
-                let mut arms = BTreeMap::new();
-                for (variant_id, entry_payload) in payloads {
-                    let projection = Projection::VariantPayload(*variant_id);
-                    let payload_ty = problem.projected_type(&ty, projection).await;
+            // Every incoming edge holds this variant, so only its payload
+            // needs balancing.
+            PlaceState::Enum { variant, payload } => {
+                let projection = Projection::VariantPayload(*variant);
+                let (Some(entry_payload), Some(exit_payload)) =
+                    (payload, exit.component(projection))
+                else {
+                    return;
+                };
+                let payload_ty = problem.projected_type(&ty, projection).await;
 
-                    let mut drops = Vec::new();
-                    Box::pin(self.balance_place(
-                        site,
-                        root,
-                        address.projected(projection, problem.engine()),
-                        entry_payload,
-                        exit.component(projection),
-                        payload_ty,
-                        problem,
-                        &mut drops,
-                    ))
-                    .await;
-                    if !drops.is_empty() {
-                        arms.insert(*variant_id, drops);
-                    }
-                }
-
-                Self::push_enum_drop(root, address, arms, problem, sink).await;
+                Box::pin(self.balance_place(
+                    site,
+                    root,
+                    address.projected(projection, problem.engine()),
+                    entry_payload,
+                    exit_payload,
+                    payload_ty,
+                    problem,
+                ))
+                .await;
             }
         }
     }
@@ -293,20 +269,22 @@ impl<'x> DropElaborator<'x> {
         state: &PlaceState,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
-        sink: &mut Vec<PayloadDrop>,
     ) {
         match state {
             // A fully initialized place drops as a whole, so its type's own
             // `Drop` instance decides how the components are dropped.
             PlaceState::Uniform(PossibleStates::Initialized) => {
-                self.push_drop(site, root, address, ty, problem, sink).await;
-            }
-            PlaceState::Partial(_) | PlaceState::Enum(_) if state.is_initialized() => {
-                self.push_drop(site, root, address, ty, problem, sink).await;
+                self.push_drop(site, root, address, ty, problem).await;
             }
 
-            // The value has been moved or was never assigned.
-            PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {}
+            // The value has been moved or was never assigned, or it is a
+            // variant without a payload, which holds nothing to drop.
+            PlaceState::Uniform(PossibleStates::Uninitialized(_))
+            | PlaceState::Enum { payload: None, .. } => {}
+
+            PlaceState::Partial(_) | PlaceState::Enum { .. } if state.is_initialized() => {
+                self.push_drop(site, root, address, ty, problem).await;
+            }
 
             // Drop the remaining components in reverse order, matching the
             // order of tuple and structural `Drop`.
@@ -321,60 +299,28 @@ impl<'x> DropElaborator<'x> {
                         component,
                         component_ty,
                         problem,
-                        sink,
                     ))
                     .await;
                 }
             }
 
-            // Only the payload of the variant held is dropped, which the
-            // discriminant tells at run time.
-            PlaceState::Enum(payloads) => {
-                let mut arms = BTreeMap::new();
-                for (variant_id, payload) in payloads {
-                    let projection = Projection::VariantPayload(*variant_id);
-                    let payload_ty = problem.projected_type(&ty, projection).await;
+            // The enum is known to hold this variant, so what is left of its
+            // payload drops directly.
+            PlaceState::Enum { variant, payload: Some(payload) } => {
+                let projection = Projection::VariantPayload(*variant);
+                let payload_ty = problem.projected_type(&ty, projection).await;
 
-                    let mut drops = Vec::new();
-                    Box::pin(self.drop_place(
-                        site,
-                        root,
-                        address.projected(projection, problem.engine()),
-                        payload,
-                        payload_ty,
-                        problem,
-                        &mut drops,
-                    ))
-                    .await;
-                    if !drops.is_empty() {
-                        arms.insert(*variant_id, drops);
-                    }
-                }
-
-                Self::push_enum_drop(root, address, arms, problem, sink).await;
+                Box::pin(self.drop_place(
+                    site,
+                    root,
+                    address.projected(projection, problem.engine()),
+                    payload,
+                    payload_ty,
+                    problem,
+                ))
+                .await;
             }
         }
-    }
-
-    /// Drops the payloads of the enum at `address` with an [`EnumDrop`], if
-    /// any arm drops something.
-    async fn push_enum_drop(
-        root: Local,
-        address: Address,
-        arms: BTreeMap<GlobalSymbolID, Vec<PayloadDrop>>,
-        problem: &StackStateProblem<'_>,
-        sink: &mut Vec<PayloadDrop>,
-    ) {
-        if arms.is_empty() {
-            return;
-        }
-
-        let span = problem.binding_span(root).await;
-        sink.push(EnumDrop::new(address, arms, span).into());
-    }
-
-    fn push_drops(&mut self, site: DropSite, drops: Vec<PayloadDrop>) {
-        self.drops.extend(drops.into_iter().map(|drop| (site, drop.into())));
     }
 
     /// Drops the value held in `address` at `site` with an
@@ -386,7 +332,6 @@ impl<'x> DropElaborator<'x> {
         address: Address,
         ty: Interned<Ty>,
         problem: &mut StackStateProblem<'_>,
-        sink: &mut Vec<PayloadDrop>,
     ) {
         // Each binding is a separate fix site, but a binding which leaves
         // scope on several paths is reported once.
@@ -404,7 +349,8 @@ impl<'x> DropElaborator<'x> {
 
         let drop_instance = drop_instance.instance();
         if !drop_instance.is_no_op_drop_instance() {
-            sink.push(AddressDrop::new(address, drop_instance.clone(), span).into());
+            let drop = AddressDrop::new(address, drop_instance.clone(), span);
+            self.drops.push((site, Instruction::AddressDrop(drop)));
         }
     }
 

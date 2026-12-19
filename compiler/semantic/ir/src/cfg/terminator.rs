@@ -171,6 +171,27 @@ impl VariantSwitch {
 
     #[must_use]
     pub const fn otherwise(&self) -> Option<BlockID> { self.otherwise }
+
+    /// Returns whether the enum may hold `variant_id` when control leaves the
+    /// switch through an edge of kind `edge`.
+    #[must_use]
+    pub fn may_hold(&self, edge: ControlFlowEdgeKind, variant_id: GlobalSymbolID) -> bool {
+        match edge {
+            ControlFlowEdgeKind::VariantSwitchCase(case) => case == variant_id,
+            ControlFlowEdgeKind::VariantSwitchOtherwise => !self.cases.contains_key(&variant_id),
+
+            ControlFlowEdgeKind::Jump
+            | ControlFlowEdgeKind::ConditionalTrue
+            | ControlFlowEdgeKind::ConditionalFalse
+            | ControlFlowEdgeKind::InvokeResume
+            | ControlFlowEdgeKind::InvokeAbandon
+            | ControlFlowEdgeKind::HandleReturn
+            | ControlFlowEdgeKind::HandleClause(_)
+            | ControlFlowEdgeKind::HandleAbandon => {
+                panic!("an edge of a switch is one of its cases or its otherwise")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]

@@ -165,11 +165,6 @@ impl Audit<'_> {
             }
 
             Instruction::AddressDrop(drop) => self.check_held(point, drop.address(), state),
-            Instruction::EnumDrop(drop) => {
-                for drop in drop.address_drops() {
-                    self.check_held(point, drop.address(), state);
-                }
-            }
 
             Instruction::ExprDiscard(discard) => {
                 let value = discard.expression();
@@ -214,6 +209,9 @@ impl Audit<'_> {
         ty: Interned<Ty>,
         address: Address,
     ) -> Option<Address> {
+        if state.is_payloadless_variant() {
+            return None;
+        }
         if state.is_initialized() {
             return self.type_needs_drop(ty).await.then_some(address);
         }
@@ -245,13 +243,14 @@ impl Audit<'_> {
             PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {
                 return self.owned_part(exit, ty, address).await;
             }
-            PlaceState::Partial(_) | PlaceState::Enum(_) => {}
+            PlaceState::Partial(_) | PlaceState::Enum { .. } => {}
         }
 
         for (projection, entry_component) in entry.components() {
             let component_ty = self.problem.projected_type(&ty, projection).await;
             let component_address = address.projected(projection, self.problem.engine());
-            let exit_component = exit.component(projection);
+            let exit_component =
+                exit.component(projection).expect("merged places share their shape");
             if let Some(owned) = Box::pin(self.unbalanced_part(
                 entry_component,
                 exit_component,

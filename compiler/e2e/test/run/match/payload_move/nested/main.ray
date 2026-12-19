@@ -29,7 +29,7 @@ enum Either:
     Right((Logged, Logged))
 
 
-# What is left sits behind two discriminants.
+# What is left sits behind two discriminants and drops at the end of the match.
 def nested(value: Maybe[Either]) -> ():
     match value:
         .Some(.Right((first, _))): consume(first)

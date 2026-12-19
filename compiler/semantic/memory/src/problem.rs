@@ -234,15 +234,18 @@ impl<'a> StackStateProblem<'a> {
         self.projection_layer(ty, projection, None).await.1
     }
 
-    /// Returns the variants of `enum_id` that have a payload.
-    async fn payload_variants(&self, enum_id: GlobalSymbolID) -> Vec<GlobalSymbolID> {
+    /// Returns every variant of `ty`, an enum type, and whether it has a
+    /// payload.
+    pub(crate) async fn enum_variants(&self, ty: &Interned<Ty>) -> Vec<(GlobalSymbolID, bool)> {
         let engine = self.solver.engine();
+        let ty = self.solver.normalize(ty).await;
+        let enum_id = ty.as_enum_view().expect("a switched place has an enum type").symbol_id();
+
         let mut variants = Vec::new();
         for variant_id in engine.get_enum_variants(enum_id).await.iter() {
             let variant_id = enum_id.target_id.make_global(*variant_id);
-            if engine.get_variant_payload_ty(variant_id).await.is_some() {
-                variants.push(variant_id);
-            }
+            let has_payload = engine.get_variant_payload_ty(variant_id).await.is_some();
+            variants.push((variant_id, has_payload));
         }
         variants
     }
@@ -305,13 +308,8 @@ impl<'a> StackStateProblem<'a> {
                     .expect("a projected variant has a payload")
                     .apply_subst_or_clone(&substitution, engine)
                     .await;
-                let expanded = match uniform {
-                    Some(state) => {
-                        let variants = self.payload_variants(enum_ty.symbol_id()).await;
-                        Some(PlaceState::new_enum(state, variants))
-                    }
-                    None => None,
-                };
+                // Its payload is only reached where the enum holds the variant.
+                let expanded = uniform.map(|state| PlaceState::new_enum(variant_id, Some(state)));
                 (expanded, projected)
             }
             (
@@ -453,11 +451,6 @@ impl DataflowProblem for StackStateProblem<'_> {
             Instruction::AddressDrop(drop) => {
                 let _ = state.move_out(drop.address(), point, self).await;
             }
-            Instruction::EnumDrop(drop) => {
-                for drop in drop.address_drops() {
-                    let _ = state.move_out(drop.address(), point, self).await;
-                }
-            }
             Instruction::Store(store) => {
                 slots.consume_value(store.expression());
 
@@ -499,6 +492,13 @@ impl DataflowProblem for StackStateProblem<'_> {
 
         for &param in self.function.block_params(edge.target()) {
             slots.define_value(param);
+        }
+
+        if let Some(switch) =
+            self.function.block_terminator(edge.source()).and_then(Terminator::as_variant_switch)
+        {
+            let may_hold = |variant_id| switch.may_hold(edge.kind(), variant_id);
+            state.refine_variant(switch.address(), may_hold, self).await;
         }
 
         Ok(())

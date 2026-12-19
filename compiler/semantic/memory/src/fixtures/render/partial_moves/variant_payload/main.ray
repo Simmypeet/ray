@@ -13,7 +13,7 @@ def consume(value: Resource) -> ():
 def consumeMaybe(value: Maybe[Resource]) -> ():
     return ()
 
-# OK: the payloads left drop at the end of the scope.
+# OK: what an arm leaves of a payload drops at the end of the match.
 def moveInOneArm(value: Maybe[Resource]) -> ():
     match value:
         .Some(x): consume(x)

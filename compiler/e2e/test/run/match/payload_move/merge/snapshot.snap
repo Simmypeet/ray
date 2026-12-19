@@ -9,14 +9,14 @@ exit_code: 0
 stdout:
 consume 1
 drop 1
+drop 2
 merge
 end of scope
-drop 2
 
+drop 4
 drop 3
 merge
 end of scope
-drop 4
 
 
 stderr:

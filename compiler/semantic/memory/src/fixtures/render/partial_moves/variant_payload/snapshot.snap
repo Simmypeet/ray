@@ -17,7 +17,7 @@ expression: snapshot
 13 │ def consumeMaybe(value: Maybe[Resource]) -> ():
 14 │     return ()
 15 │
-16 │ # OK: the payloads left drop at the end of the scope.
+16 │ # OK: what an arm leaves of a payload drops at the end of the match.
 17 │ def moveInOneArm(value: Maybe[Resource]) -> ():
 18 │     match value:
 19 │         .Some(x): consume(x)
@@ -38,14 +38,14 @@ expression: snapshot
 34 │     # ERROR: the payload of `Some` may have been moved by the first arm.
 35 │     consumeMaybe(value)
    │                  ^^^^^
-   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload/main.ray:35:18
    ┆    │
    ┆ 31 │         .Some(x): consume(x)
-   ┆    │               ─ a component was moved here
+   ┆    │               ─ value moved here
    ┆    ‡
    ┆ 35 │     consumeMaybe(value)
-   ┆    ╰╴                 ━━━━━ value used here after one of its components was moved
+   ┆    ╰╴                 ━━━━━ value used here after it was moved
    ┆
 36 │     return ()
 37 │

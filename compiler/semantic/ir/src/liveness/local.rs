@@ -72,12 +72,6 @@ impl LocalLivenessProblem<'_> {
                 }
             }
 
-            Instruction::EnumDrop(drop) => {
-                if let Some(local) = drop.address().local() {
-                    state.mark_dropped(local);
-                }
-            }
-
             Instruction::ExprDiscard(_) => {}
         }
     }

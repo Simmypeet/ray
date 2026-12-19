@@ -13,8 +13,8 @@ end of scope
 
 consume 2
 drop 2
-end of scope
 drop 3
+end of scope
 
 
 stderr:

@@ -390,7 +390,6 @@ impl IRFunction {
                 | Instruction::ScopePop(_)
                 | Instruction::ExprDiscard(_)
                 | Instruction::AddressDrop(_)
-                | Instruction::EnumDrop(_)
                 | Instruction::Store(_) => None,
             }
         })
@@ -415,7 +414,6 @@ impl IRFunction {
                         Some(self.get_expression(discard.expression()).span())
                     }
                     Instruction::AddressDrop(drop) => Some(drop.span()),
-                    Instruction::EnumDrop(drop) => Some(drop.span()),
                     Instruction::ScopePush(_) | Instruction::ScopePop(_) => None,
                 }
             }

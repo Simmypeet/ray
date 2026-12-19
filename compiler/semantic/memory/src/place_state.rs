@@ -111,7 +111,13 @@ impl PossibleStates {
 pub enum PlaceState {
     Uniform(PossibleStates),
     Partial(BTreeMap<Projection, Self>),
-    Enum(BTreeMap<GlobalSymbolID, Self>),
+
+    /// An enum known to hold `variant`, with the state of its payload if the
+    /// variant has one.
+    Enum {
+        variant: GlobalSymbolID,
+        payload: Option<Box<Self>>,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -144,13 +150,12 @@ impl PlaceState {
         Self::Partial(components)
     }
 
-    /// Expands `state` to an enum whose payloads are `variants`.
+    /// Creates an enum known to hold `variant`, whose payload, if any, is in
+    /// `state`.
     #[must_use]
-    pub fn new_enum(
-        state: &PossibleStates,
-        variants: impl IntoIterator<Item = GlobalSymbolID>,
-    ) -> Self {
-        Self::Enum(variants.into_iter().map(|id| (id, Self::Uniform(state.clone()))).collect())
+    pub fn new_enum(variant: GlobalSymbolID, payload: Option<&PossibleStates>) -> Self {
+        let payload = payload.map(|state| Box::new(Self::Uniform(state.clone())));
+        Self::Enum { variant, payload }
     }
 
     #[must_use]
@@ -158,8 +163,15 @@ impl PlaceState {
         match self {
             Self::Uniform(state) => state.is_initialized(),
             Self::Partial(components) => components.values().all(Self::is_initialized),
-            Self::Enum(payloads) => payloads.values().all(Self::is_initialized),
+            Self::Enum { payload, .. } => payload.as_deref().is_none_or(Self::is_initialized),
         }
+    }
+
+    /// Returns whether the place is an enum known to hold a variant without a
+    /// payload, which has nothing to drop.
+    #[must_use]
+    pub const fn is_payloadless_variant(&self) -> bool {
+        matches!(self, Self::Enum { payload: None, .. })
     }
 
     /// Returns whether only some parts of the value were moved.
@@ -167,48 +179,57 @@ impl PlaceState {
     pub fn is_partially_moved(&self) -> bool {
         match self {
             Self::Uniform(_) => false,
-            Self::Partial(_) | Self::Enum(_) => !self.is_initialized(),
+            Self::Partial(_) | Self::Enum { .. } => !self.is_initialized(),
         }
     }
 
-    pub(crate) fn component(&self, projection: Projection) -> &Self {
+    /// Returns the state of the component at `projection`, or `None` for the
+    /// payload of a variant the enum is not known to hold.
+    pub(crate) fn component(&self, projection: Projection) -> Option<&Self> {
         match self {
-            Self::Uniform(_) => self,
-            Self::Partial(components) => components
-                .get(&projection)
-                .expect("the type-checked projection must exist in the place state"),
-            Self::Enum(payloads) => payloads
-                .get(&projection.unwrap_as_variant_payload())
-                .expect("the type-checked variant must have a payload state"),
+            Self::Uniform(_) => Some(self),
+            Self::Partial(components) => Some(
+                components
+                    .get(&projection)
+                    .expect("the type-checked projection must exist in the place state"),
+            ),
+            Self::Enum { variant, payload } => (projection.unwrap_as_variant_payload() == *variant)
+                .then_some(payload.as_deref())?,
         }
     }
 
     /// Iterates over the tracked components; a uniform place has none.
     pub(crate) fn components(&self) -> impl Iterator<Item = (Projection, &Self)> {
-        let (components, payloads) = match self {
+        let (components, payload) = match self {
             Self::Uniform(_) => (None, None),
             Self::Partial(components) => (Some(components), None),
-            Self::Enum(payloads) => (None, Some(payloads)),
+            Self::Enum { variant, payload } => (None, payload.as_deref().map(|p| (*variant, p))),
         };
 
         let components =
             components.into_iter().flatten().map(|(projection, state)| (*projection, state));
-        let payloads = payloads
+        let payload = payload
             .into_iter()
-            .flatten()
-            .map(|(variant_id, state)| (Projection::VariantPayload(*variant_id), state));
-        components.chain(payloads)
+            .map(|(variant_id, state)| (Projection::VariantPayload(variant_id), state));
+        components.chain(payload)
     }
 
-    fn component_mut(&mut self, projection: Projection) -> &mut Self {
+    /// Returns the state of the component at `projection`, or `None` for the
+    /// payload of a variant the enum is not known to hold.
+    fn component_mut(&mut self, projection: Projection) -> Option<&mut Self> {
         match self {
             Self::Uniform(_) => unreachable!("a uniform place has no tracked component"),
-            Self::Partial(components) => components
-                .get_mut(&projection)
-                .expect("the type-checked projection must exist in the place state"),
-            Self::Enum(payloads) => payloads
-                .get_mut(&projection.unwrap_as_variant_payload())
-                .expect("the type-checked variant must have a payload state"),
+            Self::Partial(components) => Some(
+                components
+                    .get_mut(&projection)
+                    .expect("the type-checked projection must exist in the place state"),
+            ),
+            Self::Enum { variant, payload } => {
+                if projection.unwrap_as_variant_payload() != *variant {
+                    return None;
+                }
+                payload.as_deref_mut()
+            }
         }
     }
 
@@ -221,8 +242,8 @@ impl PlaceState {
                     component.visit_uninitialized(visitor);
                 }
             }
-            Self::Enum(payloads) => {
-                for payload in payloads.values() {
+            Self::Enum { payload, .. } => {
+                if let Some(payload) = payload {
                     payload.visit_uninitialized(visitor);
                 }
             }
@@ -236,7 +257,7 @@ impl PlaceState {
         point: Point,
         dataflow_problem_ctx: &StackStateProblem<'_>,
     ) -> bool {
-        let Some(selected) =
+        let Some((selected, _)) =
             self.projected_mut(projections, ty, PlaceUpdate::Move, dataflow_problem_ctx).await
         else {
             return false;
@@ -255,7 +276,7 @@ impl PlaceState {
         ty: Interned<Ty>,
         dataflow_problem_ctx: &StackStateProblem<'_>,
     ) -> bool {
-        let Some(selected) =
+        let Some((selected, _)) =
             self.projected_mut(projections, ty, PlaceUpdate::Restore, dataflow_problem_ctx).await
         else {
             return false;
@@ -270,13 +291,48 @@ impl PlaceState {
         true
     }
 
+    /// Records which variant the enum at `projections` holds as control leaves
+    /// a switch on it, where it may only hold a variant that `may_hold` allows.
+    pub(crate) async fn refine_variant(
+        &mut self,
+        projections: &[Projection],
+        ty: Interned<Ty>,
+        may_hold: impl Fn(GlobalSymbolID) -> bool,
+        dataflow_problem_ctx: &StackStateProblem<'_>,
+    ) {
+        let Some((selected, enum_ty)) =
+            self.projected_mut(projections, ty, PlaceUpdate::Move, dataflow_problem_ctx).await
+        else {
+            return;
+        };
+
+        // Switching on an enum not wholly held is an error of its own.
+        if !selected.is_initialized() {
+            return;
+        }
+
+        // The switch, not an earlier one, tells the variant: a write through a
+        // reference may have changed it since.
+        let mut held = dataflow_problem_ctx
+            .enum_variants(&enum_ty)
+            .await
+            .into_iter()
+            .filter(|(variant_id, _)| may_hold(*variant_id));
+        *selected = match (held.next(), held.next()) {
+            (Some((variant, has_payload)), None) => {
+                Self::new_enum(variant, has_payload.then_some(&PossibleStates::Initialized))
+            }
+            _ => Self::new_initialized(),
+        };
+    }
+
     async fn projected_mut<'a>(
         &'a mut self,
         projections: &[Projection],
         mut ty: Interned<Ty>,
         update: PlaceUpdate,
         dataflow_problem_ctx: &StackStateProblem<'_>,
-    ) -> Option<&'a mut Self> {
+    ) -> Option<(&'a mut Self, Interned<Ty>)> {
         let mut selected = self;
 
         for projection in projections {
@@ -286,7 +342,7 @@ impl PlaceState {
 
             let uniform = match &*selected {
                 Self::Uniform(state) => Some(state),
-                Self::Partial(_) | Self::Enum(_) => None,
+                Self::Partial(_) | Self::Enum { .. } => None,
             };
             let (expanded, projected_ty) =
                 dataflow_problem_ctx.projection_layer(&ty, *projection, uniform).await;
@@ -294,11 +350,12 @@ impl PlaceState {
                 *selected = expanded;
             }
 
-            selected = selected.component_mut(*projection);
+            // The payload of another variant is never reached at run time.
+            selected = selected.component_mut(*projection)?;
             ty = projected_ty;
         }
 
-        Some(selected)
+        Some((selected, ty))
     }
 
     fn collapse_initialized(&mut self) {
@@ -310,11 +367,13 @@ impl PlaceState {
                 }
                 components.values().all(Self::is_uniformly_initialized)
             }
-            Self::Enum(payloads) => {
-                for payload in payloads.values_mut() {
+
+            // Keep the variant, which a payload-less one needs to drop nothing.
+            Self::Enum { payload, .. } => {
+                if let Some(payload) = payload {
                     payload.collapse_initialized();
                 }
-                payloads.values().all(Self::is_uniformly_initialized)
+                return;
             }
         };
 
@@ -331,10 +390,43 @@ impl PlaceState {
         match (&mut *self, other) {
             (Self::Uniform(current), Self::Uniform(incoming)) => current.join_in_place(incoming),
 
+            // A place moved whole on one path stays moved whole where another
+            // path holds all of it.
+            (Self::Uniform(PossibleStates::Uninitialized(_)), incoming)
+                if incoming.is_initialized() =>
+            {
+                false
+            }
+            (current, incoming @ Self::Uniform(PossibleStates::Uninitialized(_)))
+                if current.is_initialized() =>
+            {
+                *current = incoming.clone();
+                true
+            }
+
+            (
+                Self::Enum { variant: current_variant, payload: current },
+                Self::Enum { variant, payload: incoming },
+            ) if current_variant == variant => match (current, incoming) {
+                (Some(current), Some(incoming)) => current.join_in_place(incoming),
+                (None, None) => false,
+                (Some(_), None) | (None, Some(_)) => {
+                    unreachable!("a variant either has a payload or not")
+                }
+            },
+
+            (Self::Partial(_), Self::Enum { .. }) | (Self::Enum { .. }, Self::Partial(_)) => {
+                panic!("a place is either an enum or a tuple or struct")
+            }
+
+            (Self::Enum { .. }, _) | (_, Self::Enum { .. }) => self.join_variants(other),
+
             // expand the uniform state to the incoming shape, then join it
-            (Self::Uniform(uniform), incoming) => {
-                let mut expanded = incoming.expand_uniform_to_join(uniform);
-                let _ = expanded.join_in_place(incoming);
+            (Self::Uniform(uniform), Self::Partial(components)) => {
+                let mut expanded = Self::Partial(
+                    components.keys().map(|key| (*key, Self::Uniform(uniform.clone()))).collect(),
+                );
+                let _ = expanded.join_in_place(other);
                 *self = expanded;
                 true
             }
@@ -342,27 +434,34 @@ impl PlaceState {
             (Self::Partial(current), incoming @ Self::Uniform(_)) => current
                 .values_mut()
                 .fold(false, |changed, state| state.join_in_place(incoming) || changed),
-            (Self::Enum(current), incoming @ Self::Uniform(_)) => current
-                .values_mut()
-                .fold(false, |changed, state| state.join_in_place(incoming) || changed),
 
             (Self::Partial(current), Self::Partial(incoming)) => join_components(current, incoming),
-            (Self::Enum(current), Self::Enum(incoming)) => join_components(current, incoming),
-
-            (Self::Partial(_), Self::Enum(_)) | (Self::Enum(_), Self::Partial(_)) => {
-                panic!("a place is either an enum or a tuple or struct")
-            }
         }
     }
 
-    fn expand_uniform_to_join(&self, uniform: &PossibleStates) -> Self {
-        match self {
-            Self::Uniform(_) => Self::Uniform(uniform.clone()),
-            Self::Partial(components) => Self::Partial(
-                components.keys().map(|key| (*key, Self::Uniform(uniform.clone()))).collect(),
-            ),
-            Self::Enum(payloads) => Self::new_enum(uniform, payloads.keys().copied()),
-        }
+    /// Joins `other` into an enum when the paths disagree on its variant, or
+    /// one does not know it: the place is held only where both hold it whole,
+    /// since what is left of a payload depends on the variant.
+    fn join_variants(&mut self, other: &Self) -> bool {
+        let joined = if self.is_initialized() && other.is_initialized() {
+            PossibleStates::Initialized
+        } else {
+            let mut history: Option<MoveHistory> = None;
+            for state in [&*self, other] {
+                state.visit_uninitialized(&mut |moved| match &mut history {
+                    Some(history) => {
+                        let _ = history.join_in_place(moved);
+                    }
+                    None => history = Some(moved.clone()),
+                });
+            }
+            PossibleStates::Uninitialized(history.expect("a place not wholly held was moved"))
+        };
+
+        let joined = Self::Uniform(joined);
+        let changed = *self != joined;
+        *self = joined;
+        changed
     }
 }
 

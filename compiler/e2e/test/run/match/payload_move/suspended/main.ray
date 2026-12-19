@@ -33,13 +33,15 @@ def abandon[given co: core.Coroutine[c], _: core.Drop[c]](k: core.Continuation[r
         Ask.ask() resume _: 0
 
 
-# The frame holds what is left across the suspension and drops it with itself.
+# The frame holds what the arm left across the suspension and drops it with
+# itself.
 def suspended(value: Maybe[(Logged, Logged)]) -> int32 \ Ask:
     match value:
-        .Some((first, _)): consume(first)
-        .Nothing:          0
-    let answer = Ask.ask()
-    printf("resumed %d\n", answer)
+        .Some((first, _)):
+            consume(first)
+            let answer = Ask.ask()
+            printf("resumed %d\n", answer)
+        .Nothing: ()
     return 0
 
 

@@ -1,0 +1,14 @@
+pub enum Option[a]:
+    Some(a)
+    None
+
+
+def forgetIt(a: a):
+    core.NoDrop{value=a}
+
+
+def take(val: Option[a]):
+    # should have no problem
+    match val:
+        .Some(x): forgetIt(x)
+        .None: ()

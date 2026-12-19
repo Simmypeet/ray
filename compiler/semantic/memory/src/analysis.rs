@@ -164,8 +164,7 @@ async fn analyze_function(
 
                 Instruction::ScopePush(_)
                 | Instruction::ExprDiscard(_)
-                | Instruction::AddressDrop(_)
-                | Instruction::EnumDrop(_) => {}
+                | Instruction::AddressDrop(_) => {}
             }
 
             problem.transfer_instruction(point, instruction, &mut state).await.unwrap();

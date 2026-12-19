@@ -7,6 +7,7 @@ use rayc_ir::{
     ir_expr::IRExprID,
     scope::ScopeID,
 };
+use rayc_symbol::GlobalSymbolID;
 
 use crate::{PlaceState, StackStateProblem};
 
@@ -175,7 +176,7 @@ impl StackState {
             if let PlaceState::Uniform(_) = selected {
                 return Some(selected);
             }
-            selected = selected.component(*projection);
+            selected = selected.component(*projection)?;
         }
 
         Some(selected)
@@ -196,6 +197,23 @@ impl StackState {
         let state = slots.state_mut(root).expect("tracked stack root must have a state");
 
         state.move_at(projections, ty, point, dataflow_problem_ctx).await
+    }
+
+    /// Records which variant the enum at `address` holds as control leaves a
+    /// switch on it, by `may_hold`. Untracked places are skipped.
+    pub(crate) async fn refine_variant(
+        &mut self,
+        address: &Address,
+        may_hold: impl Fn(GlobalSymbolID) -> bool,
+        dataflow_problem_ctx: &StackStateProblem<'_>,
+    ) {
+        let (Self::Reachable(slots), Some(root)) = (self, address.direct_local()) else {
+            return;
+        };
+        let ty = dataflow_problem_ctx.binding_type(root).await;
+        let state = slots.state_mut(root).expect("tracked stack root must have a state");
+
+        state.refine_variant(address.projections(), ty, may_hold, dataflow_problem_ctx).await;
     }
 
     /// Restores `address` to the initialized state after assigning to it.

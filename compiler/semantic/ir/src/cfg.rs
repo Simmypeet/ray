@@ -21,9 +21,7 @@ mod instruction;
 mod terminator;
 mod traversal;
 
-pub use instruction::{
-    AddressDrop, EnumDrop, ExprDiscard, Instruction, InstructionInsertion, PayloadDrop, Store,
-};
+pub use instruction::{AddressDrop, ExprDiscard, Instruction, InstructionInsertion, Store};
 pub use terminator::{
     Call, CallTarget, Conditional, ControlFlowEdge, ControlFlowEdgeKind, Handle, HandledEffect,
     HandledFunction, Invocation, Invoke, Jump, OperationHandler, Panic, Perform, RunWith,

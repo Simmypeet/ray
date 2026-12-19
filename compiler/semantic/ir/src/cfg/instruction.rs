@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
 
-use derive_more::From;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
-use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 
 use super::BlockID;
@@ -103,9 +101,6 @@ impl ExprDiscard {
 /// why a place is used can see that the place is only dropped. For instance,
 /// liveness treats a local which is only dropped afterwards as drop-live
 /// rather than use-live.
-///
-/// It always runs, so its place is never under a variant payload unless it is
-/// an arm of an [`EnumDrop`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct AddressDrop {
     address: Address,
@@ -135,89 +130,6 @@ impl AddressDrop {
     pub const fn span(&self) -> RelativeSpan { self.span }
 }
 
-/// Drops what is left in the payloads of a partially moved enum: only the
-/// drops of the variant the enum holds run.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
-pub struct EnumDrop {
-    address: Address,
-    /// Only the variants with something left to drop.
-    arms: BTreeMap<GlobalSymbolID, Vec<PayloadDrop>>,
-    span: RelativeSpan,
-}
-
-/// A drop in an arm of an [`EnumDrop`], of a place under the arm's payload.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, From)]
-pub enum PayloadDrop {
-    Address(AddressDrop),
-    Enum(EnumDrop),
-}
-
-impl EnumDrop {
-    #[must_use]
-    pub fn new(
-        address: Address,
-        arms: BTreeMap<GlobalSymbolID, Vec<PayloadDrop>>,
-        span: RelativeSpan,
-    ) -> Self {
-        assert!(!arms.is_empty(), "an enum drop drops some payload");
-        for (variant_id, drops) in &arms {
-            assert!(!drops.is_empty(), "an arm of an enum drop drops something");
-            for drop in drops {
-                assert!(
-                    drop.address().is_under_payload(&address, *variant_id),
-                    "a drop of an arm is under the arm's payload",
-                );
-            }
-        }
-
-        Self { address, arms, span }
-    }
-
-    /// The enum whose discriminant selects the arm.
-    #[must_use]
-    pub const fn address(&self) -> &Address { &self.address }
-
-    #[must_use]
-    pub fn arms(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, &[PayloadDrop])> {
-        self.arms.iter().map(|(variant_id, drops)| (*variant_id, drops.as_slice()))
-    }
-
-    #[must_use]
-    pub const fn span(&self) -> RelativeSpan { self.span }
-
-    /// Iterates over every place drop of every arm, nested ones included.
-    #[must_use]
-    pub fn address_drops(&self) -> Box<dyn Iterator<Item = &AddressDrop> + Send + '_> {
-        Box::new(self.arms.values().flatten().flat_map(PayloadDrop::address_drops))
-    }
-}
-
-impl PayloadDrop {
-    #[must_use]
-    pub const fn address(&self) -> &Address {
-        match self {
-            Self::Address(drop) => drop.address(),
-            Self::Enum(drop) => drop.address(),
-        }
-    }
-
-    fn address_drops(&self) -> Box<dyn Iterator<Item = &AddressDrop> + Send + '_> {
-        match self {
-            Self::Address(drop) => Box::new(std::iter::once(drop)),
-            Self::Enum(drop) => drop.address_drops(),
-        }
-    }
-}
-
-impl From<PayloadDrop> for Instruction {
-    fn from(drop: PayloadDrop) -> Self {
-        match drop {
-            PayloadDrop::Address(drop) => Self::AddressDrop(drop),
-            PayloadDrop::Enum(drop) => Self::EnumDrop(drop),
-        }
-    }
-}
-
 /// An operation evaluated at a precise position in a basic block.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub enum Instruction {
@@ -239,50 +151,8 @@ pub enum Instruction {
     ExprDiscard(ExprDiscard),
     /// Drops the value held in a place. See [`AddressDrop`].
     AddressDrop(AddressDrop),
-    /// Drops what is left of a partially moved enum. See [`EnumDrop`].
-    EnumDrop(EnumDrop),
     /// Writes an already-defined expression value to an address.
     Store(Store),
-}
-
-impl VisitType for EnumDrop {
-    fn visit_types<V: TypeVisitor>(&self, site: TypeSite, visitor: &mut V) {
-        for drop in self.address_drops() {
-            visitor.visit_type(drop.drop_instance(), site);
-        }
-    }
-}
-
-impl VisitTypeMut for EnumDrop {
-    fn visit_types_mut<V: TypeVisitorMut>(&mut self, site: TypeSite, visitor: &mut V) {
-        for drop in self.arms.values_mut().flatten() {
-            match drop {
-                PayloadDrop::Address(drop) => {
-                    visitor.visit_type_mut(&mut drop.drop_instance, site);
-                }
-                PayloadDrop::Enum(drop) => drop.visit_types_mut(site, visitor),
-            }
-        }
-    }
-}
-
-impl VisitTypeMutAsync for EnumDrop {
-    async fn visit_types_mut_async<V: TypeVisitorMutAsync>(
-        &mut self,
-        site: TypeSite,
-        visitor: &mut V,
-    ) {
-        for drop in self.arms.values_mut().flatten() {
-            match drop {
-                PayloadDrop::Address(drop) => {
-                    visitor.visit_type_mut_async(&mut drop.drop_instance, site).await;
-                }
-                PayloadDrop::Enum(drop) => {
-                    Box::pin(drop.visit_types_mut_async(site, visitor)).await;
-                }
-            }
-        }
-    }
 }
 
 impl VisitType for Instruction {
@@ -290,7 +160,6 @@ impl VisitType for Instruction {
         match self {
             Self::ExprDiscard(discard) => visitor.visit_type(discard.drop_instance(), site),
             Self::AddressDrop(drop) => visitor.visit_type(drop.drop_instance(), site),
-            Self::EnumDrop(drop) => drop.visit_types(site, visitor),
 
             Self::ScopePush(_) | Self::ScopePop(_) | Self::Expression(_) | Self::Store(_) => {}
         }
@@ -302,7 +171,6 @@ impl VisitTypeMut for Instruction {
         match self {
             Self::ExprDiscard(discard) => visitor.visit_type_mut(&mut discard.drop_instance, site),
             Self::AddressDrop(drop) => visitor.visit_type_mut(&mut drop.drop_instance, site),
-            Self::EnumDrop(drop) => drop.visit_types_mut(site, visitor),
 
             Self::ScopePush(_) | Self::ScopePop(_) | Self::Expression(_) | Self::Store(_) => {}
         }
@@ -322,7 +190,6 @@ impl VisitTypeMutAsync for Instruction {
             Self::AddressDrop(drop) => {
                 visitor.visit_type_mut_async(&mut drop.drop_instance, site).await;
             }
-            Self::EnumDrop(drop) => drop.visit_types_mut_async(site, visitor).await,
 
             Self::ScopePush(_) | Self::ScopePop(_) | Self::Expression(_) | Self::Store(_) => {}
         }

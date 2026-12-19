@@ -66,11 +66,6 @@ impl DropRegionCollector<'_> {
     async fn record_instruction(&mut self, function: &IRFunction, instruction: &Instruction) {
         match instruction {
             Instruction::AddressDrop(drop) => self.record_place_drop(function, drop).await,
-            Instruction::EnumDrop(drop) => {
-                for drop in drop.address_drops() {
-                    self.record_place_drop(function, drop).await;
-                }
-            }
             Instruction::ExprDiscard(discard) => {
                 let ty = function.get_expression(discard.expression()).ty().clone();
                 self.record_drop(&ty, discard.drop_instance()).await;

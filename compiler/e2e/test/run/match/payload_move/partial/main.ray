@@ -24,7 +24,7 @@ enum Either:
     Right((Logged, Logged))
 
 
-# A whole payload or part of one moves; the rest drops at the end of the scope.
+# A whole payload or part of one moves; the rest drops at the end of the match.
 def moveSome(value: Either) -> ():
     match value:
         .Left(x):           consume(x)

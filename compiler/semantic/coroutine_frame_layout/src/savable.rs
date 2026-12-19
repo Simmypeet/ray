@@ -66,8 +66,7 @@ impl Savable {
             Instruction::ScopePush(_)
             | Instruction::ScopePop(_)
             | Instruction::ExprDiscard(_)
-            | Instruction::AddressDrop(_)
-            | Instruction::EnumDrop(_) => None,
+            | Instruction::AddressDrop(_) => None,
         }
     }
 }

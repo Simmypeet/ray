@@ -189,11 +189,6 @@ impl OwnerCollector {
             Instruction::AddressDrop(drop) => {
                 self.record(drop.drop_instance(), RegionOwner::Instruction(point));
             }
-            Instruction::EnumDrop(drop) => {
-                for drop in drop.address_drops() {
-                    self.record(drop.drop_instance(), RegionOwner::Instruction(point));
-                }
-            }
 
             // Neither introduces a type.
             Instruction::Store(_) | Instruction::ScopePush(_) | Instruction::ScopePop(_) => {}

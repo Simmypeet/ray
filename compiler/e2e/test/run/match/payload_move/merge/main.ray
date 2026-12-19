@@ -24,7 +24,8 @@ enum Maybe[t]:
     Nothing
 
 
-# `first` moves on one path only, so the other path drops it at the merge.
+# `first` moves on one path only: that path drops the rest at the end of its
+# match, and the other drops the whole value at the merge.
 def moveOnOnePath(value: Maybe[(Logged, Logged)], take: bool) -> ():
     match value:
         .Some(_):

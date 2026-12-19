@@ -337,11 +337,6 @@ impl ConstraintCollector<'_> {
                 self.collect_drop(point, value_ty, discard.drop_instance()).await;
             }
             Instruction::AddressDrop(drop) => self.collect_address_drop(point, drop).await,
-            Instruction::EnumDrop(drop) => {
-                for drop in drop.address_drops() {
-                    self.collect_address_drop(point, drop).await;
-                }
-            }
         }
     }
 

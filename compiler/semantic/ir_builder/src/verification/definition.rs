@@ -232,10 +232,7 @@ fn transfer_instruction(
         Instruction::ExprDiscard(discard) => values.consume(point, discard.expression(), report),
         Instruction::Store(store) => values.consume(point, store.expression(), report),
 
-        Instruction::ScopePush(_)
-        | Instruction::ScopePop(_)
-        | Instruction::AddressDrop(_)
-        | Instruction::EnumDrop(_) => {}
+        Instruction::ScopePush(_) | Instruction::ScopePop(_) | Instruction::AddressDrop(_) => {}
     }
 }
 

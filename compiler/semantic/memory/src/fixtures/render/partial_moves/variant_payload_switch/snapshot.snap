@@ -65,14 +65,14 @@ expression: snapshot
 41 │     # ERROR: the payload of `Some` may have been moved by the first match.
 42 │     match value:
    │           ^^^^^
-   ┆ [error][memory::use_after_partial_move]: use of partially moved value
+   ┆ [error][memory::use_after_move]: use of moved value
    ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:42:11
    ┆    │
    ┆ 38 │         .Some(x): consume(x)
-   ┆    │               ─ a component was moved here
+   ┆    │               ─ value moved here
    ┆    ‡
    ┆ 42 │     match value:
-   ┆    ╰╴          ━━━━━ value used here after one of its components was moved
+   ┆    ╰╴          ━━━━━ value used here after it was moved
    ┆
 43 │         .Some(_): ()
 44 │         .Nothing: ()
@@ -83,21 +83,32 @@ expression: snapshot
 49 │         .Some((first, _)): consume(first)
 50 │         .Nothing: ()
 51 │
-52 │     # ERROR: an unmoved part does not make the switch valid.
-53 │     match value:
+52 │     # ERROR: the first match dropped the part it left, so neither the switch
+53 │     # nor the read of `second` is valid.
+54 │     match value:
    │           ^^^^^
-   ┆ [error][memory::use_after_partial_move]: use of partially moved value
-   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:53:11
+   ┆ [error][memory::use_after_move]: use of moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:54:11
    ┆    │
    ┆ 49 │         .Some((first, _)): consume(first)
-   ┆    │                ───── a component was moved here
+   ┆    │                ───── value moved here
    ┆    ‡
-   ┆ 53 │     match value:
-   ┆    ╰╴          ━━━━━ value used here after one of its components was moved
+   ┆ 54 │     match value:
+   ┆    ╰╴          ━━━━━ value used here after it was moved
    ┆
-54 │         .Some((_, second)): consume(second)
-55 │         .Nothing: ()
-56 │     return ()
-57 │
-58 │ def main() -> ():
-59 │     return ()
+55 │         .Some((_, second)): consume(second)
+   │                   ^^^^^^
+   ┆ [error][memory::use_after_move]: use of moved value
+   ┆    ╭▸ compiler/semantic/memory/src/fixtures/render/partial_moves/variant_payload_switch/main.ray:55:19
+   ┆    │
+   ┆ 49 │         .Some((first, _)): consume(first)
+   ┆    │                ───── value moved here
+   ┆    ‡
+   ┆ 55 │         .Some((_, second)): consume(second)
+   ┆    ╰╴                  ━━━━━━ value used here after it was moved
+   ┆
+56 │         .Nothing: ()
+57 │     return ()
+58 │
+59 │ def main() -> ():
+60 │     return ()
