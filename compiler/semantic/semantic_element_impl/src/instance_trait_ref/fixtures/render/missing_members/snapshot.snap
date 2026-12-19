@@ -47,9 +47,9 @@ expression: snapshot
    ┆    ╰╴     ━━━━━━━ implement `Effect` in this instance
    ┆
    ┆ [error][semantic_element_impl::missing_trait_member_definition]: instance is missing trait method `call`
-   ┆    ╭▸ __ray_core__/core.ray:6:13
+   ┆    ╭▸ __ray_core__/core.ray:7:13
    ┆    │
-   ┆  6 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
+   ┆  7 │     pub def call(fn: f, a: this.Args) -> this.Return \ this.Effect
    ┆    │             ──── the trait method is declared here
    ┆    │
    ┆    ⸬  compiler/semantic/semantic_element_impl/src/instance_trait_ref/fixtures/render/missing_members/main.ray:11:6
