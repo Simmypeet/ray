@@ -10,7 +10,7 @@ def sum(node: *mut Node, count: int32) -> int32:
     if count == 0:
         return 0
 
-    return unsafe: node.*.value + sum(node.*.next, count - 1)
+    return unsafe: node.read().value + sum(node.read().next, count - 1)
 
 
 def main() -> int32:

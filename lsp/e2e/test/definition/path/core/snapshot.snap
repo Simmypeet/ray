@@ -6,11 +6,11 @@ expression: definition_result(&response)
   "range": {
     "end": {
       "character": 14,
-      "line": 15
+      "line": 16
     },
     "start": {
       "character": 10,
-      "line": 15
+      "line": 16
     }
   },
   "uri": "ray-core:/core.ray"

@@ -42,7 +42,7 @@ pub struct MoveOutOfHandlerCapture {
     capture_span: RelativeSpan,
 }
 
-/// A value moved out of memory behind a reference (Rust E0507). The memory is
+/// A value moved out of memory behind a reference. The memory is
 /// only borrowed, so it must still hold a value when the borrow ends.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Builder, Codable,

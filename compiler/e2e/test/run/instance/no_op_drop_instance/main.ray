@@ -16,7 +16,7 @@ def main() -> int32:
     dispose(cInteger)
 
     let value = 3
-    disposePointer(value.&)
+    disposePointer(core.mem.fromRef(value.&))
 
     let mut mutableValue = 4
     dispose(mutableValue.&mut)

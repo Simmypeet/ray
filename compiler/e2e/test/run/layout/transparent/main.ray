@@ -56,7 +56,7 @@ def bump(meters: &mut Meters):
 
 
 def read(distance: *Distance) -> int32:
-    return unsafe: distance.*.meters.value
+    return unsafe: distance.read().meters.value
 
 
 def swap(boxed: &mut Boxed):
@@ -74,7 +74,7 @@ def follow(link: *mut Link, count: int32) -> int32:
     if count == 0:
         return 0
 
-    return 1 + follow(unsafe: link.*.next, count - 1)
+    return 1 + follow(unsafe: link.read().next, count - 1)
 
 
 # 13 + 13 + 7 + 3 + (13 - 9) + 2 + 3 + 9 + 13 + 1 = 68
@@ -82,7 +82,7 @@ def main() -> int32:
     # 3 * 4, then bumped once through a pointer
     let mut distance = scale(Distance { meters = Meters { value = 3 }, unit = () }, 4)
     bump(distance.meters.&mut)
-    let read_distance = read(distance.&)
+    let read_distance = read(core.mem.fromRef(distance.&))
 
     let mut boxed = Boxed { pair = Pair { left = 7, right = 1 } }
     swap(boxed.&mut)

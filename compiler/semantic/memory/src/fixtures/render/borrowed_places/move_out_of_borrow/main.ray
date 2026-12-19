@@ -29,8 +29,8 @@ def copyOut(holder: &Holder) -> int32:
     return holder.*.count
 
 def rawPointer(holder: *Holder) -> ():
-    # OK: a load through a raw pointer is a bitwise copy.
-    consume(unsafe: holder.*.resource)
+    # OK: a read through a raw pointer is a bitwise copy.
+    consume(unsafe: holder.read().resource)
     return ()
 
 def main() -> ():

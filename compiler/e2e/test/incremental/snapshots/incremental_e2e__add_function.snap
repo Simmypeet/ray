@@ -55,5 +55,6 @@ along edited_functions [3, 6, 9, 12]:
         syntax::ParameterListSyntaxProjection          linear in recomputed unchanged, dirtied edges
         syntax::ReturnTypeSyntaxProjection             linear in recomputed unchanged, dirtied edges
         syntax::TypeParameterListSyntaxProjection      linear in recomputed unchanged, dirtied edges
+        syntax::UnsafenessProjection                   linear in recomputed unchanged, dirtied edges
         syntax::VariadicDefProjection                  linear in recomputed unchanged, dirtied edges
         syntax::WhereClauseSyntaxProjection            linear in recomputed unchanged, dirtied edges

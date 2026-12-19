@@ -334,8 +334,14 @@ fn core_diagnostics_follow_unsaved_edits() {
         .filter(|related| related["location"]["uri"] == "ray-core:/core.ray")
         .collect();
     assert!(!core_locations.is_empty(), "{diagnostics:?}");
+    let call_line = rayc_corelib::SOURCE
+        .lines()
+        .position(|line| line.contains("def call("))
+        .expect("core declares `Def.call`");
     assert!(
-        core_locations.iter().any(|related| related["location"]["range"]["start"]["line"] == 5)
+        core_locations
+            .iter()
+            .any(|related| related["location"]["range"]["start"]["line"] == call_line)
     );
     for (version, text) in [(2, valid), (3, invalid.as_str()), (4, valid)] {
         editor.change(&uri, version, text);

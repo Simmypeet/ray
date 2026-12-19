@@ -5,7 +5,7 @@ def load() -> int32:
     let pointer: *int32
 
     # ERROR: reading through `pointer` reads `pointer` itself.
-    return unsafe: pointer.*
+    return unsafe: pointer.read()
 
 def store() -> ():
     let pointer: *mut int32
@@ -13,23 +13,16 @@ def store() -> ():
     # ERROR: writing through `pointer` reads `pointer`, and does not
     # initialize it.
     unsafe:
-        pointer.* = 1
-        pointer.* = 2
-    return ()
-
-def borrow() -> ():
-    let pointer: *mut int32
-
-    # ERROR: borrowing through `pointer` reads `pointer`.
-    let inner = unsafe: pointer.*.&mut
+        pointer.write(1)
+        pointer.write(2)
     return ()
 
 def moved(mut value: int32) -> int32:
-    let pointer: *mut int32 = value.&mut
+    let pointer = core.mem.fromMutRef(value.&mut)
     consume(move pointer)
 
     # ERROR: `pointer` was moved out.
-    return unsafe: pointer.*
+    return unsafe: pointer.read()
 
 def main() -> ():
     return ()

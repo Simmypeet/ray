@@ -79,7 +79,7 @@ def main() -> int32:
 
     printf("list\n")
     let nil = List.Nil
-    let tail: *List = nil.&
+    let tail = core.mem.fromRef(nil.&)
     let list = List.Cons((Logged { value = 30 }, tail))
 
     printf("holder\n")
