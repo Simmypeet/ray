@@ -21,13 +21,10 @@ def nested(flag: bool) -> int32:
 
 
 # OK: so do `break` and `continue`.
-def countTo(limit: int32) -> int32:
-    let mut index = 0
+def loopArms(flag: bool):
     while true:
-        index = index + 1
-        let odd: int32 = if index == 3: continue else: index
-        let found: int32 = if odd == limit: break else: odd
-    return index
+        let skipped: int32 = if flag: continue else: 1
+        let stopped: int32 = if flag: break else: 2
 
 
 def closure() -> int32:

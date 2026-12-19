@@ -27,7 +27,7 @@ use crate::{
     },
     context::LoweringContext,
     diagnostic::{Diagnostic, NotAllPathsReturnValue},
-    statement::LoopTarget,
+    expression::r#loop::LoopTarget,
 };
 
 mod name_binding_mapping;

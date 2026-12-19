@@ -132,6 +132,15 @@ impl Builder {
             TypedExprKind::Match(r#match) => {
                 self.lower(context, TypedExprWithID::new(r#match, expression_id)).await
             }
+            TypedExprKind::Return(ret) => {
+                self.lower(context, TypedExprWithID::new(ret, expression_id)).await
+            }
+            TypedExprKind::Break(brk) => {
+                self.lower(context, TypedExprWithID::new(brk, expression_id)).await
+            }
+            TypedExprKind::Continue(cont) => {
+                self.lower(context, TypedExprWithID::new(cont, expression_id)).await
+            }
             TypedExprKind::Errored(errored) => {
                 self.lower(context, TypedExprWithID::new(errored, expression_id)).await
             }

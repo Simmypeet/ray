@@ -10,6 +10,16 @@ expression: canonical_completions(&response)
     "sortText": "1State"
   },
   {
+    "kind": 14,
+    "label": "break",
+    "sortText": "2break"
+  },
+  {
+    "kind": 14,
+    "label": "continue",
+    "sortText": "2continue"
+  },
+  {
     "detail": "module",
     "kind": 9,
     "label": "core",
@@ -73,6 +83,11 @@ expression: canonical_completions(&response)
     "kind": 14,
     "label": "panic",
     "sortText": "2panic"
+  },
+  {
+    "kind": 14,
+    "label": "return",
+    "sortText": "2return"
   },
   {
     "kind": 14,

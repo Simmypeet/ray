@@ -1,0 +1,69 @@
+enum Maybe:
+    Some(int32)
+    Nothing
+
+
+struct Token:
+    value: int32
+
+
+# `return` has type `!`, so it fits wherever a value is expected.
+def unwrapOr(maybe: Maybe, fallback: int32) -> int32:
+    let value: int32 = match maybe:
+        .Some(value): value
+        .Nothing: return fallback
+    return value
+
+
+def pick(flag: bool) -> int32:
+    let value = if flag: 1 else: return 2
+    return value
+
+
+def nested(flag: bool) -> int32:
+    return (if flag: return 1 else: 2)
+
+
+# The tuple is left half built.
+def tupleElement(flag: bool) -> int32:
+    let pair = (Token { value = 1 }, if flag: return 10 else: 2)
+    return pair.1
+
+
+# So do `break` and `continue`.
+def breakAtThree() -> int32:
+    let mut index = 0
+    while true:
+        index = index + 1
+        let unused: int32 = if index == 3: break else: index
+    return index
+
+
+def countSkippingTwo() -> int32:
+    let mut index = 0
+    let mut count = 0
+    while index != 5:
+        index = index + 1
+        let kept: bool = if index == 2: continue else: true
+        count = count + 1
+    return count
+
+
+def assertEq(actual: int32, expected: int32):
+    if actual != expected:
+        panic "assertion failed"
+
+
+def main() -> int32:
+    assertEq(unwrapOr(Maybe.Some(1), 9), 1)
+    assertEq(unwrapOr(Maybe.Nothing, 9), 9)
+    assertEq(pick(true), 1)
+    assertEq(pick(false), 2)
+    assertEq(nested(true), 1)
+    assertEq(nested(false), 2)
+    assertEq(tupleElement(true), 10)
+    assertEq(tupleElement(false), 2)
+    assertEq(breakAtThree(), 3)
+    # every index from 1 to 5 but 2
+    assertEq(countSkippingTwo(), 4)
+    return 0

@@ -13,7 +13,7 @@ use rayc_typed_ast::typed_function::TypedFunctionID;
 use self::function_build_state::FunctionBuildState;
 use crate::{
     builder::function_build_state::SourceCaptureMapping, context::LoweringContext,
-    diagnostic::Diagnostic, statement::LoopTarget,
+    diagnostic::Diagnostic, expression::r#loop::LoopTarget,
 };
 
 pub mod function_build_state;

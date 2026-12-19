@@ -1,4 +1,3 @@
-use rayc_ir::cfg::{BlockID, Jump, Terminator};
 use rayc_typed_ast::statement::Statement;
 
 use crate::{
@@ -6,23 +5,6 @@ use crate::{
     context::LoweringContext,
     expression::LoweredExpression,
 };
-
-#[derive(Clone, Copy)]
-pub(crate) struct LoopTarget {
-    break_target: BlockID,
-    continue_target: BlockID,
-    scope_depth: usize,
-}
-
-impl LoopTarget {
-    pub(crate) const fn new(
-        break_target: BlockID,
-        continue_target: BlockID,
-        scope_depth: usize,
-    ) -> Self {
-        Self { break_target, continue_target, scope_depth }
-    }
-}
 
 impl Builder {
     pub async fn lower_statements(&mut self, context: &LoweringContext<'_>) {
@@ -63,20 +45,6 @@ impl Builder {
                         let_statement.name_binding_group_id(),
                     );
                 }
-                Statement::Break(_) => {
-                    if let Some(loop_target) = self.current_loop_target() {
-                        self.unwind_scopes_from(loop_target.scope_depth);
-                        let jump = Jump::new(loop_target.break_target);
-                        self.terminate_into_dead_block(Terminator::Jump(jump));
-                    }
-                }
-                Statement::Continue(_) => {
-                    if let Some(loop_target) = self.current_loop_target() {
-                        self.unwind_scopes_from(loop_target.scope_depth);
-                        let jump = Jump::new(loop_target.continue_target);
-                        self.terminate_into_dead_block(Terminator::Jump(jump));
-                    }
-                }
                 Statement::Expression(statement) => {
                     match self.lower_by_id(context, statement.expression()).await {
                         // A computed value is unused, so it is dropped here.
@@ -88,14 +56,6 @@ impl Builder {
                         // where it is and nothing is loaded.
                         LoweredExpression::LValue(_) => {}
                     }
-                }
-                Statement::Return(return_statement) => {
-                    let value = match return_statement.value() {
-                        Some(value) => Some(self.lower_rvalue_by_id(context, value).await),
-                        None => None,
-                    };
-                    self.unwind_all_scopes();
-                    self.terminate_into_dead_block(Terminator::Return(value));
                 }
             }
             self.exit_scope();
