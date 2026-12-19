@@ -1,0 +1,19 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 0
+
+stdout:
+consume 1
+drop 1
+end of scope
+drop 2
+
+end of scope
+drop 3
+
+
+stderr:

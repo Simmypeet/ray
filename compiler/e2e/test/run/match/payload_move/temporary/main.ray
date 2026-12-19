@@ -1,0 +1,37 @@
+extern def printf(format: cstr, ...) -> c_int
+
+
+struct Logged:
+    value: int32
+
+
+impl !core.Copy for Logged
+
+
+inst LoggedDrop for core.Drop[Logged]:
+    def drop(self: Logged):
+        printf("drop %d\n", self.value)
+        core.NoDrop { value = move self }
+
+
+def consume(value: Logged) -> int32:
+    printf("consume %d\n", value.value)
+    return value.value
+
+
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+def pair(first: int32, second: int32) -> Maybe[(Logged, Logged)]:
+    return Maybe.Some((Logged { value = first }, Logged { value = second }))
+
+
+# A temporary scrutinee drops what is left at the end of the statement.
+def main() -> int32:
+    match pair(1, 2):
+        .Some((_, second)): consume(second)
+        .Nothing:           0
+    printf("after match\n")
+    return 0

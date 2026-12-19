@@ -1,0 +1,36 @@
+extern def printf(format: cstr, ...) -> c_int
+
+
+struct Logged:
+    value: int32
+
+
+impl !core.Copy for Logged
+
+
+inst LoggedDrop for core.Drop[Logged]:
+    def drop(self: Logged):
+        printf("drop %d\n", self.value)
+        core.NoDrop { value = move self }
+
+
+def consume(value: Logged) -> int32:
+    printf("consume %d\n", value.value)
+    return value.value
+
+
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+# Each iteration moves out of a fresh value.
+def main() -> int32:
+    let mut index = 0
+    while index != 2:
+        let value = Maybe.Some((Logged { value = index * 2 }, Logged { value = index * 2 + 1 }))
+        match value:
+            .Some((first, _)): consume(first)
+            .Nothing:          0
+        index = index + 1
+    return 0
