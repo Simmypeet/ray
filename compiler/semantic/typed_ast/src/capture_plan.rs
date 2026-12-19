@@ -276,7 +276,6 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     .await;
                 }
             }
-            Statement::Break(_) | Statement::Continue(_) => {}
             Statement::Expression(statement) => {
                 self.visit_expression(
                     function_id,
@@ -286,18 +285,6 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     plan,
                 )
                 .await;
-            }
-            Statement::Return(statement) => {
-                if let Some(value) = statement.value() {
-                    self.visit_expression(
-                        function_id,
-                        functions,
-                        value,
-                        UseMode::new_value_implicit(),
-                        plan,
-                    )
-                    .await;
-                }
             }
         }
     }
@@ -317,6 +304,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
     }
 
     #[expect(clippy::too_many_lines)]
+    #[expect(clippy::cognitive_complexity, reason = "one arm per expression kind")]
     async fn visit_expression_kind(
         &mut self,
         function_id: TypedFunctionID,
@@ -338,7 +326,14 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     plan,
                 );
             }
-            TypedExprKind::Panic(_) | TypedExprKind::Hole(_) | TypedExprKind::Literal(_) => {}
+            TypedExprKind::Panic(_)
+            | TypedExprKind::Hole(_)
+            | TypedExprKind::Literal(_)
+            | TypedExprKind::Break(_)
+            | TypedExprKind::Continue(_) => {}
+            TypedExprKind::Return(ret) => {
+                self.visit_values(function_id, functions, ret.value(), plan).await;
+            }
             TypedExprKind::Match(mat) => {
                 self.visit_match(function_id, functions, mat, plan).await;
             }

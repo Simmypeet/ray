@@ -11,19 +11,22 @@ use rayc_type::{
 use crate::{
     name_binding::NameBindingID,
     typed_expr::{
-        binary::Binary, call::Call, closure::Closure, coro::Coro, deref::Deref, errored::Errored,
-        field_access::FieldAccess, handle::Handle, hole::Hole, identifier::Identifier,
-        if_else::IfElse, literal::Literal, r#match::Match, r#move::Move, never_to_any::NeverToAny,
-        panic::Panic, paren::Paren, ref_of::RefOf, run_with::RunWith,
-        statement_block::StatementBlock, struct_initialization::StructInitialization, tuple::Tuple,
-        tuple_index::TupleIndex, variant::Variant, while_loop::While,
+        binary::Binary, r#break::Break, call::Call, closure::Closure, r#continue::Continue,
+        coro::Coro, deref::Deref, errored::Errored, field_access::FieldAccess, handle::Handle,
+        hole::Hole, identifier::Identifier, if_else::IfElse, literal::Literal, r#match::Match,
+        r#move::Move, never_to_any::NeverToAny, panic::Panic, paren::Paren, ref_of::RefOf,
+        r#return::Return, run_with::RunWith, statement_block::StatementBlock,
+        struct_initialization::StructInitialization, tuple::Tuple, tuple_index::TupleIndex,
+        variant::Variant, while_loop::While,
     },
 };
 
 pub mod arm;
 pub mod binary;
+pub mod r#break;
 pub mod call;
 pub mod closure;
+pub mod r#continue;
 pub mod coro;
 pub mod deref;
 pub mod errored;
@@ -123,6 +126,9 @@ pub enum TypedExprKind {
     NeverToAny(NeverToAny),
     Hole(Hole),
     Match(Match),
+    Return(Return),
+    Break(Break),
+    Continue(Continue),
     Errored(Errored),
 }
 
@@ -130,7 +136,7 @@ pub enum TypedExprKind {
 // iterator 😭
 /// The iterator of the child expressions of a [`TypedExprKind`], one variant
 /// per kind of expression.
-enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, T, U, V, W, X, Y, Z> {
+enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, AA, AB> {
     A(A),
     B(B),
     C(C),
@@ -149,6 +155,7 @@ enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, T, U, V, W, X, Y
     P(P),
     Q(Q),
     R(R),
+    S(S),
     T(T),
     U(U),
     V(V),
@@ -156,10 +163,12 @@ enum Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, T, U, V, W, X, Y
     X(X),
     Y(Y),
     Z(Z), // yayyyy, we have used all the alphabet letters
+    AA(AA),
+    AB(AB),
 }
 
-impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, T, U, V, W, X, Y, Z> Iterator
-    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, T, U, V, W, X, Y, Z>
+impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, AA, AB> Iterator
+    for Iter<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, AA, AB>
 where
     A: Iterator<Item = SubExpr>,
     B: Iterator<Item = SubExpr>,
@@ -179,6 +188,7 @@ where
     P: Iterator<Item = SubExpr>,
     Q: Iterator<Item = SubExpr>,
     R: Iterator<Item = SubExpr>,
+    S: Iterator<Item = SubExpr>,
     T: Iterator<Item = SubExpr>,
     U: Iterator<Item = SubExpr>,
     V: Iterator<Item = SubExpr>,
@@ -186,6 +196,8 @@ where
     X: Iterator<Item = SubExpr>,
     Y: Iterator<Item = SubExpr>,
     Z: Iterator<Item = SubExpr>,
+    AA: Iterator<Item = SubExpr>,
+    AB: Iterator<Item = SubExpr>,
 {
     type Item = SubExpr;
 
@@ -209,6 +221,7 @@ where
             Self::P(iter) => iter.next(),
             Self::Q(iter) => iter.next(),
             Self::R(iter) => iter.next(),
+            Self::S(iter) => iter.next(),
             Self::T(iter) => iter.next(),
             Self::U(iter) => iter.next(),
             Self::V(iter) => iter.next(),
@@ -216,6 +229,8 @@ where
             Self::X(iter) => iter.next(),
             Self::Y(iter) => iter.next(),
             Self::Z(iter) => iter.next(),
+            Self::AA(iter) => iter.next(),
+            Self::AB(iter) => iter.next(),
         }
     }
 }
@@ -248,6 +263,9 @@ impl SubExprs for TypedExprKind {
             Self::NeverToAny(x) => Iter::X(x.sub_exprs()),
             Self::Hole(x) => Iter::Y(x.sub_exprs()),
             Self::Match(x) => Iter::Z(x.sub_exprs()),
+            Self::Return(x) => Iter::S(x.sub_exprs()),
+            Self::Break(x) => Iter::AA(x.sub_exprs()),
+            Self::Continue(x) => Iter::AB(x.sub_exprs()),
         }
     }
 }
@@ -331,6 +349,9 @@ impl MutSubstitutable for TypedExpr {
             | TypedExprKind::Panic(_)
             | TypedExprKind::NeverToAny(_)
             | TypedExprKind::Hole(_)
+            | TypedExprKind::Return(_)
+            | TypedExprKind::Break(_)
+            | TypedExprKind::Continue(_)
             | TypedExprKind::Variant(_) => {}
         }
     }
@@ -404,6 +425,9 @@ impl TypedExprMap {
             | TypedExprKind::NeverToAny(_)
             | TypedExprKind::Hole(_)
             | TypedExprKind::Match(_)
+            | TypedExprKind::Return(_)
+            | TypedExprKind::Break(_)
+            | TypedExprKind::Continue(_)
             | TypedExprKind::Variant(_) => LvalueClassification::NotLvalue,
         }
     }

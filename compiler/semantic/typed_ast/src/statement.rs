@@ -37,48 +37,6 @@ impl Let {
     pub const fn name_binding_group_id(&self) -> NameBindingGroupID { self.name_binding_group_id }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub struct Return {
-    value: Option<TypedExprID>,
-}
-
-impl Return {
-    #[must_use]
-    pub const fn new_unit() -> Self { Self { value: None } }
-
-    #[must_use]
-    pub const fn new_with_value(value: TypedExprID) -> Self { Self { value: Some(value) } }
-
-    #[must_use]
-    pub const fn value(&self) -> Option<TypedExprID> { self.value }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub struct Break {
-    span: RelativeSpan,
-}
-
-impl Break {
-    #[must_use]
-    pub const fn new(span: RelativeSpan) -> Self { Self { span } }
-
-    #[must_use]
-    pub const fn span(&self) -> RelativeSpan { self.span }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
-pub struct Continue {
-    span: RelativeSpan,
-}
-
-impl Continue {
-    #[must_use]
-    pub const fn new(span: RelativeSpan) -> Self { Self { span } }
-
-    #[must_use]
-    pub const fn span(&self) -> RelativeSpan { self.span }
-}
-
 /// Evaluates an expression and drops its unused value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct ExpressionStatement {
@@ -104,10 +62,7 @@ impl ExpressionStatement {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum Statement {
     Let(Let),
-    Break(Break),
-    Continue(Continue),
     Expression(ExpressionStatement),
-    Return(Return),
 }
 
 impl MutSubstitutable for Statement {
@@ -116,7 +71,7 @@ impl MutSubstitutable for Statement {
             Self::Expression(statement) => {
                 statement.drop_instance.apply_in_place(subst, engine).await;
             }
-            Self::Let(_) | Self::Break(_) | Self::Continue(_) | Self::Return(_) => {}
+            Self::Let(_) => {}
         }
     }
 }
@@ -126,8 +81,6 @@ impl SubExprs for Statement {
         match self {
             Self::Let(statement) => statement.expression(),
             Self::Expression(statement) => Some(statement.expression()),
-            Self::Return(statement) => statement.value(),
-            Self::Break(_) | Self::Continue(_) => None,
         }
         .into_iter()
         .map(SubExpr::unconditional)

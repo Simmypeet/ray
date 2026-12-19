@@ -834,6 +834,28 @@ abstract_tree::abstract_tree! {
 }
 
 abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    pub struct Return {
+        pub return_keyword: Keyword = expect::Keyword::Return,
+        pub expression: Expression = ast::<Expression>().optional(),
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    pub struct Break {
+        pub break_keyword: Keyword = expect::Keyword::Break,
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    pub struct Continue {
+        pub continue_keyword: Keyword = expect::Keyword::Continue,
+    }
+}
+
+abstract_tree::abstract_tree! {
     #[derive(
         Debug,
         Clone,
@@ -855,6 +877,9 @@ abstract_tree::abstract_tree! {
         Match(Match = ast::<Match>()),
         While(While = ast::<While>()),
         Unsafe(Unsafe = ast::<Unsafe>()),
+        Return(Return = ast::<Return>()),
+        Break(Break = ast::<Break>()),
+        Continue(Continue = ast::<Continue>()),
         Binary(Binary = ast::<Binary>()),
     }
 }

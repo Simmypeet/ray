@@ -543,6 +543,15 @@ pub enum TypedContext {
 }
 
 impl TypedContext {
+    /// A closure's return type is the type of its body, so it has no `return`.
+    #[must_use]
+    pub const fn allows_return(&self) -> bool {
+        match self {
+            Self::Def(_) | Self::OperationHandler(_) | Self::Thunk(_) => true,
+            Self::Closure(_) => false,
+        }
+    }
+
     #[must_use]
     pub const fn get_paramter_name_binding_group_id(&self) -> Option<NameBindingGroupID> {
         match self {
