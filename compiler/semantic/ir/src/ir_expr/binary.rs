@@ -6,6 +6,10 @@ use crate::ir_expr::IRExprID;
 pub enum BinaryOp {
     Equal,
     NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
     Plus,
     Minus,
     Multiply,

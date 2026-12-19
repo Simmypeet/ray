@@ -1,0 +1,18 @@
+def boolComparison() -> bool:
+    return true < false
+#          ^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `bool`
+#                 ^^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `bool`
+
+def stringComparison() -> bool:
+    return "hello" >= "world"
+#          ^^^^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `cstr`
+#                     ^^^^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `cstr`
+
+def tupleComparison() -> bool:
+    return (1, 2) <= (1, 2)
+#         ^^^^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `(int32, int32)`
+#                   ^^^^^^^ ERROR mismatched types in binary operation: expected `int32`, but found `(int32, int32)`
+
+def comparisonIsBool() -> int32:
+    return 1 > 2
+#          ^^^^^ ERROR mismatched types in return expression: expected `int32`, but found `bool`

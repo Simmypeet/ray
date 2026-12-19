@@ -121,6 +121,12 @@ impl TAstBuilder {
                 self.push_binary_operator_constraint(&operand_ty, right).await;
                 Ty::new_primitive(Primitive::Bool, self.engine())
             }
+            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
+                let operand_ty = self.new_numeric_type_inference();
+                self.push_binary_operator_constraint(&operand_ty, left).await;
+                self.push_binary_operator_constraint(&operand_ty, right).await;
+                Ty::new_primitive(Primitive::Bool, self.engine())
+            }
             BinaryOp::Plus | BinaryOp::Minus | BinaryOp::Multiply | BinaryOp::Divide => {
                 let ty = self.new_numeric_type_inference();
                 self.push_binary_operator_constraint(&ty, left).await;
@@ -145,6 +151,10 @@ const fn map_operator(operator: &BinaryOperatorSyntax) -> BinaryOp {
     match operator {
         BinaryOperatorSyntax::Equal(_) => BinaryOp::Equal,
         BinaryOperatorSyntax::NotEqual(_) => BinaryOp::NotEqual,
+        BinaryOperatorSyntax::LessEqual(_) => BinaryOp::LessEqual,
+        BinaryOperatorSyntax::GreaterEqual(_) => BinaryOp::GreaterEqual,
+        BinaryOperatorSyntax::Less(_) => BinaryOp::Less,
+        BinaryOperatorSyntax::Greater(_) => BinaryOp::Greater,
         BinaryOperatorSyntax::Assign(_) => BinaryOp::Assign,
         BinaryOperatorSyntax::Plus(_) => BinaryOp::Plus,
         BinaryOperatorSyntax::Minus(_) => BinaryOp::Minus,

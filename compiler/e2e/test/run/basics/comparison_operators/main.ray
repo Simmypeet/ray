@@ -1,0 +1,45 @@
+extern def printf(format: cstr, ...) -> c_int
+
+def countBelow(limit: int32) -> int32:
+    let mut index = 0
+    while index < limit:
+        index = index + 1
+    return index
+
+
+def main() -> int32:
+    let less = 2 < 3
+    let notLess = 3 < 2
+    let lessEqual = 3 <= 3
+    let notLessEqual = 4 <= 3
+    let greater = 3 > 2
+    let notGreater = 2 > 3
+    let greaterEqual = 3 >= 3
+    let notGreaterEqual = 2 >= 3
+
+    let negative: int32 = 0 - 5
+    let signed = negative < 1
+
+    let small: uint32 = 1
+    let large: uint32 = 4000000000
+    let unsigned = large > small
+
+    let firstFloat: float32 = 1
+    let secondFloat: float32 = 2
+    let float = firstFloat <= secondFloat
+
+    let tight = 1<=2
+    let precedence = 1 + 2 > 2 * 1 == true and 4 >= 4 != false
+    let counted = countBelow(5) == 5
+
+    printf("int32: %d %d %d %d\n", less, lessEqual, greater, greaterEqual)
+    printf("int32 false: %d %d %d %d\n", notLess, notLessEqual, notGreater, notGreaterEqual)
+    printf("signed: %d\n", signed)
+    printf("uint32: %d\n", unsigned)
+    printf("float32: %d\n", float)
+    printf("tight: %d\n", tight)
+    printf("precedence: %d\n", precedence)
+    printf("counted: %d\n", counted)
+
+    let falses = notLess or notLessEqual or notGreater or notGreaterEqual
+    return if less and lessEqual and greater and greaterEqual and signed and unsigned and float and tight and precedence and counted and falses == false: 0 else: 1

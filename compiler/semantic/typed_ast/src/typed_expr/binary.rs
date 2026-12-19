@@ -7,6 +7,10 @@ pub enum BinaryOp {
     Assign,
     Equal,
     NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
     Plus,
     Minus,
     Multiply,
@@ -24,6 +28,10 @@ impl BinaryOp {
             Self::Assign
             | Self::Equal
             | Self::NotEqual
+            | Self::Less
+            | Self::LessEqual
+            | Self::Greater
+            | Self::GreaterEqual
             | Self::Plus
             | Self::Minus
             | Self::Multiply
@@ -46,8 +54,9 @@ impl BinaryOp {
             Self::Or => 1,
             Self::And => 2,
             Self::Equal | Self::NotEqual => 3,
-            Self::Plus | Self::Minus => 4,
-            Self::Multiply | Self::Divide => 5,
+            Self::Less | Self::LessEqual | Self::Greater | Self::GreaterEqual => 4,
+            Self::Plus | Self::Minus => 5,
+            Self::Multiply | Self::Divide => 6,
         }
     }
 
@@ -57,6 +66,10 @@ impl BinaryOp {
             Self::Assign => Associativity::Right,
             Self::Equal
             | Self::NotEqual
+            | Self::Less
+            | Self::LessEqual
+            | Self::Greater
+            | Self::GreaterEqual
             | Self::Plus
             | Self::Minus
             | Self::Multiply

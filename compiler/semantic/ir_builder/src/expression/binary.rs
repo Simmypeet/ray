@@ -35,6 +35,16 @@ impl<'a> Lower<TypedExprWithID<&'a Binary>> for Builder {
             BinaryOp::NotEqual => {
                 lower_binary(self, context, binary, IrBinaryOp::NotEqual, span, ty).await
             }
+            BinaryOp::Less => lower_binary(self, context, binary, IrBinaryOp::Less, span, ty).await,
+            BinaryOp::LessEqual => {
+                lower_binary(self, context, binary, IrBinaryOp::LessEqual, span, ty).await
+            }
+            BinaryOp::Greater => {
+                lower_binary(self, context, binary, IrBinaryOp::Greater, span, ty).await
+            }
+            BinaryOp::GreaterEqual => {
+                lower_binary(self, context, binary, IrBinaryOp::GreaterEqual, span, ty).await
+            }
             BinaryOp::Plus => lower_binary(self, context, binary, IrBinaryOp::Plus, span, ty).await,
             BinaryOp::Minus => {
                 lower_binary(self, context, binary, IrBinaryOp::Minus, span, ty).await

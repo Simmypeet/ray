@@ -222,6 +222,44 @@ abstract_tree::abstract_tree! {
         Encode,
         Decode
     )]
+    pub struct LessEqual {
+        pub less_than: Punctuation = '<',
+        pub equals: Punctuation = '='.no_prior_insignificant()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
+    pub struct GreaterEqual {
+        pub greater_than: Punctuation = '>',
+        pub equals: Punctuation = '='.no_prior_insignificant()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        PartialOrd,
+        Ord,
+        Hash,
+        StableHash,
+        Encode,
+        Decode
+    )]
     pub struct Binary {
         pub postfix: Postfix = ast::<Postfix>(),
         pub subsequent: #[multi] BinarySubsequent = ast::<BinarySubsequent>()
@@ -264,6 +302,10 @@ abstract_tree::abstract_tree! {
     pub enum BinaryOperator {
         Equal(Equal = ast::<Equal>()),
         NotEqual(NotEqual = ast::<NotEqual>()),
+        LessEqual(LessEqual = ast::<LessEqual>()),
+        GreaterEqual(GreaterEqual = ast::<GreaterEqual>()),
+        Less(Punctuation = '<'),
+        Greater(Punctuation = '>'),
         Assign(Punctuation = '='),
         Plus(Punctuation = '+'),
         Minus(Punctuation = '-'),

@@ -1,0 +1,20 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 0
+
+stdout:
+int32: 1 1 1 1
+int32 false: 0 0 0 0
+signed: 1
+uint32: 1
+float32: 1
+tight: 1
+precedence: 1
+counted: 1
+
+
+stderr:

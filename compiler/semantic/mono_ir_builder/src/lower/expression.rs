@@ -147,6 +147,10 @@ const fn lower_binary_operator(operator: IRBinaryOperator) -> BinaryOperator {
     match operator {
         IRBinaryOperator::Equal => BinaryOperator::Equal,
         IRBinaryOperator::NotEqual => BinaryOperator::NotEqual,
+        IRBinaryOperator::Less => BinaryOperator::Less,
+        IRBinaryOperator::LessEqual => BinaryOperator::LessEqual,
+        IRBinaryOperator::Greater => BinaryOperator::Greater,
+        IRBinaryOperator::GreaterEqual => BinaryOperator::GreaterEqual,
         IRBinaryOperator::Plus => BinaryOperator::Add,
         IRBinaryOperator::Minus => BinaryOperator::Subtract,
         IRBinaryOperator::Multiply => BinaryOperator::Multiply,

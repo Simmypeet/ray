@@ -805,6 +805,10 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             }
             BinaryOp::Equal
             | BinaryOp::NotEqual
+            | BinaryOp::Less
+            | BinaryOp::LessEqual
+            | BinaryOp::Greater
+            | BinaryOp::GreaterEqual
             | BinaryOp::Plus
             | BinaryOp::Minus
             | BinaryOp::Multiply
