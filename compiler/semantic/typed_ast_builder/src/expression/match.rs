@@ -59,7 +59,11 @@ impl Bind<MatchSyntax> for TAstBuilder {
             match_row.push(MatchRow { arm_id, checks });
         }
 
-        let tree = build_decision_tree(match_row, self.engine()).await;
+        let tree = if match_row.is_empty() && self.is_uninhabited_enum(scrutinee).await {
+            DecisionTree::Uninhabited
+        } else {
+            build_decision_tree(match_row, self.engine()).await
+        };
 
         if tree.has_missing() {
             self.push_diagnostic(NonExhaustiveMatch::builder().match_span(syn.span()).build());
@@ -71,6 +75,18 @@ impl Bind<MatchSyntax> for TAstBuilder {
 }
 
 impl TAstBuilder {
+    /// Whether the expression is an enum without variants, which needs no arm.
+    async fn is_uninhabited_enum(&mut self, expression: TypedExprID) -> bool {
+        let ty = self.type_of_expression(expression);
+        let ty = self.force_latest_head(&ty).await;
+
+        let Some(enum_view) = ty.as_enum_view() else {
+            return false;
+        };
+
+        self.engine().get_members(enum_view.symbol_id()).await.namable_members().len() == 0
+    }
+
     async fn type_match_arms(&mut self, arms: &VecArena<MatchArm>) -> Interned<Ty> {
         let mut converging = Vec::new();
         for (_, arm) in arms.iter() {

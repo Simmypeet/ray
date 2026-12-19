@@ -1,0 +1,41 @@
+enum Never:
+    pass
+
+
+enum Void[t]:
+    pass
+
+
+enum Maybe[t]:
+    Some(t)
+    Nothing
+
+
+# OK: an enum without variants needs no arm.
+def absurd(never: Never) -> !:
+    return match never:
+        pass
+
+
+# OK: the `match` has type `!`, so it becomes any type.
+def absurdGeneric[t](void: Void[t]) -> t:
+    let value: t = match void:
+        pass
+
+    return value
+
+
+# OK: the scrutinee's type may be inferred.
+def absurdInferred(never: Never) -> bool:
+    let copy = never
+    let number: int32 = match copy:
+        pass
+
+    return match copy:
+        pass
+
+
+# ERROR: an enum with variants still needs its arms.
+def inhabited(maybe: Maybe[Never]) -> int32:
+    return match maybe: #~ ERROR match expression is not exhaustive
+        pass

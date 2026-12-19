@@ -121,13 +121,14 @@ pub enum DecisionTree {
     Leaf(ID<MatchArm>),
     VariantSwitch(VariantSwitch),
     Missing,
+    Uninhabited,
 }
 
 impl DecisionTree {
     #[must_use]
     pub fn has_missing(&self) -> bool {
         match self {
-            Self::Leaf(_) => false,
+            Self::Leaf(_) | Self::Uninhabited => false,
             Self::VariantSwitch(variant_switch) => {
                 variant_switch.cases.values().any(Self::has_missing)
                     || variant_switch.otherwise.as_ref().is_some_and(|tree| tree.has_missing())

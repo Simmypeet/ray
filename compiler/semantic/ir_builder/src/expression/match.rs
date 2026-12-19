@@ -174,7 +174,7 @@ impl Builder {
                 )));
             }
 
-            DecisionTree::Missing => {
+            DecisionTree::Missing | DecisionTree::Uninhabited => {
                 self.terminate(Terminator::Unreachable);
             }
         }
