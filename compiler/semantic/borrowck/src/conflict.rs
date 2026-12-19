@@ -134,16 +134,27 @@ impl<'a> ConflictChecker<'a> {
         let mut capture_sites = FxHashMap::default();
         let mut captured_loans = FxHashMap::default();
 
+        let mut capture = |operand, span| {
+            capture_sites.insert(operand, span);
+            if let Some(loan_id) = constraints.loan_id_of_ref_of(operand) {
+                captured_loans.insert(loan_id, span);
+            }
+        };
+
         let reachables = function.reachables();
         for block_id in reachables.blocks() {
             for (_, expression_id) in function.block_evaluations(block_id) {
                 let expression = function.get_expression(expression_id);
                 for operand in expression.kind().capture_operands() {
-                    capture_sites.insert(operand, expression.span());
+                    capture(operand, expression.span());
+                }
+            }
 
-                    if let Some(loan_id) = constraints.loan_id_of_ref_of(operand) {
-                        captured_loans.insert(loan_id, expression.span());
-                    }
+            if let Some(suspendable) =
+                function.block_terminator(block_id).and_then(Terminator::as_suspendable)
+            {
+                for operand in suspendable.capture_operands() {
+                    capture(operand, suspendable.span());
                 }
             }
         }
@@ -289,14 +300,9 @@ impl<'a> ConflictChecker<'a> {
             | IRExprKind::RefToPointer(_)
             | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
-            | IRExprKind::Call(_)
-            | IRExprKind::Perform(_)
-            | IRExprKind::RunWith(_)
             | IRExprKind::Tuple(_)
             | IRExprKind::Closure(_)
             | IRExprKind::Coroutine(_)
-            | IRExprKind::Handle(_)
-            | IRExprKind::Yielded(_)
             | IRExprKind::StructInitialization(_)
             | IRExprKind::Variant(_) => {}
         }

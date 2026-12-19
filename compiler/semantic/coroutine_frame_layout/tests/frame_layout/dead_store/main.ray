@@ -1,0 +1,30 @@
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+
+def big() -> int32:
+    return 1
+
+
+def other() -> int32:
+    return 2
+
+
+def third() -> int32:
+    return 3
+
+
+def take(value: int32) -> int32:
+    return value
+
+# The first store to `b` is dead, so `b` is not live there, but it still
+# writes `b` while `a` is live. One of them must go to the prefix.
+def dead_store() -> int32 \ Yield[int32]:
+    let a = big()
+    let mut b = 0
+    Yield.yield(1)
+    b = other()
+    take(a)
+    b = third()
+    Yield.yield(2)
+    return b

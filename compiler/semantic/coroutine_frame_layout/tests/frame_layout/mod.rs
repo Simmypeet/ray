@@ -1,11 +1,3 @@
-//! Snapshots the coroutine frame layout of every function of a fixture that
-//! suspends.
-//!
-//! Each fixture is a `main.ray` with a `snapshot.snap` beside it. For every
-//! function with a suspension point, the snapshot lists which values go to
-//! the prefix, which to the start variant and which to the variant of each
-//! suspension point, each named by its source text and location.
-
 #![allow(missing_docs)]
 
 use std::path::{Path, PathBuf};
@@ -20,7 +12,12 @@ use rayc_driver::{
     Session,
     term::{ReportTerm, render_plain},
 };
-use rayc_ir::{address::Local, cfg::Terminator, get_ir, ir_function::IRFunction};
+use rayc_ir::{
+    address::Local,
+    cfg::{Suspendable, Terminator},
+    get_ir,
+    ir_function::IRFunction,
+};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::{
@@ -250,14 +247,14 @@ impl Renderer<'_> {
         }
     }
 
-    /// Names a suspension point by the expression it suspends on.
+    /// Names a suspension point by what it suspends on.
     async fn suspension_point(&self, suspension_point: SuspensionPointID) -> Located {
-        let expression_id = self
+        let span = self
             .ir_function
             .block_terminator(suspension_point.block_id())
-            .and_then(Terminator::suspending_expr)
+            .and_then(Terminator::as_suspendable)
+            .map(Suspendable::span)
             .unwrap();
-        let span = self.ir_function.get_expression(expression_id).span();
 
         self.locate(&span).await
     }

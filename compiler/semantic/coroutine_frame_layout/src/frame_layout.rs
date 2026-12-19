@@ -2,20 +2,23 @@ use std::collections::hash_map::Entry;
 
 use qbice::{Decode, Encode, Identifiable, StableHash};
 use rayc_hash::FxHashMap;
-use rayc_ir::{self, get_ir, ir_expr::IRExprID, ir_function::IRFunctionID};
+use rayc_ir::{self, get_ir, ir_function::IRFunctionID};
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
+use rayc_target::get_ir_verification;
 use rayc_type::subst::Subst;
 
 use crate::{
-    candidate_index::CandidateIndex, layout_context::LayoutContext, savable::Savable,
-    storage_conflict::StorageConflicts, suspension_point::SuspensionPointID,
+    candidate_index::CandidateIndex,
+    layout_context::LayoutContext,
+    savable::Savable,
+    storage_conflict::StorageConflicts,
+    suspension_point::{SuspendedOn, SuspensionPointID},
 };
 
 /// Specifies where a savable value is placed in a coroutine frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum Placement {
-    /// The value is stored in the coroutine prefix part.
     Prefix,
     SuspensionLocal(SuspensionLocalPlacement),
 }
@@ -23,8 +26,6 @@ pub enum Placement {
 impl Placement {
     /// Returns the suspension point whose variant alone holds the value, or
     /// `None` when the value is in the prefix or in the start variant.
-    ///
-    /// Only such a value may share memory with a value of another variant.
     #[must_use]
     pub const fn suspension_point(&self) -> Option<SuspensionPointID> {
         match self {
@@ -57,7 +58,7 @@ impl SuspensionLocalPlacement {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct SuspensionLocalLayout {
-    child_frame: Option<IRExprID>,
+    holds_child_frame: bool,
 }
 
 /// The layout of a coroutine frame, which stores the values that a coroutine
@@ -86,7 +87,8 @@ impl FrameLayout {
             LayoutContext::new(subst, engine, def_id, local_ir_function_id, &ir_function_map).await;
 
         // place every value as if no two variants overlapped
-        let mut layout = layout_context.compute_initial_frame_layout().await;
+        let suspensions = layout_context.calculate_suspended_on_for_each_suspension_point().await;
+        let mut layout = layout_context.compute_initial_frame_layout(&suspensions).await;
 
         // then move to the prefix the values that would overwrite a value of
         // another variant still in use
@@ -94,12 +96,13 @@ impl FrameLayout {
             .storage_conflicts(layout.candidate_index(), |point| layout.suspends_at(point));
         layout.promote_conflicts(&conflicts);
 
+        if layout_context.engine().get_ir_verification(def_id.target_id).await {
+            layout.verify(&layout_context, &suspensions);
+        }
+
         layout
     }
 
-    /// Moves to the prefix the candidates that `conflicts` chooses, so that
-    /// no two values of different variants that need storage at a common
-    /// point are left to share memory.
     fn promote_conflicts(&mut self, conflicts: &StorageConflicts) {
         // collected first: the promotions read the placements that are
         // written below
@@ -116,38 +119,26 @@ impl FrameLayout {
         }
     }
 
-    /// Iterates over every value the frame holds, with where it is placed, in
-    /// no particular order.
     #[must_use]
     pub fn placements(&self) -> impl ExactSizeIterator<Item = (Savable, Placement)> + '_ {
         self.placements.iter().map(|(savable, placement)| (*savable, *placement))
     }
 
-    /// Returns where `savable` is placed, or `None` if the frame does not hold
-    /// it.
     #[must_use]
     pub fn placement(&self, savable: Savable) -> Option<Placement> {
         self.placements.get(&savable).copied()
     }
 
-    /// Iterates over the suspension points where the function still suspends
-    /// in this instance, each of which has a variant, in no particular order.
     pub fn suspension_points(&self) -> impl Iterator<Item = SuspensionPointID> + '_ {
         self.suspension_locals.keys().filter_map(SuspensionLocalPlacement::suspension_point)
     }
 
-    /// Returns whether the function still suspends at `suspension_point` in
-    /// this instance, which gives it a variant of its own.
     #[must_use]
     pub fn suspends_at(&self, suspension_point: SuspensionPointID) -> bool {
         self.suspension_locals
             .contains_key(&SuspensionLocalPlacement::SuspensionLocal(suspension_point))
     }
 
-    /// Numbers the values placed in exactly one suspension variant: the ones
-    /// that may share memory with a value of another variant.
-    ///
-    /// Read from the initial placements, before any conflict promotion.
     #[must_use]
     pub fn candidate_index(&self) -> CandidateIndex {
         CandidateIndex::new(
@@ -159,9 +150,10 @@ impl FrameLayout {
 }
 
 impl LayoutContext<'_> {
-    async fn compute_initial_frame_layout(&self) -> FrameLayout {
-        let points = self.calculate_suspended_on_for_each_suspension_point().await;
-
+    async fn compute_initial_frame_layout(
+        &self,
+        points: &FxHashMap<SuspensionPointID, SuspendedOn>,
+    ) -> FrameLayout {
         let mut layout = FrameLayout {
             placements: FxHashMap::default(),
             suspension_locals: FxHashMap::default(),
@@ -176,9 +168,6 @@ impl LayoutContext<'_> {
             );
         }
 
-        // A function that borrows its captures shares its environment with
-        // others, so the frame only points to it, for as long as it lives.
-        // Any other function owns its captures, which start in the frame.
         if self.borrows_captures() {
             layout.placements.insert(Savable::Environment, Placement::Prefix);
         } else {
@@ -189,7 +178,7 @@ impl LayoutContext<'_> {
             }
         }
 
-        for (&suspension_point_id, &suspended_on) in &points {
+        for (&suspension_point_id, &suspended_on) in points {
             // The continuation of a `handle` or of a call of one is held like
             // any value live across the suspension point.
             let held =
@@ -217,8 +206,8 @@ impl LayoutContext<'_> {
 
             // the child frame is only held at its own suspension point, so it
             // is always placed in its variant
-            let child_frame = suspended_on.child_frame();
-            if child_frame.is_some() {
+            let holds_child_frame = suspended_on.holds_child_frame();
+            if holds_child_frame {
                 layout.placements.insert(
                     Savable::ChildFrame(suspension_point_id),
                     Placement::SuspensionLocal(SuspensionLocalPlacement::SuspensionLocal(
@@ -230,7 +219,7 @@ impl LayoutContext<'_> {
             // set the suspension local layout for this suspension point
             layout.suspension_locals.insert(
                 SuspensionLocalPlacement::SuspensionLocal(suspension_point_id),
-                SuspensionLocalLayout { child_frame },
+                SuspensionLocalLayout { holds_child_frame },
             );
         }
 

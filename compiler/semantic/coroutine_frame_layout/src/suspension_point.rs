@@ -1,9 +1,8 @@
 use qbice::{Decode, Encode, StableHash};
 use rayc_hash::FxHashMap;
 use rayc_ir::{
-    cfg::BlockID,
-    ir_expr::{IRExprID, call::Call},
-    suspension_point::SuspendingExpr,
+    cfg::{BlockID, Call, Invocation, Suspendable, Suspension},
+    ir_expr::IRExprID,
 };
 use rayc_type::ty::{Ty, application::View as ApplicationView};
 
@@ -15,10 +14,6 @@ use crate::{layout_context::LayoutContext, savable::Savable};
 pub struct SuspensionPointID(BlockID);
 
 impl SuspensionPointID {
-    /// Identifies the suspension point that terminates `block_id`.
-    ///
-    /// Nothing checks that the block ends in a suspension; an ID of a block
-    /// that does not is simply never found among the suspension points.
     #[must_use]
     pub const fn new(block_id: BlockID) -> Self { Self(block_id) }
 
@@ -26,72 +21,49 @@ impl SuspensionPointID {
     pub const fn block_id(&self) -> BlockID { self.0 }
 }
 
-/// What the function is suspended on at a suspension point, which tells what
-/// it keeps there besides the values live across it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SuspendedOn {
-    /// A handler outside the function, which a `perform` waits for. The
-    /// function keeps nothing for it.
     Handler,
-
-    /// A coroutine that the function owns, kept in the child frame of the
-    /// suspension point: the frame of the callee of the call `expression`, or
-    /// the frames of the body and the clauses of the `run ... with`
-    /// `expression`.
-    ChildFrame(IRExprID),
-
-    /// A continuation: the operand of a `handle` or of a call of one. It only
-    /// points to a frame that something else owns, so the function keeps the
-    /// operand itself across the suspension point, as an ordinary value,
-    /// rather than a child frame.
+    ChildFrame,
     Continuation(IRExprID),
 }
 
 impl SuspendedOn {
-    /// The expression whose coroutine the child frame holds, if there is one.
-    pub(crate) const fn child_frame(self) -> Option<IRExprID> {
+    pub(crate) const fn holds_child_frame(self) -> bool {
         match self {
-            Self::ChildFrame(expression) => Some(expression),
-            Self::Handler | Self::Continuation(_) => None,
+            Self::ChildFrame => true,
+            Self::Handler | Self::Continuation(_) => false,
         }
     }
 
-    /// The value held across the suspension point for what the function is
-    /// suspended on, if any: the operand that holds the continuation.
     pub(crate) const fn held_value(self) -> Option<Savable> {
         match self {
             Self::Continuation(operand) => Some(Savable::Expression(operand)),
-            Self::Handler | Self::ChildFrame(_) => None,
+            Self::Handler | Self::ChildFrame => None,
         }
     }
 }
 
 impl LayoutContext<'_> {
-    /// Determines whether a suspending expression still counts as a suspension
-    /// point after the substitution is applied to it. This is typically due to
-    /// when an expression emits an opaque effect variable that is later
-    /// substituted to an empty effect row, which means that the expression is
-    /// no longer a suspension point.
-    pub(crate) async fn is_still_a_suspension_point(&self, suspending: SuspendingExpr<'_>) -> bool {
-        let effect_row = match suspending {
-            SuspendingExpr::Perform => return true,
-            SuspendingExpr::Call(call) => call.callee_effect_row(self.engine()).await,
-            SuspendingExpr::RunWith(run_with) => run_with.residual_effect().clone(),
-            SuspendingExpr::Handle(handle) => handle.forwarded_effect().clone(),
-        };
-
-        !self.latest_type(&effect_row).await.is_empty_effect_row()
+    pub(crate) async fn is_still_a_suspension_point_after_subst(
+        &self,
+        suspending: &Suspendable,
+    ) -> bool {
+        match suspending.suspension(self.engine()).await {
+            Suspension::Always => true,
+            Suspension::UnlessEmpty(effect_row) => {
+                !self.latest_type(&effect_row).await.is_empty_effect_row()
+            }
+        }
     }
 
-    /// Iterates over every reachable suspension point of the IR function, with
-    /// the suspending expression its terminator evaluates, whether or not it
-    /// still suspends once the substitution is applied.
+    // NOTE: This still doesn't account for the case where a substitution is
+    // applied and the effect row becomes empty
     pub(crate) fn ir_suspension_points(
         &self,
-    ) -> impl Iterator<Item = (SuspensionPointID, IRExprID)> + '_ {
+    ) -> impl Iterator<Item = (SuspensionPointID, &Suspendable)> + '_ {
         self.ir_function().traverse().filter_map(|(block_id, block)| {
-            let suspending_expr_id = block.terminator()?.suspending_expr()?;
-            Some((SuspensionPointID(block_id), suspending_expr_id))
+            Some((SuspensionPointID(block_id), block.terminator()?.suspending()?))
         })
     }
 
@@ -102,14 +74,9 @@ impl LayoutContext<'_> {
     ) -> FxHashMap<SuspensionPointID, SuspendedOn> {
         let mut suspensions = FxHashMap::default();
 
-        for (suspension_point_id, expression) in self.ir_suspension_points() {
-            let suspending = self.ir_function().get_suspending_expr(expression);
-            let is_suspension_point = self.is_still_a_suspension_point(suspending).await;
-
-            // is still considered as a suspension point after the substitution
-            // is applied
-            if is_suspension_point {
-                let suspended_on = self.suspended_on(expression, suspending).await;
+        for (suspension_point_id, suspending) in self.ir_suspension_points() {
+            if self.is_still_a_suspension_point_after_subst(suspending).await {
+                let suspended_on = self.suspended_on(suspending).await;
                 suspensions.insert(suspension_point_id, suspended_on);
             }
         }
@@ -118,27 +85,25 @@ impl LayoutContext<'_> {
     }
 
     /// What the function is suspended on while it is suspended at
-    /// `suspending`, the expression `expression`.
-    async fn suspended_on(
-        &self,
-        expression: IRExprID,
-        suspending: SuspendingExpr<'_>,
-    ) -> SuspendedOn {
+    /// `suspending`.
+    async fn suspended_on(&self, suspending: &Suspendable) -> SuspendedOn {
         match suspending {
-            SuspendingExpr::Perform => SuspendedOn::Handler,
-            SuspendingExpr::Handle(handle) => SuspendedOn::Continuation(handle.continuation()),
+            Suspendable::Handle(handle) => SuspendedOn::Continuation(handle.continuation()),
+            Suspendable::Invoke(invoke) => match invoke.invocation() {
+                Invocation::Perform(_) => SuspendedOn::Handler,
 
-            // `Def.call(k, arguments)` of a continuation takes it first. Any
-            // other call runs its callee in a frame of its own.
-            SuspendingExpr::Call(call) => {
-                if self.calls_continuation(call).await {
-                    SuspendedOn::Continuation(call.arguments()[0])
-                } else {
-                    SuspendedOn::ChildFrame(expression)
+                // `Def.call(k, arguments)` of a continuation takes it first.
+                // Any other call runs its callee in a frame of its own.
+                Invocation::Call(call) => {
+                    if self.calls_continuation(call).await {
+                        SuspendedOn::Continuation(call.arguments()[0])
+                    } else {
+                        SuspendedOn::ChildFrame
+                    }
                 }
-            }
 
-            SuspendingExpr::RunWith(_) => SuspendedOn::ChildFrame(expression),
+                Invocation::RunWith(_) => SuspendedOn::ChildFrame,
+            },
         }
     }
 

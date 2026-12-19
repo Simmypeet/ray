@@ -183,6 +183,23 @@ impl PlaceState {
         }
     }
 
+    /// Iterates over the tracked components; a uniform place has none.
+    pub(crate) fn components(&self) -> impl Iterator<Item = (Projection, &Self)> {
+        let (components, payloads) = match self {
+            Self::Uniform(_) => (None, None),
+            Self::Partial(components) => (Some(components), None),
+            Self::Enum(payloads) => (None, Some(payloads)),
+        };
+
+        let components =
+            components.into_iter().flatten().map(|(projection, state)| (*projection, state));
+        let payloads = payloads
+            .into_iter()
+            .flatten()
+            .map(|(variant_id, state)| (Projection::VariantPayload(*variant_id), state));
+        components.chain(payloads)
+    }
+
     fn component_mut(&mut self, projection: Projection) -> &mut Self {
         match self {
             Self::Uniform(_) => unreachable!("a uniform place has no tracked component"),

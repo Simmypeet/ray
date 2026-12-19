@@ -1,11 +1,8 @@
 use qbice::storage::intern::Interned;
 use rayc_ir::{
-    cfg::Point,
+    cfg::{OperationHandler, Point, RunWith},
     ir_closure::{CaptureMapID, CaptureOperands},
-    ir_expr::{
-        closure::Closure,
-        run_with::{OperationHandler, RunWith},
-    },
+    ir_expr::closure::Closure,
     ir_function::IRFunctionID,
 };
 use rayc_semantic_element::parameter::get_parameter_map;

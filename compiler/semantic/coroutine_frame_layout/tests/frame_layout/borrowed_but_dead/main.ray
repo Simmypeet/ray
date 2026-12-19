@@ -1,0 +1,38 @@
+eff Yield[t]:
+    def yield(value: t) -> ()
+
+
+def big() -> int32:
+    return 1
+
+
+def other() -> int32:
+    return 2
+
+
+def third() -> int32:
+    return 3
+
+
+def take(value: int32) -> int32:
+    return value
+
+def flag() -> bool:
+    return true
+
+
+# `a` is never named after `r` borrows it, so it is not live, but it is read
+# through `r` while `b` and `c` are written. They must not share memory.
+def borrowed_but_dead() -> int32 \ Yield[int32]:
+    let mut b = 0
+    let mut c = 0
+    if flag():
+        let a = big()
+        let r = a.&
+        Yield.yield(1)
+        b = other()
+        c = third()
+        take(r.*)
+    Yield.yield(2)
+    take(b)
+    return c

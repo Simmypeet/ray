@@ -30,8 +30,7 @@ impl ConstraintCollector<'_> {
     /// Collects the constraints of `jump` at `point`: `typeof(argument) <:
     /// typeof(parameter)` when its target has a parameter.
     pub(super) async fn collect_jump(&mut self, point: Point, jump: &Jump) {
-        let (Some(argument), Some(param)) =
-            (jump.argument(), self.function.block_param(jump.target()))
+        let (Some(argument), Some(param)) = (jump.argument(), self.function.jump_param(jump))
         else {
             return;
         };

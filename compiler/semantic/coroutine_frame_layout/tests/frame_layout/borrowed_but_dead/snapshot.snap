@@ -1,0 +1,13 @@
+---
+source: compiler/semantic/coroutine_frame_layout/tests/frame_layout/mod.rs
+expression: snapshot
+---
+main.borrowed_but_dead:
+  prefix:
+    27:9 `mut b` (variable)
+    28:9 `mut c` (variable)
+  start:
+  suspended at 32:9 `Yield.yield(1)`:
+    30:13 `a` (variable)
+    31:13 `r` (variable)
+  suspended at 36:5 `Yield.yield(2)`:

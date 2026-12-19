@@ -1,6 +1,3 @@
-//! Finds which candidates need storage at the same point of a coroutine, and
-//! so must not share memory.
-
 use std::hash::Hash;
 
 use rayc_hash::FxHashMap;
@@ -68,13 +65,13 @@ impl StorageConflicts {
 /// to the smaller number.
 fn promote_conflicts<V: Copy + Eq + Hash>(rows: &[BitSet], variant_of: &[V]) -> BitSet {
     debug_assert_eq!(rows.len(), variant_of.len(), "one variant per candidate");
-    let candidates = rows.len();
+    let candidates_count = rows.len();
 
     // The candidates of each variant. Two candidates of one variant are
     // separate fields of it, so they never conflict.
     let mut in_variant = FxHashMap::<V, BitSet>::default();
     for (number, variant) in variant_of.iter().enumerate() {
-        in_variant.entry(*variant).or_insert_with(|| BitSet::new(candidates)).set(number);
+        in_variant.entry(*variant).or_insert_with(|| BitSet::new(candidates_count)).set(number);
     }
 
     // The conflicts that count: each row without its own variant, which also
@@ -92,7 +89,7 @@ fn promote_conflicts<V: Copy + Eq + Hash>(rows: &[BitSet], variant_of: &[V]) -> 
 
     // Each pair once, by ascending `(x, y)`, so the result is the same in
     // every run.
-    let mut promoted = BitSet::new(candidates);
+    let mut promoted = BitSet::new(candidates_count);
     for (x, others_of_x) in others.iter().enumerate() {
         for y in others_of_x.ones().filter(|&y| y > x) {
             // `x` was promoted by an earlier pair of its row, which resolves
@@ -120,22 +117,16 @@ fn promote_conflicts<V: Copy + Eq + Hash>(rows: &[BitSet], variant_of: &[V]) -> 
 struct ConflictRecorder {
     rows: Vec<BitSet>,
 
-    /// The last set recorded. Every two of its members are already in `rows`.
-    recorded: BitSet,
+    last_recorded: BitSet,
 }
 
 impl ConflictRecorder {
     fn new(index: &CandidateIndex) -> Self {
-        Self { rows: vec![index.empty_set(); index.len()], recorded: index.empty_set() }
+        Self { rows: vec![index.empty_set(); index.len()], last_recorded: index.empty_set() }
     }
 
-    /// Records that every two members of `storage` need storage at the same
-    /// point.
     fn record(&mut self, storage: &BitSet) {
-        // Every pair of a subset of `recorded` is a pair of `recorded`, so it
-        // is already in `rows`. Most points add no candidate to the set of
-        // the point after them, so most points stop here.
-        if storage.is_subset(&self.recorded) {
+        if storage.is_subset(&self.last_recorded) {
             return;
         }
 
@@ -145,21 +136,11 @@ impl ConflictRecorder {
             self.rows[member].or(storage);
         }
 
-        self.recorded = storage.clone();
+        self.last_recorded = storage.clone();
     }
 }
 
 impl LayoutContext<'_> {
-    /// Finds which candidates of `index` need storage at the same point of
-    /// the IR function.
-    ///
-    /// A candidate needs storage at a point when it is live just before or
-    /// just after it, written there, or may be borrowed just before or just
-    /// after it. A child frame needs storage at its own suspension point.
-    ///
-    /// `suspends_at` tells whether the function still suspends at a
-    /// suspension point in this instance. Such a terminator is two moments,
-    /// see [`Self::record_suspension`].
     #[must_use]
     pub fn storage_conflicts(
         &self,
@@ -168,8 +149,6 @@ impl LayoutContext<'_> {
     ) -> StorageConflicts {
         let mut recorder = ConflictRecorder::new(&index);
 
-        // Every point belongs to exactly one block and its storage set reads
-        // only that block's facts, so the blocks are independent.
         for (block_id, _) in self.ir_function().traverse() {
             let suspends = suspends_at(SuspensionPointID::new(block_id));
             self.record_block(&index, block_id, suspends, &mut recorder);
@@ -178,9 +157,6 @@ impl LayoutContext<'_> {
         StorageConflicts { index, rows: recorder.rows }
     }
 
-    /// Records the storage set of every point of `block_id`, from the
-    /// terminator back to the first instruction. `suspends` tells whether
-    /// its terminator is a suspension point of this instance.
     fn record_block(
         &self,
         index: &CandidateIndex,
@@ -193,14 +169,14 @@ impl LayoutContext<'_> {
         let terminator_idx = live.len() - 1;
 
         // The terminator: two moments at a suspension, otherwise one. What
-        // it needs after it is what is live at the exit and its results.
-        let results = self
-            .ir_function()
+        // it needs after it is what is live at the exit and what it writes.
+        let function = self.ir_function();
+        let written = function
             .block_terminator(block_id)
             .into_iter()
-            .flat_map(|terminator| terminator.evaluated_expressions().map(Savable::Expression));
+            .flat_map(|terminator| function.successor_params(terminator).map(Savable::Expression));
         let mut after = self.live_candidates_at_exit(index, block_id);
-        index.extend_set(&mut after, results);
+        index.extend_set(&mut after, written);
         if suspends {
             Self::record_suspension(
                 index,

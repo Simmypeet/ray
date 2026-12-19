@@ -3,7 +3,7 @@ use std::fmt;
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_ir::{
-    address::{Address, Projection},
+    address::Address,
     cfg::{Instruction, Point},
     dataflow::DataflowProblem,
     ir_expr::IRExprID,
@@ -171,9 +171,14 @@ impl Audit<'_> {
                 }
             }
 
-            Instruction::ScopePush(_)
-            | Instruction::Expression(_)
-            | Instruction::ExprDiscard(_) => {}
+            Instruction::ExprDiscard(discard) => {
+                let value = discard.expression();
+                if !slots.is_value_unconsumed(value) {
+                    self.fail(format_args!("discard at {point:?} drops value {value:?}, not held"));
+                }
+            }
+
+            Instruction::ScopePush(_) | Instruction::Expression(_) => {}
         }
     }
 
@@ -213,17 +218,7 @@ impl Audit<'_> {
             return self.type_needs_drop(ty).await.then_some(address);
         }
 
-        let components: Vec<(Projection, &PlaceState)> = match state {
-            PlaceState::Uniform(_) => return None,
-            PlaceState::Partial(components) => {
-                components.iter().map(|(projection, state)| (*projection, state)).collect()
-            }
-            PlaceState::Enum(payloads) => payloads
-                .iter()
-                .map(|(variant_id, state)| (Projection::VariantPayload(*variant_id), state))
-                .collect(),
-        };
-        for (projection, component) in components {
+        for (projection, component) in state.components() {
             let component_ty = self.problem.projected_type(&ty, projection).await;
             let component_address = address.projected(projection, self.problem.engine());
             if let Some(owned) =
@@ -245,24 +240,15 @@ impl Audit<'_> {
         ty: Interned<Ty>,
         address: Address,
     ) -> Option<Address> {
-        if entry.is_initialized() {
-            return None;
-        }
-
-        let components: Vec<(Projection, &PlaceState)> = match entry {
+        match entry {
+            PlaceState::Uniform(PossibleStates::Initialized) => return None,
             PlaceState::Uniform(PossibleStates::Uninitialized(_)) => {
                 return self.owned_part(exit, ty, address).await;
             }
-            PlaceState::Uniform(PossibleStates::Initialized) => return None,
-            PlaceState::Partial(components) => {
-                components.iter().map(|(projection, state)| (*projection, state)).collect()
-            }
-            PlaceState::Enum(payloads) => payloads
-                .iter()
-                .map(|(variant_id, state)| (Projection::VariantPayload(*variant_id), state))
-                .collect(),
-        };
-        for (projection, entry_component) in components {
+            PlaceState::Partial(_) | PlaceState::Enum(_) => {}
+        }
+
+        for (projection, entry_component) in entry.components() {
             let component_ty = self.problem.projected_type(&ty, projection).await;
             let component_address = address.projected(projection, self.problem.engine());
             let exit_component = exit.component(projection);

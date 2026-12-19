@@ -61,11 +61,17 @@ impl<'a> LayoutContext<'a> {
 
     #[must_use]
     pub(crate) async fn latest_type(&self, ty: &Interned<Ty>) -> Interned<Ty> {
+        // NOTE: Actually, we need no normalization here, because the
+        // substitution only has a mapping to "concrete" types, and hence, it
+        // doesn't need "given equalities" to be normalized.
         ty.apply_subst_or_clone(&self.subst, &self.engine).await
     }
 
     #[must_use]
     pub(crate) const fn engine(&self) -> &TrackedEngine { &self.engine }
+
+    #[must_use]
+    pub(crate) const fn def_id(&self) -> GlobalSymbolID { self.def_id }
 
     #[must_use]
     pub(crate) async fn parameter_locals(&self) -> Vec<Local> {
@@ -89,15 +95,7 @@ impl<'a> LayoutContext<'a> {
 
     /// Returns the values held across the suspension point that terminates
     /// `block_id`, each once.
-    ///
-    /// The expressions the terminator evaluates are not held: the suspending
-    /// expression is consumed by it, and the values it defines on its outgoing
-    /// edges do not exist yet while it is suspended.
     pub(crate) fn savables_at(&self, block_id: BlockID) -> impl Iterator<Item = Savable> + '_ {
-        let terminator = self
-            .ir_function
-            .block_terminator(block_id)
-            .expect("a suspension point is a terminator");
         let borrowed_locals =
             self.maybe_borrowed_locals.block_exit(block_id).expect("should exist");
 
@@ -120,11 +118,50 @@ impl<'a> LayoutContext<'a> {
             .block_exit(block_id)
             .expect("should exist")
             .live()
-            .filter(|expr| !terminator.evaluated_expressions().any(|defined| defined == *expr))
             .map(Savable::Expression);
         let saved_borrowed_locals = borrowed_locals.iter().filter(is_in_frame).map(Savable::Local);
 
         saved_locals.chain(saved_exprs).chain(saved_borrowed_locals)
+    }
+
+    /// Returns, for each point of `block_id` in order, the locals and values
+    /// live just before it. The last entry is the terminator's point.
+    pub(crate) fn live_before_each_point(&self, block_id: BlockID) -> Vec<Vec<Savable>> {
+        let points = self.ir_function.block_instructions(block_id).len() + 1;
+        let mut before = vec![Vec::new(); points];
+
+        self.local_liveness.for_each_point_rev(self.ir_function, block_id, |point, live| {
+            before[self.ir_function.point_index(point)].extend(live.live().map(Savable::Local));
+        });
+        self.expr_liveness.for_each_point_rev(self.ir_function, block_id, |point, live| {
+            before[self.ir_function.point_index(point)]
+                .extend(live.live().map(Savable::Expression));
+        });
+
+        before
+    }
+
+    /// Returns the locals and values live at the exit of `block_id`, on some
+    /// edge out of it.
+    pub(crate) fn live_at_exit(&self, block_id: BlockID) -> impl Iterator<Item = Savable> + '_ {
+        let traversed = "traversed blocks are reachable";
+        let locals = self.local_liveness.block_exit(block_id).expect(traversed).live();
+        let exprs = self.expr_liveness.block_exit(block_id).expect(traversed).live();
+
+        locals.map(Savable::Local).chain(exprs.map(Savable::Expression))
+    }
+
+    /// Returns, for each point of `block_id` in order, the locals that may be
+    /// borrowed just before it. The last entry is the terminator's point.
+    pub(crate) fn borrowed_before_each_point(&self, block_id: BlockID) -> Vec<Vec<Savable>> {
+        let points = self.ir_function.block_instructions(block_id).len() + 1;
+        let mut before = Vec::with_capacity(points);
+
+        self.maybe_borrowed_locals.for_each_point(self.ir_function, block_id, |_, borrowed| {
+            before.push(borrowed.iter().map(Savable::Local).collect());
+        });
+
+        before
     }
 
     /// Returns, for each point of `block_id` in order, the candidates of

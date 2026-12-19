@@ -1,17 +1,14 @@
-//! The constraints of resuming a coroutine: the continuation and the value
-//! it is given, what it returns and performs, and the values a clause
-//! receives when the coroutine suspends.
-
 use qbice::storage::intern::Interned;
-use rayc_ir::{
-    cfg::Point,
-    ir_expr::handle::{Handle, Yielded, YieldedValue},
-};
+use rayc_ir::cfg::{Handle, Point};
 use rayc_semantic_element::parameter::get_parameter_map;
-use rayc_symbol::core_item::{CoreItem, get_core_item};
+use rayc_symbol::{
+    GlobalSymbolID,
+    core_item::{CoreItem, get_core_item},
+    parent::get_parent_global,
+};
 use rayc_type::{
     signature::get_return_type,
-    subst::Substitutable,
+    subst::{Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{Ty, args::Args},
     variance::Variance,
@@ -50,8 +47,6 @@ impl ConstraintCollector<'_> {
         );
         self.collect_instance(point, instance, &expected).await;
 
-        // The value the coroutine completes with becomes the value of the
-        // expression.
         let return_ty = Ty::new_instance_associated(
             engine.get_core_item(CoreItem::CoroutineReturn).await,
             instance.clone(),
@@ -87,52 +82,53 @@ impl ConstraintCollector<'_> {
         self.collect_introduced_effect(point, handle.forwarded_effect()).await;
     }
 
-    pub(super) async fn collect_yielded(
-        &mut self,
-        point: Point,
-        yielded: &Yielded,
-        ty: &Interned<Ty>,
-    ) {
-        let handle = self
-            .function
-            .get_expression(yielded.handle())
-            .kind()
-            .as_handle()
-            .expect("a `Yielded` expression refers to its `Handle` expression");
+    pub(super) async fn collect_clauses(&mut self, point: Point, handle: &Handle) {
         let engine = self.solver.engine().clone();
-        let substitution = handle.handled_effect(yielded.effect_id(&engine).await).substitution();
 
-        let given_ty = match yielded.value() {
-            YieldedValue::Argument(index) => {
-                let parameters = engine.get_parameter_map(yielded.operation_id()).await;
-                let (_, parameter) = parameters
-                    .iter()
-                    .nth(index)
-                    .expect("a yielded argument has a parameter of its operation");
+        for (operation_id, block) in handle.clauses() {
+            let effect_id = engine
+                .get_parent_global(operation_id)
+                .await
+                .expect("an operation should belong to an effect");
+            let substitution = handle.handled_effect(effect_id).substitution();
+            let (continuation, arguments) = self
+                .function
+                .block_params(block)
+                .split_last()
+                .expect("a clause receives the continuation");
 
-                parameter.ty().apply_subst_or_clone(substitution, &engine).await
+            let parameters = engine.get_parameter_map(operation_id).await;
+            for ((_, parameter), argument) in parameters.iter().zip(arguments) {
+                let given_ty = parameter.ty().apply_subst_or_clone(substitution, &engine).await;
+                let argument_ty = self.function.get_expression(*argument).ty();
+                self.relate(point, &given_ty, argument_ty, Variance::Covariant).await;
             }
 
-            // The rest of the coroutine waits for the result of the
-            // operation. It is the same coroutine, so the continuation
-            // holds every region the resumed one held.
-            YieldedValue::Continuation => {
-                let (_, coroutine_ty) = self.continuation_arguments(handle);
-                let result_ty = engine
-                    .get_return_type(yielded.operation_id())
-                    .await
-                    .apply_subst_or_clone(substitution, &engine)
-                    .await;
+            let given_ty = self.clause_continuation_ty(handle, operation_id, substitution).await;
+            let continuation_ty = self.function.get_expression(*continuation).ty();
+            self.relate(point, &given_ty, continuation_ty, Variance::Covariant).await;
+        }
+    }
 
-                Ty::new_struct(
-                    engine.get_core_item(CoreItem::ContinuationStruct).await,
-                    Args::new([result_ty, coroutine_ty], &engine),
-                    &engine,
-                )
-            }
-        };
+    async fn clause_continuation_ty(
+        &self,
+        handle: &Handle,
+        operation_id: GlobalSymbolID,
+        substitution: &Subst,
+    ) -> Interned<Ty> {
+        let engine = self.solver.engine();
+        let (_, coroutine_ty) = self.continuation_arguments(handle);
+        let result_ty = engine
+            .get_return_type(operation_id)
+            .await
+            .apply_subst_or_clone(substitution, engine)
+            .await;
 
-        self.relate(point, &given_ty, ty, Variance::Covariant).await;
+        Ty::new_struct(
+            engine.get_core_item(CoreItem::ContinuationStruct).await,
+            Args::new([result_ty, coroutine_ty], engine),
+            engine,
+        )
     }
 
     fn continuation_arguments(&self, handle: &Handle) -> (Interned<Ty>, Interned<Ty>) {

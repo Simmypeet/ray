@@ -13,6 +13,7 @@ rayc_semantic_element.path = "../semantic_element"
 rayc_hash.path = "../../base/hash"
 rayc_type.path = "../type"
 rayc_symbol.path = "../symbol"
+rayc_target.path = "../../base/target"
 rayc_transitive_closure.path = "../../base/transitive_closure"
 derive_more.workspace = true
 qbice.workspace = true
@@ -22,7 +23,6 @@ workspace = true
 
 [dev-dependencies]
 rayc_driver.path = "../../driver"
-rayc_target.path = "../../base/target"
 rayc_lexical.path = "../../syntax/lexical"
 insta = { workspace = true }
 tokio = { workspace = true }

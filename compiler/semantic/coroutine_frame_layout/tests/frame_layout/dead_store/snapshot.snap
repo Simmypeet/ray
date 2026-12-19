@@ -1,0 +1,11 @@
+---
+source: compiler/semantic/coroutine_frame_layout/tests/frame_layout/mod.rs
+expression: snapshot
+---
+main.dead_store:
+  prefix:
+    23:9 `a` (variable)
+  start:
+  suspended at 25:5 `Yield.yield(1)`:
+  suspended at 29:5 `Yield.yield(2)`:
+    24:9 `mut b` (variable)

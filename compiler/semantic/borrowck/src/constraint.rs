@@ -3,7 +3,7 @@ use rayc_arena::{Arena, ID};
 use rayc_hash::FxHashMap;
 use rayc_ir::{
     address::{Address, Local},
-    cfg::{AddressDrop, BlockID, Instruction, Point, Terminator},
+    cfg::{AddressDrop, BlockID, Instruction, Invocation, Point, Suspendable, Terminator},
     ir_closure::CaptureMap,
     ir_expr::{IRExprID, IRExprKind},
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
@@ -321,7 +321,6 @@ struct ConstraintCollector<'a> {
 
 impl ConstraintCollector<'_> {
     /// Collects the constraints of the instruction at `point`.
-    #[allow(clippy::match_same_arms)]
     async fn collect_instruction(&mut self, point: Point, instruction: &Instruction) {
         match instruction {
             Instruction::Expression(expression_id) => {
@@ -362,19 +361,11 @@ impl ConstraintCollector<'_> {
                 self.collect_return(point, *value).await;
             }
 
-            // A suspension point evaluates its expression here.
-            Some(Terminator::Suspend(suspend)) => {
+            Some(Terminator::Suspendable(suspendable)) => {
                 let point = Point::Terminator(block_id);
-                self.collect_expression(point, suspend.evaluating_expression()).await;
-            }
-
-            // A resumed coroutine is given its continuation and value here,
-            // and gives what each clause receives.
-            Some(terminator @ Terminator::Handle(_)) => {
-                let point = Point::Terminator(block_id);
-                for expression_id in terminator.evaluated_expressions() {
-                    self.collect_expression(point, expression_id).await;
-                }
+                let result = self.function.result_param(suspendable);
+                let ty = self.function.get_expression(result).ty().clone();
+                self.collect_suspendable(point, suspendable, &ty).await;
             }
 
             Some(Terminator::Jump(jump)) => {
@@ -394,33 +385,53 @@ impl ConstraintCollector<'_> {
         }
     }
 
+    /// Collects the constraints of `suspendable` at `point`, whose result of
+    /// type `ty` its result block receives.
+    async fn collect_suspendable(
+        &mut self,
+        point: Point,
+        suspendable: &Suspendable,
+        ty: &Interned<Ty>,
+    ) {
+        match suspendable {
+            Suspendable::Invoke(invoke) => match invoke.invocation() {
+                Invocation::Call(call) => self.collect_call(point, call, ty).await,
+                Invocation::Perform(perform) => self.collect_perform(point, perform, ty).await,
+                Invocation::RunWith(run_with) => self.collect_run_with(point, run_with, ty).await,
+            },
+
+            // A clause also receives what the coroutine suspended with.
+            Suspendable::Handle(handle) => {
+                self.collect_handle(point, handle, ty).await;
+                self.collect_clauses(point, handle).await;
+            }
+        }
+    }
+
     /// Collects the constraints of evaluating `expression_id` at `point`.
     #[allow(clippy::match_same_arms)]
     async fn collect_expression(&mut self, point: Point, expression_id: IRExprID) {
         let expression = self.function.get_expression(expression_id);
+        let ty = expression.ty();
 
         match expression.kind() {
             IRExprKind::RefOf(ref_of) => {
-                self.collect_borrow(point, expression_id, ref_of, expression.ty()).await;
+                self.collect_borrow(point, expression_id, ref_of, ty).await;
             }
-            IRExprKind::Load(load) => self.collect_load(point, load, expression.ty()).await,
-            IRExprKind::Call(call) => self.collect_call(point, call, expression.ty()).await,
-            IRExprKind::Perform(perform) => {
-                self.collect_perform(point, perform, expression.ty()).await;
-            }
-            IRExprKind::Tuple(tuple) => self.collect_tuple(point, tuple, expression.ty()).await,
+            IRExprKind::Load(load) => self.collect_load(point, load, ty).await,
+            IRExprKind::Tuple(tuple) => self.collect_tuple(point, tuple, ty).await,
             IRExprKind::Closure(closure) => {
-                self.collect_closure(point, closure, expression.ty()).await;
+                self.collect_closure(point, closure, ty).await;
             }
             IRExprKind::Coroutine(coroutine) => {
-                self.collect_coroutine(point, coroutine, expression.ty()).await;
+                self.collect_coroutine(point, coroutine, ty).await;
             }
 
             IRExprKind::StructInitialization(initialization) => {
-                self.collect_struct_initialization(point, initialization, expression.ty()).await;
+                self.collect_struct_initialization(point, initialization, ty).await;
             }
             IRExprKind::Variant(variant) => {
-                self.collect_variant(point, variant, expression.ty()).await;
+                self.collect_variant(point, variant, ty).await;
             }
 
             // Neither reads a place nor relates two values.
@@ -437,16 +448,6 @@ impl ConstraintCollector<'_> {
 
             // Primitives hold no region.
             IRExprKind::Binary(_) => {}
-
-            IRExprKind::RunWith(run_with) => {
-                self.collect_run_with(point, run_with, expression.ty()).await;
-            }
-            IRExprKind::Handle(handle) => {
-                self.collect_handle(point, handle, expression.ty()).await;
-            }
-            IRExprKind::Yielded(yielded) => {
-                self.collect_yielded(point, yielded, expression.ty()).await;
-            }
         }
     }
 

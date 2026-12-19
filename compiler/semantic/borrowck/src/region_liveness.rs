@@ -140,7 +140,7 @@ fn collect_owners(
 
     let reachables = function.reachables();
     for block_id in reachables.blocks() {
-        if let Some(param) = function.block_param(block_id) {
+        for &param in function.block_params(block_id) {
             let ty = function.get_expression(param).ty();
             collector.record(ty, RegionOwner::Expression(param));
         }
@@ -149,16 +149,8 @@ fn collect_owners(
             collector.record_instruction(function, point.into(), instruction);
         }
 
-        // A suspension point evaluates its expression at its terminator,
-        // and a resumed coroutine defines what it gives its successors
-        // there.
-        let point = Point::Terminator(block_id);
-        let evaluated = function
-            .block_terminator(block_id)
-            .into_iter()
-            .flat_map(Terminator::evaluated_expressions);
-        for expression_id in evaluated {
-            collector.record_expression(function, point, expression_id);
+        if let Some(terminator) = function.block_terminator(block_id) {
+            collector.record_terminator(Point::Terminator(block_id), terminator);
         }
     }
 
@@ -182,8 +174,13 @@ impl OwnerCollector {
         instruction: &Instruction,
     ) {
         match instruction {
+            // The value's type belongs to the expression, any other to `point`.
             Instruction::Expression(expression_id) => {
-                self.record_expression(function, point, *expression_id);
+                let expression = function.get_expression(*expression_id);
+                self.record(expression.ty(), RegionOwner::Expression(*expression_id));
+                expression.kind().visit_types(self.site, &mut |ty: &Interned<Ty>, _| {
+                    self.record(ty, RegionOwner::Instruction(point));
+                });
             }
 
             Instruction::ExprDiscard(discard) => {
@@ -203,15 +200,10 @@ impl OwnerCollector {
         }
     }
 
-    /// Records the owners of the regions that evaluating `expression_id` at
-    /// `point` introduces.
-    ///
-    /// The type of the value belongs to the expression, and every other type
-    /// its operation uses to the instruction or terminator at `point`.
-    fn record_expression(&mut self, function: &IRFunction, point: Point, expression_id: IRExprID) {
-        let expression = function.get_expression(expression_id);
-        self.record(expression.ty(), RegionOwner::Expression(expression_id));
-        expression.kind().visit_types(self.site, &mut |ty: &Interned<Ty>, _| {
+    /// Records the owners of the regions in the types `terminator`, at
+    /// `point`, uses.
+    fn record_terminator(&mut self, point: Point, terminator: &Terminator) {
+        terminator.visit_types(self.site, &mut |ty: &Interned<Ty>, _| {
             self.record(ty, RegionOwner::Instruction(point));
         });
     }
