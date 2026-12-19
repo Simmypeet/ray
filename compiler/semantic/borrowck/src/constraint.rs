@@ -438,9 +438,6 @@ impl ConstraintCollector<'_> {
             // The arguments are related at the jumps that pass them.
             IRExprKind::BlockParam => {}
 
-            // The memory behind a raw pointer is not tracked.
-            IRExprKind::RefToPointer(_) => {}
-
             // Primitives hold no region.
             IRExprKind::Binary(_) => {}
         }

@@ -211,8 +211,8 @@ impl ConstraintCollector<'_> {
         projection: Projection,
     ) -> Interned<Ty> {
         match projection {
-            Projection::Deref | Projection::RawDeref => base
-                .as_dereferenceable()
+            Projection::Deref => base
+                .as_reference_view()
                 .unwrap_or_else(|| panic!("dereferenced type should be a pointer: {base:?}"))
                 .pointee()
                 .clone(),

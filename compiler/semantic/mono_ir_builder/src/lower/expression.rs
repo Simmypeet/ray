@@ -49,11 +49,6 @@ impl Emitter<'_> {
                 let value = Rvalue::AddressOf(AddressOf::new(address, ty.mutability()));
                 self.assign(destination, value);
             }
-            // References and raw pointers share a representation, so the
-            // coercion only forwards the address.
-            IRExprKind::RefToPointer(coercion) => {
-                self.store(destination, ctx.expression_operand(coercion.reference()));
-            }
             IRExprKind::Load(load) => {
                 let source = self.lower_address(load.address(), ctx).await;
                 self.store(destination, Operand::Copy(source));

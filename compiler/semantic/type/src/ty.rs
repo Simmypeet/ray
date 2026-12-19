@@ -22,7 +22,6 @@ mod view;
 
 pub use display::TyDisplay;
 use self_instance::SelfInstance;
-pub use view::Dereferenceable;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum Primitive {

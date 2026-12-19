@@ -109,7 +109,7 @@ impl TAstBuilder {
                     )
                     .await;
 
-                ty.as_dereferenceable().map(|target| target.mutability() == Mutability::Mutable)
+                ty.as_reference_view().map(|target| target.mutability() == Mutability::Mutable)
             }
         }
     }

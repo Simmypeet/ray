@@ -139,7 +139,6 @@ async fn analyze_function(
                         | IRExprKind::Binary(_)
                         | IRExprKind::BlockParam
                         | IRExprKind::Tuple(_)
-                        | IRExprKind::RefToPointer(_)
                         | IRExprKind::Closure(_)
                         | IRExprKind::Coroutine(_)
                         | IRExprKind::StructInitialization(_)

@@ -190,47 +190,6 @@ impl Ty {
         None
     }
 
-    /// Returns what a dereference of this type reaches, when it is a raw
-    /// pointer or a reference.
-    #[must_use]
-    pub fn as_dereferenceable(&self) -> Option<Dereferenceable<'_>> {
-        let Self::Application(application) = self else {
-            return None;
-        };
-        match application.view() {
-            ApplicationView::Pointer(pointer) => Some(Dereferenceable {
-                pointee: pointer.pointee(),
-                mutability: pointer.mutability(),
-                is_raw: true,
-            }),
-            ApplicationView::Reference(reference) => Some(Dereferenceable {
-                pointee: reference.pointee(),
-                mutability: reference.mutability(),
-                is_raw: false,
-            }),
-            ApplicationView::Primitive(_)
-            | ApplicationView::Tuple(_)
-            | ApplicationView::Struct(_)
-            | ApplicationView::Enum(_)
-            | ApplicationView::Instance(_)
-            | ApplicationView::InstanceAssociated(_)
-            | ApplicationView::Closure(_)
-            | ApplicationView::DefInstance(_)
-            | ApplicationView::NoOpDropInstance(_)
-            | ApplicationView::TupleDropInstance(_)
-            | ApplicationView::ClosureDropInstance(_)
-            | ApplicationView::DefCoroutine(_)
-            | ApplicationView::TraitDefCoroutine(_)
-            | ApplicationView::ClosureCoroutine(_)
-            | ApplicationView::ContinuationDefInstance(_)
-            | ApplicationView::CoroutineInstance(_)
-            | ApplicationView::CoroutineDropInstance(_)
-            | ApplicationView::GeneratedAdtDropInstance(_)
-            | ApplicationView::Never
-            | ApplicationView::Error => None,
-        }
-    }
-
     #[must_use]
     pub fn as_pointee_of_pointer(&self) -> Option<&Interned<Self>> {
         if let Self::Application(application) = self
@@ -502,24 +461,4 @@ impl Ty {
     pub fn is_int32(&self) -> bool {
         matches!(self, Self::Application(application) if matches!(application.view(), ApplicationView::Primitive(Primitive::Integer(Integer::Int32))))
     }
-}
-
-/// What a dereference of a raw pointer or a reference reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Dereferenceable<'x> {
-    pointee: &'x Interned<Ty>,
-    mutability: Mutability,
-    is_raw: bool,
-}
-
-impl<'x> Dereferenceable<'x> {
-    #[must_use]
-    pub const fn pointee(&self) -> &'x Interned<Ty> { self.pointee }
-
-    #[must_use]
-    pub const fn mutability(&self) -> Mutability { self.mutability }
-
-    /// Returns whether this is a raw pointer rather than a reference.
-    #[must_use]
-    pub const fn is_raw(&self) -> bool { self.is_raw }
 }

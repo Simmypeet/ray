@@ -174,22 +174,6 @@ async fn partial_store_keeps_the_local_live() {
     assert!(builder.live_before(store).await.is_use_live(x));
 }
 
-// input: liveness before `p.* = v`
-// premise: p.* = v; return
-// output: `p` is use-live, since the store reads the pointer
-#[tokio::test]
-async fn store_through_dereference_reads_the_pointer() {
-    let mut builder = FunctionBuilder::new().await;
-    let p = builder.variable();
-    let entry = builder.entry();
-    let mut address = builder.address(p);
-    address.add_raw_deref(&builder.engine);
-    let store = builder.store(entry, address);
-    builder.terminate(entry, Terminator::Return(None));
-
-    assert!(builder.live_before(store).await.is_use_live(p));
-}
-
 // input: liveness before the read and between the read and the drop of `x`
 // premise: read(x); drop(x); return
 // output: `x` is use-live before the read, then only drop-live

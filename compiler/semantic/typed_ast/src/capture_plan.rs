@@ -316,7 +316,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             .await;
     }
 
-    #[expect(clippy::too_many_lines, clippy::cognitive_complexity)]
+    #[expect(clippy::too_many_lines)]
     async fn visit_expression_kind(
         &mut self,
         function_id: TypedFunctionID,
@@ -399,16 +399,6 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     functions,
                     reference.pointee(),
                     UseMode::Address(reference.mutability()),
-                    plan,
-                )
-                .await;
-            }
-            TypedExprKind::RefToPointer(coercion) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    coercion.reference(),
-                    UseMode::new_value_implicit(),
                     plan,
                 )
                 .await;

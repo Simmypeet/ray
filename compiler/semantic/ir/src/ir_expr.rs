@@ -7,8 +7,8 @@ use rayc_type::ty::Ty;
 use crate::{
     ir_expr::{
         binary::Binary, closure::Closure, coroutine::Coroutine, hole::Hole, literal::Literal,
-        load::Load, ref_of::RefOf, ref_to_pointer::RefToPointer,
-        struct_initialization::StructInitialization, tuple::Tuple, variant::Variant,
+        load::Load, ref_of::RefOf, struct_initialization::StructInitialization, tuple::Tuple,
+        variant::Variant,
     },
     ir_function::IRFunctionID,
     visit::{
@@ -24,7 +24,6 @@ pub mod hole;
 pub mod literal;
 pub mod load;
 pub mod ref_of;
-pub mod ref_to_pointer;
 pub mod struct_initialization;
 pub mod tuple;
 pub mod variant;
@@ -39,7 +38,6 @@ pub enum IRExprKind {
     Hole(Hole),
     Literal(Literal),
     RefOf(RefOf),
-    RefToPointer(RefToPointer),
     Load(Load),
     BlockParam,
     Binary(Binary),
@@ -64,7 +62,6 @@ impl IRExprKind {
             | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
-            | Self::RefToPointer(_)
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
@@ -93,7 +90,6 @@ impl IRExprKind {
             | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
-            | Self::RefToPointer(_)
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
@@ -107,23 +103,21 @@ impl IRExprKind {
     pub fn operands(&self) -> impl Iterator<Item = IRExprID> + '_ {
         // One variant per shape of operand list, which avoids boxing the
         // iterator.
-        enum Iter<A, B, C, E, F, G, H> {
+        enum Iter<A, B, C, E, G, H> {
             None(A),
             Optional(H),
-            Single(F),
             Pair(B),
             Slice(C),
             Captures(G),
             Fields(E),
         }
 
-        impl<A, B, C, E, F, G, H> Iterator for Iter<A, B, C, E, F, G, H>
+        impl<A, B, C, E, G, H> Iterator for Iter<A, B, C, E, G, H>
         where
             A: Iterator<Item = IRExprID>,
             B: Iterator<Item = IRExprID>,
             C: Iterator<Item = IRExprID>,
             E: Iterator<Item = IRExprID>,
-            F: Iterator<Item = IRExprID>,
             G: Iterator<Item = IRExprID>,
             H: Iterator<Item = IRExprID>,
         {
@@ -133,7 +127,6 @@ impl IRExprKind {
                 match self {
                     Self::None(iter) => iter.next(),
                     Self::Optional(iter) => iter.next(),
-                    Self::Single(iter) => iter.next(),
                     Self::Pair(iter) => iter.next(),
                     Self::Slice(iter) => iter.next(),
                     Self::Captures(iter) => iter.next(),
@@ -152,7 +145,6 @@ impl IRExprKind {
             | Self::BlockParam => Iter::None(std::iter::empty()),
             Self::Binary(binary) => Iter::Pair([binary.left(), binary.right()].into_iter()),
             Self::Tuple(tuple) => Iter::Slice(tuple.elements().iter().copied()),
-            Self::RefToPointer(coercion) => Iter::Single(std::iter::once(coercion.reference())),
             Self::Closure(closure) => Iter::Captures(closure.captures().operands()),
             Self::Coroutine(coroutine) => Iter::Slice(coroutine.arguments().iter().copied()),
             Self::StructInitialization(initialization) => {
@@ -233,7 +225,6 @@ impl VisitType for IRExprKind {
             | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
-            | Self::RefToPointer(_)
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
@@ -254,7 +245,6 @@ impl VisitTypeMut for IRExprKind {
             | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
-            | Self::RefToPointer(_)
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)
@@ -279,7 +269,6 @@ impl VisitTypeMutAsync for IRExprKind {
             | Self::Hole(_)
             | Self::Literal(_)
             | Self::RefOf(_)
-            | Self::RefToPointer(_)
             | Self::Load(_)
             | Self::BlockParam
             | Self::Binary(_)

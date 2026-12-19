@@ -28,7 +28,7 @@ impl Emitter<'_> {
                 IRProjection::VariantPayload(variant_id) => projector
                     .variant_payload(VariantIndex::of_variant(*variant_id, self.engine()).await),
                 // References and raw pointers have the same representation.
-                IRProjection::Deref | IRProjection::RawDeref => projector.dereference(),
+                IRProjection::Deref => projector.dereference(),
             };
         }
         place

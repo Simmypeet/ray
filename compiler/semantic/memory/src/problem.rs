@@ -262,7 +262,7 @@ impl<'a> StackStateProblem<'a> {
         };
 
         match (application.view(), projection) {
-            (_, Projection::Deref | Projection::RawDeref) => {
+            (_, Projection::Deref) => {
                 panic!("tracked places never extend past a dereference: {ty:?}");
             }
             (ApplicationView::Tuple(tuple), Projection::Tuple(index)) => {

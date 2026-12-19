@@ -95,13 +95,6 @@ pub enum Projection {
     /// The memory behind a reference is borrowed, not owned by the stack
     /// frame, so nothing may be moved out of it.
     Deref,
-
-    /// Dereferences the raw pointer stored at the address so far.
-    ///
-    /// The memory behind a raw pointer is not owned by the stack frame, so the
-    /// compiler does not track it: a load through it is a bitwise copy, and a
-    /// store through it is a plain write which drops nothing.
-    RawDeref,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
@@ -181,10 +174,6 @@ impl Address {
 
     pub fn add_deref(&mut self, engine: &TrackedEngine) {
         self.add_projection(Projection::Deref, engine);
-    }
-
-    pub fn add_raw_deref(&mut self, engine: &TrackedEngine) {
-        self.add_projection(Projection::RawDeref, engine);
     }
 
     #[must_use]
@@ -309,7 +298,7 @@ impl Projection {
     #[must_use]
     pub const fn is_deref(self) -> bool {
         match self {
-            Self::Deref | Self::RawDeref => true,
+            Self::Deref => true,
             Self::Tuple(_) | Self::VariantPayload(_) | Self::Field(_) => false,
         }
     }
@@ -318,7 +307,7 @@ impl Projection {
     pub const fn as_variant_payload(self) -> Option<GlobalSymbolID> {
         match self {
             Self::VariantPayload(variant_id) => Some(variant_id),
-            Self::Tuple(_) | Self::Field(_) | Self::Deref | Self::RawDeref => None,
+            Self::Tuple(_) | Self::Field(_) | Self::Deref => None,
         }
     }
 

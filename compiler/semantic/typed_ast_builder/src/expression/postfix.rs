@@ -14,10 +14,7 @@ use rayc_type::{
     ty::{Mutability, Ty, application::View as ApplicationView, lifetime::Lifetime},
 };
 use rayc_typed_ast::typed_expr::{
-    TypedExprID, TypedExprKind,
-    deref::{Deref, DerefKind},
-    field_access::FieldAccess,
-    ref_of::RefOf,
+    TypedExprID, TypedExprKind, deref::Deref, field_access::FieldAccess, ref_of::RefOf,
     tuple_index::TupleIndex,
 };
 
@@ -26,7 +23,7 @@ use crate::{
     diagnostic::{
         Diagnostic, ExpectedPointerType, ExpectedStructType, ExpectedTupleType,
         InaccessibleStructField, LvalueOperation, OutOfBoundsTupleIndex,
-        RawPointerDerefOutsideUnsafe, TypeMustBeKnownAtThisPoint, UnknownStructField,
+        TypeMustBeKnownAtThisPoint, UnknownStructField,
     },
     expression::call::Invocation,
     tast_builder::TAstBuilder,
@@ -191,11 +188,7 @@ impl TAstBuilder {
             };
 
             let pointee = reference.pointee().clone();
-            bound = self.insert_expression(
-                TypedExprKind::Deref(Deref::new(bound, DerefKind::Reference)),
-                span,
-                pointee,
-            );
+            bound = self.insert_expression(TypedExprKind::Deref(Deref::new(bound)), span, pointee);
         }
     }
 
@@ -386,21 +379,8 @@ impl TAstBuilder {
         let ty = self.force_latest_head(&self.type_of_expression(expr_id)).await;
 
         #[allow(clippy::option_if_let_else)]
-        let (pointee, kind) = if let Some(target) = ty.as_dereferenceable() {
-            if target.is_raw() {
-                // Only a raw pointer may be null or dangling, so only its
-                // dereference needs `unsafe`.
-                if !self.is_inside_unsafe() {
-                    self.push_diagnostic(Diagnostic::RawPointerDerefOutsideUnsafe(
-                        RawPointerDerefOutsideUnsafe::builder()
-                            .span(span.join(&deref.span()))
-                            .build(),
-                    ));
-                }
-                (target.pointee().clone(), DerefKind::RawPointer)
-            } else {
-                (target.pointee().clone(), DerefKind::Reference)
-            }
+        let pointee = if let Some(target) = ty.as_reference_view() {
+            target.pointee().clone()
         } else {
             if let Ty::Inference(_) = &*ty {
                 self.push_diagnostic(Diagnostic::TypeMustBeKnownAtThisPoint(
@@ -412,11 +392,11 @@ impl TAstBuilder {
                 ));
             }
 
-            (Ty::new_star_error(self.engine()), DerefKind::RawPointer)
+            Ty::new_star_error(self.engine())
         };
 
         self.insert_expression(
-            TypedExprKind::Deref(Deref::new(expr_id, kind)),
+            TypedExprKind::Deref(Deref::new(expr_id)),
             span.join(&deref.span()),
             pointee,
         )

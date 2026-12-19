@@ -129,7 +129,7 @@ impl DropRegionCollector<'_> {
                         .await
                 }
 
-                Projection::Deref | Projection::RawDeref => return None,
+                Projection::Deref => return None,
             };
         }
 

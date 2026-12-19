@@ -292,7 +292,6 @@ impl<'a> ConflictChecker<'a> {
             | IRExprKind::Unreachable
             | IRExprKind::Hole(_)
             | IRExprKind::Literal(_)
-            | IRExprKind::RefToPointer(_)
             | IRExprKind::BlockParam
             | IRExprKind::Binary(_)
             | IRExprKind::Tuple(_)

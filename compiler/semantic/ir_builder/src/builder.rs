@@ -66,8 +66,6 @@ impl Builder {
     }
 
     pub fn project_deref(&self, address: &mut Address) { address.add_deref(&self.engine); }
-
-    pub fn project_raw_deref(&self, address: &mut Address) { address.add_raw_deref(&self.engine); }
 }
 
 impl Builder {
