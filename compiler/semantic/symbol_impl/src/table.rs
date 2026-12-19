@@ -21,7 +21,6 @@ use rayc_symbol::{
 use rayc_syntax::{
     access_modifier::AccessModifier,
     def::{ParameterList, ReturnType},
-    effect::TypeParameterList,
     effect_row::EffectRowAnnotation,
     given::GivenParameterList,
     import::Import,
@@ -31,6 +30,7 @@ use rayc_syntax::{
     statement::Block,
     r#struct::StructBody,
     r#type::Type,
+    type_parameter::TypeParameterList,
     where_clause::WhereClause,
 };
 use rayc_target::{TargetID, get_target_name, get_target_root_file_path};

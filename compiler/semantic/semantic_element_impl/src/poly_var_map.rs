@@ -23,8 +23,8 @@ use rayc_symbol::{
     },
 };
 use rayc_syntax::{
-    effect::{TypeParameterKind, VarianceMarker},
     r#type::Lifetime as LifetimeSyntax,
+    type_parameter::{TypeParameterKind, VarianceMarker},
 };
 use rayc_type::{
     poly_var::{

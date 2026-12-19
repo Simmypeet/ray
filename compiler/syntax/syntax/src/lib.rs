@@ -36,6 +36,7 @@ pub mod statement;
 pub mod r#struct;
 pub mod r#trait;
 pub mod r#type;
+pub mod type_parameter;
 pub mod where_clause;
 
 /// Type alias for [`Token`] categorized as a [`lexical_kind::Keyword`].

@@ -10,11 +10,11 @@ use rayc_source_file::SourceElement;
 use crate::{
     Identifier, Keyword, Punctuation,
     access_modifier::AccessModifier,
-    effect::TypeParameterList,
     effect_row::EffectRowAnnotation,
     pattern::Pattern,
     statement::Block,
     r#type::{Arrow, Lifetime, Type},
+    type_parameter::TypeParameterList,
     where_clause::WhereClause,
 };
 

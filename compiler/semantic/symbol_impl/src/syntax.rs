@@ -11,7 +11,6 @@ use rayc_symbol::syntax::{
 };
 use rayc_syntax::{
     def::{ParameterList, ReturnType},
-    effect::TypeParameterList,
     effect_row::EffectRowAnnotation,
     given::GivenParameterList,
     kind::KindAscription,
@@ -19,6 +18,7 @@ use rayc_syntax::{
     statement::Block,
     r#struct::StructBody,
     r#type::Type,
+    type_parameter::TypeParameterList,
     where_clause::WhereClause,
 };
 

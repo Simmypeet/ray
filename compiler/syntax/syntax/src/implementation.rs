@@ -6,7 +6,8 @@ use rayc_parser::{
 };
 
 use crate::{
-    Keyword, Passable, def::Def, effect::TypeParameterList, r#type::Type, where_clause::WhereClause,
+    Keyword, Passable, def::Def, r#type::Type, type_parameter::TypeParameterList,
+    where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {

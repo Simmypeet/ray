@@ -7,7 +7,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Passable, Punctuation, access_modifier::AccessModifier, def::Def,
-    effect::TypeParameterList, kind::KindAscription, path::Path, r#type::Type,
+    kind::KindAscription, path::Path, r#type::Type, type_parameter::TypeParameterList,
     where_clause::WhereClause,
 };
 

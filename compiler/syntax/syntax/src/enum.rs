@@ -8,7 +8,7 @@ use rayc_parser::{
 
 use crate::{
     Identifier, Keyword, Passable, access_modifier::AccessModifier, attribute::Attribute,
-    effect::TypeParameterList, r#type::Type, where_clause::WhereClause,
+    r#type::Type, type_parameter::TypeParameterList, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {

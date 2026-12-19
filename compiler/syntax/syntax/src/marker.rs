@@ -5,8 +5,8 @@ use rayc_parser::{
 };
 
 use crate::{
-    Identifier, Keyword, Punctuation, access_modifier::AccessModifier, effect::TypeParameterList,
-    path::Path, r#type::Type, where_clause::WhereClause,
+    Identifier, Keyword, Punctuation, access_modifier::AccessModifier, path::Path, r#type::Type,
+    type_parameter::TypeParameterList, where_clause::WhereClause,
 };
 
 abstract_tree::abstract_tree! {
