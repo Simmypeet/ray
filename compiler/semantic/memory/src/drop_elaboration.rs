@@ -134,16 +134,6 @@ impl<'x> DropElaborator<'x> {
         }
     }
 
-    /// Selects the drops which run just before a value is stored to
-    /// `address` by the `Store` at `point`, given the stack `state` just
-    /// before the store.
-    ///
-    /// Whatever part of the place is still initialized holds a previous value
-    /// which would otherwise be overwritten, so it is dropped.
-    ///
-    /// A place behind a reference is borrowed memory, which always holds an
-    /// initialized value, so its previous value is dropped as a whole. A
-    /// place behind a raw pointer is untracked memory and drops nothing.
     pub(crate) async fn reassignment_drops(
         &mut self,
         point: Point,
@@ -172,17 +162,6 @@ impl<'x> DropElaborator<'x> {
     }
 
     /// Selects the drops which balance the stack on a control-flow edge.
-    ///
-    /// `exit` is the state leaving the edge's source and `entry` is the
-    /// joined state at its target. A value which is initialized on this edge
-    /// but may be uninitialized on another edge into the same target is
-    /// dropped on this edge, so every path agrees on the state at the merge.
-    /// Values are considered in `drop_order`, the order a scope exit drops
-    /// them.
-    ///
-    /// Likewise, an evaluated value which this edge still owns but another
-    /// edge into the target does not is dropped on this edge, before any
-    /// place.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn merge_drops(
         &mut self,
@@ -400,10 +379,6 @@ impl<'x> DropElaborator<'x> {
 
     /// Drops the value held in `address` at `site` with an
     /// [`Instruction::AddressDrop`].
-    ///
-    /// A place whose drop does nothing, such as a `Copy` one, needs no drop.
-    /// The stack state is solved before any drop is inserted, so leaving the
-    /// drop out does not change which places are initialized.
     async fn push_drop(
         &mut self,
         site: DropSite,
@@ -435,9 +410,6 @@ impl<'x> DropElaborator<'x> {
 
     /// Drops the evaluated `value` at `site` with an
     /// [`Instruction::ExprDiscard`].
-    ///
-    /// A value whose drop does nothing, such as a `Copy` one, needs no
-    /// discard.
     async fn discard_value(
         &mut self,
         site: DropSite,
@@ -466,10 +438,6 @@ impl<'x> DropElaborator<'x> {
     }
 
     /// Inserts every selected drop into `function_id`.
-    ///
-    /// A drop on an edge runs where it runs only when control follows that
-    /// edge: at the end of the source block when the edge is the source's
-    /// only one, and otherwise in a new block which splits the edge.
     pub(crate) fn insert_drops(self, functions: &mut IRFunctionMap, function_id: IRFunctionID) {
         let mut insertion = InstructionInsertion::new();
         let mut edge_points = FxHashMap::<ControlFlowEdge, Point>::default();
@@ -523,12 +491,8 @@ fn edge_drop_point(
     let terminator = functions.get_function(function_id).block_terminator(edge.source());
     let block_id = match terminator {
         Some(Terminator::Jump(_)) => edge.source(),
-        // A switch reads the enum, which may be the dropped value.
         Some(
-            Terminator::Conditional(_)
-            | Terminator::Suspend(_)
-            | Terminator::Handle(_)
-            | Terminator::VariantSwitch(_),
+            Terminator::Conditional(_) | Terminator::Suspendable(_) | Terminator::VariantSwitch(_),
         ) => functions.split_edge(function_id, edge),
         Some(
             Terminator::Return(_)

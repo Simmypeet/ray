@@ -62,6 +62,8 @@ impl<'a> StackStateProblem<'a> {
         self.function.get_expression(value).ty().clone()
     }
 
+    pub(crate) const fn function_span(&self) -> RelativeSpan { self.function.span() }
+
     pub(crate) fn value_span(&self, value: IRExprID) -> RelativeSpan {
         self.function.get_expression(value).span()
     }
@@ -371,9 +373,7 @@ impl DataflowProblem for StackStateProblem<'_> {
 
     const DIRECTION: Direction = Direction::Forward;
 
-    // Some values are consumed or defined on one edge only: a phi takes its
-    // incoming value on the edge from its predecessor, and a suspension point
-    // defines its value on the resume edge.
+    // Block parameters are defined on the edges into their block.
     const EDGE_SENSITIVE: bool = true;
 
     async fn bottom(&mut self, _block_id: BlockID) -> Result<StackState, Infallible> {
@@ -479,23 +479,10 @@ impl DataflowProblem for StackStateProblem<'_> {
             return Ok(());
         };
 
-        // No terminator moves a place. The arguments of the expression a
-        // suspension point evaluates are evaluated values: the loads which
-        // moved them out of their places are instructions of their own,
-        // before the terminator. The same holds for the continuation a
-        // `Handle` consumes.
-        //
-        // A terminator does consume values: the condition of a branch, the
-        // returned value, the arguments of a jump, and the operands of the
-        // expressions it evaluates. Those expressions are defined on the
-        // edges, by `transfer_edge`.
-        for value in terminator.used_values() {
+        // No terminator moves a place: the loads that moved its values out
+        // are instructions of their own.
+        for value in terminator.operands() {
             slots.consume_value(value);
-        }
-        for expression_id in terminator.evaluated_expressions() {
-            for operand in self.function.get_expression(expression_id).kind().operands() {
-                slots.consume_value(operand);
-            }
         }
 
         Ok(())
@@ -510,10 +497,8 @@ impl DataflowProblem for StackStateProblem<'_> {
             return Ok(());
         };
 
-        // The source's terminator defines some values on this edge only, and
-        // the target's parameters are defined on every edge into it.
-        for value in self.function.edge_definitions(*edge) {
-            slots.define_value(value);
+        for &param in self.function.block_params(edge.target()) {
+            slots.define_value(param);
         }
 
         Ok(())

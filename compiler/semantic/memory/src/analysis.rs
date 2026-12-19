@@ -137,16 +137,11 @@ async fn analyze_function(
                         | IRExprKind::Hole(_)
                         | IRExprKind::Literal(_)
                         | IRExprKind::Binary(_)
-                        | IRExprKind::Call(_)
                         | IRExprKind::BlockParam
-                        | IRExprKind::Perform(_)
                         | IRExprKind::Tuple(_)
                         | IRExprKind::RefToPointer(_)
                         | IRExprKind::Closure(_)
                         | IRExprKind::Coroutine(_)
-                        | IRExprKind::Handle(_)
-                        | IRExprKind::Yielded(_)
-                        | IRExprKind::RunWith(_)
                         | IRExprKind::StructInitialization(_)
                         | IRExprKind::Variant(_) => {}
                     }

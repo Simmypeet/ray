@@ -4,7 +4,7 @@ use qbice::storage::intern::Interned;
 use rayc_arena::ID;
 use rayc_ir::{
     address::{Address, Local, Projection},
-    cfg::{Block, Instruction, Point, Suspend, Terminator},
+    cfg::{Block, Call, Instruction, Invoke, Point, Terminator},
     dataflow::{DataflowProblem, JoinLattice},
     ir_closure::IRClosureParameter,
     ir_expr::{IRExpr, IRExprKind, load::Load, tuple::Tuple},
@@ -29,6 +29,7 @@ use rayc_symbol::{
 use rayc_target::TargetID;
 use rayc_type::{
     poly_var::{Key as PolyVarMapKey, PolyVarMap},
+    subst::Subst,
     ty::{Integer, Primitive, Ty, TyKind, args::Args, self_instance::SelfInstance},
     where_clause::{AssociatedTypeEquality, PredicateKind},
 };
@@ -620,12 +621,12 @@ async fn join_preserves_each_possible_last_move() {
 }
 
 // input: `x = ()`, then `held` is evaluated and `argument` is given to a
-//        suspension point, whose abandon block pops the root scope
+//        call that suspends, whose abandon block pops the root scope
 // premise: an abandon edge is an ordinary edge, and the arguments of the
-//          suspended expression are moved into it on every edge
+//          call are moved into it on every edge
 // output: the abandon block starts with `x` initialized and `held` pending,
-//         so both are dropped there, while `argument` and the value of the
-//         suspended expression are not
+//         so both are dropped there, while `argument` and the resume block's
+//         parameter are not
 #[tokio::test]
 async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
     let engine = create_minimal_engine().await;
@@ -642,14 +643,12 @@ async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
     // `argument`.
     let entry = functions.entry_block(function_id);
     let resume = functions.create_block(function_id);
+    let result = functions.push_block_param(function_id, resume, test_span(), ty.clone());
     let abandon = functions.create_block(function_id);
     let stored = functions.insert_expression(function_id, unit());
     let held = functions.insert_expression(function_id, unit());
     let argument = functions.insert_expression(function_id, unit());
-    let suspended = functions.insert_expression(
-        function_id,
-        IRExpr::new(IRExprKind::Tuple(Tuple::new(vec![argument])), test_span(), ty.clone()),
-    );
+    let call = Call::new_direct(GlobalSymbolID::default(), vec![argument], Subst::default());
     functions.push_scope_push_instruction(function_id, entry, root_scope);
     functions.push_expression(function_id, entry, stored);
     functions.push_store(
@@ -664,7 +663,9 @@ async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
     functions.set_terminator(
         function_id,
         entry,
-        Terminator::Suspend(Suspend::new(suspended, resume, abandon)),
+        Terminator::Suspendable(
+            Invoke::new(call.into(), test_span(), resume, Some(abandon)).into(),
+        ),
     );
 
     // Both successors leave through the root scope.
@@ -685,12 +686,11 @@ async fn abandon_block_owns_what_is_held_across_its_suspension_point() {
     assert!(slots.state(Local::Variable(variable_id)).unwrap().is_initialized());
     assert!(slots.is_value_unconsumed(held));
     assert!(!slots.is_value_unconsumed(argument));
-    assert!(!slots.is_value_unconsumed(suspended));
+    assert!(!slots.is_value_unconsumed(result));
 
-    // The value of the suspended expression is defined on the resume edge
-    // only.
+    // The result is defined on the resume edge only.
     let Some(StackState::Reachable(slots)) = solution.block_entry(resume) else {
         panic!("the resume block should be reachable");
     };
-    assert!(slots.is_value_unconsumed(suspended));
+    assert!(slots.is_value_unconsumed(result));
 }
