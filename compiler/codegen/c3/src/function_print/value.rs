@@ -58,7 +58,26 @@ impl FunctionPrinter<'_, '_> {
                 self.writer.write(&TypeName::new(ty)).await;
                 self.writer.push("))");
             }
+            Rvalue::SizeOf(ty) => self.write_layout_query(ty, "sizeof", "0").await,
+            Rvalue::AlignOf(ty) => self.write_layout_query(ty, "_Alignof", "1").await,
         }
+    }
+
+    /// `operator` of `ty` as a `usize`, or `zero_sized` for a type that C
+    /// never spells.
+    async fn write_layout_query(&mut self, ty: &MonoType, operator: &str, zero_sized: &str) {
+        let usize = TypeName::new(&MonoType::Usize);
+        self.writer.push("((");
+        self.writer.write(&usize).await;
+        self.writer.push(")");
+        if self.writer.is_zero_sized(ty).await {
+            self.writer.push(zero_sized);
+        } else {
+            self.writer.push(format_args!("{operator}("));
+            self.writer.write(&TypeName::new(ty)).await;
+            self.writer.push(")");
+        }
+        self.writer.push(")");
     }
 
     /// The address of a place, as a pointer to the place's type.

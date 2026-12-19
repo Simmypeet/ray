@@ -68,6 +68,8 @@ pub enum ConstPtrIntrinsic {
 pub enum MemIntrinsic {
     FromMutRef,
     FromRef,
+    SizeOf,
+    AlignOf,
 }
 
 /// The core declarations the compiler understands, mapped both ways.

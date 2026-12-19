@@ -51,6 +51,16 @@ pub module mem:
         pass
 
 
+    # The number of bytes a value of `t` occupies, including its padding.
+    pub def sizeOf[t]() -> usize:
+        pass
+
+
+    # The alignment of `t` in bytes, always a power of two.
+    pub def alignOf[t]() -> usize:
+        pass
+
+
 impl[t] *mut t:
     # Stores the `value` at the pointer's address, without running any 
     # destructor on the old value.

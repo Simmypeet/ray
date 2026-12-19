@@ -187,4 +187,10 @@ pub enum Rvalue {
     ///
     /// [`EnumLayout::discriminant_type`]: crate::layout::EnumLayout::discriminant_type
     Discriminant(Place),
+
+    /// The size of the type in bytes, as a `usize`; zero for a zero-sized one.
+    SizeOf(Interned<MonoType>),
+
+    /// The alignment of the type in bytes, as a `usize`.
+    AlignOf(Interned<MonoType>),
 }

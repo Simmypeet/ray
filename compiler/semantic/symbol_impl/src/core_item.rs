@@ -110,6 +110,12 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         (CoreItem::MemModule, SymbolKind::Def, "fromRef") => {
             CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::FromRef))
         }
+        (CoreItem::MemModule, SymbolKind::Def, "sizeOf") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::SizeOf))
+        }
+        (CoreItem::MemModule, SymbolKind::Def, "alignOf") => {
+            CoreItem::Intrinsic(Intrinsic::Mem(MemIntrinsic::AlignOf))
+        }
         (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "write") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Write)))
         }
