@@ -10,9 +10,8 @@ use rayc_type::{
 };
 use rayc_typed_ast::{
     name_binding::Source,
-    statement::{Return, Statement},
     typed_closure::TypedClosureParameter,
-    typed_expr::{TypedExprID, TypedExprKind, closure::Closure as TypedClosure},
+    typed_expr::{TypedExprID, TypedExprKind, closure::Closure as TypedClosure, r#return::Return},
 };
 
 use crate::{bind::Bind, tast_builder::TAstBuilder};
@@ -62,7 +61,12 @@ impl TAstBuilder {
             self.push_error_expression(span)
         };
         let return_type = self.type_of_expression(body);
-        self.push_statement(Statement::Return(Return::new_with_value(body)));
+        let ret = self.insert_expression(
+            Return::new_with_value(body),
+            self.span_of_expression(body),
+            Ty::new_never(self.engine()),
+        );
+        self.push_expression_statement(ret).await;
 
         let effect_row = self.finish_closure();
         let (kind, ty) = {

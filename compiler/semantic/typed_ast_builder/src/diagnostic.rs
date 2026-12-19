@@ -1422,6 +1422,27 @@ impl Explain for BreakOutsideLoop {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
 )]
+pub struct ReturnInsideClosure(RelativeSpan);
+
+impl ReturnInsideClosure {
+    #[must_use]
+    pub const fn new(span: RelativeSpan) -> Self { Self(span) }
+}
+
+impl Explain for ReturnInsideClosure {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message("`return` cannot be used inside a closure")
+            .primary_highlight(
+                Highlight::builder().span(engine.to_absolute_span(&self.0).await).build(),
+            )
+            .build()
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
 pub struct ContinueOutsideLoop(RelativeSpan);
 
 impl ContinueOutsideLoop {
@@ -1902,6 +1923,7 @@ pub enum Diagnostic {
     AmbiguousMethodCall(AmbiguousMethodCall),
     BreakOutsideLoop(BreakOutsideLoop),
     ContinueOutsideLoop(ContinueOutsideLoop),
+    ReturnInsideClosure(ReturnInsideClosure),
     ResidualSubtype(ResidualSubtype),
     IncompatibleEffectRows(IncompatibleEffectRows),
     EffectRowsMayNotAgree(rayc_resolution::AgreementCheck),

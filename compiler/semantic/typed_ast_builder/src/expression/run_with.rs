@@ -110,8 +110,12 @@ impl TAstBuilder {
         // probably have a more robust way
         if let Some(body) = syn.block() {
             for statement in body.statements().filter_map(rayc_syntax::Passable::into_option) {
-                has_explicit_return |=
-                    matches!(&statement, rayc_syntax::statement::Statement::Return(_));
+                has_explicit_return |= matches!(
+                    &statement,
+                    rayc_syntax::statement::Statement::Expression(
+                        rayc_syntax::expression::Expression::Return(_)
+                    )
+                );
                 Box::pin(self.bind_statement(&statement)).await;
             }
         }

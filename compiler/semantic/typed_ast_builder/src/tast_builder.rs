@@ -462,6 +462,11 @@ impl TAstBuilder {
     pub const fn is_inside_unsafe(&self) -> bool { self.unsafe_depth > 0 }
 
     #[must_use]
+    pub fn allows_return(&self) -> bool {
+        self.function_map.get_function(self.building_function).context().allows_return()
+    }
+
+    #[must_use]
     pub async fn return_type_of_current_function(&self) -> Interned<Ty> {
         match self.function_map.get_function(self.building_function).context() {
             TypedContext::Def(_) => self.engine.get_return_type(self.current_def_id).await,

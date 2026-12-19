@@ -37,7 +37,6 @@ impl TAstBuilder {
                 Some(expr) => self.expression_diverges(expr).await,
                 None => false,
             },
-            Statement::Return(_) | Statement::Break(_) | Statement::Continue(_) => true,
             Statement::Expression(expression) => {
                 self.expression_diverges(expression.expression()).await
             }

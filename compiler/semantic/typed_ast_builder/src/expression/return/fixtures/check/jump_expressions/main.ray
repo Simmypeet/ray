@@ -1,0 +1,40 @@
+enum Maybe:
+    Some(int32)
+    Nothing
+
+
+# OK: a `return` has type `!`, so it fits wherever a value is expected.
+def unwrapOr(maybe: Maybe, fallback: int32) -> int32:
+    let value: int32 = match maybe:
+        .Some(value): value
+        .Nothing: return fallback
+    return value
+
+
+def pick(flag: bool) -> int32:
+    let value = if flag: 1 else: return 2
+    return value
+
+
+def nested(flag: bool) -> int32:
+    return (if flag: return 1 else: 2)
+
+
+# OK: so do `break` and `continue`.
+def countTo(limit: int32) -> int32:
+    let mut index = 0
+    while true:
+        index = index + 1
+        let odd: int32 = if index == 3: continue else: index
+        let found: int32 = if odd == limit: break else: odd
+    return index
+
+
+def closure() -> int32:
+    let f = () -> return 1
+#                 ^^^^^^^^ ERROR `return` cannot be used inside a closure
+    return 0
+
+
+def main() -> int32:
+    return 0

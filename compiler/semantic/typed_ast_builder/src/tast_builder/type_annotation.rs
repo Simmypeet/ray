@@ -127,6 +127,9 @@ async fn instantiation_of(expression: &TypedExpr, engine: &TrackedEngine) -> Opt
         | TypedExprKind::NeverToAny(_)
         | TypedExprKind::Hole(_)
         | TypedExprKind::Match(_)
+        | TypedExprKind::Return(_)
+        | TypedExprKind::Break(_)
+        | TypedExprKind::Continue(_)
         | TypedExprKind::Errored(_) => None,
     }
 }

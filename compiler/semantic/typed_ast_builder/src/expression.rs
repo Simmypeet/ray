@@ -4,8 +4,10 @@ use rayc_typed_ast::typed_expr::TypedExprID;
 use crate::{bind::Bind, tast_builder::TAstBuilder};
 
 pub mod binary;
+pub mod r#break;
 pub mod call;
 pub mod closure;
+pub mod r#continue;
 pub mod coro;
 pub mod diverge;
 pub mod handle;
@@ -39,6 +41,9 @@ impl Bind<Expression> for TAstBuilder {
             Expression::Unsafe(unsafe_expression) => Box::pin(self.bind(unsafe_expression)).await,
             Expression::Binary(binary) => Box::pin(self.bind(binary)).await,
             Expression::Match(ma) => Box::pin(self.bind(ma)).await,
+            Expression::Return(ret) => Box::pin(self.bind(ret)).await,
+            Expression::Break(brk) => Box::pin(self.bind(brk)).await,
+            Expression::Continue(cont) => Box::pin(self.bind(cont)).await,
         }
     }
 }
