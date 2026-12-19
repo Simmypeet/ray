@@ -64,8 +64,15 @@ impl Table {
         }
     }
 
-    /// Reports the access modifier written on an instance member, which has
-    /// the accessibility of the trait member it implements instead.
+    fn report_unsafe_dispatched_def(&mut self, signature: &DefSignature) {
+        if let Some(unsafe_keyword) = signature.unsafe_keyword() {
+            self.push_diagnostic(Diagnostic::InvalidDefDeclaration(InvalidDefDeclaration::new(
+                InvalidDefDeclarationKind::UnsafeDispatchedDef,
+                unsafe_keyword.span(),
+            )));
+        }
+    }
+
     fn report_instance_member_access_modifier(&mut self, access_modifier: Option<&AccessModifier>) {
         if let Some(access_modifier) = access_modifier {
             self.push_diagnostic(Diagnostic::InvalidAccessModifier(InvalidAccessModifier::new(
@@ -313,6 +320,7 @@ impl Table {
                 .effect_row(signature.effect_row())
                 .def_body(def.block())
                 .variadic(false)
+                .unsafe_def(signature.unsafe_keyword().is_some())
                 .build(),
             engine,
         )
@@ -458,6 +466,7 @@ impl Table {
         let Some(ident) = signature.name() else {
             return;
         };
+        self.report_unsafe_dispatched_def(&signature);
         let parameters = signature.parameter_list();
         self.report_self_parameters(parameters.as_ref(), false);
         let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);
@@ -672,6 +681,7 @@ impl Table {
                 .effect_row(signature.effect_row())
                 .def_body(def.block())
                 .variadic(false)
+                .unsafe_def(signature.unsafe_keyword().is_some())
                 .build(),
             engine,
         )
@@ -743,6 +753,7 @@ impl Table {
             return;
         };
         self.report_instance_member_access_modifier(signature.access_modifier().as_ref());
+        self.report_unsafe_dispatched_def(&signature);
         let parameters = signature.parameter_list();
         self.report_self_parameters(parameters.as_ref(), false);
         let ellipsis = parameters.as_ref().and_then(ParameterList::ellipsis);

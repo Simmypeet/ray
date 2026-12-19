@@ -58,6 +58,7 @@ pub struct Infos {
     struct_body: Option<Option<StructBody>>,
     linear_type: Option<bool>,
     variadic: Option<bool>,
+    unsafe_def: Option<bool>,
     type_parameters: Option<Option<TypeParameterList>>,
     where_clause: Option<Option<WhereClause>>,
     instance_trait: Option<Option<SyntaxPath>>,
@@ -82,6 +83,7 @@ struct SyntaxTable {
     struct_bodies: Map<Option<StructBody>>,
     linear_types: Map<bool>,
     variadic_defs: Map<bool>,
+    unsafe_defs: Map<bool>,
     type_parameters: Map<Option<TypeParameterList>>,
     given_parameter_lists: Map<Option<GivenParameterList>>,
     where_clauses: Map<Option<WhereClause>>,
@@ -344,6 +346,11 @@ impl Table {
     }
 
     #[must_use]
+    pub fn get_unsafeness(&self, symbol_id: SymbolID) -> Option<bool> {
+        self.syntaxes.unsafe_defs.get(&symbol_id).copied()
+    }
+
+    #[must_use]
     pub fn get_type_parameter_list_syntax(
         &self,
         symbol_id: SymbolID,
@@ -537,6 +544,10 @@ impl Table {
 
         if let Some(variadic) = info.variadic {
             self.syntaxes.variadic_defs.insert(symbol_id, variadic);
+        }
+
+        if let Some(unsafe_def) = info.unsafe_def {
+            self.syntaxes.unsafe_defs.insert(symbol_id, unsafe_def);
         }
 
         if let Some(type_parameters) = info.type_parameters {

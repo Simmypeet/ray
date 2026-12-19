@@ -1,13 +1,16 @@
 use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_symbol::syntax::{
-    DefBodySyntaxKey, EffectRowSyntaxKey, GivenParameterListSyntaxKey, ImplTypeSyntaxKey,
-    ImportsSyntaxKey, InstanceTraitSyntaxKey, KindAscriptionSyntaxKey, LinearTypeKey,
-    MarkerImplementationMarkerSyntaxKey, MarkerImplementationTypeSyntaxKey,
-    NegativeMarkerImplementationSyntaxKey, ParameterListSyntaxKey, ReturnTypeSyntaxKey,
-    StructBodySyntaxKey, TypeDefinitionSyntaxKey, TypeParameterListSyntaxKey, VariadicDefKey,
-    VariantPayloadSyntaxKey, WhereClauseSyntaxKey,
+use rayc_symbol::{
+    syntax::{
+        DefBodySyntaxKey, EffectRowSyntaxKey, GivenParameterListSyntaxKey, ImplTypeSyntaxKey,
+        ImportsSyntaxKey, InstanceTraitSyntaxKey, KindAscriptionSyntaxKey, LinearTypeKey,
+        MarkerImplementationMarkerSyntaxKey, MarkerImplementationTypeSyntaxKey,
+        NegativeMarkerImplementationSyntaxKey, ParameterListSyntaxKey, ReturnTypeSyntaxKey,
+        StructBodySyntaxKey, TypeDefinitionSyntaxKey, TypeParameterListSyntaxKey, VariadicDefKey,
+        VariantPayloadSyntaxKey, WhereClauseSyntaxKey,
+    },
+    unsafeness::Key as UnsafenessKey,
 };
 use rayc_syntax::{
     def::{ParameterList, ReturnType},
@@ -135,6 +138,20 @@ pub async fn variadic_def_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static VARIADIC_DEF_EXECUTOR: Registration<Config> =
     Registration::new::<VariadicDefKey, VariadicDefExecutor>();
+
+symbol_projection!(UnsafenessProjection -> bool = get_unsafeness);
+
+#[executor(config = Config)]
+pub async fn unsafeness_executor(
+    &UnsafenessKey { symbol_id }: &UnsafenessKey,
+    engine: &TrackedEngine,
+) -> bool {
+    project(engine, UnsafenessProjection { symbol_id }).await
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static UNSAFENESS_EXECUTOR: Registration<Config> =
+    Registration::new::<UnsafenessKey, UnsafenessExecutor>();
 
 symbol_projection!(TypeParameterListSyntaxProjection -> Option<TypeParameterList> = get_type_parameter_list_syntax);
 

@@ -165,6 +165,7 @@ pub enum InvalidDefDeclarationKind {
     VariadicNotLast,
     MisplacedSelfShorthand,
     SelfNotFirst,
+    UnsafeDispatchedDef,
 }
 
 #[derive(
@@ -195,6 +196,9 @@ impl Explain for InvalidDefDeclaration {
                  type, as `self: &T`"
             }
             InvalidDefDeclarationKind::SelfNotFirst => "`self` must be the first parameter",
+            InvalidDefDeclarationKind::UnsafeDispatchedDef => {
+                "a method of a trait or an instance cannot be `unsafe`"
+            }
         };
         Explanation::builder()
             .message(message)

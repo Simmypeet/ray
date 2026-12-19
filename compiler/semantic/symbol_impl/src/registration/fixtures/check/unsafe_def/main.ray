@@ -1,0 +1,22 @@
+struct Point:
+    x: int32
+
+
+trait Show[t]:
+    unsafe def show(value: t) -> int32
+#   ^^^^^^ ERROR a method of a trait or an instance cannot be `unsafe`
+
+
+inst ShowPoint for Show[Point]:
+    unsafe def show(value: Point) -> int32:
+#   ^^^^^^ ERROR a method of a trait or an instance cannot be `unsafe`
+        return value.x
+
+
+impl Point:
+    pub unsafe def get(&self) -> int32:
+        return self.x
+
+
+unsafe def free() -> int32:
+    return 0
