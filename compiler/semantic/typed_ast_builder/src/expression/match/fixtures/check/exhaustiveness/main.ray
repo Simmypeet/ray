@@ -69,3 +69,8 @@ def missingPair(pair: (Maybe[int32], Maybe[int32])) -> int32:
     return match pair: #~ ERROR match expression is not exhaustive
         (.Some(a), other): a
         (.Nothing, .Some(b)): b
+
+
+def zeroMatchArm(pair: Maybe[int32]) -> int32:
+    return match pair: #~ ERROR match expression is not exhaustive
+        pass

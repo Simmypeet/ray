@@ -68,9 +68,15 @@ impl Builder {
         merge_block: ID<Block>,
         expression: TypedExprWithID<&Match>,
     ) -> FxHashMap<ID<MatchArm>, LoweredArm> {
-        let mut scopes =
-            self.create_scope_branch(expression.node().match_arms_in_order().len()).into_iter();
         let mut lowered_arms = FxHashMap::default();
+
+        // a scope branch needs at least one scope
+        let arm_count = expression.node().match_arms_in_order().len();
+        if arm_count == 0 {
+            return lowered_arms;
+        }
+
+        let mut scopes = self.create_scope_branch(arm_count).into_iter();
 
         for (arm_id, arm) in expression.node().match_arms_in_order() {
             let lowered_arm =
