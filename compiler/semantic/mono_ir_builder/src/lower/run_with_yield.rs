@@ -66,7 +66,7 @@
 //! nothing but the child frame lives across a return from it.
 
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
-use rayc_ir::{cfg::Suspend, ir_expr::run_with::RunWith};
+use rayc_ir::cfg::RunWith;
 use rayc_mono_ir::{
     cfg::{BlockID, Terminator},
     layout::{
@@ -130,11 +130,12 @@ impl Emitter<'_> {
     pub(super) async fn lower_run_with_suspension(
         &mut self,
         point: SuspensionPointID,
-        suspend: &Suspend,
         run_with: &RunWith,
+        destination: Place,
+        done: BlockID,
         ctx: &Context<'_>,
     ) {
-        let instance = ctx.run_with_instance(suspend.evaluating_expression());
+        let instance = ctx.run_with_instance(point.block_id());
         let layout = self.resolver().run_with_layout(&instance).await;
         let site =
             RunWithSite { point, run_with, layout: &layout, frames: ctx.child_frame_place(point) };
@@ -156,8 +157,6 @@ impl Emitter<'_> {
 
         // The body completes the `run ... with`, or starts the clause of an
         // operation it handles, and forwards any other operation.
-        let done = ctx.block(suspend.resume_block());
-        let destination = ctx.expression_place(suspend.evaluating_expression());
         let return_arm = self.body_return_arm(&site, &body, destination, done, ctx).await;
         let mut handled = Vec::with_capacity(clauses.len());
         for clause in &clauses {

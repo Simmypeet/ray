@@ -11,7 +11,10 @@
 //! nothing: then its body and clauses only perform the handled effect, and
 //! run to completion as callbacks.
 
-use rayc_ir::ir_expr::{IRExprID, perform::Perform, run_with::RunWith};
+use rayc_ir::{
+    cfg::{Perform, RunWith},
+    ir_expr::IRExprID,
+};
 use rayc_mono_ir::{
     MonoEffectInstance, MonoFunctionInstance,
     function::LocalID,
@@ -37,7 +40,7 @@ impl Emitter<'_> {
     pub(super) async fn lower_callback_perform(
         &mut self,
         perform: &Perform,
-        expression_id: IRExprID,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
         let instance = ctx.instantiate_effect(perform.effect_id(), perform.substitution()).await;
@@ -48,7 +51,7 @@ impl Emitter<'_> {
             perform.arguments().iter().map(|argument| ctx.expression_operand(*argument)).collect();
         self.push_call(
             Call::builder()
-                .destination(ctx.expression_place(expression_id))
+                .destination(ctx.expression_place(result))
                 .callee(fn_callee)
                 .arguments(arguments)
                 .environment(environment)
@@ -99,7 +102,7 @@ impl Emitter<'_> {
     pub(super) async fn lower_callback_run_with(
         &mut self,
         run_with: &RunWith,
-        expression_id: IRExprID,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
         let instance = ctx.instantiate_effect(run_with.effect_id(), run_with.substitution()).await;
@@ -134,7 +137,7 @@ impl Emitter<'_> {
         let callee = Operand::Function(MonoFunctionInstance::Body(ctx.sibling_body(body_id)));
         self.push_call(
             Call::builder()
-                .destination(ctx.expression_place(expression_id))
+                .destination(ctx.expression_place(result))
                 .callee(callee)
                 .arguments(Vec::new())
                 .handler_records(handler_records)

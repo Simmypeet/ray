@@ -1,4 +1,4 @@
-use rayc_ir::cfg::{BlockID as IRBlockID, Terminator as IRTerminator, VariantSwitch};
+use rayc_ir::cfg::{BlockID as IRBlockID, Suspendable, Terminator as IRTerminator, VariantSwitch};
 use rayc_mono_ir::{
     cfg::{Branch, Switch, Terminator},
     layout::{TagType, VariantIndex},
@@ -16,24 +16,28 @@ impl Emitter<'_> {
         ctx: &Context<'_>,
     ) {
         let terminator = match terminator {
-            IRTerminator::Suspend(suspend) => {
+            IRTerminator::Suspendable(suspendable) => {
+                let result = ctx.source_result_param(suspendable);
+                let invoke = match suspendable {
+                    Suspendable::Invoke(invoke) => invoke,
+                    Suspendable::Handle(handle) => {
+                        self.lower_handle(source_block, handle, result, ctx).await;
+                        return;
+                    }
+                };
                 if let Some(point) = ctx.suspension_point(source_block) {
-                    self.lower_suspension(point, suspend, ctx).await;
+                    self.lower_suspension(point, invoke, result, ctx).await;
                     return;
                 }
-                self.lower_expression(suspend.evaluating_expression(), ctx).await;
-                Terminator::Goto(ctx.block(suspend.resume_block()))
+                self.lower_invocation(invoke.invocation(), result, ctx).await;
+                Terminator::Goto(ctx.block(invoke.resume_block()))
             }
             IRTerminator::VariantSwitch(switch) => {
                 self.lower_variant_switch(switch, ctx).await;
                 return;
             }
-            IRTerminator::Handle(handle) => {
-                self.lower_handle(source_block, handle, ctx).await;
-                return;
-            }
             IRTerminator::Jump(jump) => {
-                let param = ctx.source_block_param(jump.target());
+                let param = ctx.source_jump_param(jump);
                 if let (Some(param), Some(argument)) = (param, jump.argument()) {
                     self.store(ctx.expression_place(param), ctx.expression_operand(argument));
                 }

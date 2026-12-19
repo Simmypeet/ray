@@ -1,5 +1,5 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_ir::{get_ir, ir_closure::CaptureMapID, ir_expr::IRExprID, ir_function::IRFunctionID};
+use rayc_ir::{cfg::BlockID, get_ir, ir_closure::CaptureMapID, ir_function::IRFunctionID};
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
@@ -209,8 +209,8 @@ impl MonoCoroutineInstance {
     pub const fn body(&self) -> &MonoBodyInstance { &self.0 }
 }
 
-/// Identifies one `run ... with` expression of a concrete function, which
-/// suspends the `coroutine_resume` of that function.
+/// Identifies one `run ... with` of a concrete function, which suspends the
+/// `coroutine_resume` of that function.
 ///
 /// While the function is suspended there, it holds the frames of the handled
 /// body and of the clause that runs, with the environment the clauses share,
@@ -222,24 +222,22 @@ impl MonoCoroutineInstance {
 )]
 pub struct MonoRunWithInstance {
     owner: MonoBodyInstance,
-    expression: IRExprID,
+    block: BlockID,
 }
 
 impl MonoRunWithInstance {
-    /// The `run ... with` expression `expression` of the function `owner`.
+    /// The `run ... with` that ends the block `block` of the function `owner`.
     #[must_use]
-    pub const fn new(owner: MonoBodyInstance, expression: IRExprID) -> Self {
-        Self { owner, expression }
-    }
+    pub const fn new(owner: MonoBodyInstance, block: BlockID) -> Self { Self { owner, block } }
 
     /// The function that evaluates the `run ... with`, whose IR also holds
     /// its body and its clauses.
     #[must_use]
     pub const fn owner(&self) -> &MonoBodyInstance { &self.owner }
 
-    /// The `run ... with` expression in the function of the owner.
+    /// The block of the owner that the `run ... with` ends.
     #[must_use]
-    pub const fn expression(&self) -> IRExprID { self.expression }
+    pub const fn block(&self) -> BlockID { self.block }
 }
 
 /// Identifies one independently lowered `MonoFunction`, which is also how a

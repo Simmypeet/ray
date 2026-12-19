@@ -1,25 +1,30 @@
 use rayc_coroutine_frame_layout::suspension_point::SuspensionPointID;
-use rayc_ir::{cfg::Suspend, suspension_point::SuspendingExpr};
+use rayc_ir::{
+    cfg::{Invocation, Invoke},
+    ir_expr::IRExprID,
+};
 
 use super::poll::PollSite;
 use crate::{context::Context, emitter::Emitter};
 
 impl Emitter<'_> {
     /// Lowers a suspension point of a coroutine, according to what it waits
-    /// for.
+    /// for. The resume block receives the value in `result`.
     pub(super) async fn lower_suspension(
         &mut self,
         point: SuspensionPointID,
-        suspend: &Suspend,
+        invoke: &Invoke,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
-        let kind = ctx.source_expression(suspend.evaluating_expression()).kind();
-        match SuspendingExpr::of(kind) {
-            SuspendingExpr::Perform => self.lower_yield_perform(point, suspend, ctx).await,
-            SuspendingExpr::Call(call) => {
-                let done = ctx.block(suspend.resume_block());
-                let destination = ctx.expression_place(suspend.evaluating_expression());
+        let done = ctx.block(invoke.resume_block());
+        let destination = ctx.expression_place(result);
 
+        match invoke.invocation() {
+            Invocation::Perform(perform) => {
+                self.lower_yield_perform(point, perform, invoke, result, ctx).await;
+            }
+            Invocation::Call(call) => {
                 // A continuation already has its frame somewhere else, while
                 // any other callee gets a new one in this coroutine's frame.
                 if let Some(instance) = self.resumed_continuation(call).await {
@@ -30,10 +35,9 @@ impl Emitter<'_> {
                     self.lower_new_frame_call(point, call, destination, done, ctx).await;
                 }
             }
-            SuspendingExpr::RunWith(run_with) => {
-                self.lower_run_with_suspension(point, suspend, run_with, ctx).await;
+            Invocation::RunWith(run_with) => {
+                self.lower_run_with_suspension(point, run_with, destination, done, ctx).await;
             }
-            SuspendingExpr::Handle(_) => panic!("a `handle` is evaluated by a `Handle` terminator"),
         }
     }
 }

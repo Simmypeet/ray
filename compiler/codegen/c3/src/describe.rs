@@ -201,8 +201,8 @@ impl Describer<'_> {
                     self.mono_type(progress.return_type()).await;
                 }
                 AggregateType::RunWithFrames(instance) => {
-                    let expression = instance.expression().index();
-                    self.write(format_args!("frames of run ... with #{expression} in "));
+                    let block = instance.block().index();
+                    self.write(format_args!("frames of run ... with in block {block} of "));
                     self.body(instance.owner()).await;
                 }
             }

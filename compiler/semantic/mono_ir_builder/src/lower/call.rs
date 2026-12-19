@@ -1,6 +1,6 @@
 use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
-use rayc_ir::ir_expr::call::Call as IRCall;
+use rayc_ir::cfg::Call as IRCall;
 use rayc_mono_ir::{
     MonoCoroutineInstance,
     cfg::BlockID,

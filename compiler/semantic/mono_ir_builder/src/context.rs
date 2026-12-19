@@ -6,10 +6,11 @@ use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
 use rayc_ir::{
     cfg::{
-        BlockID as IRBlockID, Instruction as IRInstruction, Reachables, Terminator as IRTerminator,
+        BlockID as IRBlockID, Handle, Instruction as IRInstruction, Jump, Reachables, Suspendable,
+        Terminator as IRTerminator,
     },
     ir_closure::{CaptureID, CaptureMapID, IRClosureParameterID},
-    ir_expr::{IRExpr, IRExprID, handle::Handle},
+    ir_expr::{IRExpr, IRExprID},
     ir_function::{IRFunction, IRFunctionID, IRFunctionMap},
     ir_operation_handler::IROperationHandlerParameterID,
     ir_variable::IRVariableID,
@@ -129,10 +130,10 @@ impl<'a> Context<'a> {
         self.body.with_ir_function(function_id)
     }
 
-    /// The `run ... with` expression `expression` of the function being
+    /// The `run ... with` that ends the block `block` of the function being
     /// lowered.
-    pub(crate) fn run_with_instance(&self, expression: IRExprID) -> MonoRunWithInstance {
-        MonoRunWithInstance::new(self.body.clone(), expression)
+    pub(crate) fn run_with_instance(&self, block: IRBlockID) -> MonoRunWithInstance {
+        MonoRunWithInstance::new(self.body.clone(), block)
     }
 
     /// The calling signature of the function `function_id` of the same IR.
@@ -168,8 +169,12 @@ impl<'a> Context<'a> {
         self.source_function().direct_reachables()
     }
 
-    pub(crate) fn source_block_param(&self, block: IRBlockID) -> Option<IRExprID> {
-        self.source_function().block_param(block)
+    pub(crate) fn source_jump_param(&self, jump: &Jump) -> Option<IRExprID> {
+        self.source_function().jump_param(jump)
+    }
+
+    pub(crate) fn source_block_params(&self, block: IRBlockID) -> &[IRExprID] {
+        self.source_function().block_params(block)
     }
 
     pub(crate) fn source_block_instructions(&self, block: IRBlockID) -> &[IRInstruction] {
@@ -180,18 +185,22 @@ impl<'a> Context<'a> {
         self.source_function().block_terminator(block)
     }
 
+    /// The parameter that receives the result of `suspendable`.
+    pub(crate) fn source_result_param(&self, suspendable: &Suspendable) -> IRExprID {
+        self.source_function().result_param(suspendable)
+    }
+
     /// The block that the function takes when it is dropped while it is
     /// suspended at `point`.
     pub(crate) fn source_abandon_block(&self, point: SuspensionPointID) -> IRBlockID {
         abandon_block(self.source_function(), point)
     }
 
-    /// The expression that the function evaluates at `point`, which waits for
-    /// what the function holds while it is suspended there.
-    pub(crate) fn suspending_expression(&self, point: SuspensionPointID) -> IRExprID {
+    /// What the function suspends on at `point`.
+    pub(crate) fn suspending(&self, point: SuspensionPointID) -> &Suspendable {
         self.source_block_terminator(point.block_id())
-            .and_then(IRTerminator::suspending_expr)
-            .expect("a suspension point evaluates an expression")
+            .and_then(IRTerminator::suspending)
+            .expect("a suspension point ends in a suspendable")
     }
 
     /// Asserts that the function `function_id` of the same IR uses the

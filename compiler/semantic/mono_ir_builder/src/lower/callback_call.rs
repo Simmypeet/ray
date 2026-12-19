@@ -1,6 +1,6 @@
-use rayc_ir::ir_expr::{
-    IRExprID,
-    call::{Call as IRCall, CallTarget},
+use rayc_ir::{
+    cfg::{Call as IRCall, CallTarget},
+    ir_expr::IRExprID,
 };
 use rayc_mono_ir::{
     MonoBodyInstance, MonoFunctionInstance, MonoGeneratedAdtDropInstance,
@@ -39,7 +39,7 @@ impl Emitter<'_> {
         call: &IRCall,
         instance: MonoBodyInstance,
         signature: &FunctionSignature,
-        expression_id: IRExprID,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
         // Def.call receives the nominal value and one evaluated Args tuple.
@@ -69,7 +69,7 @@ impl Emitter<'_> {
 
         self.push_call(
             Call::builder()
-                .destination(ctx.expression_place(expression_id))
+                .destination(ctx.expression_place(result))
                 .callee(callee)
                 .arguments(arguments)
                 .environment(Operand::Copy(ctx.expression_place(*environment)))
@@ -81,7 +81,7 @@ impl Emitter<'_> {
     pub(super) async fn lower_call_in_callback_style(
         &mut self,
         call: &IRCall,
-        expression_id: IRExprID,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
         let arguments = call
@@ -91,7 +91,7 @@ impl Emitter<'_> {
             .collect::<Vec<_>>();
 
         let resolver = self.resolver();
-        let destination = ctx.expression_place(expression_id);
+        let destination = ctx.expression_place(result);
         match call.target() {
             CallTarget::Direct { function_id, subst } => {
                 let mut substitution = subst.clone();
@@ -112,7 +112,7 @@ impl Emitter<'_> {
                     callee,
                     arguments,
                     destination,
-                    expression_id,
+                    result,
                     ctx,
                 )
                 .await;
@@ -127,7 +127,7 @@ impl Emitter<'_> {
         callee: InstanceCallable,
         arguments: Vec<Operand>,
         destination: Place,
-        expression_id: IRExprID,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
         match callee {
@@ -136,13 +136,7 @@ impl Emitter<'_> {
                 self.lower_direct_call_in_callback_style(callee, arguments, destination, ctx).await;
             }
             InstanceCallable::Closure(instance, signature) => {
-                self.lower_closure_call_in_callback_style(
-                    call,
-                    instance,
-                    &signature,
-                    expression_id,
-                    ctx,
-                );
+                self.lower_closure_call_in_callback_style(call, instance, &signature, result, ctx);
             }
             InstanceCallable::TupleDrop(element_instances) => {
                 assert_eq!(call.arguments().len(), 1);

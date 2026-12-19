@@ -15,10 +15,9 @@ use rayc_coroutine_frame_layout::{
 use rayc_hash::FxHashMap;
 use rayc_ir::{
     address::Local,
-    cfg::Terminator,
+    cfg::{Invocation, Suspendable, Terminator},
     get_ir,
     ir_function::{IRFunction, IRFunctionMap},
-    suspension_point::SuspendingExpr,
 };
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_semantic_element::parameter::get_parameter_map;
@@ -302,15 +301,20 @@ impl SuspendedFunction<'_> {
     /// The type of the coroutine that the function owns and waits for while it
     /// is suspended at `point`.
     async fn child_frame_type(&self, point: SuspensionPointID) -> Interned<MonoType> {
-        let function = self.function();
-        let expression = function
+        let suspending = self
+            .function()
             .block_terminator(point.block_id())
-            .and_then(Terminator::suspending_expr)
+            .and_then(Terminator::suspending)
             .expect("a child frame is held at a suspension point");
 
-        match function.get_suspending_expr(expression) {
+        let invocation = match suspending {
+            Suspendable::Invoke(invoke) => invoke.invocation(),
+            Suspendable::Handle(_) => panic!("a `handle` holds its continuation, not a frame"),
+        };
+
+        match invocation {
             // The callee runs in a frame stored in the frame of its caller.
-            SuspendingExpr::Call(call) => {
+            Invocation::Call(call) => {
                 let coroutine = call
                     .coroutine_ty(self.engine())
                     .await
@@ -320,16 +324,12 @@ impl SuspendedFunction<'_> {
 
             // The body and the clauses have no source type: they are held
             // together in an aggregate of their own.
-            SuspendingExpr::RunWith(_) => {
-                let instance = MonoRunWithInstance::new(self.body.clone(), expression);
+            Invocation::RunWith(_) => {
+                let instance = MonoRunWithInstance::new(self.body.clone(), point.block_id());
                 MonoType::new_aggregate(AggregateType::RunWithFrames(instance), self.engine())
             }
 
-            // A continuation only points to a frame that something else owns,
-            // so the frame holds its operand instead of a child frame.
-            SuspendingExpr::Perform | SuspendingExpr::Handle(_) => {
-                panic!("only a callee frame or a `run ... with` is held as a child frame")
-            }
+            Invocation::Perform(_) => panic!("a `perform` waits for a handler, not a frame"),
         }
     }
 }

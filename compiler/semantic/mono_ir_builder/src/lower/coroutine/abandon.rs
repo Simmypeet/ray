@@ -24,10 +24,9 @@
 //! ```
 
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
-use rayc_ir::{
-    cfg::{BlockID as IRBlockID, Terminator as IRTerminator},
-    ir_expr::{IRExprID, call::Call as IRCall, run_with::RunWith},
-    suspension_point::SuspendingExpr,
+use rayc_ir::cfg::{
+    BlockID as IRBlockID, Call as IRCall, Invocation, RunWith, Suspendable,
+    Terminator as IRTerminator,
 };
 use rayc_mono_ir::{
     cfg::{BlockID, Terminator},
@@ -123,15 +122,17 @@ impl Emitter<'_> {
             return;
         }
 
-        let expression = ctx.suspending_expression(point);
-        match SuspendingExpr::of(ctx.source_expression(expression).kind()) {
-            SuspendingExpr::Call(call) => self.abandon_callee(point, call, ctx).await,
-            SuspendingExpr::RunWith(run_with) => {
-                self.abandon_run_with(point, expression, run_with, ctx).await;
+        let invocation = match ctx.suspending(point) {
+            Suspendable::Invoke(invoke) => invoke.invocation(),
+            Suspendable::Handle(_) => {
+                unreachable!("a `handle` holds its continuation, not a frame")
             }
-            SuspendingExpr::Perform | SuspendingExpr::Handle(_) => {
-                unreachable!("only a callee frame or a `run ... with` is held as a child frame")
-            }
+        };
+
+        match invocation {
+            Invocation::Call(call) => self.abandon_callee(point, call, ctx).await,
+            Invocation::RunWith(run_with) => self.abandon_run_with(point, run_with, ctx).await,
+            Invocation::Perform(_) => unreachable!("a `perform` waits for a handler, not a frame"),
         }
     }
 
@@ -151,8 +152,8 @@ impl Emitter<'_> {
         self.free_frame_box(Savable::ChildFrame(point), ctx);
     }
 
-    /// Abandons `run_with`, the `run ... with` expression `expression` at
-    /// `point`, and leaves the block after it selected.
+    /// Abandons `run_with`, the `run ... with` at `point`, and leaves the
+    /// block after it selected.
     ///
     /// The clause that runs, if any, goes first, since it borrows the captures
     /// of the clauses and the body waits for it. The body goes next, then the
@@ -177,11 +178,11 @@ impl Emitter<'_> {
     async fn abandon_run_with(
         &mut self,
         point: SuspensionPointID,
-        expression: IRExprID,
         run_with: &RunWith,
         ctx: &Context<'_>,
     ) {
-        let layout = self.resolver().run_with_layout(&ctx.run_with_instance(expression)).await;
+        let layout =
+            self.resolver().run_with_layout(&ctx.run_with_instance(point.block_id())).await;
         let frames = ctx.child_frame_place(point);
         let destination = self.new_unit_place();
         let entry = self.selected_block();

@@ -1,5 +1,8 @@
 use rayc_coroutine_frame_layout::suspension_point::SuspensionPointID;
-use rayc_ir::{cfg::Suspend, ir_expr::IRExprKind};
+use rayc_ir::{
+    cfg::{Invoke, Perform},
+    ir_expr::IRExprID,
+};
 use rayc_mono_ir::{cfg::Terminator, layout::coroutine::RowOperationKey, operand::Operand};
 
 use super::YieldArguments;
@@ -11,23 +14,17 @@ impl Emitter<'_> {
     pub(in crate::lower) async fn lower_yield_perform(
         &mut self,
         point: SuspensionPointID,
-        suspend: &Suspend,
+        perform: &Perform,
+        invoke: &Invoke,
+        result: IRExprID,
         ctx: &Context<'_>,
     ) {
-        let IRExprKind::Perform(perform) =
-            ctx.source_expression(suspend.evaluating_expression()).kind()
-        else {
-            panic!("a `perform` should be what this suspension point evaluates")
-        };
-
         // Once resumed, the result of the `perform` is in the member of `args`
         // of its type, and control continues on the resume edge.
-        let after = ctx.block(suspend.resume_block());
-        let destination = ctx.expression_place(suspend.evaluating_expression());
+        let after = ctx.block(invoke.resume_block());
+        let destination = ctx.expression_place(result);
         let form = ctx.coroutine_form();
-        let member = form
-            .row_layout()
-            .get_resume_variant_id(ctx.expression_type(suspend.evaluating_expression()));
+        let member = form.row_layout().get_resume_variant_id(ctx.expression_type(result));
         let result = self.project(form.resume_args_place()).coroutine_resume_value(member);
         self.fill_resume_entry(point, ctx, |emit| {
             emit.store(destination, Operand::Copy(result));

@@ -1,11 +1,14 @@
 use qbice::storage::intern::Interned;
-use rayc_ir::ir_expr::{
-    IRExprID, IRExprKind,
-    binary::{Binary as IRBinary, BinaryOp as IRBinaryOperator},
-    literal::Literal,
-    struct_initialization::StructInitialization,
-    tuple::Tuple,
-    variant::Variant,
+use rayc_ir::{
+    cfg::Invocation,
+    ir_expr::{
+        IRExprID, IRExprKind,
+        binary::{Binary as IRBinary, BinaryOp as IRBinaryOperator},
+        literal::Literal,
+        struct_initialization::StructInitialization,
+        tuple::Tuple,
+        variant::Variant,
+    },
 };
 use rayc_mono_ir::{
     cfg::Terminator,
@@ -57,15 +60,6 @@ impl Emitter<'_> {
             }
             IRExprKind::BlockParam => {}
             IRExprKind::Binary(binary) => self.lower_binary(binary, destination, ctx),
-            IRExprKind::Call(call) => {
-                self.lower_call_in_callback_style(call, expression_id, ctx).await;
-            }
-            IRExprKind::Perform(perform) => {
-                self.lower_callback_perform(perform, expression_id, ctx).await;
-            }
-            IRExprKind::RunWith(run_with) => {
-                self.lower_callback_run_with(run_with, expression_id, ctx).await;
-            }
             IRExprKind::Tuple(tuple) => self.lower_tuple(tuple, expression_id, ctx),
             IRExprKind::StructInitialization(st) => self.lower_struct(st, expression_id, ctx).await,
             IRExprKind::Variant(variant) => {
@@ -75,11 +69,22 @@ impl Emitter<'_> {
             IRExprKind::Coroutine(coroutine) => {
                 self.lower_coro(coroutine, expression_id, ctx).await;
             }
+        }
+    }
 
-            // No instruction evaluates them: a `Handle` terminator defines
-            // them on its outgoing edges.
-            IRExprKind::Handle(_) | IRExprKind::Yielded(_) => {
-                panic!("a `Handle` terminator should evaluate its expressions")
+    /// Lowers `invocation` in direct form, where it returns its value into
+    /// `result`.
+    pub(super) async fn lower_invocation(
+        &mut self,
+        invocation: &Invocation,
+        result: IRExprID,
+        ctx: &Context<'_>,
+    ) {
+        match invocation {
+            Invocation::Call(call) => self.lower_call_in_callback_style(call, result, ctx).await,
+            Invocation::Perform(perform) => self.lower_callback_perform(perform, result, ctx).await,
+            Invocation::RunWith(run_with) => {
+                self.lower_callback_run_with(run_with, result, ctx).await;
             }
         }
     }

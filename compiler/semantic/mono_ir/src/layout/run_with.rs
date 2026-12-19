@@ -10,7 +10,10 @@ use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_ir::{get_ir, ir_expr::IRExprKind};
+use rayc_ir::{
+    cfg::{Invocation, Suspendable, Terminator},
+    get_ir,
+};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::GlobalSymbolID;
 
@@ -137,9 +140,12 @@ async fn build_run_with_layout_executor(
     let owner = instance.owner();
     let source = engine.get_ir(owner.def_id()).await;
     let function = source.get_function(owner.ir_function_id());
-    let IRExprKind::RunWith(run_with) = function.get_expression(instance.expression()).kind()
-    else {
-        panic!("the frames of a `run ... with` should be keyed by a `run ... with` expression")
+    let invocation = function
+        .block_terminator(instance.block())
+        .and_then(Terminator::as_suspendable)
+        .and_then(Suspendable::invocation);
+    let Some(Invocation::RunWith(run_with)) = invocation else {
+        panic!("the frames of a `run ... with` should be keyed by the block it ends")
     };
 
     // The body and the clauses are functions of the IR of the owner, in its
