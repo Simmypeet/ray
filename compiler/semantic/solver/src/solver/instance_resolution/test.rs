@@ -9,7 +9,7 @@ use rayc_semantic_element::drop_plan::{
 use rayc_source_file::GlobalSourceID;
 use rayc_symbol::{
     GlobalSymbolID, SymbolID,
-    core_item::{CoreItem, Key as CoreItemKey},
+    core_item::{CoreItem, CoreRegistry, RegistryKey},
 };
 use rayc_target::TargetID;
 use rayc_type::{
@@ -109,10 +109,13 @@ async fn nominal_drop_fixture(
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
     // `NoDrop` is checked before any nominal plan; give it a distinct symbol so
     // `Wrapper` is not mistaken for it.
-    engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
-        (CoreItemKey { role: CoreItem::DropTrait }, drop_trait),
-        (CoreItemKey { role: CoreItem::NoDropStruct }, no_drop),
-    ]))));
+    engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([
+            (CoreItem::DropTrait, drop_trait),
+            (CoreItem::NoDropStruct, no_drop),
+        ])),
+    )]))));
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         NominalDropPlan { symbol_id: wrapper },
         engine_mut.intern(plan),
@@ -251,10 +254,13 @@ async fn built_in_drop_takes_precedence_over_lexical_given() {
     drop(tracked);
 
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
-    engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
-        (CoreItemKey { role: CoreItem::DropTrait }, drop_trait),
-        (CoreItemKey { role: CoreItem::NoDropStruct }, no_drop),
-    ]))));
+    engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([
+            (CoreItem::DropTrait, drop_trait),
+            (CoreItem::NoDropStruct, no_drop),
+        ])),
+    )]))));
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         PolyVarKey { symbol_id: site },
         site_params,

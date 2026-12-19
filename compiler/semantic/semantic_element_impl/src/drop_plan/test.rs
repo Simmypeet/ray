@@ -17,7 +17,7 @@ use rayc_source_file::GlobalSourceID;
 use rayc_symbol::{
     GlobalSymbolID, SymbolID,
     accessibility::Accessibility,
-    core_item::{CoreItem, Key as CoreItemKey},
+    core_item::{CoreItem, CoreRegistry, RegistryKey},
     member::{EnumVariantsKey, Key as MemberKey, Member, MemberByNameKey},
     name::Key as NameKey,
     symbol_kind::{AllAdtIDs, AllInstanceIDs, Key as SymbolKindKey, SymbolKind},
@@ -155,8 +155,8 @@ async fn mutually_recursive_plans_share_external_requirement() {
 
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        CoreItemKey { role: CoreItem::DropTrait },
-        drop_trait,
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([(CoreItem::DropTrait, drop_trait)])),
     )]))));
     register_nominals(engine_mut, &[(target, &[a, b])]);
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
@@ -234,8 +234,8 @@ async fn foreign_field_uses_its_defining_targets_plan() {
 
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        CoreItemKey { role: CoreItem::DropTrait },
-        drop_trait,
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([(CoreItem::DropTrait, drop_trait)])),
     )]))));
     register_nominals(engine_mut, &[(local, &[wrapper]), (dependency, &[leaf])]);
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
@@ -330,8 +330,8 @@ async fn recursive_field_applies_generated_dictionary_to_explicit_wrapper() {
 
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        CoreItemKey { role: CoreItem::DropTrait },
-        drop_trait,
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([(CoreItem::DropTrait, drop_trait)])),
     )]))));
     register_nominals(engine_mut, &[(target, &[node, option])]);
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
@@ -557,8 +557,8 @@ async fn enum_plan_drops_each_variant_payload() {
 
     let engine_mut = Arc::get_mut(&mut engine).unwrap();
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        CoreItemKey { role: CoreItem::DropTrait },
-        drop_trait,
+        RegistryKey,
+        engine_mut.intern(CoreRegistry::new([(CoreItem::DropTrait, drop_trait)])),
     )]))));
     engine_mut.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
         AllAdtIDs { target },

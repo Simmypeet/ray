@@ -214,4 +214,19 @@ impl Type {
             | Self::EffectRow(_) => None,
         }
     }
+
+    /// Returns the pointer the type is written as, if it is written as one.
+    #[must_use]
+    pub fn into_pointer(self) -> Option<Pointer> {
+        match self {
+            Self::Pointer(pointer) => Some(pointer),
+            Self::Primitive(_)
+            | Self::Path(_)
+            | Self::Reference(_)
+            | Self::Lifetime(_)
+            | Self::Never(_)
+            | Self::Tuple(_)
+            | Self::EffectRow(_) => None,
+        }
+    }
 }

@@ -24,7 +24,7 @@ use rayc_source_file::GlobalSourceID;
 use rayc_symbol::{
     GlobalSymbolID, SymbolID,
     accessibility::Accessibility,
-    core_item::{CoreItem, Key as CoreItemKey},
+    core_item::{CoreItem, CoreRegistry, RegistryKey},
 };
 use rayc_target::TargetID;
 use rayc_type::{
@@ -93,8 +93,8 @@ async fn engine_without_marker_implementations(
         implementations,
     )]))));
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
-        CoreItemKey { role: CoreItem::Copy },
-        marker_id,
+        RegistryKey,
+        engine.intern(CoreRegistry::new([(CoreItem::Copy, marker_id)])),
     )]))));
 
     Arc::new(engine).tracked().await

@@ -5,7 +5,7 @@ use rayc_lexical::tree::{OffsetMode, RelativeLocation, RelativeSpan};
 use rayc_qbice::{Engine, InMemoryFactory, PrecomputedExecutor, TrackedEngine};
 use rayc_symbol::{
     GlobalSymbolID, SymbolID,
-    core_item::{CoreItem, Key as CoreItemKey},
+    core_item::{CoreItem, CoreRegistry, RegistryKey},
 };
 use rayc_target::TargetID;
 
@@ -51,10 +51,13 @@ async fn fixture() -> (TrackedEngine, CoreDef) {
     let mut trait_vars = PolyVarMap::new();
     let f = trait_vars.insert(PolyVar::new_type(engine.intern_unsized("f"), span)).id();
 
-    engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
-        (CoreItemKey { role: CoreItem::DefTrait }, def_trait),
-        (CoreItemKey { role: CoreItem::DefCall }, def_call),
-    ]))));
+    engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([(
+        RegistryKey,
+        engine.intern(CoreRegistry::new([
+            (CoreItem::DefTrait, def_trait),
+            (CoreItem::DefCall, def_call),
+        ])),
+    )]))));
     engine.register_executor(Arc::new(PrecomputedExecutor::new(HashMap::from([
         (crate::poly_var::Key { symbol_id: def_trait }, engine.intern(trait_vars)),
         (crate::poly_var::Key { symbol_id: def_call }, engine.intern(PolyVarMap::new())),
