@@ -1,0 +1,35 @@
+# Four `int32` fields laid out back to back, used as a buffer.
+struct Quad:
+    pub a: int32
+    pub b: int32
+    pub c: int32
+    pub d: int32
+
+
+def at[t](base: *t, index: usize) -> t:
+    return unsafe: base.add(index).read()
+
+
+def main() -> int32:
+    let mut quad = Quad { a = 1, b = 2, c = 3, d = 4 }
+    let first: *mut int32 = core.mem.castMutRefToPtr(quad.&mut).cast[int32]()
+
+    # `add` and `offset` move forward; `sub` and a negative `offset` move back.
+    unsafe:
+        first.add(3).write(10)
+        first.add(3).sub(2).write(20)
+        first.offset(3isize).offset(0isize - 1isize).write(30)
+
+    let last: *int32 = unsafe: first.castConst().add(3)
+    let back = unsafe: last.sub(3).read() + last.offset(0isize - 2isize).read()
+
+    # A generic offset scales by the pointee.
+    let generic = at(first.castConst(), 2)
+
+    # A zero-sized pointee stays put.
+    let unit = ()
+    let empty: *() = core.mem.castRefToPtr(unit.&)
+    let moved: () = unsafe: empty.add(5).sub(1).read()
+
+    # The fields are 1, 20, 30 and 10; the reads saw 1 + 20 and 30.
+    return quad.a + quad.b + quad.c + quad.d - back - generic

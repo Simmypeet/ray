@@ -4,7 +4,7 @@ use rayc_mono_ir::{
     MonoFunctionInstance,
     layout::repr::TypeRepr,
     operand::{Constant, Operand},
-    rvalue::{AddressOf, Reinterpret, Rvalue},
+    rvalue::{AddressOf, OffsetDirection, PointerOffset, Reinterpret, Rvalue},
     ty::MonoType,
 };
 use rayc_symbol::name::get_name;
@@ -40,6 +40,7 @@ impl FunctionPrinter<'_, '_> {
             }
             Rvalue::Cast(cast) => self.write_cast(cast.target(), cast.operand()).await,
             Rvalue::PointerCast(cast) => self.write_cast(cast.target(), cast.operand()).await,
+            Rvalue::PointerOffset(offset) => self.write_pointer_offset(offset).await,
             Rvalue::Reinterpret(reinterpret) => self.write_reinterpret(reinterpret).await,
             Rvalue::Discriminant(place) => self.write_get_discriminant(place).await,
             // the aggregates are defined before every function, so `sizeof`
@@ -64,6 +65,25 @@ impl FunctionPrinter<'_, '_> {
         self.writer.push(")(");
         self.write_operand(operand).await;
         self.writer.push("))");
+    }
+
+    /// C pointer arithmetic; a pointer to a value that holds nothing stays put,
+    /// as every such value shares one address.
+    async fn write_pointer_offset(&mut self, offset: &PointerOffset) {
+        if self.writer.is_zero_sized(offset.element()).await {
+            self.write_operand(offset.pointer()).await;
+            return;
+        }
+
+        let operator = match offset.direction() {
+            OffsetDirection::Forward => "+",
+            OffsetDirection::Backward => "-",
+        };
+        self.writer.push("(");
+        self.write_operand(offset.pointer()).await;
+        self.writer.push(format_args!(" {operator} "));
+        self.write_operand(offset.count()).await;
+        self.writer.push(")");
     }
 
     /// `operator` of `ty` as a `usize`, or `zero_sized` for a type that C

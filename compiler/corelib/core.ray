@@ -89,6 +89,21 @@ impl[t] *mut t:
         pass
 
 
+    # Moves the pointer `count` values of `t` forward.
+    pub unsafe def add(self, count: usize) -> *mut t:
+        pass
+
+
+    # Moves the pointer `count` values of `t` backward.
+    pub unsafe def sub(self, count: usize) -> *mut t:
+        pass
+
+
+    # Moves the pointer `count` values of `t`, backward if negative.
+    pub unsafe def offset(self, count: isize) -> *mut t:
+        pass
+
+
 impl[t] *t:
     # Reads the value at the pointer's address and returns it.
     pub unsafe def read(self) -> t:
@@ -103,4 +118,19 @@ impl[t] *t:
 
     # Reinterprets the pointer as pointing to a `u`.
     pub def cast[u](self) -> *u:
+        pass
+
+
+    # Moves the pointer `count` values of `t` forward.
+    pub unsafe def add(self, count: usize) -> *t:
+        pass
+
+
+    # Moves the pointer `count` values of `t` backward.
+    pub unsafe def sub(self, count: usize) -> *t:
+        pass
+
+
+    # Moves the pointer `count` values of `t`, backward if negative.
+    pub unsafe def offset(self, count: isize) -> *t:
         pass

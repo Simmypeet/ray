@@ -131,6 +131,15 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "castConst") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::CastConst)))
         }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "add") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Add)))
+        }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "sub") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Sub)))
+        }
+        (CoreItem::MutPointerImpl, SymbolKind::ImplDef, "offset") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Offset)))
+        }
         (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "read") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Read)))
         }
@@ -139,6 +148,15 @@ fn member_of(parent: CoreItem, kind: SymbolKind, name: &str) -> Option<CoreItem>
         }
         (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "cast") => {
             CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Cast)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "add") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Add)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "sub") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Sub)))
+        }
+        (CoreItem::ConstPointerImpl, SymbolKind::ImplDef, "offset") => {
+            CoreItem::Intrinsic(Intrinsic::Ptr(PtrIntrinsic::Const(ConstPtrIntrinsic::Offset)))
         }
         _ => return None,
     };

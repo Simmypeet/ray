@@ -147,6 +147,50 @@ impl PointerCast {
     pub const fn target(&self) -> &Interned<MonoType> { &self.target }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+pub enum OffsetDirection {
+    Forward,
+    Backward,
+}
+
+/// Moves a pointer by a count of its pointees; the count is a `usize` or an
+/// `isize`.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct PointerOffset {
+    pointer: Operand,
+    direction: OffsetDirection,
+    count: Operand,
+
+    /// The pointee, spelled because an operand alone does not tell its type.
+    element: Interned<MonoType>,
+}
+
+impl PointerOffset {
+    #[must_use]
+    pub const fn new(
+        pointer: Operand,
+        direction: OffsetDirection,
+        count: Operand,
+        element: Interned<MonoType>,
+    ) -> Self {
+        Self { pointer, direction, count, element }
+    }
+
+    #[must_use]
+    pub const fn pointer(&self) -> &Operand { &self.pointer }
+
+    #[must_use]
+    pub const fn direction(&self) -> OffsetDirection { self.direction }
+
+    #[must_use]
+    pub const fn count(&self) -> &Operand { &self.count }
+
+    #[must_use]
+    pub const fn element(&self) -> &Interned<MonoType> { &self.element }
+}
+
 /// Reads the bytes of an operand of one type as a value of another type, both
 /// of which are spelled because a place alone does not tell its type.
 ///
@@ -196,6 +240,7 @@ pub enum Rvalue {
     Binary(Binary),
     Cast(Cast),
     PointerCast(PointerCast),
+    PointerOffset(PointerOffset),
     Reinterpret(Reinterpret),
 
     /// Allocates uninitialized heap memory for one value of the given type,

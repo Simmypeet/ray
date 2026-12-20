@@ -6,7 +6,7 @@ use rayc_ir::{
 use rayc_mono_ir::{
     operand::{Constant, Operand},
     place::Place,
-    rvalue::{PointerCast, Rvalue},
+    rvalue::{OffsetDirection, PointerCast, PointerOffset, Rvalue},
     ty::MonoType,
 };
 use rayc_symbol::core_item::{
@@ -70,6 +70,14 @@ impl Emitter<'_> {
                 );
                 self.assign(destination, Rvalue::PointerCast(cast));
             }
+            Intrinsic::Ptr(
+                PtrIntrinsic::Mut(MutPtrInstrinsic::Add | MutPtrInstrinsic::Offset)
+                | PtrIntrinsic::Const(ConstPtrIntrinsic::Add | ConstPtrIntrinsic::Offset),
+            ) => self.lower_pointer_offset(call, destination, OffsetDirection::Forward, ctx),
+            Intrinsic::Ptr(
+                PtrIntrinsic::Mut(MutPtrInstrinsic::Sub)
+                | PtrIntrinsic::Const(ConstPtrIntrinsic::Sub),
+            ) => self.lower_pointer_offset(call, destination, OffsetDirection::Backward, ctx),
             Intrinsic::Mem(MemIntrinsic::SizeOf) => {
                 let ty = self.sole_type_argument(call).await;
                 self.assign(destination, Rvalue::SizeOf(ty));
@@ -95,6 +103,27 @@ impl Emitter<'_> {
                 self.store_constant(destination, Constant::Unit);
             }
         }
+    }
+
+    /// Stores the pointer argument of `call` moved by its count argument.
+    fn lower_pointer_offset(
+        &mut self,
+        call: &IRCall,
+        destination: Place,
+        direction: OffsetDirection,
+        ctx: &Context<'_>,
+    ) {
+        let [pointer, count] = call.arguments() else {
+            panic!("a pointer offset takes two arguments")
+        };
+        let element = ctx.expression_type(*pointer).assert_as_pointer().pointee().clone();
+        let offset = PointerOffset::new(
+            ctx.expression_operand(*pointer),
+            direction,
+            ctx.expression_operand(*count),
+            element,
+        );
+        self.assign(destination, Rvalue::PointerOffset(offset));
     }
 
     /// The type that `call` gives the only type parameter of its callee.
