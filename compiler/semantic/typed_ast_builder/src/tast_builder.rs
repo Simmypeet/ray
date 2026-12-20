@@ -170,6 +170,11 @@ impl TAstBuilder {
     }
 
     #[must_use]
+    pub fn expression_contains_errored(&self, id: TypedExprID) -> bool {
+        self.function_map.get_function(self.building_function).contains_errored(id)
+    }
+
+    #[must_use]
     pub fn type_of_local_expression(&self, id: TypedFunctionLocalID<TypedExprID>) -> Interned<Ty> {
         self.function_map.get_expression(id.function_id(), id.local_id()).ty().clone()
     }

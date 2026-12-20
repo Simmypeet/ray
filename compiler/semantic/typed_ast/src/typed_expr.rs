@@ -317,6 +317,40 @@ impl TypedExpr {
 
     #[must_use]
     pub const fn kind(&self) -> &TypedExprKind { &self.kind }
+
+    #[must_use]
+    pub const fn is_errored(&self) -> bool {
+        match self.kind {
+            TypedExprKind::Errored(_) => true,
+            TypedExprKind::Identifier(_)
+            | TypedExprKind::Literal(_)
+            | TypedExprKind::TupleIndex(_)
+            | TypedExprKind::FieldAccess(_)
+            | TypedExprKind::Tuple(_)
+            | TypedExprKind::Call(_)
+            | TypedExprKind::Closure(_)
+            | TypedExprKind::Coro(_)
+            | TypedExprKind::Binary(_)
+            | TypedExprKind::IfElse(_)
+            | TypedExprKind::While(_)
+            | TypedExprKind::RefOf(_)
+            | TypedExprKind::Deref(_)
+            | TypedExprKind::Move(_)
+            | TypedExprKind::Paren(_)
+            | TypedExprKind::RunWith(_)
+            | TypedExprKind::Handle(_)
+            | TypedExprKind::StructInitialization(_)
+            | TypedExprKind::Variant(_)
+            | TypedExprKind::StatementBlock(_)
+            | TypedExprKind::Panic(_)
+            | TypedExprKind::NeverToAny(_)
+            | TypedExprKind::Hole(_)
+            | TypedExprKind::Match(_)
+            | TypedExprKind::Return(_)
+            | TypedExprKind::Break(_)
+            | TypedExprKind::Continue(_) => false,
+        }
+    }
 }
 
 impl MutSubstitutable for TypedExpr {
@@ -382,6 +416,18 @@ impl TypedExprMap {
         self.typed_exprs.iter()
     }
 
+    /// Iterates over `root` and every expression nested in it, in pre-order.
+    #[must_use]
+    pub fn descendants(&self, root: TypedExprID) -> Descendants<'_> {
+        Descendants { map: self, stack: vec![root] }
+    }
+
+    /// Whether `root` or any expression nested in it is errored.
+    #[must_use]
+    pub fn contains_errored(&self, root: TypedExprID) -> bool {
+        self.descendants(root).any(|(_, expression)| expression.is_errored())
+    }
+
     #[must_use]
     pub fn classify_lvalue(&self, id: TypedExprID) -> LvalueClassification {
         let expression = self.get_expression(id);
@@ -429,6 +475,25 @@ impl TypedExprMap {
             | TypedExprKind::Continue(_)
             | TypedExprKind::Variant(_) => LvalueClassification::NotLvalue,
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Descendants<'a> {
+    map: &'a TypedExprMap,
+    stack: Vec<TypedExprID>,
+}
+
+impl<'a> Iterator for Descendants<'a> {
+    type Item = (TypedExprID, &'a TypedExpr);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let id = self.stack.pop()?;
+        let expression = self.map.get_expression(id);
+
+        self.stack.extend(expression.kind.sub_exprs().map(SubExpr::id));
+
+        Some((id, expression))
     }
 }
 

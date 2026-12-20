@@ -225,9 +225,16 @@ impl TAstBuilder {
     /// Discards the value of `expr`, which is dropped, so its type must have a
     /// Drop dictionary; it is solved later, since the type may be inferred.
     pub(crate) async fn expression_statement(&mut self, expr: TypedExprID) -> Statement {
+        let ty = self.type_of_expression(expr);
+
+        // Already reported; requesting Drop would only add noise.
+        if self.expression_contains_errored(expr) || self.latest_type(&ty).await.contains_error() {
+            let drop_instance = Ty::new_error(TyKind::Instance, self.engine());
+            return Statement::Expression(ExpressionStatement::new(expr, drop_instance));
+        }
+
         let drop_trait = self.engine().get_core_item(CoreItem::DropTrait).await;
-        let trait_ref =
-            TraitRef::new(drop_trait, Args::new([self.type_of_expression(expr)], self.engine()));
+        let trait_ref = TraitRef::new(drop_trait, Args::new([ty], self.engine()));
         let drop_instance =
             self.infer_trait_instance(&trait_ref, self.span_of_expression(expr)).await;
 

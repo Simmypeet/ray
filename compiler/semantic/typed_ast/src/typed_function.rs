@@ -18,7 +18,9 @@ use crate::{
     },
     statement::Statement,
     typed_closure::{TypedClosureContext, TypedClosureParameter, TypedClosureParameterID},
-    typed_expr::{LvalueClassification, TypedExpr, TypedExprID, TypedExprKind, TypedExprMap},
+    typed_expr::{
+        Descendants, LvalueClassification, TypedExpr, TypedExprID, TypedExprKind, TypedExprMap,
+    },
     typed_operation_handler::{
         TypedOperationHandlerContext, TypedOperationHandlerParameter,
         TypedOperationHandlerParameterID,
@@ -467,6 +469,16 @@ impl TypedFunction {
     #[must_use]
     pub fn expressions(&self) -> impl ExactSizeIterator<Item = (TypedExprID, &TypedExpr)> {
         self.typed_expr_map.expressions()
+    }
+
+    #[must_use]
+    pub fn descendants(&self, root: TypedExprID) -> Descendants<'_> {
+        self.typed_expr_map.descendants(root)
+    }
+
+    #[must_use]
+    pub fn contains_errored(&self, root: TypedExprID) -> bool {
+        self.typed_expr_map.contains_errored(root)
     }
 
     #[must_use]
