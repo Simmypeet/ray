@@ -24,7 +24,9 @@ impl Block {
     #[must_use]
     pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
 
-    pub fn push_statement(&mut self, statement: Statement) { self.statements.push(statement); }
+    pub fn extend_statements(&mut self, statements: impl IntoIterator<Item = Statement>) {
+        self.statements.extend(statements);
+    }
 }
 
 impl MutSubstitutable for Block {

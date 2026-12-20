@@ -4,21 +4,27 @@ use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     statement::Statement,
-    typed_expr::{SubExpr, SubExprs},
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
 
 /// A lexical block of statements used as an expression, such as the block of
-/// `unsafe:`. Its value is unit.
+/// `unsafe:`. Its value is its tail expression, or unit without one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct StatementBlock {
     statements: Vec<Statement>,
+    tail: Option<TypedExprID>,
 }
 
 impl StatementBlock {
     #[must_use]
-    pub const fn new(statements: Vec<Statement>) -> Self { Self { statements } }
+    pub const fn new(statements: Vec<Statement>, tail: Option<TypedExprID>) -> Self {
+        Self { statements, tail }
+    }
 
     pub fn statements(&self) -> impl Iterator<Item = &Statement> { self.statements.iter() }
+
+    #[must_use]
+    pub const fn tail(&self) -> Option<TypedExprID> { self.tail }
 }
 
 impl MutSubstitutable for StatementBlock {
@@ -31,6 +37,9 @@ impl MutSubstitutable for StatementBlock {
 
 impl SubExprs for StatementBlock {
     fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
-        self.statements.iter().flat_map(SubExprs::sub_exprs)
+        self.statements
+            .iter()
+            .flat_map(SubExprs::sub_exprs)
+            .chain(self.tail.into_iter().map(SubExpr::unconditional))
     }
 }

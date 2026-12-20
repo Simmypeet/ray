@@ -2,13 +2,11 @@ use qbice::{Decode, Encode, StableHash};
 use rayc_arena::{ID, VecArena};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
-use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
-use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
     name_binding::{NameBindingGroupID, PatternProjection},
-    typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm},
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
@@ -89,9 +87,9 @@ impl VariantSwitch {
     pub fn otherwise(&self) -> Option<&DecisionTree> { self.otherwise.as_deref() }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct MatchArm {
-    arm: Arm,
+    arm: TypedExprID,
     span: RelativeSpan,
     name_binding_group_id: NameBindingGroupID,
 }
@@ -99,7 +97,7 @@ pub struct MatchArm {
 impl MatchArm {
     #[must_use]
     pub const fn new(
-        arm: Arm,
+        arm: TypedExprID,
         span: RelativeSpan,
         name_binding_group_id: NameBindingGroupID,
     ) -> Self {
@@ -107,7 +105,7 @@ impl MatchArm {
     }
 
     #[must_use]
-    pub const fn arm(&self) -> &Arm { &self.arm }
+    pub const fn arm(&self) -> TypedExprID { self.arm }
 
     #[must_use]
     pub const fn span(&self) -> RelativeSpan { self.span }
@@ -176,16 +174,7 @@ impl Match {
 
 impl SubExprs for Match {
     fn sub_exprs(&self) -> impl Iterator<Item = SubExpr> {
-        std::iter::once(SubExpr::unconditional(self.scrutinee)).chain(
-            self.arms.iter().flat_map(|arm| arm.1.arm.sub_exprs()).map(SubExpr::into_conditional),
-        )
-    }
-}
-
-impl MutSubstitutable for Match {
-    async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
-        for arm in self.arms.iter_mut() {
-            arm.1.arm.apply_mut_subst(subst, engine).await;
-        }
+        std::iter::once(SubExpr::unconditional(self.scrutinee))
+            .chain(self.arms.iter().map(|(_, arm)| SubExpr::conditional(arm.arm)))
     }
 }

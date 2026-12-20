@@ -53,14 +53,23 @@ pub enum StatementBlockKind {
     Plain,
 }
 
-/// A statement block that is being bound, and the statements bound in it so
-/// far.
-#[derive(Debug)]
-struct StatementBlock {
-    /// The function the block belongs to.
-    owner: TypedFunctionID,
-    kind: StatementBlockKind,
-    statements: Vec<Statement>,
+/// Whether the value of an expression is used, decided by where it is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Position {
+    Value,
+
+    /// The value is dropped, so the arms of a branching expression need not
+    /// agree on a type.
+    Discard,
+}
+
+impl Position {
+    /// The position of the body of a function declared to return
+    /// `return_type`, whose tail is dropped when it returns unit.
+    #[must_use]
+    pub fn of_body_returning(return_type: &Ty) -> Self {
+        if return_type.is_unit_type() { Self::Discard } else { Self::Value }
+    }
 }
 
 #[derive(Debug)]
@@ -69,7 +78,7 @@ pub struct TAstBuilder {
     building_function: TypedFunctionID,
     suspended_functions: Vec<TypedFunctionID>,
 
-    statement_blocks: Vec<StatementBlock>,
+    block_scopes: Vec<StatementBlockKind>,
     loop_depth: usize,
     suspended_loop_depths: Vec<usize>,
 
@@ -126,7 +135,7 @@ impl TAstBuilder {
             function_map,
             building_function,
             suspended_functions: Vec::new(),
-            statement_blocks: Vec::new(),
+            block_scopes: Vec::new(),
             loop_depth: 0,
             suspended_loop_depths: Vec::new(),
             unsafe_depth: 0,
@@ -389,66 +398,23 @@ impl TAstBuilder {
         self.function_map.insert_method_name(MethodName::new(span, method_id));
     }
 
-    pub fn push_statement(&mut self, statement: Statement) {
-        let is_nested =
-            self.statement_blocks.last().is_some_and(|block| block.owner == self.building_function);
-
-        if is_nested {
-            self.statement_blocks
-                .last_mut()
-                .expect("a nested statement block should be active")
-                .statements
-                .push(statement);
-            return;
-        }
-
-        self.function_map.push_statement(self.building_function, statement);
+    /// Sets the statements of the body of the function being built.
+    pub fn set_body(&mut self, statements: Vec<Statement>) {
+        self.function_map.extend_statements(self.building_function, statements);
     }
 
-    /// Opens a statement block covering `span`, the scope of the names
-    /// declared in it.
-    pub fn enter_statement_block(&mut self, kind: StatementBlockKind, span: RelativeSpan) {
+    /// Opens the scope of a statement block covering `span`.
+    pub fn enter_block_scope(&mut self, kind: StatementBlockKind, span: RelativeSpan) {
         self.loop_depth += usize::from(kind == StatementBlockKind::LoopBody);
         self.name_env.enter_scope(span, None);
-        self.statement_blocks.push(StatementBlock {
-            owner: self.building_function,
-            kind,
-            statements: Vec::new(),
-        });
+        self.block_scopes.push(kind);
     }
 
-    pub(crate) async fn enter_statement_block2<R>(
-        &mut self,
-        kind: StatementBlockKind,
-        span: RelativeSpan,
-        f: impl AsyncFnOnce(&mut Self) -> R,
-    ) -> (Vec<Statement>, R) {
-        self.enter_statement_block(kind, span);
-        let result = f(self).await;
-        let statements = self.exit_statement_block();
-        (statements, result)
-    }
-
-    pub(crate) async fn enter_scope<R>(
-        &mut self,
-        span: RelativeSpan,
-        f: impl AsyncFnOnce(&mut Self) -> R,
-    ) -> R {
-        self.name_env.enter_scope(span, None);
-        let result = f(self).await;
-        self.name_env.exit_scope();
-        result
-    }
-
-    /// Closes the innermost statement block and returns its statements.
-    #[must_use]
-    pub fn exit_statement_block(&mut self) -> Vec<Statement> {
-        let StatementBlock { owner, kind, statements } =
-            self.statement_blocks.pop().expect("a statement block should be active");
-        assert_eq!(owner, self.building_function);
+    /// Closes the scope of the innermost statement block.
+    pub fn exit_block_scope(&mut self) {
+        let kind = self.block_scopes.pop().expect("a statement block should be active");
         self.name_env.exit_scope();
         self.loop_depth -= usize::from(kind == StatementBlockKind::LoopBody);
-        statements
     }
 
     #[must_use]

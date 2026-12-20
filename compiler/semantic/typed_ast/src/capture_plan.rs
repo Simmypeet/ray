@@ -387,6 +387,16 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                 for statement in block.statements() {
                     self.visit_statement(function_id, functions, statement, plan).await;
                 }
+                if let Some(tail) = block.tail() {
+                    self.visit_expression(
+                        function_id,
+                        functions,
+                        tail,
+                        UseMode::new_value_implicit(),
+                        plan,
+                    )
+                    .await;
+                }
             }
             TypedExprKind::RefOf(reference) => {
                 self.visit_expression(
@@ -540,18 +550,24 @@ impl<O: CopyOracle> Analyzer<'_, O> {
         plan: &mut FunctionCapturePlan,
     ) {
         for conditional_arm in if_else.conditional_arms() {
+            self.visit_values(
+                function_id,
+                functions,
+                [conditional_arm.condition(), conditional_arm.arm()],
+                plan,
+            )
+            .await;
+        }
+
+        if let Some(else_arm) = if_else.else_arm() {
             self.visit_expression(
                 function_id,
                 functions,
-                conditional_arm.condition(),
+                else_arm,
                 UseMode::new_value_implicit(),
                 plan,
             )
             .await;
-            self.visit_arm(function_id, functions, conditional_arm.arm(), plan).await;
-        }
-        if let Some(else_arm) = if_else.else_arm() {
-            self.visit_arm(function_id, functions, else_arm, plan).await;
         }
     }
 
@@ -571,9 +587,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
         )
         .await;
 
-        for (_, arm) in mat.arms() {
-            self.visit_arm(function_id, functions, arm.arm(), plan).await;
-        }
+        self.visit_values(function_id, functions, mat.arms().map(|(_, arm)| arm.arm()), plan).await;
     }
 
     /// Visits a `handle`. The continuation and the resume value are taken as
@@ -596,9 +610,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             )
             .await;
         }
-        for arm in handle.arms() {
-            self.visit_arm(function_id, functions, arm, plan).await;
-        }
+        self.visit_values(function_id, functions, handle.arms(), plan).await;
     }
 
     /// Visits each of `values`, used as plain values.
@@ -641,32 +653,6 @@ impl<O: CopyOracle> Analyzer<'_, O> {
                     .await;
                 }
                 crate::typed_expr::errored::ErroredChild::Statement(statement) => {
-                    self.visit_statement(function_id, functions, statement, plan).await;
-                }
-            }
-        }
-    }
-
-    async fn visit_arm(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        arm: &crate::typed_expr::arm::Arm,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        match arm {
-            crate::typed_expr::arm::Arm::Expression(expression) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    *expression,
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
-            }
-            crate::typed_expr::arm::Arm::Block(statements) => {
-                for statement in statements {
                     self.visit_statement(function_id, functions, statement, plan).await;
                 }
             }

@@ -123,10 +123,9 @@ impl TestMap {
         // Capture analysis never inspects the discard's Drop dictionary.
         let drop_instance =
             Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Instance, 1)));
-        self.functions.push_statement(
-            function,
-            Statement::Expression(ExpressionStatement::new(expression, drop_instance)),
-        );
+        self.functions.extend_statements(function, [Statement::Expression(
+            ExpressionStatement::new(expression, drop_instance),
+        )]);
     }
 
     fn closure_expression(

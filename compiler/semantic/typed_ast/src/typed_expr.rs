@@ -21,7 +21,6 @@ use crate::{
     },
 };
 
-pub mod arm;
 pub mod binary;
 pub mod r#break;
 pub mod call;
@@ -329,12 +328,12 @@ impl MutSubstitutable for TypedExpr {
             TypedExprKind::Coro(coro) => coro.apply_mut_subst(subst, engine).await,
             TypedExprKind::RunWith(run_with) => run_with.apply_mut_subst(subst, engine).await,
             TypedExprKind::Handle(handle) => handle.apply_mut_subst(subst, engine).await,
-            TypedExprKind::IfElse(if_else) => if_else.apply_mut_subst(subst, engine).await,
             TypedExprKind::While(while_loop) => while_loop.apply_mut_subst(subst, engine).await,
             TypedExprKind::StatementBlock(block) => block.apply_mut_subst(subst, engine).await,
-            TypedExprKind::Match(m) => m.apply_mut_subst(subst, engine).await,
             TypedExprKind::Errored(errored) => errored.apply_mut_subst(subst, engine).await,
-            TypedExprKind::Identifier(_)
+            TypedExprKind::IfElse(_)
+            | TypedExprKind::Match(_)
+            | TypedExprKind::Identifier(_)
             | TypedExprKind::Literal(_)
             | TypedExprKind::TupleIndex(_)
             | TypedExprKind::FieldAccess(_)

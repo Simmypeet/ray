@@ -252,11 +252,15 @@ impl TypedFunctionMap {
             .insert_variable(variable)
     }
 
-    pub fn push_statement(&mut self, function_id: TypedFunctionID, statement: Statement) {
+    pub fn extend_statements(
+        &mut self,
+        function_id: TypedFunctionID,
+        statements: impl IntoIterator<Item = Statement>,
+    ) {
         self.functions
             .get_mut(function_id)
             .expect("FunctionID should be valid")
-            .push_statement(statement);
+            .extend_statements(statements);
     }
 
     #[must_use]
@@ -485,7 +489,9 @@ impl TypedFunction {
         self.variable_map.insert_variable(variable)
     }
 
-    fn push_statement(&mut self, statement: Statement) { self.block.push_statement(statement); }
+    fn extend_statements(&mut self, statements: impl IntoIterator<Item = Statement>) {
+        self.block.extend_statements(statements);
+    }
 
     #[must_use]
     pub fn get_type_of_expr_id(&self, expr_id: TypedExprID) -> &Interned<Ty> {
