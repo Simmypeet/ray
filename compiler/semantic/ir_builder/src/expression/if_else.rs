@@ -40,7 +40,7 @@ impl<'a> Lower<TypedExprWithID<&'a IfElse>> for Builder {
                 arm_scopes.next().expect("a conditional arm scope should exist"),
                 ScopeKind::Lexical,
             );
-            let value = self.lower_arm(context, conditional_arm.arm(), span).await;
+            let value = self.lower_rvalue_by_id(context, conditional_arm.arm()).await;
             self.exit_scope();
             self.jump_with(merge_block, value);
 
@@ -53,7 +53,7 @@ impl<'a> Lower<TypedExprWithID<&'a IfElse>> for Builder {
                 arm_scopes.next().expect("an else arm scope should exist"),
                 ScopeKind::Lexical,
             );
-            let value = self.lower_arm(context, else_arm, span).await;
+            let value = self.lower_rvalue_by_id(context, else_arm).await;
             self.exit_scope();
             value
         } else {

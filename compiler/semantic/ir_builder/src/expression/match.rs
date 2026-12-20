@@ -90,7 +90,7 @@ impl Builder {
                 let value = builder
                     .in_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
                         builder.register_name_binding_group(context, arm.name_binding_group_id());
-                        builder.lower_arm(context, arm.arm(), arm.span()).await
+                        builder.lower_rvalue_by_id(context, arm.arm()).await
                     })
                     .await;
 

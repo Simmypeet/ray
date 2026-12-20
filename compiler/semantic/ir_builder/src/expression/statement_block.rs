@@ -14,16 +14,26 @@ impl<'a> Lower<TypedExprWithID<&'a StatementBlock>> for Builder {
         expression: TypedExprWithID<&'a StatementBlock>,
     ) -> LoweredExpression {
         let typed_expression = context.expression(expression.id());
+        let block = expression.node();
 
-        // The block is a lexical scope, so its variables die at its end.
+        // The block is a lexical scope, so its variables die at its end, after
+        // the tail is evaluated.
         self.enter_scope(ScopeKind::Lexical);
-        self.lower_statement_list(context, expression.node().statements()).await;
+        self.lower_statement_list(context, block.statements()).await;
+        let tail = match block.tail() {
+            Some(tail) => Some(self.lower_rvalue_by_id(context, tail).await),
+            None => None,
+        };
         self.exit_scope();
 
-        LoweredExpression::RValue(self.emit_expression(IRExpr::new(
-            IRExprKind::Tuple(Tuple::new(Vec::new())),
-            typed_expression.span(),
-            typed_expression.ty().clone(),
-        )))
+        let value = tail.unwrap_or_else(|| {
+            self.emit_expression(IRExpr::new(
+                IRExprKind::Tuple(Tuple::new(Vec::new())),
+                typed_expression.span(),
+                typed_expression.ty().clone(),
+            ))
+        });
+
+        LoweredExpression::RValue(value)
     }
 }

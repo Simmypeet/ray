@@ -1,0 +1,60 @@
+extern def printf(str: cstr, ...) -> c_int
+
+
+enum Choice:
+    Small(int32)
+    Large(int32)
+
+
+struct Noisy:
+    value: int32
+
+
+inst NoisyDrop for core.Drop[Noisy]:
+    def drop(noisy: Noisy):
+        printf("drop(%d)\n", noisy.value)
+        core.NoDrop { value = move noisy }
+
+
+impl !core.Copy for Noisy
+
+
+eff Scale:
+    def scale(value: int32) -> int32
+
+
+def noisy(value: int32) -> Noisy:
+    Noisy { value = value }
+
+
+# The local is dropped after the tail reads it.
+def classify(choice: Choice) -> int32:
+    match choice:
+        .Small(value):
+            let local = noisy(1)
+            local.value + value
+        .Large(value): value * 10
+
+
+# A discarded arm drops its own value.
+def discard(c: bool):
+    if c:
+        noisy(2)
+    else:
+        printf("not taken\n")
+
+
+def main() -> int32:
+    discard(true)
+    let unsafeValue = unsafe:
+        let three = 3
+        three
+    let scaled = run:
+        let base = Scale.scale(2)
+        base + 1
+    with Scale:
+        def scale(value):
+            value * 2
+            
+            # 5               +         20                +     3      +     5
+    classify(Choice.Small(4)) + classify(Choice.Large(2)) + unsafeValue + scaled

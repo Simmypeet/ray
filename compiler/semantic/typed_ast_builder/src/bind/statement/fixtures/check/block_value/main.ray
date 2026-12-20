@@ -28,8 +28,8 @@ def discardedArms(c: bool):
 def usedArms(c: bool) -> int32:
     if c:
         number()
-    else:
-        flag() #~ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
+    else: #~ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
+        flag()
 
 
 def letTail(c: bool) -> int32:

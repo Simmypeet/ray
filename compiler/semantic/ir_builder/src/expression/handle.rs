@@ -11,7 +11,7 @@ use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::Ty;
 use rayc_typed_ast::{
     typed_expr::{
-        arm::Arm,
+        TypedExprID,
         handle::{Handle, OperationClause, ReturnClause},
     },
     typed_variable::TypedVariableID,
@@ -54,12 +54,6 @@ struct ReturnedValue {
     ty: Interned<Ty>,
 }
 
-/// The type and the source of the `handle` that its clauses give a value to.
-struct Answer {
-    ty: Interned<Ty>,
-    span: RelativeSpan,
-}
-
 impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
     async fn lower(
         &mut self,
@@ -67,7 +61,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         expression: TypedExprWithID<&'a Handle>,
     ) -> LoweredExpression {
         let typed_expression = context.expression(expression.id());
-        let answer = Answer { ty: typed_expression.ty().clone(), span: typed_expression.span() };
+        let span = typed_expression.span();
         let handle = expression.node();
 
         // The current block ends by resuming the coroutine. The clauses are
@@ -81,9 +75,9 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         let value = self.lower_rvalue_by_id(context, handle.value()).await;
 
         let clauses = self.create_clauses(context, handle);
-        let (return_block, returned) =
-            self.create_block_with_param(answer.span, coro_return_ty.clone());
-        let (merge_block, merged) = self.create_block_with_param(answer.span, answer.ty.clone());
+        let (return_block, returned) = self.create_block_with_param(span, coro_return_ty.clone());
+        let (merge_block, merged) =
+            self.create_block_with_param(span, typed_expression.ty().clone());
         let mut arm_scopes = self.create_scope_branch(clauses.len() + 1).into_iter();
 
         // A `Handle` that forwards an operation suspends this function
@@ -107,7 +101,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
             handle.coroutine_instance().clone(),
             handled_effects,
             handle.forwarded_effect().clone(),
-            answer.span,
+            span,
             return_block,
             clauses.iter().map(LoweredClause::to_handle_clause).collect(),
             abandon_block,
@@ -117,7 +111,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         for clause in &clauses {
             self.select_block(clause.block);
             let scope = arm_scopes.next().expect("an operation clause scope should exist");
-            let value = self.lower_operation_clause(context, clause, scope, &answer).await;
+            let value = self.lower_operation_clause(context, clause, scope).await;
             self.jump_with(merge_block, value);
         }
 
@@ -126,7 +120,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         let value = match handle.return_clause() {
             Some(clause) => {
                 let returned = ReturnedValue { block_param: returned, ty: coro_return_ty };
-                self.lower_return_clause(context, clause, returned, scope, &answer).await
+                self.lower_return_clause(context, clause, returned, scope).await
             }
 
             // Without a return clause, the returned value passes through.
@@ -176,7 +170,6 @@ impl Builder {
         context: &LoweringContext<'_>,
         clause: &LoweredClause<'_>,
         scope: ScopeID,
-        answer: &Answer,
     ) -> IRExprID {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
 
@@ -194,7 +187,7 @@ impl Builder {
         }
 
         self.register_name_binding_group(context, clause.clause.name_binding_group_id());
-        self.lower_clause_body(context, clause.clause.arm(), answer).await
+        self.lower_clause_body(context, clause.clause.arm()).await
     }
 
     async fn lower_return_clause(
@@ -203,7 +196,6 @@ impl Builder {
         clause: &ReturnClause,
         returned: ReturnedValue,
         scope: ScopeID,
-        answer: &Answer,
     ) -> IRExprID {
         self.enter_existing_scope(scope, ScopeKind::Lexical);
         match clause.variable() {
@@ -216,7 +208,7 @@ impl Builder {
         }
 
         self.register_name_binding_group(context, clause.name_binding_group_id());
-        self.lower_clause_body(context, clause.arm(), answer).await
+        self.lower_clause_body(context, clause.arm()).await
     }
 
     fn bind_clause_variable(
@@ -241,10 +233,9 @@ impl Builder {
     async fn lower_clause_body(
         &mut self,
         context: &LoweringContext<'_>,
-        arm: &Arm,
-        answer: &Answer,
+        arm: TypedExprID,
     ) -> IRExprID {
-        let value = self.lower_arm(context, arm, answer.span).await;
+        let value = self.lower_rvalue_by_id(context, arm).await;
         self.exit_scope();
 
         value

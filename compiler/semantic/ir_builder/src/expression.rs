@@ -6,7 +6,6 @@ use rayc_typed_ast::typed_expr::TypedExprID;
 
 use crate::{builder::Builder, context::LoweringContext};
 
-mod arm;
 mod binary;
 mod call;
 mod closure;
