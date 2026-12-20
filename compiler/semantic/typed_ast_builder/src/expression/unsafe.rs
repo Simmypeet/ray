@@ -1,15 +1,15 @@
 use rayc_source_file::SourceElement;
 use rayc_syntax::expression::{Arm as ArmSyntax, Unsafe as UnsafeSyntax};
-use rayc_type::ty::Ty;
-use rayc_typed_ast::typed_expr::{TypedExprID, statement_block::StatementBlock};
+use rayc_typed_ast::typed_expr::TypedExprID;
 
-use crate::{
-    bind::Bind,
-    tast_builder::{StatementBlockKind, TAstBuilder},
-};
+use crate::tast_builder::{Position, StatementBlockKind, TAstBuilder};
 
-impl Bind<UnsafeSyntax> for TAstBuilder {
-    async fn bind(&mut self, syn: UnsafeSyntax) -> TypedExprID {
+impl TAstBuilder {
+    pub(crate) async fn bind_unsafe(
+        &mut self,
+        syn: UnsafeSyntax,
+        position: Position,
+    ) -> TypedExprID {
         let Some(arm) = syn.arm() else {
             return self.push_error_expression(syn.span());
         };
@@ -18,22 +18,17 @@ impl Bind<UnsafeSyntax> for TAstBuilder {
         let expression = match arm {
             ArmSyntax::Expression(expression_arm) => {
                 if let Some(expression) = expression_arm.expression() {
-                    Box::pin(self.bind(expression)).await
+                    Box::pin(self.bind_in_position(expression, position)).await
                 } else {
                     self.push_error_expression(syn.span())
                 }
             }
             ArmSyntax::Block(block) => {
-                self.enter_statement_block(StatementBlockKind::Plain, block.span());
-                for statement in block.statements().filter_map(rayc_syntax::Passable::into_option) {
-                    Box::pin(self.bind_statement(&statement)).await;
-                }
-                let statements = self.exit_statement_block();
-                self.insert_expression(
-                    StatementBlock::new(statements),
-                    syn.span(),
-                    Ty::new_unit(self.engine()),
-                )
+                self.enter_block_scope(StatementBlockKind::Plain, block.span());
+                let body = self.bind_block_statements(&block, position).await;
+                self.exit_block_scope();
+
+                self.bind_bound_block(body, syn.span())
             }
         };
         self.exit_unsafe();

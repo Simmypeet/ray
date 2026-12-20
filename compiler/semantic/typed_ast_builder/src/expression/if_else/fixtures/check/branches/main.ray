@@ -1,18 +1,15 @@
-# ERROR: the condition is a `bool`.
 def invalidCondition() -> int32:
-    return if 1: 2 else: 3
-#             ^ ERROR if expression condition must be `bool`: expected `bool`, but found `int32`
+    return if 1: 2 else: 3 #~ ERROR if expression condition must be `bool`: expected `bool`, but found `int32`
 
-# ERROR: both branches have one type.
+
 def invalidBranches() -> int32:
-    return if true: 1 else: false
-#                           ^^^^^ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
+    return if true: 1 else: false #~ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
 
-# ERROR: without `else`, the missing branch is `()`.
+
 def withoutElse() -> int32:
-    let value = if true: 42
-#                        ^^ ERROR mismatched types in if expression branches: expected `()`, but found `int32`
+    let value = if true: 42 #~ ERROR mismatched types in if expression branches: expected `()`, but found `int32`
     return 0
+
 
 def main() -> int32:
     return 0

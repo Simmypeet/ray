@@ -21,16 +21,17 @@ impl Bind<WhileSyntax> for TAstBuilder {
         // A while body is a nested statement scope in which break and continue
         // are valid.
         let block = syn.block();
-        self.enter_statement_block(
+        self.enter_block_scope(
             StatementBlockKind::LoopBody,
             block.as_ref().map_or_else(|| syn.span(), SourceElement::span),
         );
+        let mut body = Vec::new();
         if let Some(block) = block {
             for statement in block.statements().filter_map(rayc_syntax::Passable::into_option) {
-                Box::pin(self.bind_statement(&statement)).await;
+                body.push(Box::pin(self.bind_statement(&statement)).await);
             }
         }
-        let body = self.exit_statement_block();
+        self.exit_block_scope();
 
         self.insert_expression(While::new(condition, body), syn.span(), Ty::new_unit(self.engine()))
     }

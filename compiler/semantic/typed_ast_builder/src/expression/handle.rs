@@ -10,13 +10,17 @@ use rayc_typed_ast::typed_expr::{
     handle::Handle,
 };
 
-use crate::{bind::Bind, tast_builder::TAstBuilder};
+use crate::tast_builder::{Position, TAstBuilder};
 
 mod clause;
 mod operand;
 
-impl Bind<HandleSyntax> for TAstBuilder {
-    async fn bind(&mut self, syn: HandleSyntax) -> TypedExprID {
+impl TAstBuilder {
+    pub(crate) async fn bind_handle(
+        &mut self,
+        syn: HandleSyntax,
+        position: Position,
+    ) -> TypedExprID {
         let span = syn.span();
         let Some(operand) = syn.operand() else {
             return self.push_error_expression(span);
@@ -30,7 +34,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
         let return_ty = resumed
             .as_ref()
             .map_or_else(|_| self.new_type_inference(), |coroutine| coroutine.return_ty.clone());
-        let clauses = self.bind_clauses(&syn, &coroutine_ty, &return_ty).await;
+        let clauses = self.bind_clauses(&syn, &coroutine_ty, &return_ty, position).await;
 
         let coroutine = match resumed {
             Ok(coroutine) => coroutine,
@@ -55,9 +59,7 @@ impl Bind<HandleSyntax> for TAstBuilder {
         let ty = self.type_handle(&handle, &coroutine.return_ty, span).await;
         self.insert_handle_and_forward_effect_to_ambient(handle, span, ty)
     }
-}
 
-impl TAstBuilder {
     async fn type_handle(
         &mut self,
         handle: &Handle,
@@ -65,9 +67,9 @@ impl TAstBuilder {
         span: RelativeSpan,
     ) -> Interned<Ty> {
         let mut converging = Vec::new();
-        for (arm, arm_span) in handle.spanned_arms() {
-            if let Some(arm_ty) = self.converging_arm_type(arm).await {
-                converging.push((arm_ty, arm_span));
+        for arm in handle.arms() {
+            if let Some(arm_ty) = self.converging_type(arm).await {
+                converging.push((arm_ty, self.span_of_expression(arm)));
             }
         }
         if handle.return_clause().is_none() {

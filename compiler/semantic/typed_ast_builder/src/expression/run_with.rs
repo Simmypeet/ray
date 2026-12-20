@@ -9,7 +9,7 @@ use rayc_symbol::{
     GlobalSymbolID, SymbolID,
     member::{Member, get_members},
 };
-use rayc_syntax::expression::RunWith as RunWithSyntax;
+use rayc_syntax::{Passable, expression::RunWith as RunWithSyntax};
 use rayc_target::TargetID;
 use rayc_type::{
     signature::get_return_type,
@@ -24,16 +24,19 @@ use rayc_typed_ast::{
 };
 
 use crate::{
-    bind::Bind,
     diagnostic::{
         Diagnostic, DuplicateEffectOperationHandler, ExtraneousEffectOperationHandler,
         MismatchedEffectOperationHandlerParameterCount, MissingEffectOperationHandler,
     },
-    tast_builder::TAstBuilder,
+    tast_builder::{Position, TAstBuilder},
 };
 
-impl Bind<RunWithSyntax> for TAstBuilder {
-    async fn bind(&mut self, syn: RunWithSyntax) -> TypedExprID {
+impl TAstBuilder {
+    pub(crate) async fn bind_run_with(
+        &mut self,
+        syn: RunWithSyntax,
+        position: Position,
+    ) -> TypedExprID {
         let unit = Ty::new_unit(self.engine());
         let Some(effect) = syn.effect() else {
             return self.insert_expression(Errored::new_empty(), syn.span(), unit);
@@ -54,7 +57,7 @@ impl Bind<RunWithSyntax> for TAstBuilder {
         let operation_handlers =
             self.bind_operation_handlers(&syn, effect_id, &effect_substitution).await;
 
-        let (body_function, return_type) = self.build_run_with_body(&syn).await;
+        let (body_function, return_type) = self.build_run_with_body(&syn, position).await;
 
         let residual_effect = self.compose_run_with_effect(
             body_function,
@@ -73,9 +76,7 @@ impl Bind<RunWithSyntax> for TAstBuilder {
 
         self.insert_expression(run_with, syn.span(), return_type)
     }
-}
 
-impl TAstBuilder {
     fn report_missing_effect_operation_handler(
         &mut self,
         operations: &Member,
@@ -101,6 +102,7 @@ impl TAstBuilder {
     async fn build_run_with_body(
         &mut self,
         syn: &RunWithSyntax,
+        position: Position,
     ) -> (TypedFunctionID, Interned<Ty>) {
         let (body_function, return_type) =
             self.start_thunk(syn.block().map_or_else(|| syn.span(), |body| body.span()));
@@ -109,15 +111,16 @@ impl TAstBuilder {
         // TODO: determining return type like this is quite fragile, we should
         // probably have a more robust way
         if let Some(body) = syn.block() {
-            for statement in body.statements().filter_map(rayc_syntax::Passable::into_option) {
-                has_explicit_return |= matches!(
-                    &statement,
-                    rayc_syntax::statement::Statement::Expression(
-                        rayc_syntax::expression::Expression::Return(_)
+            has_explicit_return =
+                body.statements().filter_map(Passable::into_option).any(|statement| {
+                    matches!(
+                        statement,
+                        rayc_syntax::statement::Statement::Expression(
+                            rayc_syntax::expression::Expression::Return(_)
+                        )
                     )
-                );
-                Box::pin(self.bind_statement(&statement)).await;
-            }
+                });
+            has_explicit_return |= Box::pin(self.bind_function_body(&body, position)).await;
         }
 
         if !has_explicit_return {
@@ -228,12 +231,10 @@ impl TAstBuilder {
             return None;
         }
 
-        let return_type = self
-            .engine()
-            .get_return_type(operation)
-            .await
-            .apply_subst_or_clone(substitution, self.engine())
-            .await;
+        let declared_return_type = self.engine().get_return_type(operation).await;
+        let declared_position = Position::of_body_returning(&declared_return_type);
+        let return_type =
+            declared_return_type.apply_subst_or_clone(substitution, self.engine()).await;
         let function_id = self.start_operation_handler(
             operation,
             return_type,
@@ -247,9 +248,7 @@ impl TAstBuilder {
         )
         .await;
         if let Some(body) = handler.block() {
-            for statement in body.statements().filter_map(rayc_syntax::Passable::into_option) {
-                Box::pin(self.bind_statement(&statement)).await;
-            }
+            Box::pin(self.bind_function_body(&body, declared_position)).await;
         }
         self.finish_operation_handler();
 

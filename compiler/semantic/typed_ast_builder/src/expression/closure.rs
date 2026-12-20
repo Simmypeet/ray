@@ -66,7 +66,8 @@ impl TAstBuilder {
             self.span_of_expression(body),
             Ty::new_never(self.engine()),
         );
-        self.push_expression_statement(ret).await;
+        let statement = self.expression_statement(ret).await;
+        self.set_body(vec![statement]);
 
         let effect_row = self.finish_closure();
         let (kind, ty) = {

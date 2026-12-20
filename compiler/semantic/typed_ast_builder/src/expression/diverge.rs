@@ -1,9 +1,6 @@
 use qbice::storage::intern::Interned;
 use rayc_type::ty::Ty;
-use rayc_typed_ast::{
-    statement::Statement,
-    typed_expr::{SubExpr, SubExprs, TypedExprID, arm::Arm},
-};
+use rayc_typed_ast::typed_expr::{SubExpr, SubExprs, TypedExprID};
 
 use crate::tast_builder::TAstBuilder;
 
@@ -15,7 +12,7 @@ impl TAstBuilder {
         ty.is_never()
     }
 
-    async fn expression_diverges(&mut self, expr: TypedExprID) -> bool {
+    pub(crate) async fn expression_diverges(&mut self, expr: TypedExprID) -> bool {
         let mut queue = vec![expr];
         while let Some(curr) = queue.pop() {
             if self.diverge(curr).await {
@@ -31,42 +28,12 @@ impl TAstBuilder {
         false
     }
 
-    async fn statement_diverges(&mut self, statment: &Statement) -> bool {
-        match statment {
-            Statement::Let(l) => match l.expression() {
-                Some(expr) => self.expression_diverges(expr).await,
-                None => false,
-            },
-            Statement::Expression(expression) => {
-                self.expression_diverges(expression.expression()).await
-            }
-        }
-    }
-
-    pub(super) async fn arm_diverges(&mut self, arm: &Arm) -> bool {
-        match arm {
-            Arm::Expression(expr) => self.expression_diverges(*expr).await,
-            Arm::Block(block) => {
-                for statement in block {
-                    if self.statement_diverges(statement).await {
-                        return true;
-                    }
-                }
-
-                false
-            }
-        }
-    }
-
-    /// Returns the type `arm` produces, or `None` if it diverges.
-    pub(super) async fn converging_arm_type(&mut self, arm: &Arm) -> Option<Interned<Ty>> {
-        if self.arm_diverges(arm).await {
+    /// Returns the type `expr` produces, or `None` if it diverges.
+    pub(super) async fn converging_type(&mut self, expr: TypedExprID) -> Option<Interned<Ty>> {
+        if self.expression_diverges(expr).await {
             return None;
         }
 
-        match arm {
-            Arm::Expression(id) => Some(self.type_of_expression(*id)),
-            Arm::Block(_) => Some(Ty::new_unit(self.engine())),
-        }
+        Some(self.type_of_expression(expr))
     }
 }

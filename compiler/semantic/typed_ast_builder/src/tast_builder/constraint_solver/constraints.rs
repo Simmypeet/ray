@@ -426,20 +426,6 @@ impl TAstBuilder {
             .await;
     }
 
-    pub async fn push_if_unit_branch_constraint(
-        &mut self,
-        expected_ty: &Interned<Ty>,
-        span: RelativeSpan,
-    ) {
-        self.push_subtype_constraint(
-            &Ty::new_unit(self.engine()),
-            expected_ty,
-            span,
-            SubtypeSource::IfBranch,
-        )
-        .await;
-    }
-
     pub async fn push_handle_continuation_constraint(
         &mut self,
         expected_ty: &Interned<Ty>,

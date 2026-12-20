@@ -1,6 +1,11 @@
+use rayc_lexical::tree::RelativeSpan;
 use rayc_source_file::SourceElement;
 use rayc_symbol::core_item::{CoreItem, get_core_item};
-use rayc_syntax::statement::Statement as StatementSyntax;
+use rayc_syntax::{
+    Passable,
+    expression::{Arm as ArmSyntax, Expression},
+    statement::{Block, Statement as StatementSyntax},
+};
 use rayc_type::{
     trait_ref::TraitRef,
     ty::{Ty, TyKind, args::Args},
@@ -8,14 +13,52 @@ use rayc_type::{
 use rayc_typed_ast::{
     name_binding::Source,
     statement::{ExpressionStatement, Let, Statement},
-    typed_expr::TypedExprID,
+    typed_expr::{TypedExprID, statement_block::StatementBlock},
     typed_variable::TypedVariable,
 };
 
-use crate::{bind::Bind, tast_builder::TAstBuilder};
+use crate::{
+    bind::Bind,
+    tast_builder::{Position, TAstBuilder},
+};
+
+const fn tail_expression(statement: &StatementSyntax) -> Option<&Expression> {
+    match statement {
+        // these are "terminator" expressions, classify them being a tail
+        // expression would be useless
+        StatementSyntax::Expression(
+            Expression::Return(_) | Expression::Break(_) | Expression::Continue(_),
+        )
+        | StatementSyntax::Let(_) => None,
+        StatementSyntax::Expression(
+            expression @ (Expression::RunWith(_)
+            | Expression::Handle(_)
+            | Expression::Closure(_)
+            | Expression::IfElse(_)
+            | Expression::While(_)
+            | Expression::Unsafe(_)
+            | Expression::Binary(_)
+            | Expression::Match(_)),
+        ) => Some(expression),
+    }
+}
+
+/// The statements of a bound block, and its tail in value position.
+#[derive(Debug, Default)]
+pub(crate) struct BoundBlock {
+    statements: Vec<Statement>,
+    tail: Option<TypedExprID>,
+}
+
+impl BoundBlock {
+    /// A block with no statements whose value is `tail`.
+    pub(crate) const fn of_tail(tail: TypedExprID) -> Self {
+        Self { statements: Vec::new(), tail: Some(tail) }
+    }
+}
 
 impl TAstBuilder {
-    pub async fn bind_statement(&mut self, statement: &StatementSyntax) {
+    pub async fn bind_statement(&mut self, statement: &StatementSyntax) -> Statement {
         match statement {
             StatementSyntax::Let(l) => {
                 let pattern = l.pattern();
@@ -76,32 +119,118 @@ impl TAstBuilder {
                     .await;
                 }
 
-                self.push_statement(Statement::Let(
+                Statement::Let(
                     Let::builder()
                         .variable_id(var_id)
                         .name_binding_group_id(name_binding_group_id)
                         .maybe_expression(expr_id)
                         .span(l.span())
                         .build(),
-                ));
+                )
             }
 
             StatementSyntax::Expression(expression) => {
-                let expr = self.bind(expression.clone()).await;
-                self.push_expression_statement(expr).await;
+                let expr = self.bind_in_position(expression.clone(), Position::Discard).await;
+                self.expression_statement(expr).await
             }
         }
     }
 
+    /// Binds the statements of `block`, keeping its tail in value position.
+    pub(crate) async fn bind_block_statements(
+        &mut self,
+        block: &Block,
+        position: Position,
+    ) -> BoundBlock {
+        let mut bound = BoundBlock::default();
+        let mut statements = block.statements().filter_map(Passable::into_option).peekable();
+        while let Some(statement) = statements.next() {
+            let is_last = statements.peek().is_none();
+
+            if is_last
+                && position == Position::Value
+                && let Some(expression) = tail_expression(&statement)
+            {
+                bound.tail = Some(Box::pin(self.bind(expression.clone())).await);
+                break;
+            }
+
+            bound.statements.push(Box::pin(self.bind_statement(&statement)).await);
+        }
+
+        bound
+    }
+
+    /// Binds the body of `arm`, keeping its tail in value position.
+    pub(crate) async fn bind_arm_body(
+        &mut self,
+        arm: &ArmSyntax,
+        position: Position,
+    ) -> BoundBlock {
+        let expression_arm = match arm {
+            ArmSyntax::Expression(expression_arm) => expression_arm,
+            ArmSyntax::Block(block) => return self.bind_block_statements(block, position).await,
+        };
+
+        // The parser has already reported a missing expression.
+        let expression = match expression_arm.expression() {
+            Some(expression) => Box::pin(self.bind_in_position(expression, position)).await,
+            None => self.push_syntax_error_expression(expression_arm.span()),
+        };
+        match position {
+            Position::Value => BoundBlock::of_tail(expression),
+            Position::Discard => BoundBlock {
+                statements: vec![self.expression_statement(expression).await],
+                tail: None,
+            },
+        }
+    }
+
+    /// Inserts `block` as a statement block expression at `span`.
+    pub(crate) fn bind_bound_block(
+        &mut self,
+        block: BoundBlock,
+        span: RelativeSpan,
+    ) -> TypedExprID {
+        let BoundBlock { statements, tail } = block;
+        let ty =
+            tail.map_or_else(|| Ty::new_unit(self.engine()), |tail| self.type_of_expression(tail));
+        self.insert_expression(StatementBlock::new(statements, tail), span, ty)
+    }
+
+    /// Binds `block` as the body of the function being built; returns whether
+    /// its tail is returned.
+    pub(crate) async fn bind_function_body(&mut self, block: &Block, position: Position) -> bool {
+        let BoundBlock { mut statements, tail } = self.bind_block_statements(block, position).await;
+
+        // A tail that leaves the function on its own has no value to return.
+        let returns_tail = match tail {
+            Some(tail) if self.expression_diverges(tail).await => {
+                statements.push(self.expression_statement(tail).await);
+                false
+            }
+            Some(tail) => {
+                let span = self.span_of_expression(tail);
+                let ret = self.insert_value_return(tail, span).await;
+                statements.push(self.expression_statement(ret).await);
+                true
+            }
+            None => false,
+        };
+
+        self.set_body(statements);
+        returns_tail
+    }
+
     /// Discards the value of `expr`, which is dropped, so its type must have a
     /// Drop dictionary; it is solved later, since the type may be inferred.
-    pub(crate) async fn push_expression_statement(&mut self, expr: TypedExprID) {
+    pub(crate) async fn expression_statement(&mut self, expr: TypedExprID) -> Statement {
         let drop_trait = self.engine().get_core_item(CoreItem::DropTrait).await;
         let trait_ref =
             TraitRef::new(drop_trait, Args::new([self.type_of_expression(expr)], self.engine()));
         let drop_instance =
             self.infer_trait_instance(&trait_ref, self.span_of_expression(expr)).await;
 
-        self.push_statement(Statement::Expression(ExpressionStatement::new(expr, drop_instance)));
+        Statement::Expression(ExpressionStatement::new(expr, drop_instance))
     }
 }

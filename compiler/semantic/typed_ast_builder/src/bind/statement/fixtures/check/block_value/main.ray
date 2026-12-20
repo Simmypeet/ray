@@ -1,0 +1,59 @@
+def number() -> int32:
+    return 1
+
+
+def flag() -> bool:
+    return true
+
+
+def identity(value: a) -> a:
+    return value
+
+
+def tail() -> int32:
+    let base = 2
+    base * number()
+
+
+def discardedArms(c: bool):
+    if c: number() else: flag()
+    if c:
+        number()
+    else: 
+        flag()
+    if c:
+        number()
+
+
+def usedArms(c: bool) -> int32:
+    if c:
+        number()
+    else:
+        flag() #~ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
+
+
+def letTail(c: bool) -> int32:
+    let value = if c:
+        let inner = 1
+    else: 2 #~ ERROR mismatched types in if expression branches: expected `()`, but found `int32`
+
+    value #~ ERROR mismatched types in return expression: expected `int32`, but found `()`
+
+
+def letBody() -> int32: #~ ERROR not all paths return a value
+    let value = 1
+
+
+def unitBody():
+    number()
+
+
+def discardPoly(c: bool, value: a):
+    if c:
+        identity(value) #~ ERROR no implicit instance found: `core.Drop[a]`
+    else:
+        ()
+
+
+def main() -> int32:
+    return 0

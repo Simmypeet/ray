@@ -24,20 +24,32 @@ impl Bind<ReturnSyntax> for TAstBuilder {
             return self.insert_expression(ret, syn.span(), Ty::new_never(self.engine()));
         }
 
-        let ret = if let Some(expression) = syn.expression() {
-            // A returned value is a coercion site.
+        if let Some(expression) = syn.expression() {
             let expression = Box::pin(self.bind(expression)).await;
-            let return_type = self.return_type_of_current_function().await;
-            let expression = self.coerce(expression, &return_type).await;
-            self.push_return_type_constraint(expression).await;
+            return self.insert_value_return(expression, syn.span()).await;
+        }
 
-            Return::new_with_value(expression)
-        } else {
-            self.push_unit_return_type_constraint(syn.span()).await;
+        self.push_unit_return_type_constraint(syn.span()).await;
+        self.insert_expression(Return::new_unit(), syn.span(), Ty::new_never(self.engine()))
+    }
+}
 
-            Return::new_unit()
-        };
+impl TAstBuilder {
+    /// Returns the bound `expression` from the current function.
+    pub(crate) async fn insert_value_return(
+        &mut self,
+        expression: TypedExprID,
+        span: rayc_lexical::tree::RelativeSpan,
+    ) -> TypedExprID {
+        // A returned value is a coercion site.
+        let return_type = self.return_type_of_current_function().await;
+        let expression = self.coerce(expression, &return_type).await;
+        self.push_return_type_constraint(expression).await;
 
-        self.insert_expression(ret, syn.span(), Ty::new_never(self.engine()))
+        self.insert_expression(
+            Return::new_with_value(expression),
+            span,
+            Ty::new_never(self.engine()),
+        )
     }
 }

@@ -16,7 +16,6 @@ use rayc_typed_ast::{
     name_binding::{PatternProjection, Source},
     typed_expr::{
         TypedExprID,
-        arm::Arm,
         r#match::{Check, CheckKind, DecisionTree, Match, MatchArm, VariantSwitch},
     },
 };
@@ -24,7 +23,7 @@ use rayc_typed_ast::{
 use crate::{
     bind::Bind,
     diagnostic::NonExhaustiveMatch,
-    tast_builder::{StatementBlockKind, TAstBuilder},
+    tast_builder::{Position, StatementBlockKind, TAstBuilder},
 };
 
 #[derive(Clone)]
@@ -33,8 +32,8 @@ struct MatchRow {
     checks: Vec<Check>,
 }
 
-impl Bind<MatchSyntax> for TAstBuilder {
-    async fn bind(&mut self, syn: MatchSyntax) -> TypedExprID {
+impl TAstBuilder {
+    pub(crate) async fn bind_match(&mut self, syn: MatchSyntax, position: Position) -> TypedExprID {
         let arm_syn = syn.body();
 
         let Some(scrtuinee) = syn.expression() else {
@@ -51,9 +50,7 @@ impl Bind<MatchSyntax> for TAstBuilder {
                 continue;
             };
 
-            let Some((checks, arm)) = self.bind_match_arm(arm, pat, scrutinee).await else {
-                continue;
-            };
+            let (checks, arm) = self.bind_match_arm(&arm, &pat, scrutinee, position).await;
 
             let arm_id = arms.insert(arm);
             match_row.push(MatchRow { arm_id, checks });
@@ -72,9 +69,7 @@ impl Bind<MatchSyntax> for TAstBuilder {
         let ty = self.type_match_arms(&arms).await;
         self.insert_expression(Match::new(scrutinee, arms, tree), syn.span(), ty)
     }
-}
 
-impl TAstBuilder {
     /// Whether the expression is an enum without variants, which needs no arm.
     async fn is_uninhabited_enum(&mut self, expression: TypedExprID) -> bool {
         let ty = self.type_of_expression(expression);
@@ -90,7 +85,7 @@ impl TAstBuilder {
     async fn type_match_arms(&mut self, arms: &VecArena<MatchArm>) -> Interned<Ty> {
         let mut converging = Vec::new();
         for (_, arm) in arms.iter() {
-            if let Some(arm_ty) = self.converging_arm_type(arm.arm()).await {
+            if let Some(arm_ty) = self.converging_type(arm.arm()).await {
                 converging.push((arm_ty, arm.span()));
             }
         }
@@ -110,73 +105,31 @@ impl TAstBuilder {
 
     async fn bind_match_arm(
         &mut self,
-        arm: ArmSyntax,
-        pattern: PatternSyn,
+        arm: &ArmSyntax,
+        pattern: &PatternSyn,
         scrutinee_id: TypedExprID,
-    ) -> Option<(Vec<Check>, MatchArm)> {
+        position: Position,
+    ) -> (Vec<Check>, MatchArm) {
         let scrutinee_ty = self.type_of_expression(scrutinee_id);
         let scrutinee_span = self.span_of_expression(scrutinee_id);
+        let span = arm.span();
 
-        match arm {
-            ArmSyntax::Expression(expression_arm) => {
-                let expression = expression_arm.expression()?;
+        self.enter_block_scope(StatementBlockKind::Plain, span);
+        let name_binding_group_id = self.push_new_name_binding_group(span.start);
+        let checks = self
+            .insert_name_binding_to_group_from_pattern(
+                name_binding_group_id,
+                pattern,
+                &scrutinee_ty,
+                Source::MatchScrutinee(scrutinee_id),
+                scrutinee_span,
+            )
+            .await;
+        let body = self.bind_arm_body(arm, position).await;
+        self.exit_block_scope();
+        let arm = self.bind_bound_block(body, span);
 
-                self.enter_scope(expression_arm.span(), async move |builder| {
-                    let name_binding_group_id =
-                        builder.push_new_name_binding_group(expression_arm.span().start);
-                    let checks = builder
-                        .insert_name_binding_to_group_from_pattern(
-                            name_binding_group_id,
-                            &pattern,
-                            &scrutinee_ty,
-                            Source::MatchScrutinee(scrutinee_id),
-                            scrutinee_span,
-                        )
-                        .await;
-                    let expr = builder.bind(expression).await;
-
-                    Some((
-                        checks,
-                        MatchArm::new(
-                            Arm::Expression(expr),
-                            expression_arm.span(),
-                            name_binding_group_id,
-                        ),
-                    ))
-                })
-                .await
-            }
-
-            ArmSyntax::Block(block) => {
-                let (statements, (checks, span, name_binding_group_id)) = self
-                    .enter_statement_block2(
-                        StatementBlockKind::Plain,
-                        block.span(),
-                        async |builder| {
-                            let name_binding_group_id =
-                                builder.push_new_name_binding_group(block.span().start);
-                            let checks = builder
-                                .insert_name_binding_to_group_from_pattern(
-                                    name_binding_group_id,
-                                    &pattern,
-                                    &scrutinee_ty,
-                                    Source::MatchScrutinee(scrutinee_id),
-                                    scrutinee_span,
-                                )
-                                .await;
-
-                            for stmt in block.statements().filter_map(Passable::into_option) {
-                                builder.bind_statement(&stmt).await;
-                            }
-
-                            (checks, block.span(), name_binding_group_id)
-                        },
-                    )
-                    .await;
-
-                Some((checks, MatchArm::new(Arm::Block(statements), span, name_binding_group_id)))
-            }
-        }
+        (checks, MatchArm::new(arm, span, name_binding_group_id))
     }
 }
 

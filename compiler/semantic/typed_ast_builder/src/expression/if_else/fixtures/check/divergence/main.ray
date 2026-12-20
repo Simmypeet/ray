@@ -16,5 +16,5 @@ def allArmsDiverge(c: bool) -> int32:
 
 def conditionalPanic(c: bool, d: bool) -> int32:
     return if c: 1 else: (d and panic)
-#                       ^^^^^^^^^^^^^^ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`
 #                               ^^^^^ ERROR mismatched types in binary operation: expected `bool`, but found `!`
+#                      ^^^^^^^^^^^^^^^ ERROR mismatched types in if expression branches: expected `int32`, but found `bool`

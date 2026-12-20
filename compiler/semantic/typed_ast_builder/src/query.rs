@@ -8,13 +8,16 @@ use rayc_source_file::SourceElement;
 use rayc_symbol::{GlobalSymbolID, symbol_kind::get_all_def_with_body_ids};
 use rayc_syntax::def::ParameterEntry;
 use rayc_target::TargetID;
-use rayc_type::ty::Mutability;
+use rayc_type::{signature::get_return_type, ty::Mutability};
 use rayc_typed_ast::{
     TypedAst,
     name_binding::{NameBinding, PatternBinding, Source},
 };
 
-use crate::{diagnostic::Diagnostic, tast_builder::TAstBuilder};
+use crate::{
+    diagnostic::Diagnostic,
+    tast_builder::{Position, TAstBuilder},
+};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Query,
@@ -89,9 +92,8 @@ impl TAstBuilder {
         let Some(body_syn) = self.def_body_syntax_of_current_function().await else {
             return;
         };
-        for stmt in body_syn.statements().filter_map(rayc_syntax::Passable::into_option) {
-            self.bind_statement(&stmt).await;
-        }
+        let return_type = self.engine().get_return_type(self.current_def_id()).await;
+        self.bind_function_body(&body_syn, Position::of_body_returning(&return_type)).await;
     }
 }
 

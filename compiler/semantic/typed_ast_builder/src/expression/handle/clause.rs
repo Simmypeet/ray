@@ -10,7 +10,6 @@ use rayc_semantic_element::parameter::get_parameter_map;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{GlobalSymbolID, member::get_members};
 use rayc_syntax::{
-    Passable,
     expression::{
         Arm as ArmSyntax, Handle as HandleSyntax, HandleClause as ClauseSyntax, HandleClauses,
         HandleOperationClause as OperationClauseSyntax, HandleReturnClause as ReturnClauseSyntax,
@@ -25,7 +24,7 @@ use rayc_type::{
 use rayc_typed_ast::{
     name_binding::{NameBindingGroupID, Source},
     typed_expr::{
-        arm::{Arm, ArmWithSpan},
+        TypedExprID,
         errored::ErroredChild,
         handle::{HandledEffect, OperationClause, ReturnClause},
     },
@@ -33,12 +32,12 @@ use rayc_typed_ast::{
 };
 
 use crate::{
-    bind::Bind,
+    bind::statement::BoundBlock,
     diagnostic::{
         Diagnostic, DuplicateHandleClause, DuplicatedHandleClause, HandleClauseNotOperation,
         MismatchedHandleClauseParameterCount, MissingHandleClause,
     },
-    tast_builder::{StatementBlockKind, TAstBuilder},
+    tast_builder::{Position, StatementBlockKind, TAstBuilder},
 };
 
 pub(super) struct BoundHandleClauses {
@@ -52,9 +51,9 @@ impl BoundHandleClauses {
         self.handled_effects
             .into_values()
             .flat_map(HandledEffect::into_clauses)
-            .map(OperationClause::into_arm)
-            .chain(self.return_clause.map(ReturnClause::into_arm))
-            .flat_map(Arm::into_errored_children)
+            .map(|clause| clause.arm())
+            .chain(self.return_clause.as_ref().map(ReturnClause::arm))
+            .map(ErroredChild::from)
     }
 }
 
@@ -73,6 +72,7 @@ struct BoundClauses {
 
 struct ClauseContext {
     coroutine_ty: Interned<Ty>,
+    position: Position,
 }
 
 impl TAstBuilder {
@@ -81,8 +81,9 @@ impl TAstBuilder {
         syn: &HandleSyntax,
         coroutine_ty: &Interned<Ty>,
         return_ty: &Interned<Ty>,
+        position: Position,
     ) -> BoundHandleClauses {
-        let context = ClauseContext { coroutine_ty: coroutine_ty.clone() };
+        let context = ClauseContext { coroutine_ty: coroutine_ty.clone(), position };
         let mut clauses = BoundClauses { effects: FxHashMap::default(), return_clause: None };
 
         let syn_clauses = syn.clauses();
@@ -92,7 +93,7 @@ impl TAstBuilder {
                     self.bind_operation_clause(&clause, &mut clauses, &context).await;
                 }
                 ClauseSyntax::Return(clause) => {
-                    self.bind_return_clause(&clause, &mut clauses, return_ty).await;
+                    self.bind_return_clause(&clause, &mut clauses, return_ty, &context).await;
                 }
             }
         }
@@ -244,7 +245,7 @@ impl TAstBuilder {
             None
         };
 
-        let arm = self.bind_clause_arm(syn.arm(), syn.span()).await;
+        let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
 
         let span = syn.operation().map_or_else(|| syn.span(), |path| path.span());
         Some(OperationClause::new(
@@ -263,6 +264,7 @@ impl TAstBuilder {
         syn: &ReturnClauseSyntax,
         clauses: &mut BoundClauses,
         return_ty: &Interned<Ty>,
+        context: &ClauseContext,
     ) {
         let span = syn.return_keyword().map_or_else(|| syn.span(), |keyword| keyword.span);
         if let Some(original) = &clauses.return_clause {
@@ -284,7 +286,7 @@ impl TAstBuilder {
             None
         };
 
-        let arm = self.bind_clause_arm(syn.arm(), syn.span()).await;
+        let arm = self.bind_clause_arm(syn.arm(), syn.span(), context).await;
 
         clauses.return_clause = Some(ReturnClause::new(variable, group, span, arm));
     }
@@ -313,7 +315,7 @@ impl TAstBuilder {
         clause_span: RelativeSpan,
     ) -> NameBindingGroupID {
         let span = arm.map_or(clause_span, |arm| arm.span());
-        self.enter_statement_block(StatementBlockKind::Plain, span);
+        self.enter_block_scope(StatementBlockKind::Plain, span);
         self.push_new_name_binding_group(span.start)
     }
 
@@ -321,36 +323,18 @@ impl TAstBuilder {
         &mut self,
         arm: Option<ArmSyntax>,
         clause_span: RelativeSpan,
-    ) -> ArmWithSpan {
-        let (expression, span) = match arm {
-            Some(ArmSyntax::Expression(expression_arm)) => {
-                let span = expression_arm.span();
-                let expression = match expression_arm.expression() {
-                    Some(expression) => Box::pin(self.bind(expression)).await,
-                    None => self.push_syntax_error_expression(span),
-                };
-                (Some(expression), span)
-            }
-            Some(ArmSyntax::Block(block)) => {
-                for statement in block.statements().filter_map(Passable::into_option) {
-                    Box::pin(self.bind_statement(&statement)).await;
-                }
-                (None, block.span())
-            }
+        context: &ClauseContext,
+    ) -> TypedExprID {
+        let (body, span) = match arm {
+            Some(arm) => (self.bind_arm_body(&arm, context.position).await, arm.span()),
 
             // The parser has already reported the missing body.
-            None => (Some(self.push_syntax_error_expression(clause_span)), clause_span),
-        };
-        let statements = self.exit_statement_block();
-
-        let arm = match expression {
-            Some(expression) => {
-                assert!(statements.is_empty(), "an expression arm should hold no statement");
-                Arm::Expression(expression)
+            None => {
+                (BoundBlock::of_tail(self.push_syntax_error_expression(clause_span)), clause_span)
             }
-            None => Arm::Block(statements),
         };
+        self.exit_block_scope();
 
-        ArmWithSpan::new(arm, span)
+        self.bind_bound_block(body, span)
     }
 }
