@@ -158,7 +158,11 @@ impl TAstBuilder {
                             }
                             // Type inference ignores lifetimes; the borrow
                             // checker re-checks outlives on the IR.
-                            PredicateConstraint::Outlives(_) => continue,
+                            PredicateConstraint::Outlives(_)
+                            // TOOD(LinearEffect): check it
+                            | PredicateConstraint::LinearEffect(_) => {
+                                continue;
+                            }
                         };
 
                         let root_cause_id = self.insert_root_cause(predicate.clone());

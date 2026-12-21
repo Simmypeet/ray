@@ -152,6 +152,29 @@ impl TyFoldable for AgreementPredicate {
     }
 }
 
+/// A requirement that an opaque effect, a row variable or an associated
+/// effect, is linear.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
+)]
+pub struct LinearEffectPredicate {
+    effect: Interned<Ty>,
+}
+
+impl LinearEffectPredicate {
+    #[must_use]
+    pub const fn new(effect: Interned<Ty>) -> Self { Self { effect } }
+
+    #[must_use]
+    pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
+}
+
+impl TyFoldable for LinearEffectPredicate {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        self.effect.fold_with(folder, engine).await.map(Self::new)
+    }
+}
+
 /// The requirement expressed by a where-clause predicate.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
@@ -161,6 +184,7 @@ pub enum PredicateKind {
     Marker(MarkerPredicate),
     Outlives(OutlivesPredicate),
     Agreement(AgreementPredicate),
+    LinearEffect(LinearEffectPredicate),
 }
 
 impl PredicateKind {
@@ -168,7 +192,10 @@ impl PredicateKind {
     pub const fn as_outlives(&self) -> Option<&OutlivesPredicate> {
         match self {
             Self::Outlives(predicate) => Some(predicate),
-            Self::AssociatedTypeEquality(_) | Self::Marker(_) | Self::Agreement(_) => None,
+            Self::AssociatedTypeEquality(_)
+            | Self::Marker(_)
+            | Self::Agreement(_)
+            | Self::LinearEffect(_) => None,
         }
     }
 
@@ -179,7 +206,9 @@ impl PredicateKind {
     pub const fn as_equality(&self) -> Option<&AssociatedTypeEquality> {
         match self {
             Self::AssociatedTypeEquality(equality) => Some(equality),
-            Self::Outlives(_) | Self::Marker(_) | Self::Agreement(_) => None,
+            Self::Outlives(_) | Self::Marker(_) | Self::Agreement(_) | Self::LinearEffect(_) => {
+                None
+            }
         }
     }
 
@@ -187,7 +216,10 @@ impl PredicateKind {
     pub const fn as_marker(&self) -> Option<&MarkerPredicate> {
         match self {
             Self::Marker(predicate) => Some(predicate),
-            Self::AssociatedTypeEquality(_) | Self::Outlives(_) | Self::Agreement(_) => None,
+            Self::AssociatedTypeEquality(_)
+            | Self::Outlives(_)
+            | Self::Agreement(_)
+            | Self::LinearEffect(_) => None,
         }
     }
 
@@ -195,7 +227,10 @@ impl PredicateKind {
     pub const fn as_agreement(&self) -> Option<&AgreementPredicate> {
         match self {
             Self::Agreement(predicate) => Some(predicate),
-            Self::AssociatedTypeEquality(_) | Self::Marker(_) | Self::Outlives(_) => None,
+            Self::AssociatedTypeEquality(_)
+            | Self::Marker(_)
+            | Self::Outlives(_)
+            | Self::LinearEffect(_) => None,
         }
     }
 
@@ -222,6 +257,9 @@ impl PredicateKind {
                 let right = predicate.right().display(engine).await;
                 format!("`{left}` must agree with `{right}`")
             }
+            Self::LinearEffect(predicate) => {
+                format!("`{}` must be linear", predicate.effect().display(engine).await)
+            }
         }
     }
 }
@@ -245,6 +283,9 @@ impl PredicateKind {
                 let right = predicate.right().display(engine).await;
                 format!("{left} ~ {right}")
             }
+            Self::LinearEffect(predicate) => {
+                format!("@linear({})", predicate.effect().display(engine).await)
+            }
         }
     }
 }
@@ -261,6 +302,9 @@ impl TyFoldable for PredicateKind {
             }
             Self::Agreement(predicate) => {
                 predicate.fold_with(folder, engine).await.map(Self::Agreement)
+            }
+            Self::LinearEffect(predicate) => {
+                predicate.fold_with(folder, engine).await.map(Self::LinearEffect)
             }
         }
     }
