@@ -181,6 +181,8 @@ impl Solver {
             }
             PredicateKind::Outlives(predicate) => self.entails_outlives(predicate).await,
             PredicateKind::Agreement(predicate) => self.entails_agreement(predicate).await,
+            // TODO(LinearEffect): check it
+            PredicateKind::LinearEffect(_) => true,
         }
     }
 

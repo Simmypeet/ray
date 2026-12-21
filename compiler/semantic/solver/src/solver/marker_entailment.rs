@@ -345,7 +345,8 @@ impl Solver {
 
             PredicateKind::AssociatedTypeEquality(_)
             | PredicateKind::Outlives(_)
-            | PredicateKind::Agreement(_) => {}
+            | PredicateKind::Agreement(_)
+            | PredicateKind::LinearEffect(_) => {}
         }
     }
 

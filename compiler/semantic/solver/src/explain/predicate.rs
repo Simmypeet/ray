@@ -46,7 +46,8 @@ impl Solver {
             }
             PredicateKind::AssociatedTypeEquality(_)
             | PredicateKind::Outlives(_)
-            | PredicateKind::Agreement(_) => None,
+            | PredicateKind::Agreement(_)
+            | PredicateKind::LinearEffect(_) => None,
         }
     }
 }
