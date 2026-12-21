@@ -4,8 +4,11 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::where_clause::PredicateKind;
 
-use super::{ExplainedGoal, ProofFailure, RequiredBy, UnexplainedPredicate, UnsatisfiedPredicate};
-use crate::Solver;
+use super::{
+    ExplainedGoal, ProofFailure, RequiredBy, UnexplainedPredicate, UnsatisfiedLinearEffect,
+    UnsatisfiedPredicate,
+};
+use crate::{Solver, solver::LinearEffectEntailment};
 
 impl Solver {
     /// Reports that `predicate` from the where clause of `symbol_id` does not
@@ -16,6 +19,14 @@ impl Solver {
         symbol_id: GlobalSymbolID,
         span: RelativeSpan,
     ) -> UnsatisfiedPredicate {
+        if let Some(linear) = predicate.as_linear_effect()
+            && let LinearEffectEntailment::Fails(non_linear) =
+                self.entails_linear_effect(linear).await
+        {
+            let linear = UnsatisfiedLinearEffect::new(span, symbol_id, linear.clone(), non_linear);
+            return UnsatisfiedPredicate::LinearEffect(linear);
+        }
+
         let failure = self.explain_predicate(&predicate).await;
         failure.map_or_else(
             || {

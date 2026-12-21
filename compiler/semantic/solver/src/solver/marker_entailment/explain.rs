@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use rayc_type::where_clause::MarkerPredicate;
+use rayc_type::{constraint::outlives::OutlivesConstraints, where_clause::MarkerPredicate};
 
 use super::{MarkerEntailment, Strength};
 use crate::{
@@ -53,7 +53,7 @@ impl MarkerEntailment {
             Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(explained))) => explained,
             Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow))
             | Self::Deferred
-            | Self::Holds => None,
+            | Self::Holds(_) => None,
         }
     }
 
@@ -61,7 +61,7 @@ impl MarkerEntailment {
     /// holds.
     fn into_root_failure(self, root: MarkerPredicate, max_depth: usize) -> Option<ProofFailure> {
         let leaf = match self {
-            Self::Holds => return None,
+            Self::Holds(_) => return None,
             Self::Deferred => Leaf::Unexplained,
             Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow)) => {
                 Leaf::Overflow { limit: max_depth }
@@ -109,6 +109,9 @@ impl Explained {
 pub(super) struct RuleAnswer {
     strength: Strength,
     reason: Option<(usize, Reason)>,
+
+    /// What the premises that hold require.
+    outlives: OutlivesConstraints,
     explaining: bool,
 }
 
@@ -121,8 +124,17 @@ impl RuleAnswer {
 
     pub(super) fn defer(&mut self) { self.meet(Strength::Deferred, None); }
 
+    pub(super) fn require_outlives(&mut self, outlives: OutlivesConstraints) {
+        self.outlives = std::mem::take(&mut self.outlives).union(outlives);
+    }
+
     /// Requires `premise`, entered through `step`.
     pub(super) fn require(&mut self, step: Step, premise: MarkerEntailment) {
+        if let MarkerEntailment::Holds(outlives) = premise {
+            self.require_outlives(outlives);
+            return;
+        }
+
         let strength = premise.strength();
         let reason = premise.into_explained().map(|explained| explained.into_premise_reason(step));
         self.meet(strength, reason);
@@ -139,9 +151,8 @@ impl RuleAnswer {
             }
 
             // only a goal that fails on its own has a reason
-            Strength::Overflow | Strength::Deferred | Strength::Holds => {
-                self.strength.into_unexplained()
-            }
+            Strength::Overflow | Strength::Deferred => self.strength.into_unexplained(),
+            Strength::Holds => MarkerEntailment::Holds(self.outlives),
         }
     }
 
@@ -168,7 +179,7 @@ impl Solver {
     /// Explains why `predicate` does not hold by the shortest failing chain of
     /// premises, or `None` when it holds.
     pub async fn explain_marker(&mut self, predicate: MarkerPredicate) -> Option<ProofFailure> {
-        let root = self.normalize_marker_goal(predicate).await;
+        let (root, _) = self.normalize_marker_goal(predicate).await;
 
         self.marker_entailment.start_explaining();
         let answer = self.evaluate_marker_goal(root.clone(), None).await;
@@ -178,10 +189,11 @@ impl Solver {
     }
 
     /// Starts deciding a goal, which holds until a premise says otherwise.
-    pub(super) const fn rule_answer(&self) -> RuleAnswer {
+    pub(super) fn rule_answer(&self) -> RuleAnswer {
         RuleAnswer {
             strength: Strength::Holds,
             reason: None,
+            outlives: OutlivesConstraints::new(),
             explaining: self.marker_entailment.explaining,
         }
     }

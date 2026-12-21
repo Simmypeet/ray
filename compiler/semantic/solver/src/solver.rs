@@ -27,6 +27,7 @@ use crate::{
 
 mod goal_stack;
 mod instance_resolution;
+mod linear_effect;
 mod marker_entailment;
 
 pub use instance_resolution::{
@@ -34,6 +35,7 @@ pub use instance_resolution::{
     InstanceResolutionLimit, InstanceResolutionObligation, InstanceResolutionResult,
     ResolvedInstance,
 };
+pub use linear_effect::LinearEffectEntailment;
 pub use marker_entailment::{CoroutineSavedLocalsVisibility, MarkerEntailment, MarkerFailure};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -181,8 +183,9 @@ impl Solver {
             }
             PredicateKind::Outlives(predicate) => self.entails_outlives(predicate).await,
             PredicateKind::Agreement(predicate) => self.entails_agreement(predicate).await,
-            // TODO(LinearEffect): check it
-            PredicateKind::LinearEffect(_) => true,
+            PredicateKind::LinearEffect(predicate) => {
+                self.entails_linear_effect(predicate).await.holds()
+            }
         }
     }
 

@@ -19,8 +19,12 @@ use rayc_symbol::{
 };
 use rayc_type::{
     poly_var::{GlobalPolyVarID, get_poly_var_map},
-    ty::{Ty, application::CoroutineView},
-    where_clause::PredicateKind,
+    ty::{
+        Ty,
+        application::CoroutineView,
+        effect_row::{EffectRow, Generator, Guard, LabelOrType},
+    },
+    where_clause::{LinearEffectPredicate, PredicateKind},
 };
 
 use super::{
@@ -76,12 +80,35 @@ impl UnexplainedPredicate {
     }
 }
 
+/// A `@linear` where-clause predicate that does not hold, with the parts of
+/// the row that are not linear.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+pub struct UnsatisfiedLinearEffect {
+    span: RelativeSpan,
+    symbol_id: GlobalSymbolID,
+    predicate: LinearEffectPredicate,
+    non_linear: Vec<Generator>,
+}
+
+impl UnsatisfiedLinearEffect {
+    #[must_use]
+    pub const fn new(
+        span: RelativeSpan,
+        symbol_id: GlobalSymbolID,
+        predicate: LinearEffectPredicate,
+        non_linear: Vec<Generator>,
+    ) -> Self {
+        Self { span, symbol_id, predicate, non_linear }
+    }
+}
+
 /// A where-clause predicate that does not hold, explained by its proof
 /// failure when the solver has one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub enum UnsatisfiedPredicate {
     Explained(Box<ExplainedGoal>),
     Unexplained(UnexplainedPredicate),
+    LinearEffect(UnsatisfiedLinearEffect),
 }
 
 impl UnsatisfiedPredicate {
@@ -1026,11 +1053,53 @@ impl Explain for UnexplainedPredicate {
     }
 }
 
+impl Explain for UnsatisfiedLinearEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let name = engine.get_qualified_name(self.symbol_id).await;
+        let requirement =
+            PredicateKind::LinearEffect(self.predicate.clone()).describe_requirement(engine).await;
+
+        let mut notes = Vec::new();
+        let mut atoms = Vec::new();
+        for generator in &self.non_linear {
+            match generator {
+                Generator::Label(label) => {
+                    let term = (LabelOrType::Label(label.clone()), Guard::new());
+                    let row = EffectRow::new_effect_row([term], engine).await;
+                    let message = format!(
+                        "`{}` is not a control-flow linear effect",
+                        row.display(engine).await
+                    );
+                    notes.push(Note::builder().message(message).build());
+                }
+                Generator::Atom(atom) => {
+                    let atom = atom.as_ty().display(engine).await.to_string();
+                    let message = format!("no given in scope says `{atom}` is linear");
+                    notes.push(Note::builder().message(message).build());
+                    atoms.push(atom);
+                }
+            }
+        }
+
+        let help = (!atoms.is_empty()).then(|| {
+            format!("consider adding `@linear({})` to the where clause", atoms.join(", "))
+        });
+
+        Explanation::builder()
+            .message(format!("where-clause obligation for `{name}` is not satisfied"))
+            .primary_highlight(labeled(engine, self.span, requirement).await)
+            .notes(notes)
+            .maybe_help_message(help)
+            .build()
+    }
+}
+
 impl Explain for UnsatisfiedPredicate {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
         match self {
             Self::Explained(goal) => goal.explain(engine).await,
             Self::Unexplained(predicate) => predicate.explain(engine).await,
+            Self::LinearEffect(predicate) => predicate.explain(engine).await,
         }
     }
 }

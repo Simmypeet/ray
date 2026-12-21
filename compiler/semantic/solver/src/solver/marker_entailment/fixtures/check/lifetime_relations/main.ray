@@ -1,0 +1,65 @@
+marker Send
+
+impl Send for int32
+
+
+trait Source[]:
+    type Item['x]
+
+
+struct Holder['x; given s: Source]:
+    value: s.Item['x]
+
+
+struct Guarded[t] where (t: Send):
+    value: *t
+
+
+def send[t]() where (t: Send):
+    pass
+
+
+# OK: the given is about `&'a t` itself
+def sameGiven['a, t]() where (&'a t: Send):
+    send[&'a t]()
+
+
+# The given is only about `&'b t`
+def otherGiven['a, 'b, t]() where (&'b t: Send):
+    send[&'a t]()
+#   ^^^^^^^^^^^^^ ERROR[1] lifetime may not live long enough
+#   ^^^^^^^^^^^^^ [1] this requires `'a` to outlive `'b`
+#   ^^^^^^^^^^^^^ ERROR[2] lifetime may not live long enough
+#   ^^^^^^^^^^^^^ [2] this requires `'b` to outlive `'a`
+
+
+# OK: a given that relates no lifetimes is preferred
+def exactGiven['a, 'b, t]() where (&'b t: Send, &'a t: Send):
+    send[&'a t]()
+
+
+# OK: the equality is about the field of `Holder['b]` itself
+def sameField['b; given s: Source]() where (s.Item['b] = int32):
+    send[Holder['b; given s]]()
+
+
+# The field is `Send` only through the equality of `s.Item['b]`
+def otherField['a, 'b; given s: Source]() where (s.Item['b] = int32):
+    send[Holder['a; given s]]()
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR[3] lifetime may not live long enough
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ [3] this requires `'a` to outlive `'b`
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ ERROR[4] lifetime may not live long enough
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ [4] this requires `'b` to outlive `'a`
+
+
+# Signature types require the relations too
+def signature['a, 'b, t](value: Guarded[&'a t]) where (&'b t: Send):
+#                               ^^^^^^^^^^^^^^ ERROR[5] lifetime `'a` does not outlive `'b`
+#                               ^^^^^^^^^^^^^^ [5] requires `'a: 'b`
+#                               ^^^^^^^^^^^^^^ ERROR[6] lifetime `'b` does not outlive `'a`
+#                               ^^^^^^^^^^^^^^ [6] requires `'b: 'a`
+    pass
+
+
+def main() -> int32:
+    return 0

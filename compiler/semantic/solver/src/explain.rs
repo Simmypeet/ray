@@ -9,4 +9,6 @@ pub use failure::{
     BuiltInMarkerRule, CandidateFailure, CoroutineSavedLocal, DropComponent, Goal, Leaf,
     ProofFailure, Reason, Step, StructuralComponent,
 };
-pub use render::{ExplainedGoal, RequiredBy, UnexplainedPredicate, UnsatisfiedPredicate};
+pub use render::{
+    ExplainedGoal, RequiredBy, UnexplainedPredicate, UnsatisfiedLinearEffect, UnsatisfiedPredicate,
+};

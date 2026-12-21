@@ -1,6 +1,3 @@
-//! Coinductive entailment for marker predicates, with structural inference
-//! like Rust auto traits for types without an explicit rule.
-
 use qbice::storage::intern::Interned;
 use rayc_ir::get_ir;
 use rayc_semantic_element::{
@@ -18,6 +15,7 @@ use rayc_symbol::{
     syntax::is_linear_type,
 };
 use rayc_type::{
+    constraint::outlives::OutlivesConstraints,
     poly_var::build_subst_from_args,
     subst::Substitutable,
     ty::{Mutability, Ty, application::View as ApplicationView},
@@ -38,8 +36,7 @@ use explain::RuleAnswer;
 /// The answer to a marker goal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarkerEntailment {
-    /// The goal follows.
-    Holds,
+    Holds(OutlivesConstraints),
 
     /// The goal depends on what a coroutine holds, which is not visible to
     /// this solver. It is proved later, by a solver that can see it.
@@ -52,11 +49,27 @@ pub enum MarkerEntailment {
 impl MarkerEntailment {
     /// Returns whether the goal follows.
     #[must_use]
-    pub const fn holds(&self) -> bool { matches!(self, Self::Holds) }
+    pub const fn holds(&self) -> bool { matches!(self, Self::Holds(_)) }
+
+    #[must_use]
+    pub fn into_outlives(self) -> Option<OutlivesConstraints> {
+        match self {
+            Self::Holds(outlives) => Some(outlives),
+            Self::Deferred | Self::Fails(_) => None,
+        }
+    }
+
+    /// Adds the lifetime relations that normalizing the goal required.
+    fn requiring(self, normalization: OutlivesConstraints) -> Self {
+        match self {
+            Self::Holds(outlives) => Self::Holds(outlives.union(normalization)),
+            Self::Deferred | Self::Fails(_) => self,
+        }
+    }
 
     const fn strength(&self) -> Strength {
         match self {
-            Self::Holds => Strength::Holds,
+            Self::Holds(_) => Strength::Holds,
             Self::Deferred => Strength::Deferred,
             Self::Fails(failure) => failure.strength(),
         }
@@ -76,13 +89,12 @@ enum Strength {
 }
 
 impl Strength {
-    /// The answer of this strength, with no reason it doesn't hold.
-    const fn into_unexplained(self) -> MarkerEntailment {
+    fn into_unexplained(self) -> MarkerEntailment {
         match self {
             Self::Fails => MarkerEntailment::Fails(MarkerFailure::unexplained()),
             Self::Overflow => MarkerEntailment::Fails(MarkerFailure::overflow()),
             Self::Deferred => MarkerEntailment::Deferred,
-            Self::Holds => MarkerEntailment::Holds,
+            Self::Holds => MarkerEntailment::Holds(OutlivesConstraints::new()),
         }
     }
 }
@@ -97,9 +109,9 @@ enum EnteredMarkerGoal {
 /// evaluated.
 #[derive(Debug)]
 enum MarkerRule {
-    /// The goal holds without premises: a given provides it, or it is `Copy`
-    /// of a shared reference.
-    Holds,
+    /// The goal holds without premises, under these lifetime relations: a
+    /// given provides it, or it is `Copy` of a shared reference.
+    Holds(OutlivesConstraints),
 
     /// The compiler rejects the goal, whatever the givens say.
     BuiltIn(BuiltInMarkerRule),
@@ -160,7 +172,8 @@ impl MarkerEntailmentState {
             Entered::Memoized(answer) => EnteredMarkerGoal::Answered(answer),
 
             // a repeated goal reads the provisional answer of the goal it
-            // repeats: `Holds` for a coinductive proof, only lowered after
+            // repeats: `Holds` for a coinductive proof, only lowered after;
+            // the repeated goal collects the lifetime relations itself
             Entered::Repeated(start) => {
                 let provisional = self.goals.provisional(start, Strength::Holds);
                 EnteredMarkerGoal::Answered(provisional.into_unexplained())
@@ -187,21 +200,20 @@ impl MarkerEntailmentState {
 }
 
 impl Solver {
-    /// Returns whether a marker predicate follows from visible givens,
-    /// explicit marker rules, or structural auto-trait inference.
     pub async fn entails_marker_predicate(
         &mut self,
         predicate: MarkerPredicate,
     ) -> MarkerEntailment {
-        let goal = self.normalize_marker_goal(predicate).await;
-        self.evaluate_marker_goal(goal, None).await
+        let (goal, normalization) = self.normalize_marker_goal(predicate).await;
+        self.evaluate_marker_goal(goal, None).await.requiring(normalization)
     }
 
-    /// Returns `goal` with its implementor normalized, which is the form the
-    /// goal is memoized and its rule selected in.
-    async fn normalize_marker_goal(&self, goal: MarkerPredicate) -> MarkerPredicate {
-        let implementor = self.normalize(goal.implementor()).await;
-        MarkerPredicate::new(goal.marker_id(), implementor)
+    async fn normalize_marker_goal(
+        &self,
+        goal: MarkerPredicate,
+    ) -> (MarkerPredicate, OutlivesConstraints) {
+        let (implementor, outlives) = self.normalize_with_outlives(goal.implementor()).await;
+        (MarkerPredicate::new(goal.marker_id(), implementor), outlives)
     }
 
     /// Evaluates a normalized goal, entered through `introduced_by`.
@@ -236,9 +248,9 @@ impl Solver {
         premise: MarkerPredicate,
         answer: &mut RuleAnswer,
     ) {
-        let premise = self.normalize_marker_goal(premise).await;
+        let (premise, normalization) = self.normalize_marker_goal(premise).await;
         let premise = self.evaluate_marker_goal(premise, Some(step)).await;
-        answer.require(step, premise);
+        answer.require(step, premise.requiring(normalization));
     }
 
     /// Returns the rule that decides `goal`.
@@ -252,14 +264,26 @@ impl Solver {
             .filter_map(PredicateKind::as_marker)
             .filter(|predicate| predicate.marker_id() == goal.marker_id())
             .map(|predicate| predicate.implementor().clone())
-            // we have to collect here because the `eq_without_unify` call below mutably borrows
+            // we have to collect here because the `relate_without_unify` call below mutably borrows
             // `self`, which prevents us from using the iterator directly
             .collect::<Vec<_>>();
 
+        // prefers a given that relates no lifetimes
+        let mut matched = None;
         for given in matching_givens {
-            if self.eq_without_unify(&given, goal.implementor()).await {
-                return MarkerRule::Holds;
+            let Some(outlives) = self.relate_without_unify(&given, goal.implementor()).await else {
+                continue;
+            };
+
+            if outlives.is_empty() {
+                return MarkerRule::Holds(outlives);
             }
+
+            matched.get_or_insert(outlives);
+        }
+
+        if let Some(outlives) = matched {
+            return MarkerRule::Holds(outlives);
         }
 
         if let Some(rule) = self.explicit_marker_rule(goal).await {
@@ -296,7 +320,7 @@ impl Solver {
         // `Copy` for references is built in: a shared reference is always
         // `Copy`, and a unique one never is.
         goal.implementor().as_reference_view().map(|reference| match reference.mutability() {
-            Mutability::Immutable => MarkerRule::Holds,
+            Mutability::Immutable => MarkerRule::Holds(OutlivesConstraints::new()),
             Mutability::Mutable => MarkerRule::BuiltIn(BuiltInMarkerRule::UniqueReferenceNotCopy),
         })
     }
@@ -307,7 +331,7 @@ impl Solver {
         // The goal takes the weakest answer among the premises of its rule.
         // Every premise is evaluated, even after one fails.
         match self.marker_rule(goal).await {
-            MarkerRule::Holds => {}
+            MarkerRule::Holds(outlives) => answer.require_outlives(outlives),
             MarkerRule::CoroutineDeferred => answer.defer(),
             MarkerRule::BuiltIn(rule) => answer.fail(Leaf::BuiltIn(rule)),
             MarkerRule::Negative(implementation_id) => {
