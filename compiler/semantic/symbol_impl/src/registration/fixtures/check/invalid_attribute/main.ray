@@ -1,0 +1,19 @@
+@linear
+@linear #~ ERROR attribute `@linear` is specified more than once
+struct Twice:
+    fd: int32
+
+@inline #~ ERROR unknown attribute `@inline`
+struct Unknown:
+    fd: int32
+
+
+@linear
+@linear #~ ERROR attribute `@linear` is specified more than once
+eff TwiceEff:
+    def something()
+
+@linear
+@linear #~ ERROR attribute `@linear` is specified more than once
+eff UnknownEff:
+    def something()

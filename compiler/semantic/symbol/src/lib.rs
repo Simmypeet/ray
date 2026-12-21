@@ -11,6 +11,7 @@ use siphasher::sip128::Hasher128;
 
 pub mod accessibility;
 pub mod core_item;
+pub mod linear_effect;
 pub mod member;
 pub mod name;
 pub mod parent;

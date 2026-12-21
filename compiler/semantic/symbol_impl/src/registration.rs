@@ -424,6 +424,8 @@ impl Table {
         let name = ident.kind.0.clone();
         let accessibility =
             member_builder.declared_accessibility(effect.access_modifier().as_ref());
+        let linear_effect = self.register_linear_attributes(effect.attributes());
+
         let effect_id = self
             .insert_symbol(
                 member_builder,
@@ -434,6 +436,7 @@ impl Table {
                     .name(name.clone())
                     .span(ident.span)
                     .type_parameters(effect.type_parameters())
+                    .linear_eff(linear_effect)
                     .where_clause(effect.where_clause())
                     .build(),
                 engine,

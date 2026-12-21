@@ -69,6 +69,7 @@ pub struct Infos {
     type_definition: Option<Option<Type>>,
     kind_ascription: Option<Option<KindAscription>>,
     variant_payload: Option<Option<Type>>,
+    linear_eff: Option<bool>,
 
     /// The imports written at the top of a module.
     imports: Option<Vec<Import>>,
@@ -84,6 +85,7 @@ struct SyntaxTable {
     linear_types: Map<bool>,
     variadic_defs: Map<bool>,
     unsafe_defs: Map<bool>,
+    linear_effs: Map<bool>,
     type_parameters: Map<Option<TypeParameterList>>,
     given_parameter_lists: Map<Option<GivenParameterList>>,
     where_clauses: Map<Option<WhereClause>>,
@@ -595,6 +597,10 @@ impl Table {
 
         if let Some(imports) = info.imports {
             self.syntaxes.imports.insert(symbol_id, engine.intern_unsized(imports));
+        }
+
+        if let Some(linear_def) = info.linear_eff {
+            self.syntaxes.linear_effs.insert(symbol_id, linear_def);
         }
 
         if let Some(member) = info.member {

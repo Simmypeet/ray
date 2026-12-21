@@ -8,6 +8,7 @@ use rayc_parser::{
 use crate::{
     Identifier, Keyword, Passable,
     access_modifier::AccessModifier,
+    attribute::Attribute,
     def::{ParameterList, ReturnType},
     type_parameter::TypeParameterList,
     where_clause::WhereClause,
@@ -35,6 +36,7 @@ abstract_tree::abstract_tree! {
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     pub struct Effect {
+        pub attributes: #[multi] Attribute = ast::<Attribute>().line().repeat(),
         pub access_modifier: AccessModifier = ast::<AccessModifier>().optional(),
         pub eff_keyword: Keyword = expect::Keyword::Eff,
         pub name: Identifier = expect::Identifier,
