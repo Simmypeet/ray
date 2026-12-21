@@ -110,19 +110,18 @@ impl ExpandedObligation {
                 PredicateConstraint::TyRelate(relation) => {
                     solver.solve_without_unify(vec![relation]).await
                 }
-                PredicateConstraint::Marker(marker) => solver
-                    .entails_marker_predicate(marker)
-                    .await
-                    .holds()
-                    .then(OutlivesConstraints::new),
+                PredicateConstraint::Marker(marker) => {
+                    solver.entails_marker_predicate(marker).await.into_outlives()
+                }
                 PredicateConstraint::Outlives(predicate) => {
                     solver.entails_outlives(&predicate).await.then(OutlivesConstraints::new)
                 }
                 PredicateConstraint::Agreement(predicate) => {
                     solver.agreement_outlives(&predicate).await
                 }
-                // TODO(LinearEffect): check it
-                PredicateConstraint::LinearEffect(_) => Some(OutlivesConstraints::new()),
+                PredicateConstraint::LinearEffect(predicate) => {
+                    solver.entails_linear_effect(&predicate).await.into_outlives()
+                }
             },
             Self::ReferenceWf(check) => {
                 solver.entails_outlives(&check.predicate()).await.then(OutlivesConstraints::new)
