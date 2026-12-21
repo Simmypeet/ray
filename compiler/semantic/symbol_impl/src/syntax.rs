@@ -2,6 +2,7 @@ use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::{
+    linear_effect::Key as LinearEffectKey,
     syntax::{
         DefBodySyntaxKey, EffectRowSyntaxKey, GivenParameterListSyntaxKey, ImplTypeSyntaxKey,
         ImportsSyntaxKey, InstanceTraitSyntaxKey, KindAscriptionSyntaxKey, LinearTypeKey,
@@ -110,6 +111,20 @@ pub async fn linear_type_executor(
 #[distributed_slice(RAY_PROGRAM)]
 static LINEAR_TYPE_EXECUTOR: Registration<Config> =
     Registration::new::<LinearTypeKey, LinearTypeExecutor>();
+
+symbol_projection!(LinearEffectProjection -> bool = is_linear_effect);
+
+#[executor(config = Config)]
+pub async fn linear_effect_executor(
+    &LinearEffectKey { symbol_id }: &LinearEffectKey,
+    engine: &TrackedEngine,
+) -> bool {
+    project(engine, LinearEffectProjection { symbol_id }).await
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static LINEAR_EFFECT_EXECUTOR: Registration<Config> =
+    Registration::new::<LinearEffectKey, LinearEffectExecutor>();
 
 symbol_projection!(VariantPayloadSyntaxProjection -> Option<Type> = get_variant_payload_syntax);
 

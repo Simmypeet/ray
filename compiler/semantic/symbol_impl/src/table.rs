@@ -336,6 +336,11 @@ impl Table {
         self.syntaxes.linear_types.get(&symbol_id).copied()
     }
 
+    #[must_use]
+    pub fn is_linear_effect(&self, symbol_id: SymbolID) -> Option<bool> {
+        self.syntaxes.linear_effs.get(&symbol_id).copied()
+    }
+
     /// The variants of the enum `symbol_id`, in declaration order.
     #[must_use]
     pub fn get_enum_variants(&self, symbol_id: SymbolID) -> Option<Interned<[SymbolID]>> {
