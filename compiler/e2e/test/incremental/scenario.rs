@@ -247,7 +247,8 @@ fn split_files(rendered: &str) -> Files {
     for line in rendered.split_inclusive('\n') {
         // `trim_blocks` removes the line break after any block tag, so an
         // `{% if %}` or `{% endif %}` at the end of a line of text joins the
-        // next line to it; a condition inside a line takes `{{ a if c else b }}`
+        // next line to it; a condition inside a line takes `{{ a if c else b
+        // }}`
         assert!(
             !line.get(1..).is_some_and(|rest| rest.contains(FILE_MARKER)),
             "a file marker should start its line, but a block tag at the end of the line before \

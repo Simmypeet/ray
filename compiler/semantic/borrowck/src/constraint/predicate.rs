@@ -38,7 +38,8 @@ impl ConstraintCollector<'_> {
             PredicateKind::Agreement(agreement) => self.collect_agreement(point, agreement).await,
 
             // marker predicates never require outlive constraints, so we skip :-P
-            PredicateKind::Marker(_) => {}
+            // linearity is lifetime-erased
+            PredicateKind::Marker(_) | PredicateKind::LinearEffect(_) => {}
         }
     }
 

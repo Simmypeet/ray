@@ -14,7 +14,6 @@ pub(crate) fn resolve_kind(ascription: Option<KindAscription>) -> TyKind {
 
 #[executor(config = Config)]
 async fn associated_type_kind_executor(&Key { symbol_id }: &Key, engine: &TrackedEngine) -> TyKind {
-    // Read only declaration syntax so opaque and recursive projections have a kind.
     resolve_kind(engine.get_kind_ascription_syntax(symbol_id).await)
 }
 

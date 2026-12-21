@@ -22,7 +22,8 @@ impl<'a> Lower<TypedExprWithID<&'a Closure>> for Builder {
             Some(closure.function_id())
         );
 
-        // Keep the source identity even when lowering assigns a different function ID.
+        // Keep the source identity even when lowering assigns a different
+        // function ID.
         let (function_id, captures) = self
             .lower_closure_function(
                 context,

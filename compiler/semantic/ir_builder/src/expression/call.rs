@@ -34,8 +34,8 @@ impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
         let span = typed_expression.span();
         let ty = typed_expression.ty().clone();
         let call = expression.node();
-        // Ray evaluates the callee before call arguments, then arguments from left to
-        // right.
+        // Ray evaluates the callee before call arguments, then arguments from
+        // left to right.
         match call.target() {
             CallTarget::Direct { function_id, subst } => {
                 let arguments = self.lower_call_arguments(context, call).await;

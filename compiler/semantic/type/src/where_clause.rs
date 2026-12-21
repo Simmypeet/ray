@@ -167,6 +167,13 @@ impl LinearEffectPredicate {
 
     #[must_use]
     pub const fn effect(&self) -> &Interned<Ty> { &self.effect }
+
+    /// Returns whether the effect is a row variable or an associated effect
+    /// of an abstract dictionary.
+    #[must_use]
+    pub fn is_opaque(&self) -> bool {
+        self.effect.as_poly_var().is_some() || self.effect.is_opaque_projection() == Some(true)
+    }
 }
 
 impl TyFoldable for LinearEffectPredicate {
@@ -231,6 +238,17 @@ impl PredicateKind {
             | Self::Marker(_)
             | Self::Outlives(_)
             | Self::LinearEffect(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_linear_effect(&self) -> Option<&LinearEffectPredicate> {
+        match self {
+            Self::LinearEffect(predicate) => Some(predicate),
+            Self::AssociatedTypeEquality(_)
+            | Self::Marker(_)
+            | Self::Outlives(_)
+            | Self::Agreement(_) => None,
         }
     }
 

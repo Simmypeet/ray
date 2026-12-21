@@ -1,0 +1,75 @@
+@linear
+eff Log:
+    def log(value: int32)
+
+
+trait Handler[]:
+    type Eff: Effect
+    type Scoped['a]: Effect
+    type Item
+
+    # OK: `this` projections are opaque
+    def act() -> int32 where (@linear(this.Eff))
+    #~^ where_clause: ["@linear(this.Eff)"]
+
+
+inst Concrete for Handler:
+    type Eff = Log
+    type Scoped['a] = Log
+    type Item = int32
+
+    def act() -> int32:
+        return 0
+
+
+# OK: an effect variable
+def variable[e: Effect]() -> int32 where (@linear(e)):
+#~^ where_clause: ["@linear(e)"]
+    return 0
+
+
+# OK: an associated effect of a given dictionary, with its lifetime erased
+def associated['a, e: Effect; given h: Handler]() -> int32 where (@linear(e, h.Eff, h.Scoped['a])):
+#~^ where_clause: ["@linear(e)", "@linear(h.Eff)", "@linear(h.Scoped['_])"]
+    return 0
+
+
+# OK: reducing to another opaque effect keeps it valid
+def reducedOpaque[e: Effect; given h: Handler, g: Handler]() -> int32 where (h.Eff = g.Eff, h.Scoped['static] = e, @linear(h.Eff, h.Scoped['static])):
+    return 0
+
+
+def reducedLabel[given h: Handler]() -> int32 where (h.Eff = Log, @linear(h.Eff)): #~ ERROR a `@linear` effect must stay opaque under the given equalities
+    return 0
+
+
+def notEffect[t]() -> int32 where (@linear(t)): #~ ERROR type kind mismatch
+    return 0
+
+
+def notEffectType[given h: Handler]() -> int32 where (@linear(h.Item)): #~ ERROR type kind mismatch
+    return 0
+
+
+def label() -> int32 where (@linear(Log)): #~ ERROR a `@linear` predicate must name an effect variable or an associated effect
+    return 0
+
+
+def concrete() -> int32 where (@linear(Concrete.Eff)): #~ ERROR a `@linear` predicate must name an effect variable or an associated effect
+    return 0
+
+
+def unknown[e: Effect]() -> int32 where (@affine(e)): #~ ERROR unknown attribute predicate
+    return 0
+
+
+marker Send
+
+struct Tagged[e: Effect]:
+    value: int32
+
+impl[e: Effect] Send for Tagged[e] where (@linear(e)) #~ ERROR invalid marker implementation where-clause predicate
+
+
+def main() -> int32:
+    return 0

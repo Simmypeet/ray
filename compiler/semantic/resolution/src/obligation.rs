@@ -11,8 +11,8 @@ use rayc_type::{
     subst::{Subst, Substitutable},
     ty::Ty,
     where_clause::{
-        AgreementPredicate, MarkerPredicate, OutlivesPredicate, PredicateKind,
-        get_where_clause_with_implied_bounds,
+        AgreementPredicate, LinearEffectPredicate, MarkerPredicate, OutlivesPredicate,
+        PredicateKind, get_where_clause_with_implied_bounds,
     },
 };
 
@@ -268,6 +268,7 @@ pub enum PredicateConstraint {
     Marker(MarkerPredicate),
     Outlives(OutlivesPredicate),
     Agreement(AgreementPredicate),
+    LinearEffect(LinearEffectPredicate),
 }
 
 impl PredicateObligation {
@@ -308,6 +309,9 @@ impl PredicateObligation {
             PredicateKind::Outlives(predicate) => PredicateConstraint::Outlives(predicate.clone()),
             PredicateKind::Agreement(predicate) => {
                 PredicateConstraint::Agreement(predicate.clone())
+            }
+            PredicateKind::LinearEffect(predicate) => {
+                PredicateConstraint::LinearEffect(predicate.clone())
             }
         }
     }

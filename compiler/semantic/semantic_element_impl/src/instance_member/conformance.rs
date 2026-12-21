@@ -78,10 +78,11 @@ async fn check_where_clause(
     let trait_id = engine.get_parent_global(trait_member_id).await.expect("trait member parent");
 
     // Technically, we don't need to extend the ambient givens with the trait's
-    // givens. This is because the instance's where clause must already entail the
-    // trait's where clause, in other words, the trait's givens are already covered
-    // by the instance's givens. However, we do this since users might write
-    // malformed instances that don't entail the trait's where clause.
+    // givens. This is because the instance's where clause must already entail
+    // the trait's where clause, in other words, the trait's givens are
+    // already covered by the instance's givens. However, we do this since
+    // users might write malformed instances that don't entail the trait's
+    // where clause.
     for predicate in engine.get_ambient_predicates(trait_id).await.iter() {
         ambient.push(predicate.apply_subst_or_clone(member.poly_var_substitution(), engine).await);
     }
@@ -190,7 +191,8 @@ async fn check_given_requirements(
     let mut compatible = true;
 
     // Counts and kinds were checked when constructing the correspondence. Only
-    // requirement equivalence needs normalization, which may query correspondence.
+    // requirement equivalence needs normalization, which may query
+    // correspondence.
     for (index, (trait_id, trait_poly_var)) in trait_poly_vars.iter().enumerate() {
         let Some(expected) = trait_poly_var.trait_ref() else { continue };
         let Some(instance_id) = member

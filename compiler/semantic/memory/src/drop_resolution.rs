@@ -134,7 +134,8 @@ pub async fn resolve_drop_instance(
             }
             PredicateKind::AssociatedTypeEquality(_)
             | PredicateKind::Outlives(_)
-            | PredicateKind::Agreement(_) => solver.entails_predicate(&predicate).await,
+            | PredicateKind::Agreement(_)
+            | PredicateKind::LinearEffect(_) => solver.entails_predicate(&predicate).await,
         };
 
         if holds {

@@ -99,8 +99,8 @@ impl Component {
             slots_of[member].iter().copied().filter(move |slot| target_sets[*slot] & placed != 0)
         };
 
-        // `cost[placed]` is the cheapest order of the members of `placed`, which
-        // is reached by placing `last[placed]` after the others
+        // `cost[placed]` is the cheapest order of the members of `placed`,
+        // which is reached by placing `last[placed]` after the others
         let all = (1_u32 << self.member_count) - 1;
         let mut cost = vec![u64::MAX; (all as usize) + 1];
         let mut last = vec![0; (all as usize) + 1];

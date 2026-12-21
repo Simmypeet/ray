@@ -134,14 +134,14 @@ async fn resolve_attribute_predicates(
             continue;
         }
 
-        if effect.as_poly_var().is_none() && effect.is_opaque_projection() != Some(true) {
+        let predicate = LinearEffectPredicate::new(effect);
+        if !predicate.is_opaque() {
             diagnostics.push(InvalidLinearEffect { span: path.span() }.into());
             continue;
         }
 
-        let effect = effect.erase_lifetime(env.engine()).await.into_inner();
         predicates.push(Predicate::new(
-            PredicateKind::LinearEffect(LinearEffectPredicate::new(effect)),
+            PredicateKind::LinearEffect(predicate.erase_lifetime(env.engine()).await.into_inner()),
             path.span(),
             PredicateOrigin::Declared,
         ));

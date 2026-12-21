@@ -201,8 +201,9 @@ async fn inferable_parts(
             if inferable { vec![PredicateKind::Agreement(predicate)] } else { Vec::new() }
         }
 
-        // Only reachable through a marker implementation's head, never named.
-        PredicateKind::Marker(_) | PredicateKind::AssociatedTypeEquality(_) => Vec::new(),
+        PredicateKind::Marker(_)
+        | PredicateKind::AssociatedTypeEquality(_)
+        | PredicateKind::LinearEffect(_) => Vec::new(),
     }
 }
 
@@ -216,6 +217,7 @@ fn bound_size(kind: &PredicateKind) -> usize {
             size(equality.left()) + size(equality.right())
         }
         PredicateKind::Marker(predicate) => size(predicate.implementor()),
+        PredicateKind::LinearEffect(predicate) => size(predicate.effect()),
     }
 }
 

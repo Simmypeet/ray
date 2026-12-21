@@ -1,12 +1,13 @@
 //! Builds the where-clause predicates visible at a symbol: as written, the
 //! saturated equalities, and the normalized givens.
 
+use derive_more::From;
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
     storage::intern::Interned,
 };
-use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
+use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_solver::outlives::OutlivesEnvironment;
@@ -18,7 +19,9 @@ use rayc_symbol::{
 };
 use rayc_type::{
     constraint::outlives::OutlivesConstraints,
+    refined::LifetimeErasable as _,
     rewrite::SaturatedEqualities,
+    ty::Ty,
     where_clause::{
         AmbientKey, AssociatedTypeEquality, Givens, GivensKey, OutlivesPredicate, PredicateKind,
         get_where_clause_with_implied_bounds,
@@ -211,8 +214,42 @@ impl Explain for UnstatedLifetimeRelation {
     }
 }
 
+/// A `@linear` effect that the given equalities reduce to something other
+/// than a row variable or an associated effect.
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, Codable)]
+pub struct ReducedLinearEffect {
+    span: RelativeSpan,
+    written: Interned<Ty>,
+    reduced: Interned<Ty>,
+}
+
+impl Explain for ReducedLinearEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message("a `@linear` effect must stay opaque under the given equalities")
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message(format!(
+                        "the given equalities reduce `{}` to `{}`, which is not an effect \
+                         variable or an associated effect",
+                        self.written.display(engine).await,
+                        self.reduced.display(engine).await,
+                    ))
+                    .build(),
+            )
+            .build()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, From, Report)]
+pub enum Diagnostic {
+    UnstatedLifetimeRelation(UnstatedLifetimeRelation),
+    ReducedLinearEffect(ReducedLinearEffect),
+}
+
 impl Build for GivensKey {
-    type Diagnostic = UnstatedLifetimeRelation;
+    type Diagnostic = Diagnostic;
 
     async fn execute(engine: &TrackedEngine, &Self { symbol_id }: &Self) -> Output<Self> {
         let saturated = engine.query(&SaturatedGivensKey { symbol_id }).await;
@@ -223,6 +260,7 @@ impl Build for GivensKey {
         let mut givens = Givens::default();
         let mut facts = Vec::new();
         let mut conditional_facts = Vec::new();
+        let mut linear_errors = Vec::new();
         let mut requirements = saturated
             .required
             .iter()
@@ -248,8 +286,25 @@ impl Build for GivensKey {
                     continue;
                 }
 
-                let (given, matched, conditional) =
+                let (mut given, matched, conditional) =
                     equalities.normalize(predicate.kind(), engine).await;
+
+                // reduction may expose a concrete row or new lifetimes
+                if let (Some(written), Some(linear)) =
+                    (predicate.kind().as_linear_effect(), given.as_linear_effect())
+                {
+                    if !linear.is_opaque() {
+                        linear_errors.push(ReducedLinearEffect {
+                            span: predicate.span(),
+                            written: written.effect().clone(),
+                            reduced: linear.effect().clone(),
+                        });
+                        continue;
+                    }
+                    given = PredicateKind::LinearEffect(
+                        linear.erase_lifetime(engine).await.into_inner(),
+                    );
+                }
 
                 let premises = matched.clone().union(conditional);
 
@@ -293,6 +348,8 @@ impl Build for GivensKey {
 
             (!required.is_empty()).then_some(UnstatedLifetimeRelation { span, required, cause })
         });
+        let found =
+            unstated.map(Diagnostic::from).chain(linear_errors.into_iter().map(Diagnostic::from));
 
         // An enclosing scope reports what it sees itself.
         let mut reported = Vec::new();
@@ -305,7 +362,7 @@ impl Build for GivensKey {
         }
 
         let introduced =
-            unstated.filter(|relation| !reported.contains(relation)).collect::<Vec<_>>();
+            found.filter(|diagnostic| !reported.contains(diagnostic)).collect::<Vec<_>>();
 
         // The givens drop the premises: every unproven one is reported here or
         // by an ancestor, so they all hold in an error-free program.
