@@ -6,9 +6,7 @@ use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight};
 use rayc_handler::{Handler, Storage};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_symbol::{
-    name::get_qualified_name, source_map::to_absolute_span, symbol_kind::SymbolKind,
-};
+use rayc_symbol::{source_map::to_absolute_span, symbol_kind::SymbolKind};
 use rayc_type::{
     trait_ref::TraitRef,
     ty::{Ty, TyKind},
@@ -121,31 +119,6 @@ async fn expected_found(
     )
 }
 
-async fn display_predicate(predicate: &PredicateKind, engine: &TrackedEngine) -> String {
-    match predicate {
-        PredicateKind::AssociatedTypeEquality(equality) => format!(
-            "`{}` must equal `{}`",
-            equality.left().display(engine).await,
-            equality.right().display(engine).await
-        ),
-        PredicateKind::Marker(predicate) => format!(
-            "`{}` must satisfy marker `{}`",
-            predicate.implementor().display(engine).await,
-            engine.get_qualified_name(predicate.marker_id()).await
-        ),
-        PredicateKind::Outlives(predicate) => format!(
-            "`{}` must outlive `{}`",
-            predicate.lesser().display(engine).await,
-            predicate.greater().display(engine).await
-        ),
-        PredicateKind::Agreement(predicate) => format!(
-            "`{}` must agree with `{}`",
-            predicate.left().display(engine).await,
-            predicate.right().display(engine).await
-        ),
-    }
-}
-
 impl Mismatch {
     /// Returns the message on the trait member's highlight.
     const fn related_message(&self) -> &'static str {
@@ -236,11 +209,11 @@ impl Mismatch {
             ),
             Self::MissingWhereClausePredicate { expected } => (
                 "missing where-clause predicate".to_owned(),
-                format!("missing requirement: {}", display_predicate(expected, engine).await),
+                format!("missing requirement: {}", expected.describe_requirement(engine).await),
             ),
             Self::ExtraneousWhereClausePredicate { actual } => (
                 "extraneous where-clause predicate".to_owned(),
-                format!("extra requirement: {}", display_predicate(actual, engine).await),
+                format!("extra requirement: {}", actual.describe_requirement(engine).await),
             ),
             Self::AssociatedTypeKind { expected, actual } => (
                 "associated type kind mismatch".to_owned(),

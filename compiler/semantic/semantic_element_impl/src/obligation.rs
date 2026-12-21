@@ -121,6 +121,8 @@ impl ExpandedObligation {
                 PredicateConstraint::Agreement(predicate) => {
                     solver.agreement_outlives(&predicate).await
                 }
+                // TODO(LinearEffect): check it
+                PredicateConstraint::LinearEffect(_) => Some(OutlivesConstraints::new()),
             },
             Self::ReferenceWf(check) => {
                 solver.entails_outlives(&check.predicate()).await.then(OutlivesConstraints::new)

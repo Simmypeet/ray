@@ -20,7 +20,6 @@ use rayc_symbol::{
     symbol_kind::{SymbolKind, get_symbol_kind},
     syntax::get_where_clause_syntax,
 };
-use rayc_syntax::where_clause::Constraint;
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarOrigin, get_enclosing_poly_var_maps, get_poly_var_map},
     ty::{Ty, TyKind},
@@ -34,10 +33,7 @@ use crate::{
     build::{Build, ObligationKey, Output},
     implied_bounds::implied_bounds,
     register_build,
-    where_clause::resolve::{
-        resolve_agreement, resolve_marker_predicate, resolve_outlives_predicate,
-        resolve_type_equality,
-    },
+    where_clause::resolve::resolve_constraint,
 };
 
 mod resolve;
@@ -176,6 +172,38 @@ impl Explain for UnknownAttributePredicate {
     }
 }
 
+/// A `@linear` operand must be opaque: a row variable or an associated
+/// effect of an abstract dictionary.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
+    Codable,
+)]
+pub struct InvalidLinearEffect {
+    span: RelativeSpan,
+}
+
+impl Explain for InvalidLinearEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message("a `@linear` predicate must name an effect variable or an associated effect")
+            .primary_highlight(
+                Highlight::builder().span(engine.to_absolute_span(&self.span).await).build(),
+            )
+            .build()
+    }
+}
+
 #[derive(
     Debug,
     Clone,
@@ -196,6 +224,7 @@ pub enum Diagnostic {
     InvalidEqualityLeft(InvalidEqualityLeft),
     InvalidMarkerImplementationPredicate(InvalidMarkerImplementationPredicate),
     UnknownAttributePredicate(UnknownAttributePredicate),
+    InvalidLinearEffect(InvalidLinearEffect),
 }
 
 impl Build for DeclaredKey {
@@ -227,69 +256,15 @@ impl Build for DeclaredKey {
         for constraint in
             constraints.iter().flat_map(rayc_syntax::where_clause::Constraints::constraints)
         {
-            match constraint {
-                Constraint::TypeEquality(equality) => predicates.extend(
-                    resolve_type_equality(
-                        &env,
-                        &mut resolver,
-                        &mut diagnostics,
-                        &equality,
-                        is_marker_implementation,
-                    )
-                    .await,
-                ),
-
-                Constraint::AttributePredicate(_) => {}
-
-                Constraint::OutlivesPredicate(syntax) if is_marker_implementation => {
-                    diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
-                        InvalidMarkerImplementationPredicate {
-                            span: syntax.span(),
-                            kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
-                        },
-                    ));
-                }
-
-                Constraint::OutlivesPredicate(syntax) => {
-                    if let Some(predicate) = resolve_outlives_predicate(
-                        &env,
-                        &mut resolver,
-                        &mut diagnostics,
-                        &syntax,
-                        is_marker_implementation,
-                    )
-                    .await
-                    {
-                        predicates.push(Predicate::new(
-                            PredicateKind::Outlives(predicate),
-                            syntax.span(),
-                            PredicateOrigin::Declared,
-                        ));
-                    }
-                }
-                Constraint::AgreementPredicate(syntax) => {
-                    predicates.extend(
-                        resolve_agreement(
-                            &env,
-                            &mut resolver,
-                            &mut diagnostics,
-                            &syntax,
-                            is_marker_implementation,
-                        )
-                        .await,
-                    );
-                }
-                Constraint::MarkerPredicate(predicate) => predicates.extend(
-                    resolve_marker_predicate(
-                        &env,
-                        &mut resolver,
-                        &mut diagnostics,
-                        &predicate,
-                        is_marker_implementation,
-                    )
-                    .await,
-                ),
-            }
+            resolve_constraint(
+                &env,
+                &mut resolver,
+                &mut diagnostics,
+                constraint,
+                is_marker_implementation,
+                &mut predicates,
+            )
+            .await;
         }
 
         // Elaborate each callable contract in the completed declaration scope.

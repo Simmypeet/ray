@@ -1,24 +1,104 @@
-use rayc_resolution::{environment::Environment, path::PathResolution, resolver::Resolver};
+use rayc_resolution::{environment::Environment, resolver::Resolver};
 use rayc_source_file::SourceElement as _;
-use rayc_syntax::where_clause::{
-    AgreementPredicate as AgreementPredicateSyntax, AttributeItemList,
-    MarkerPredicate as MarkerPredicateSyntax, OutlivesPredicate, TypeEquality,
+use rayc_syntax::{
+    r#type::Type as TypeSyntax,
+    where_clause::{
+        AgreementPredicate as AgreementPredicateSyntax, AttributeItemList,
+        AttributePredicate as AttributePredicateSyntax, Constraint,
+        MarkerPredicate as MarkerPredicateSyntax, OutlivesPredicate, TypeEquality,
+    },
 };
-use rayc_type::where_clause::{
-    AgreementPredicate, AssociatedTypeEquality, MarkerPredicate, Predicate, PredicateKind,
-    PredicateOrigin,
+use rayc_type::{
+    refined::LifetimeErasable as _,
+    ty::TyKind,
+    where_clause::{
+        AgreementPredicate, AssociatedTypeEquality, LinearEffectPredicate, MarkerPredicate,
+        Predicate, PredicateKind, PredicateOrigin,
+    },
 };
 
 use crate::where_clause::{
-    Diagnostic, InvalidEqualityLeft, InvalidMarkerImplementationPredicate,
-    InvalidMarkerImplementationPredicateKind, UnknownAttributePredicate, resolve,
+    Diagnostic, InvalidEqualityLeft, InvalidLinearEffect, InvalidMarkerImplementationPredicate,
+    InvalidMarkerImplementationPredicateKind, UnknownAttributePredicate,
 };
 
-pub(super) async fn resolve_attribute_predicates(
+/// Resolves one written constraint into `predicates`.
+pub(super) async fn resolve_constraint(
     env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     diagnostics: &mut Vec<Diagnostic>,
-    attribute_predicate: &rayc_syntax::where_clause::AttributePredicate,
+    constraint: Constraint,
+    is_marker_implementation: bool,
+    predicates: &mut Vec<Predicate>,
+) {
+    match constraint {
+        Constraint::TypeEquality(equality) => predicates.extend(
+            resolve_type_equality(env, resolver, diagnostics, &equality, is_marker_implementation)
+                .await,
+        ),
+
+        Constraint::AttributePredicate(syntax) => {
+            resolve_attribute_predicates(
+                env,
+                resolver,
+                diagnostics,
+                &syntax,
+                is_marker_implementation,
+                predicates,
+            )
+            .await;
+        }
+
+        Constraint::OutlivesPredicate(syntax) if is_marker_implementation => {
+            diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
+                InvalidMarkerImplementationPredicate {
+                    span: syntax.span(),
+                    kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
+                },
+            ));
+        }
+
+        Constraint::OutlivesPredicate(syntax) => {
+            if let Some(predicate) = resolve_outlives_predicate(
+                env,
+                resolver,
+                diagnostics,
+                &syntax,
+                is_marker_implementation,
+            )
+            .await
+            {
+                predicates.push(Predicate::new(
+                    PredicateKind::Outlives(predicate),
+                    syntax.span(),
+                    PredicateOrigin::Declared,
+                ));
+            }
+        }
+        Constraint::AgreementPredicate(syntax) => {
+            predicates.extend(
+                resolve_agreement(env, resolver, diagnostics, &syntax, is_marker_implementation)
+                    .await,
+            );
+        }
+        Constraint::MarkerPredicate(predicate) => predicates.extend(
+            resolve_marker_predicate(
+                env,
+                resolver,
+                diagnostics,
+                &predicate,
+                is_marker_implementation,
+            )
+            .await,
+        ),
+    }
+}
+
+async fn resolve_attribute_predicates(
+    env: &Environment<'_>,
+    resolver: &mut Resolver<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+    attribute_predicate: &AttributePredicateSyntax,
     is_marker_implementation: bool,
     predicates: &mut Vec<Predicate>,
 ) {
@@ -33,39 +113,42 @@ pub(super) async fn resolve_attribute_predicates(
         return;
     }
 
-    let path = attribute_predicate.items();
-    for path in path.iter().flat_map(AttributeItemList::paths) {
-        // this one is a failed resolution
-        let Ok(resolution) = resolver.resolve_path(env, &path).await else {
+    // Marker implementations only accept marker predicates.
+    if is_marker_implementation {
+        diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
+            InvalidMarkerImplementationPredicate {
+                span: attribute_predicate.span(),
+                kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
+            },
+        ));
+        return;
+    }
+
+    let items = attribute_predicate.items();
+    for path in items.iter().flat_map(AttributeItemList::paths) {
+        let syntax = TypeSyntax::Path(path.clone());
+        let effect = resolver.resolve_type_term(env, &syntax, TyKind::EffectRow).await;
+
+        // a failed resolution is already reported
+        if effect.contains_error() {
             continue;
-        };
-
-        match resolution {
-            PathResolution::PolyVar(member_id) => {}
-            PathResolution::ResolvedInstanceMember(inst_mem) => {}
-
-            PathResolution::Def(def) => {
-                todo!()
-            }
-            PathResolution::ExternDef(extern_def) => todo!(),
-            PathResolution::Module(module) => todo!(),
-            PathResolution::Effect(effect) => todo!(),
-            PathResolution::Trait(trait_ref) => todo!(),
-            PathResolution::Marker(global) => todo!(),
-            PathResolution::Struct(_) => todo!(),
-            PathResolution::Enum(_) => todo!(),
-            PathResolution::Variant(variant) => todo!(),
-            PathResolution::Instance(instance) => todo!(),
-            PathResolution::SelfInstance(self_instance) => todo!(),
-            PathResolution::TraitMember(trait_member) => todo!(),
-            PathResolution::UnresolvedInstanceMember(unresolved_instance_member) => todo!(),
-            PathResolution::EffectOperation(effect_operation) => todo!(),
-            PathResolution::ImplMember(impl_member) => todo!(),
         }
+
+        if effect.as_poly_var().is_none() && effect.is_opaque_projection() != Some(true) {
+            diagnostics.push(InvalidLinearEffect { span: path.span() }.into());
+            continue;
+        }
+
+        let effect = effect.erase_lifetime(env.engine()).await.into_inner();
+        predicates.push(Predicate::new(
+            PredicateKind::LinearEffect(LinearEffectPredicate::new(effect)),
+            path.span(),
+            PredicateOrigin::Declared,
+        ));
     }
 }
 
-pub(super) async fn resolve_type_equality(
+async fn resolve_type_equality(
     env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -112,7 +195,7 @@ pub(super) async fn resolve_type_equality(
     ))
 }
 
-pub(super) async fn resolve_marker_predicate(
+async fn resolve_marker_predicate(
     env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -149,7 +232,7 @@ pub(super) async fn resolve_marker_predicate(
     ))
 }
 
-pub(super) async fn resolve_agreement(
+async fn resolve_agreement(
     env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -184,7 +267,7 @@ pub(super) async fn resolve_agreement(
     ))
 }
 
-pub(super) async fn resolve_outlives_predicate(
+async fn resolve_outlives_predicate(
     env: &Environment<'_>,
     resolver: &mut Resolver<'_>,
     diagnostics: &mut Vec<Diagnostic>,
