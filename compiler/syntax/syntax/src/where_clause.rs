@@ -1,12 +1,3 @@
-//! Declaration constraints written as
-//! `where (left = right, T: Marker, T: 'a, e ~ f, ...)`.
-//!
-//! The keyword and opening parenthesis stay on the declaration header's line.
-//! Inside the parentheses, newlines are insignificant and commas separate
-//! constraints, including an optional trailing comma. Equality operands and
-//! marker implementors are parsed as types; resolving and enforcing each
-//! predicate belongs to semantic analysis.
-
 use qbice::{Decode, Encode, StableHash};
 use rayc_lexical::tree::DelimiterKind;
 use rayc_parser::{
@@ -17,6 +8,7 @@ use rayc_parser::{
 
 use crate::{
     Keyword, Punctuation,
+    attribute::Attribute,
     effect_row::EffectRow,
     path::Path,
     r#type::{Lifetime, Type},
@@ -95,11 +87,28 @@ impl AgreementPredicate {
 
 abstract_tree::abstract_tree! {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    #{fragment = Fragment::Delimited(DelimiterKind::Parenthesis)}
+    pub struct AttributeItemList {
+        pub paths: #[multi] Path = ast::<Path>().repeat_all_with_separator(',')
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
+    pub struct AttributePredicate {
+        pub attribute: Attribute = ast::<Attribute>(),
+        pub items: AttributeItemList = ast::<AttributeItemList>()
+    }
+}
+
+abstract_tree::abstract_tree! {
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
     pub enum Constraint {
         TypeEquality(TypeEquality = ast::<TypeEquality>()),
         OutlivesPredicate(OutlivesPredicate = ast::<OutlivesPredicate>()),
         MarkerPredicate(MarkerPredicate = ast::<MarkerPredicate>()),
-        AgreementPredicate(AgreementPredicate = ast::<AgreementPredicate>())
+        AgreementPredicate(AgreementPredicate = ast::<AgreementPredicate>()),
+        AttributePredicate(AttributePredicate = ast::<AttributePredicate>())
     }
 }
 

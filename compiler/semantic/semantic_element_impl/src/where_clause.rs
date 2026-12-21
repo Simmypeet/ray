@@ -20,16 +20,13 @@ use rayc_symbol::{
     symbol_kind::{SymbolKind, get_symbol_kind},
     syntax::get_where_clause_syntax,
 };
-use rayc_syntax::where_clause::{
-    AgreementPredicate as AgreementPredicateSyntax, Constraint,
-    MarkerPredicate as MarkerPredicateSyntax, OutlivesPredicate, TypeEquality,
-};
+use rayc_syntax::where_clause::Constraint;
 use rayc_type::{
     poly_var::{GlobalPolyVarID, PolyVarOrigin, get_enclosing_poly_var_maps, get_poly_var_map},
     ty::{Ty, TyKind},
     where_clause::{
-        AgreementPredicate, AssociatedTypeEquality, DeclaredKey, Key, MarkerPredicate, Predicate,
-        PredicateKind, PredicateOrigin, WhereClause, get_declared_where_clause,
+        AssociatedTypeEquality, DeclaredKey, Key, Predicate, PredicateKind, PredicateOrigin,
+        WhereClause, get_declared_where_clause,
     },
 };
 
@@ -37,7 +34,13 @@ use crate::{
     build::{Build, ObligationKey, Output},
     implied_bounds::implied_bounds,
     register_build,
+    where_clause::resolve::{
+        resolve_agreement, resolve_marker_predicate, resolve_outlives_predicate,
+        resolve_type_equality,
+    },
 };
+
+mod resolve;
 
 /// The left operand must project from an abstract dictionary, not an
 /// implementation.
@@ -149,6 +152,42 @@ impl Explain for InvalidEqualityLeft {
     Encode,
     Decode,
     Identifiable,
+    Codable,
+)]
+pub struct UnknownAttributePredicate {
+    span: RelativeSpan,
+    found: Interned<str>,
+}
+
+impl Explain for UnknownAttributePredicate {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        Explanation::builder()
+            .message("unknown attribute predicate")
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message(format!("unknown attribute predicate `{}`", &*self.found))
+                    .build(),
+            )
+            .help_message(
+                "there's a `@linear` attribute available for marking effect linear".to_string(),
+            )
+            .build()
+    }
+}
+
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    StableHash,
+    Encode,
+    Decode,
+    Identifiable,
     From,
     Report,
 )]
@@ -156,6 +195,7 @@ pub enum Diagnostic {
     Resolution(rayc_resolution::Diagnostic),
     InvalidEqualityLeft(InvalidEqualityLeft),
     InvalidMarkerImplementationPredicate(InvalidMarkerImplementationPredicate),
+    UnknownAttributePredicate(UnknownAttributePredicate),
 }
 
 impl Build for DeclaredKey {
@@ -199,6 +239,8 @@ impl Build for DeclaredKey {
                     .await,
                 ),
 
+                Constraint::AttributePredicate(_) => {}
+
                 Constraint::OutlivesPredicate(syntax) if is_marker_implementation => {
                     diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
                         InvalidMarkerImplementationPredicate {
@@ -209,8 +251,14 @@ impl Build for DeclaredKey {
                 }
 
                 Constraint::OutlivesPredicate(syntax) => {
-                    if let Some(predicate) =
-                        resolve_outlives_predicate(&env, &mut resolver, &syntax).await
+                    if let Some(predicate) = resolve_outlives_predicate(
+                        &env,
+                        &mut resolver,
+                        &mut diagnostics,
+                        &syntax,
+                        is_marker_implementation,
+                    )
+                    .await
                     {
                         predicates.push(Predicate::new(
                             PredicateKind::Outlives(predicate),
@@ -220,7 +268,16 @@ impl Build for DeclaredKey {
                     }
                 }
                 Constraint::AgreementPredicate(syntax) => {
-                    predicates.extend(resolve_agreement(&env, &mut resolver, &syntax).await);
+                    predicates.extend(
+                        resolve_agreement(
+                            &env,
+                            &mut resolver,
+                            &mut diagnostics,
+                            &syntax,
+                            is_marker_implementation,
+                        )
+                        .await,
+                    );
                 }
                 Constraint::MarkerPredicate(predicate) => predicates.extend(
                     resolve_marker_predicate(
@@ -339,138 +396,6 @@ async fn head_requirements(symbol_id: GlobalSymbolID, engine: &TrackedEngine) ->
         }
     }
     predicates
-}
-
-/// Resolves a type equality of a where clause into a predicate, reporting an
-/// equality that is not allowed.
-async fn resolve_type_equality(
-    env: &Environment<'_>,
-    resolver: &mut Resolver<'_>,
-    diagnostics: &mut Vec<Diagnostic>,
-    equality: &TypeEquality,
-    is_marker_implementation: bool,
-) -> Option<Predicate> {
-    // Marker implementations only accept marker predicates.
-    if is_marker_implementation {
-        diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
-            InvalidMarkerImplementationPredicate {
-                span: equality.equals().map_or_else(|| equality.span(), |equals| equals.span()),
-                kind: InvalidMarkerImplementationPredicateKind::NonMarkerPredicate,
-            },
-        ));
-        return None;
-    }
-
-    // Incomplete constraints already have parser diagnostics.
-    let (Some(left), Some(right)) = (equality.left(), equality.right()) else {
-        return None;
-    };
-    let left_span = left.span();
-
-    // Infer the left operand's kind, then check the right against it.
-    let left = resolver.infer_type_term(env, &left).await;
-    let right = resolver.resolve_type_term(env, &right, left.kind_of(env.engine()).await).await;
-
-    match left.is_opaque_projection() {
-        Some(true) => {}
-        Some(false) => {
-            diagnostics
-                .push(Diagnostic::InvalidEqualityLeft(InvalidEqualityLeft { span: left_span }));
-            return None;
-        }
-        None => return None,
-    }
-
-    Some(Predicate::new(
-        PredicateKind::AssociatedTypeEquality(AssociatedTypeEquality::new(left, right)),
-        equality.span(),
-        PredicateOrigin::Declared,
-    ))
-}
-
-/// Resolves a marker predicate of a where clause, reporting an implementor
-/// that a marker implementation does not allow.
-async fn resolve_marker_predicate(
-    env: &Environment<'_>,
-    resolver: &mut Resolver<'_>,
-    diagnostics: &mut Vec<Diagnostic>,
-    predicate: &MarkerPredicateSyntax,
-    is_marker_implementation: bool,
-) -> Option<Predicate> {
-    // Incomplete predicates already have parser diagnostics.
-    let (Some(implementor_syntax), Some(marker_syntax)) =
-        (predicate.implementor(), predicate.marker())
-    else {
-        return None;
-    };
-
-    let implementor = resolver.resolve_type(env, &implementor_syntax).await;
-    let marker_id = resolver.resolve_marker_path(env, &marker_syntax).await.ok();
-    if implementor.contains_error() {
-        return None;
-    }
-
-    if is_marker_implementation && implementor.as_poly_var().is_none() {
-        diagnostics.push(Diagnostic::InvalidMarkerImplementationPredicate(
-            InvalidMarkerImplementationPredicate {
-                span: implementor_syntax.span(),
-                kind: InvalidMarkerImplementationPredicateKind::NonVariableImplementor,
-            },
-        ));
-        return None;
-    }
-
-    Some(Predicate::new(
-        PredicateKind::Marker(MarkerPredicate::new(marker_id?, implementor)),
-        predicate.span(),
-        PredicateOrigin::Declared,
-    ))
-}
-
-/// Resolves `e ~ f`, kept whole until the complete where clause settles it.
-async fn resolve_agreement(
-    env: &Environment<'_>,
-    resolver: &mut Resolver<'_>,
-    syntax: &AgreementPredicateSyntax,
-) -> Option<Predicate> {
-    let (Some(left), Some(right)) = (syntax.left(), syntax.right()) else {
-        return None;
-    };
-
-    let left = resolver.resolve_effect_row(env, &left).await;
-    let right = resolver.resolve_effect_row(env, &right).await;
-    if left.contains_error() || right.contains_error() {
-        return None;
-    }
-
-    Some(Predicate::new(
-        PredicateKind::Agreement(AgreementPredicate::new(left, right)),
-        syntax.span(),
-        PredicateOrigin::Declared,
-    ))
-}
-
-/// Resolves an outlives predicate, such as `'a: 'b` or `t: 'a`. The subject
-/// may be of any kind, a dictionary included.
-///
-/// Returns `None` when an operand is missing or failed to resolve, since
-/// those are already reported.
-async fn resolve_outlives_predicate(
-    env: &Environment<'_>,
-    resolver: &mut Resolver<'_>,
-    syntax: &OutlivesPredicate,
-) -> Option<rayc_type::where_clause::OutlivesPredicate> {
-    let (Some(bounded_syntax), Some(bound_syntax)) = (syntax.bounded(), syntax.bound()) else {
-        return None;
-    };
-
-    let bounded = resolver.infer_type_term(env, &bounded_syntax).await;
-    let bound = resolver.resolve_lifetime(env, &bound_syntax).await;
-    if bounded.contains_error() || bound.contains_error() {
-        return None;
-    }
-
-    Some(rayc_type::where_clause::OutlivesPredicate::new(bounded, bound))
 }
 
 async fn elaborate_callable(
