@@ -1,0 +1,37 @@
+@linear
+eff Log:
+    def log(value: int32)
+
+
+marker Send
+
+impl Send for int32
+
+
+trait Source[]:
+    type Scoped['x]: Effect
+    type Item['x]
+
+
+def linear[e: Effect]() where (@linear(e)):
+    pass
+
+
+def send[t]() where (t: Send):
+    pass
+
+
+def linearScoped['a, 'b; given s: Source]() where (s.Scoped['b] = Log):
+    linear[s.Scoped['a]]()
+
+
+def linearSameLifetime['b; given s: Source]() where (s.Scoped['b] = Log):
+    linear[s.Scoped['b]]()
+
+
+def sendItem['a, 'b; given s: Source]() where (s.Item['b] = int32):
+    send[s.Item['a]]()
+
+
+def sendSameLifetime['b; given s: Source]() where (s.Item['b] = int32):
+    send[s.Item['b]]()

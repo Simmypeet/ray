@@ -1,0 +1,15 @@
+eff Ask:
+    def ask()
+
+
+def linear[e: Effect](body: def() \ e) \ e where (@linear(e)):
+    body()
+
+
+# Error: `Ask` is not linear, and nothing says `e` is.
+def mixed[e: Effect](body: def() \ e + Ask) \ e + Ask:
+    linear(body)
+
+
+def main() -> int32:
+    return 0

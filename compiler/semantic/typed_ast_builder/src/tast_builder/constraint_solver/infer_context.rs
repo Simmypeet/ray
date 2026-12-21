@@ -9,7 +9,7 @@ use rayc_solver::{
     inference_generator::{CountingInferenceGenerator, InferenceGenerator},
     solver::{
         CoroutineSavedLocalsVisibility, InstanceResolutionError, InstanceResolutionResult,
-        MarkerEntailment,
+        LinearEffectEntailment, MarkerEntailment,
     },
     ty_relate::{Entailment, Error, Step},
 };
@@ -25,7 +25,7 @@ use rayc_type::{
         InferenceConstraint, Ty, TyKind,
         inference::{GenInfer, Inference},
     },
-    where_clause::{AgreementPredicate, MarkerPredicate, PredicateKind},
+    where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate, PredicateKind},
 };
 
 use crate::tast_builder::{TAstBuilder, constraint_solver::ConstraintSolver};
@@ -233,6 +233,13 @@ impl ConstraintSolver {
 
     pub(super) async fn agreement_holds(&self, predicate: &AgreementPredicate) -> bool {
         self.infer_ctx.solver.agreement_outlives(predicate).await.is_some()
+    }
+
+    pub(super) async fn entails_linear_effect(
+        &self,
+        predicate: &LinearEffectPredicate,
+    ) -> LinearEffectEntailment {
+        self.infer_ctx.solver.entails_linear_effect(predicate).await
     }
 
     pub(super) async fn entails_marker_predicate(

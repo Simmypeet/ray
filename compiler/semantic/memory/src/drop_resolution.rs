@@ -124,7 +124,7 @@ pub async fn resolve_drop_instance(
         let holds = match &predicate {
             PredicateKind::Marker(marker) => {
                 match solver.entails_marker_predicate(marker.clone()).await {
-                    MarkerEntailment::Holds => true,
+                    MarkerEntailment::Holds(_) => true,
                     MarkerEntailment::Deferred => {
                         deferred.push((instance_id, marker.clone()));
                         true

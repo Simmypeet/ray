@@ -1,0 +1,54 @@
+@linear
+eff Log:
+    def log(value: int32)
+
+
+@linear
+eff Trace['a]:
+    def trace(value: &'a int32)
+
+
+eff Ask:
+    def ask()
+
+
+trait Handler[]:
+    type Eff: Effect
+
+
+def linear[e: Effect](body: def() \ e) \ e where (@linear(e)):
+    body()
+
+
+# OK: linear labels, with or without lifetimes, and the empty row
+def labels['a](value: &'a int32) \ Log + Trace['a]:
+    linear(() -> Log.log(1))
+    linear(() -> Trace.trace(value))
+    linear(() -> ())
+
+
+def nonLinearLabel() \ Log + Ask:
+    linear(() -> Ask.ask())
+#   ^^^^^^ ERROR[1] where-clause obligation for `main.linear` is not satisfied
+#   ^^^^^^ [1] `Ask` must be linear
+
+
+# OK: a row variable or an associated effect with a given
+def givens[e: Effect; given h: Handler](body: def() \ e, other: def() \ h.Eff) \ e + h.Eff where (@linear(e, h.Eff)):
+    linear(body)
+    linear(other)
+
+
+def noGiven[e: Effect](body: def() \ e) \ e:
+    linear(body)
+#   ^^^^^^ ERROR[2] where-clause obligation for `main.linear` is not satisfied
+#   ^^^^^^ [2] `e` must be linear
+
+
+# OK: guards are ignored, so `e - Ask` is linear when `e` is
+def guarded[e: Effect](body: def() \ e - Ask) \ e - Ask where (@linear(e)):
+    linear(body)
+
+
+def main() -> int32:
+    return 0

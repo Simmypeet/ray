@@ -252,9 +252,10 @@ impl ConstraintSolver {
                 PredicateConstraint::Agreement(predicate) => {
                     Constraint::AgreementPredicate(predicate)
                 }
-                PredicateConstraint::Outlives(_)
-                // TOOD(LinearEffect): check it
-                | PredicateConstraint::LinearEffect(_) => continue,
+                PredicateConstraint::LinearEffect(predicate) => {
+                    Constraint::LinearEffectPredicate(predicate)
+                }
+                PredicateConstraint::Outlives(_) => continue,
             };
 
             let predicate_cause_id = self.insert_root_cause(obligation.clone());

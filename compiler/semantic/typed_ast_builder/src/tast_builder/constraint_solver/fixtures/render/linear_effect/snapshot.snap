@@ -1,0 +1,30 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ eff Ask:
+ 2 │     def ask()
+ 3 │
+ 4 │
+ 5 │ def linear[e: Effect](body: def() \ e) \ e where (@linear(e)):
+ 6 │     body()
+ 7 │
+ 8 │
+ 9 │ # Error: `Ask` is not linear, and nothing says `e` is.
+10 │ def mixed[e: Effect](body: def() \ e + Ask) \ e + Ask:
+11 │     linear(body)
+   │     ^^^^^^
+   ┆ [error][typed_ast_builder::unsatisfied_where_clause_obligation]: where-clause obligation for `main.linear` is not satisfied
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/tast_builder/constraint_solver/fixtures/render/linear_effect/main.ray:11:5
+   ┆    │
+   ┆ 11 │     linear(body)
+   ┆    │     ━━━━━━ `Ask + e` must be linear
+   ┆    │
+   ┆    ╰ help: consider adding `@linear(e)` to the where clause
+   ┆ [note]: `Ask` is not a control-flow linear effect
+   ┆ [note]: no given in scope says `e` is linear
+   ┆
+12 │
+13 │
+14 │ def main() -> int32:
+15 │     return 0

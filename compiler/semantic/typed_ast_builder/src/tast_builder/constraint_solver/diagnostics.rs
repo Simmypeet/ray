@@ -118,6 +118,10 @@ impl ConstraintSolver {
                             .build()
                             .into(),
                     ),
+
+                    ConstraintError::Unsatisfied => {
+                        unreachable!("a predicate is never derived from instance resolution")
+                    }
                 }
             }
 

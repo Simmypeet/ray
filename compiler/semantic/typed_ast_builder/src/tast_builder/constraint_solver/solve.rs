@@ -4,7 +4,7 @@ use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
-    solver::{InstanceResolutionError, MarkerEntailment},
+    solver::{InstanceResolutionError, LinearEffectEntailment, MarkerEntailment},
     ty_relate::{self, DerivedConstraint, Step},
 };
 use rayc_type::{
@@ -15,7 +15,7 @@ use rayc_type::{
         InferenceConstraint, Ty, TyKind,
         inference::{GenInfer, Inference},
     },
-    where_clause::{AgreementPredicate, MarkerPredicate},
+    where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate},
 };
 
 use super::{CauseID, ConstraintSolver};
@@ -54,6 +54,9 @@ impl ConstraintSet {
 pub enum ConstraintError {
     TyRelate(ty_relate::Error),
     InstanceResolve(InstanceResolutionError),
+
+    /// A predicate that no later binding can prove.
+    Unsatisfied,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]
@@ -121,6 +124,10 @@ impl ConstraintSolver {
                 Constraint::AgreementPredicate(predicate) => {
                     self.entail_agreement_predicate(predicate, pending_constraint.cause_id).await;
                 }
+                Constraint::LinearEffectPredicate(predicate) => {
+                    self.entail_linear_effect_predicate(predicate, pending_constraint.cause_id)
+                        .await;
+                }
                 Constraint::TyRelate(ty_relate) => {
                     self.entail_relate(ty_relate, pending_constraint.cause_id, &mut queued).await;
                 }
@@ -131,12 +138,11 @@ impl ConstraintSolver {
     async fn entail_marker_predicate(&mut self, predicate: MarkerPredicate, cause_id: CauseID) {
         match self.entails_marker_predicate(predicate.clone()).await {
             MarkerEntailment::Fails(_) => {
-                // A later type substitution may make an unresolved marker goal
-                // provable, so retain it in the common residual worklist.
-                self.constraint_set.residual_constraints.push(PendingConstraint {
-                    constraint: Constraint::MarkerPredicate(predicate),
+                self.push_unproved_constraint(
+                    Constraint::MarkerPredicate(predicate),
+                    ConstraintError::Unsatisfied,
                     cause_id,
-                });
+                );
             }
 
             MarkerEntailment::Deferred => {
@@ -148,7 +154,7 @@ impl ConstraintSolver {
                 ));
             }
 
-            MarkerEntailment::Holds => {}
+            MarkerEntailment::Holds(_) => {}
         }
     }
 
@@ -162,10 +168,54 @@ impl ConstraintSolver {
         }
 
         if predicate.contains_non_lifetime_inference() || !self.agreement_holds(&predicate).await {
-            self.constraint_set.residual_constraints.push(PendingConstraint {
-                constraint: Constraint::AgreementPredicate(predicate),
+            self.push_unproved_constraint(
+                Constraint::AgreementPredicate(predicate),
+                ConstraintError::Unsatisfied,
                 cause_id,
-            });
+            );
+        }
+    }
+
+    async fn entail_linear_effect_predicate(
+        &mut self,
+        predicate: LinearEffectPredicate,
+        cause_id: CauseID,
+    ) {
+        if predicate.effect().contains_error() {
+            return;
+        }
+
+        match self.entails_linear_effect(&predicate).await {
+            LinearEffectEntailment::Holds(_) => {}
+
+            // retried once a binding or a closed row changes it
+            LinearEffectEntailment::Deferred => {
+                self.constraint_set.residual_constraints.push(PendingConstraint {
+                    constraint: Constraint::LinearEffectPredicate(predicate),
+                    cause_id,
+                });
+            }
+
+            LinearEffectEntailment::Fails(_) => {
+                self.push_errored_constraint(ConstraintError::Unsatisfied, cause_id);
+            }
+        }
+    }
+
+    /// Keeps `constraint` to retry while a later binding may prove it, or
+    /// fails it with `error`.
+    fn push_unproved_constraint(
+        &mut self,
+        constraint: Constraint,
+        error: ConstraintError,
+        cause_id: CauseID,
+    ) {
+        if constraint.contains_non_lifetime_inference() {
+            self.constraint_set
+                .residual_constraints
+                .push(PendingConstraint { constraint, cause_id });
+        } else {
+            self.push_errored_constraint(error, cause_id);
         }
     }
 
@@ -245,12 +295,12 @@ impl ConstraintSolver {
                 );
             }
 
-            // The relation was normalized, so it waits for a binding.
-            Ok(Step::NoProgress) => {
-                self.constraint_set
-                    .residual_constraints
-                    .push(PendingConstraint { constraint, cause_id });
-            }
+            // The relation was normalized, so only a binding can change it.
+            Ok(Step::NoProgress) => self.push_unproved_constraint(
+                constraint,
+                ConstraintError::TyRelate(ty_relate::Error::Conflicted),
+                cause_id,
+            ),
 
             Err(err) => self.push_errored_constraint(ConstraintError::TyRelate(err), cause_id),
         }

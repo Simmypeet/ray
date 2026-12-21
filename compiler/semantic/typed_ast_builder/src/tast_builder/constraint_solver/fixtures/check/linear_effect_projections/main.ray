@@ -1,0 +1,58 @@
+@linear
+eff Log:
+    def log(value: int32)
+
+
+eff Ask:
+    def ask()
+
+
+trait Handler[]:
+    type Eff: Effect
+
+
+inst LogHandler for Handler:
+    type Eff = Log
+
+
+inst AskHandler for Handler:
+    type Eff = Ask
+
+
+def linear[e: Effect](body: def() \ e) \ e where (@linear(e)):
+    body()
+
+
+struct Tagged[e: Effect] where (@linear(e)):
+    value: int32
+
+
+# OK: the equality reduces the projection to a linear label
+def reduced[given h: Handler](body: def() \ h.Eff) \ h.Eff where (h.Eff = Log):
+    linear(body)
+
+
+# OK: a concrete instance projection normalizes to its definition
+def concrete(body: def() \ LogHandler.Eff) \ Log:
+    linear(body)
+
+
+def concreteNonLinear(body: def() \ AskHandler.Eff) \ Ask:
+    linear(body)
+#   ^^^^^^ ERROR[3] where-clause obligation for `main.linear` is not satisfied
+#   ^^^^^^ [3] `Ask` must be linear
+
+
+# OK: signature types check the predicate too
+def signatureLinear(value: Tagged[Log]) -> int32:
+    return value.value
+
+
+def signatureNonLinear(value: Tagged[Ask]) -> int32:
+#                             ^^^^^^^^^^^ ERROR[4] where-clause obligation for `main.Tagged` is not satisfied
+#                             ^^^^^^^^^^^ [4] `Ask` must be linear
+    return value.value
+
+
+def main() -> int32:
+    return 0

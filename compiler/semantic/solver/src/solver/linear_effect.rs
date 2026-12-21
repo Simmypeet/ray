@@ -2,7 +2,7 @@ use rayc_symbol::linear_effect::get_effect_linearity;
 use rayc_type::{
     constraint::outlives::OutlivesConstraints,
     refined::LifetimeErasable as _,
-    ty::effect_row::{AtomState, EffectAtom, EffectRow, Generator},
+    ty::effect_row::{AtomState, EffectAtom, EffectRow, EntryView, Generator},
     where_clause::LinearEffectPredicate,
 };
 
@@ -16,7 +16,8 @@ pub enum LinearEffectEntailment {
     /// An inference variable decides it.
     Deferred,
 
-    /// The generators that are not linear.
+    /// The generators that are not linear, whatever the inference variables
+    /// are.
     Fails(Vec<Generator>),
 }
 
@@ -49,11 +50,16 @@ impl Solver {
         let mut deferred = false;
         let mut non_linear = Vec::new();
 
-        for generator in EffectRow::generators_of(predicate.effect()) {
-            match self.generator_linearity(&generator).await {
+        for entry in EffectRow::view_of(predicate.effect()) {
+            match self.entry_linearity(&entry).await {
                 Linearity::Linear => {}
                 Linearity::Undecided => deferred = true,
-                Linearity::NonLinear => non_linear.push(generator.into_owned()),
+                Linearity::NonLinear => {
+                    // a generator has an entry per guard
+                    if !non_linear.contains(entry.generator()) {
+                        non_linear.push(entry.generator().clone());
+                    }
+                }
             }
         }
 
@@ -66,18 +72,26 @@ impl Solver {
         }
     }
 
-    async fn generator_linearity(&self, generator: &Generator) -> Linearity {
-        match generator {
+    async fn entry_linearity(&self, entry: &EntryView<'_>) -> Linearity {
+        match entry.generator() {
             Generator::Label(label) => {
                 // an erroneous label is already reported
                 if label.contains_error()
                     || self.engine().get_effect_linearity(label.effect_symbol_id()).await
                 {
                     Linearity::Linear
+                } else if entry.exclusions().into_iter().next().is_some()
+                    && entry.contains_non_lifetime_inference()
+                {
+                    // a binding may make the guard remove the label
+                    Linearity::Undecided
                 } else {
                     Linearity::NonLinear
                 }
             }
+            // NOTE: we don't check the whether the guard has infernce variable
+            // here because exlusions on the atom will never make the atom
+            // itself disappear
             Generator::Atom(atom) => self.atom_linearity(atom).await,
         }
     }

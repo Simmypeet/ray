@@ -2,11 +2,12 @@ use rayc_ir::cfg::Point;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
+    constraint::outlives::OutlivesConstraints,
     outlives::OutlivesComponent,
     subst::{Subst, Substitutable},
     ty::Ty,
     variance::Variance,
-    where_clause::{AgreementPredicate, OutlivesPredicate, PredicateKind, get_ambient_predicates},
+    where_clause::{OutlivesPredicate, PredicateKind, get_ambient_predicates},
 };
 
 use super::ConstraintCollector;
@@ -35,21 +36,27 @@ impl ConstraintCollector<'_> {
 
             PredicateKind::Outlives(outlives) => self.collect_outlives(point, outlives).await,
 
-            PredicateKind::Agreement(agreement) => self.collect_agreement(point, agreement).await,
+            PredicateKind::Agreement(agreement) => {
+                let outlives = self.solver.agreement_outlives(agreement).await;
+                self.collect_entailment(point, outlives);
+            }
 
-            // marker predicates never require outlive constraints, so we skip :-P
-            // linearity is lifetime-erased
-            PredicateKind::Marker(_) | PredicateKind::LinearEffect(_) => {}
+            PredicateKind::Marker(marker) => {
+                let entailment = self.solver.entails_marker_predicate(marker.clone()).await;
+                self.collect_entailment(point, entailment.into_outlives());
+            }
+
+            PredicateKind::LinearEffect(linear) => {
+                let entailment = self.solver.entails_linear_effect(linear).await;
+                self.collect_entailment(point, entailment.into_outlives());
+            }
         }
     }
 
-    /// Adds, at `point`, the lifetime relations under which the givens prove
-    /// the instantiated `agreement`.
-    async fn collect_agreement(&mut self, point: Point, agreement: &AgreementPredicate) {
-        // Type checking reports an agreement the givens don't prove.
-        let Some(outlives) = self.solver.agreement_outlives(agreement).await else {
-            return;
-        };
+    /// Adds, at `point`, the lifetime relations under which a predicate holds.
+    fn collect_entailment(&mut self, point: Point, outlives: Option<OutlivesConstraints>) {
+        // Type checking reports a predicate that doesn't hold.
+        let Some(outlives) = outlives else { return };
 
         for constraint in outlives.iter() {
             self.constraints.add(point, constraint);

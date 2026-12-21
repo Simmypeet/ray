@@ -8,7 +8,7 @@ use rayc_type::{
     fold::{TyFoldable, TyFolder},
     ty::{Ty, TyKind, effect_row::EffectLabel},
     variance::Variance,
-    where_clause::{AgreementPredicate, MarkerPredicate},
+    where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate},
 };
 use rayc_typed_ast::{typed_expr::TypedExprID, typed_function::TypedFunctionID};
 
@@ -26,6 +26,7 @@ pub enum Constraint {
     InstanceTraitRef(InstanceTraitRef),
     MarkerPredicate(MarkerPredicate),
     AgreementPredicate(AgreementPredicate),
+    LinearEffectPredicate(LinearEffectPredicate),
     TyRelate(TyRelate),
 }
 
@@ -43,6 +44,9 @@ impl TyFoldable for Constraint {
             }
             Self::AgreementPredicate(predicate) => {
                 predicate.fold_with(folder, engine).await.map(Self::AgreementPredicate)
+            }
+            Self::LinearEffectPredicate(predicate) => {
+                predicate.fold_with(folder, engine).await.map(Self::LinearEffectPredicate)
             }
         }
     }
@@ -84,10 +88,20 @@ impl Constraint {
             Self::MarkerPredicate(predicate) => {
                 Iter::Marker(Ty::interned_recursive_iter(predicate.implementor()))
             }
+            Self::LinearEffectPredicate(predicate) => {
+                Iter::Marker(Ty::interned_recursive_iter(predicate.effect()))
+            }
             Self::AgreementPredicate(predicate) => {
                 Iter::Agreement(predicate.interned_recursive_iter())
             }
         }
+    }
+
+    /// Whether a later binding may change the answer to this constraint.
+    pub(super) fn contains_non_lifetime_inference(&self) -> bool {
+        self.interned_recursive_iter()
+            .filter_map(|ty| ty.as_inference())
+            .any(|inference| inference.kind() != TyKind::Lifetime)
     }
 
     /// The types whose variables retrying this constraint may bind. A goal
@@ -119,9 +133,9 @@ impl Constraint {
                 Iter::All(self.interned_recursive_iter())
             }
 
-            Self::MarkerPredicate(_) | Self::AgreementPredicate(_) => {
-                Iter::None(std::iter::empty())
-            }
+            Self::MarkerPredicate(_)
+            | Self::AgreementPredicate(_)
+            | Self::LinearEffectPredicate(_) => Iter::None(std::iter::empty()),
         }
     }
 }
@@ -156,13 +170,12 @@ impl TAstBuilder {
                             PredicateConstraint::Agreement(predicate) => {
                                 Constraint::AgreementPredicate(predicate)
                             }
+                            PredicateConstraint::LinearEffect(predicate) => {
+                                Constraint::LinearEffectPredicate(predicate)
+                            }
                             // Type inference ignores lifetimes; the borrow
                             // checker re-checks outlives on the IR.
-                            PredicateConstraint::Outlives(_)
-                            // TOOD(LinearEffect): check it
-                            | PredicateConstraint::LinearEffect(_) => {
-                                continue;
-                            }
+                            PredicateConstraint::Outlives(_) => continue,
                         };
 
                         let root_cause_id = self.insert_root_cause(predicate.clone());
