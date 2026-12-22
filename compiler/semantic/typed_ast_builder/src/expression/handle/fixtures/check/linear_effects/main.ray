@@ -1,0 +1,31 @@
+@linear
+eff Log:
+    def log(value: int32)
+    def flush()
+
+
+eff Ask:
+    def ask() -> int32
+
+
+def work() \ Log + Ask:
+    Log.log(Ask.ask())
+    Log.flush()
+
+
+def handled() \ Ask:
+    handle coro work():
+        Log.log(value) resume k: #~ ERROR linear effect `main.Log` cannot be handled by `handle`
+            pass
+        Log.flush() resume k:
+            pass
+
+
+def forwarded() \ Log:
+    handle coro work():
+        Ask.ask() resume k:
+            pass
+
+
+def main() -> int32:
+    return 0

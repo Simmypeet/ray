@@ -1,0 +1,27 @@
+@linear
+eff Trace:
+    def trace()
+
+
+def perform[e: Effect]() \ e:
+    pass
+
+
+def opaque[e: Effect]() \ e:
+    run:
+        Trace.trace()
+    with Trace:
+        def trace(): #~ ERROR handler for linear effect operation `main.Trace.trace` performs a non-linear effect
+            perform[e]()
+
+
+def opaqueGiven[e: Effect]() \ e where (@linear(e)):
+    run:
+        Trace.trace()
+    with Trace:
+        def trace():
+            perform[e]()
+
+
+def main() -> int32:
+    return 0

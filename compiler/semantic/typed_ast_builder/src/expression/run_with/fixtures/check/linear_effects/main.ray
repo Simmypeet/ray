@@ -1,0 +1,77 @@
+@linear
+eff Log:
+    def log(value: int32)
+    def flush()
+
+
+@linear
+eff Trace:
+    def trace()
+
+
+eff Ask:
+    def ask() -> int32
+
+
+eff Tell:
+    def tell()
+
+
+def linearHandlers() \ Trace:
+    run:
+        Log.log(1)
+    with Log:
+        def log(value):
+            Trace.trace()
+        def flush():
+            pass
+
+
+def nonLinearHandler() \ Ask + Trace:
+    run:
+        Log.log(1)
+    with Log:
+        def log(value): #~ ERROR handler for linear effect operation `main.Log.log` performs a non-linear effect
+            Trace.trace()
+            Ask.ask()
+        def flush():
+            Trace.trace()
+
+
+def nonLinearBody() \ Ask:
+    run:
+        Log.log(Ask.ask())
+    with Log:
+        def log(value):
+            pass
+        def flush():
+            pass
+
+
+# OK: the handler handles the non-linear effect itself
+def handledInside():
+    run:
+        Log.flush()
+    with Log:
+        def log(value):
+            pass
+        def flush():
+            run:
+                Ask.ask()
+                return ()
+            with Ask:
+                def ask():
+                    return 1
+
+
+# OK: a handler of a non-linear effect performs anything
+def nonLinearEffect() \ Ask:
+    run:
+        Tell.tell()
+    with Tell:
+        def tell():
+            Ask.ask()
+
+
+def main() -> int32:
+    return 0

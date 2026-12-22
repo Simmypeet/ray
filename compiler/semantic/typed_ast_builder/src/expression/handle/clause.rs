@@ -8,7 +8,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_resolution::path::PathResolution;
 use rayc_semantic_element::parameter::get_parameter_map;
 use rayc_source_file::SourceElement;
-use rayc_symbol::{GlobalSymbolID, member::get_members};
+use rayc_symbol::{GlobalSymbolID, linear_effect::get_effect_linearity, member::get_members};
 use rayc_syntax::{
     expression::{
         Arm as ArmSyntax, Handle as HandleSyntax, HandleClause as ClauseSyntax, HandleClauses,
@@ -35,7 +35,7 @@ use crate::{
     bind::statement::BoundBlock,
     diagnostic::{
         Diagnostic, DuplicateHandleClause, DuplicatedHandleClause, HandleClauseNotOperation,
-        MismatchedHandleClauseParameterCount, MissingHandleClause,
+        HandledLinearEffect, MismatchedHandleClauseParameterCount, MissingHandleClause,
     },
     tast_builder::{Position, StatementBlockKind, TAstBuilder},
 };
@@ -192,6 +192,13 @@ impl TAstBuilder {
         if !missing.is_empty() {
             self.push_diagnostic(Diagnostic::MissingHandleClause(MissingHandleClause::new(
                 missing,
+                handled.span,
+            )));
+        }
+
+        if self.engine().get_effect_linearity(effect_id).await {
+            self.push_diagnostic(Diagnostic::HandledLinearEffect(HandledLinearEffect::new(
+                effect_id,
                 handled.span,
             )));
         }

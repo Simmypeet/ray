@@ -5,7 +5,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_solver::{
     LifetimeMode, Solver,
-    explain::{ProofFailure, UnsatisfiedPredicate},
+    explain::{LinearityRequiredBy, ProofFailure, UnsatisfiedLinearEffect, UnsatisfiedPredicate},
     inference_generator::{CountingInferenceGenerator, InferenceGenerator},
     solver::{
         CoroutineSavedLocalsVisibility, InstanceResolutionError, InstanceResolutionResult,
@@ -162,6 +162,15 @@ impl ConstraintSolver {
         span: RelativeSpan,
     ) -> UnsatisfiedPredicate {
         self.infer_ctx.solver.explain_unsatisfied_predicate(predicate, symbol_id, span).await
+    }
+
+    pub(super) async fn explain_linear_effect(
+        &self,
+        predicate: LinearEffectPredicate,
+        required_by: LinearityRequiredBy,
+        span: RelativeSpan,
+    ) -> Option<UnsatisfiedLinearEffect> {
+        self.infer_ctx.solver.explain_linear_effect(predicate, required_by, span).await
     }
 
     pub(super) async fn is_type_copy(&mut self, ty: Interned<Ty>) -> bool {

@@ -3,6 +3,7 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{Obligation, PredicateConstraint};
+use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     constraint::{instance_trait_ref::InstanceTraitRef, ty_relate::TyRelate},
     fold::{TyFoldable, TyFolder},
@@ -16,7 +17,10 @@ use crate::tast_builder::{
     TAstBuilder,
     constraint_solver::{
         flow_solver::FlowConstraint,
-        provenance::{EffectFlowOrigin, EffectFlowSource, SubtypeConstraintOrigin, SubtypeSource},
+        provenance::{
+            EffectFlowOrigin, EffectFlowSource, HandlerLinearityOrigin, SubtypeConstraintOrigin,
+            SubtypeSource,
+        },
         solve::PendingConstraint,
     },
 };
@@ -270,6 +274,33 @@ impl TAstBuilder {
         self.push_flow(residual.clone(), Vec::new(), ambient, span, source);
 
         residual
+    }
+
+    /// Requires every effect `handler` performs to be linear.
+    pub(crate) async fn push_handler_linearity_constraint(
+        &mut self,
+        handler: TypedFunctionID,
+        operation: GlobalSymbolID,
+        span: RelativeSpan,
+    ) {
+        let effect = self.function_map.effect_of(handler).clone();
+        let predicate = LinearEffectPredicate::new(effect);
+        let cause_id = self.insert_root_cause(
+            HandlerLinearityOrigin::builder()
+                .predicate(predicate.clone())
+                .operation(operation)
+                .span(span)
+                .build(),
+        );
+
+        self.constraint_solver
+            .push_constraint(
+                PendingConstraint::builder()
+                    .constraint(Constraint::LinearEffectPredicate(predicate))
+                    .cause_id(cause_id)
+                    .build(),
+            )
+            .await;
     }
 
     pub(crate) fn forward_unhandled_effects(

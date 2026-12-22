@@ -6,10 +6,12 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_resolution::{AgreementCheck, PredicateObligation, TraitRefCheck};
 use rayc_solver::ty_relate::DerivationRule;
+use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     constraint::ty_relate::TyRelate,
     fold::{TyFoldable, TyFolder, fold_pair},
     ty::Ty,
+    where_clause::LinearEffectPredicate,
 };
 
 use crate::{
@@ -90,6 +92,14 @@ pub enum EffectFlowSource {
     },
 }
 
+/// Requires the effect of the handler of a linear operation to be linear.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Builder)]
+pub struct HandlerLinearityOrigin {
+    predicate: LinearEffectPredicate,
+    operation: GlobalSymbolID,
+    span: RelativeSpan,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, From)]
 pub enum RootCauseOrigin {
     TraitRefCheck(TraitRefCheck),
@@ -98,6 +108,7 @@ pub enum RootCauseOrigin {
     Subtype(SubtypeConstraintOrigin),
     EffectFlow(EffectFlowOrigin),
     AgreementCheck(AgreementCheck),
+    HandlerLinearity(HandlerLinearityOrigin),
 }
 
 /// Describes that the constraint was generated from the source code of the
@@ -157,6 +168,9 @@ impl TyFoldable for RootCauseOrigin {
             Self::AgreementCheck(check) => {
                 check.fold_with(folder, engine).await.map(Self::AgreementCheck)
             }
+            Self::HandlerLinearity(origin) => {
+                origin.fold_with(folder, engine).await.map(Self::HandlerLinearity)
+            }
         }
     }
 }
@@ -166,6 +180,16 @@ impl TyFoldable for SubtypeConstraintOrigin {
         self.original_subtype.fold_with(folder, engine).await.map(|original_subtype| Self {
             original_subtype,
             source: self.source,
+            span: self.span,
+        })
+    }
+}
+
+impl TyFoldable for HandlerLinearityOrigin {
+    async fn fold_with(&self, folder: &mut impl TyFolder, engine: &TrackedEngine) -> Option<Self> {
+        self.predicate.fold_with(folder, engine).await.map(|predicate| Self {
+            predicate,
+            operation: self.operation,
             span: self.span,
         })
     }
@@ -212,6 +236,12 @@ impl SubtypeConstraintOrigin {
             .span(self.span)
             .subype(self.original_subtype)
             .build()
+    }
+}
+
+impl HandlerLinearityOrigin {
+    pub(super) fn into_parts(self) -> (LinearEffectPredicate, GlobalSymbolID, RelativeSpan) {
+        (self.predicate, self.operation, self.span)
     }
 }
 
@@ -274,6 +304,7 @@ impl Provenance {
             RootCauseOrigin::Subtype(origin) => origin.span,
             RootCauseOrigin::EffectFlow(origin) => origin.span,
             RootCauseOrigin::AgreementCheck(check) => check.span(),
+            RootCauseOrigin::HandlerLinearity(origin) => origin.span,
         }
     }
 }

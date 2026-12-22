@@ -1,0 +1,40 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ @linear
+ 2 │ eff Log:
+ 3 │     def log()
+ 4 │
+ 5 │
+ 6 │ eff Ask:
+ 7 │     def ask()
+ 8 │
+ 9 │
+10 │ def perform[e: Effect]() \ e:
+11 │     pass
+12 │
+13 │
+14 │ # Error: `Ask` is not linear, and nothing says `e` is.
+15 │ def mixed[e: Effect]() \ e + Ask:
+16 │     run:
+17 │         Log.log()
+18 │     with Log:
+19 │         def log():
+   │             ^^^
+   ┆ [error][typed_ast_builder::non_linear_operation_handler]: handler for linear effect operation `main.Log.log` performs a non-linear effect
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/run_with/fixtures/render/linear_effects/main.ray:19:13
+   ┆    │
+   ┆ 19 │         def log():
+   ┆    │             ━━━ `Ask + e` must be linear
+   ┆    │
+   ┆    ╰ help: consider adding `@linear(e)` to the where clause
+   ┆ [note]: `Ask` is not a control-flow linear effect
+   ┆ [note]: no given in scope says `e` is linear
+   ┆
+20 │             Ask.ask()
+21 │             perform[e]()
+22 │
+23 │
+24 │ def main() -> int32:
+25 │     return 0

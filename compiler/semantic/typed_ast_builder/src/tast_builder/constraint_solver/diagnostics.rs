@@ -1,7 +1,7 @@
 use rayc_hash::FxHashSet;
 use rayc_semantic_element::deferred_marker::DeferredMarker;
 use rayc_solver::{
-    explain::{ExplainedGoal, RequiredBy},
+    explain::{ExplainedGoal, LinearityRequiredBy, RequiredBy},
     solver::InstanceResolutionError,
 };
 use rayc_type::{
@@ -15,7 +15,7 @@ use rayc_type::{
 
 use super::{CauseID, ConstraintSolver, provenance::RootCauseOrigin, solve::ConstraintError};
 use crate::diagnostic::{
-    ConflictingInstance, Diagnostic, UndecidedEffect, UnsatisfiedGoal,
+    ConflictingInstance, Diagnostic, NonLinearOperationHandler, UndecidedEffect, UnsatisfiedGoal,
     UnsatisfiedWhereClauseObligation,
 };
 
@@ -140,6 +140,17 @@ impl ConstraintSolver {
             RootCauseOrigin::AgreementCheck(check) => {
                 (!check.predicate().contains_non_lifetime_inference())
                     .then_some(Diagnostic::EffectRowsMayNotAgree(check))
+            }
+
+            // a row left undecided has unknown types, which are reported
+            RootCauseOrigin::HandlerLinearity(origin) => {
+                let (predicate, operation, span) = origin.into_parts();
+                let required_by = LinearityRequiredBy::OperationHandler { operation };
+                self.explain_linear_effect(predicate, required_by, span).await.map(|unsatisfied| {
+                    Diagnostic::NonLinearOperationHandler(NonLinearOperationHandler::new(
+                        unsatisfied,
+                    ))
+                })
             }
         }
     }

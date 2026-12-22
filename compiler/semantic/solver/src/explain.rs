@@ -10,5 +10,6 @@ pub use failure::{
     ProofFailure, Reason, Step, StructuralComponent,
 };
 pub use render::{
-    ExplainedGoal, RequiredBy, UnexplainedPredicate, UnsatisfiedLinearEffect, UnsatisfiedPredicate,
+    ExplainedGoal, LinearityRequiredBy, RequiredBy, UnexplainedPredicate, UnsatisfiedLinearEffect,
+    UnsatisfiedPredicate,
 };

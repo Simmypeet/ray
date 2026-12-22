@@ -1,0 +1,25 @@
+@linear
+eff Log:
+    def log()
+
+
+eff Ask:
+    def ask()
+
+
+def perform[e: Effect]() \ e:
+    pass
+
+
+# Error: `Ask` is not linear, and nothing says `e` is.
+def mixed[e: Effect]() \ e + Ask:
+    run:
+        Log.log()
+    with Log:
+        def log():
+            Ask.ask()
+            perform[e]()
+
+
+def main() -> int32:
+    return 0

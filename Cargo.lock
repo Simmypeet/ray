@@ -2117,6 +2117,7 @@ dependencies = [
  "rayc_qbice",
  "rayc_source_file",
  "rayc_target",
+ "rayc_test_input",
  "siphasher",
  "strum",
  "strum_macros",

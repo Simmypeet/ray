@@ -1,0 +1,18 @@
+@linear
+eff Log:
+    def log()
+
+
+def work() \ Log:
+    Log.log()
+
+
+# Error: a `handle` cannot handle a linear effect.
+def handled():
+    handle coro work():
+        Log.log() resume k:
+            pass
+
+
+def main() -> int32:
+    return 0

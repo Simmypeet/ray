@@ -7,6 +7,7 @@ use rayc_semantic_element::parameter::get_parameter_map;
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
     GlobalSymbolID, SymbolID,
+    linear_effect::get_effect_linearity,
     member::{Member, get_members},
 };
 use rayc_syntax::{Passable, expression::RunWith as RunWithSyntax};
@@ -144,6 +145,7 @@ impl TAstBuilder {
         let mut seen = FxHashMap::default();
         let mut functions = FxHashMap::default();
         let operations = self.engine().get_members(effect).await;
+        let is_linear = self.engine().get_effect_linearity(effect).await;
 
         // A `run ... with` without a handler block still misses every
         // operation, so it falls through to the report below.
@@ -186,14 +188,13 @@ impl TAstBuilder {
                 }
             }
 
-            if let Some(function) = self
-                .bind_operation_handler(
-                    effect.target_id.make_global(operation),
-                    handler,
-                    substitution,
-                )
-                .await
+            let operation_id = effect.target_id.make_global(operation);
+            if let Some(function) =
+                self.bind_operation_handler(operation_id, handler, substitution).await
             {
+                if is_linear {
+                    self.push_handler_linearity_constraint(function, operation_id, name.span).await;
+                }
                 assert!(functions.insert(operation, function).is_none());
             }
         }

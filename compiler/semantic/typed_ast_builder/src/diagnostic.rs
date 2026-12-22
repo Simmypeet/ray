@@ -6,7 +6,7 @@ use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned}
 use rayc_diagnostic::{ByteIndex, Codable, Explain, Explanation, Highlight, Report};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::explain::{ExplainedGoal, UnsatisfiedPredicate};
+use rayc_solver::explain::{ExplainedGoal, UnsatisfiedLinearEffect, UnsatisfiedPredicate};
 use rayc_symbol::{
     GlobalSymbolID,
     accessibility::Accessibility,
@@ -412,6 +412,38 @@ impl Explain for MissingHandleClause {
                     .build(),
             )
             .help_message("a `handle` handles every operation of the effects it names")
+            .build()
+    }
+}
+
+/// A `handle` has clauses for a linear effect, which it can only forward.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable,
+)]
+pub struct HandledLinearEffect {
+    effect: GlobalSymbolID,
+    span: RelativeSpan,
+}
+
+impl HandledLinearEffect {
+    pub(crate) const fn new(effect: GlobalSymbolID, span: RelativeSpan) -> Self {
+        Self { effect, span }
+    }
+}
+
+impl Explain for HandledLinearEffect {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        let effect = engine.get_qualified_name(self.effect).await;
+
+        Explanation::builder()
+            .message(format!("linear effect `{effect}` cannot be handled by `handle`"))
+            .primary_highlight(
+                Highlight::builder()
+                    .span(engine.to_absolute_span(&self.span).await)
+                    .message("a `handle` can only forward this effect")
+                    .build(),
+            )
+            .help_message("handle it with `run ... with`, or remove its clauses to forward it")
             .build()
     }
 }
@@ -1856,6 +1888,20 @@ impl Explain for UnsatisfiedGoal {
     }
 }
 
+/// A handler of a linear effect that performs a non-linear effect.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
+pub struct NonLinearOperationHandler(UnsatisfiedLinearEffect);
+
+impl NonLinearOperationHandler {
+    pub(crate) const fn new(unsatisfied: UnsatisfiedLinearEffect) -> Self { Self(unsatisfied) }
+}
+
+impl Explain for NonLinearOperationHandler {
+    async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
+        self.0.explain(engine).await
+    }
+}
+
 /// A where-clause predicate of a resolved symbol that does not hold.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode, Codable)]
 pub struct UnsatisfiedWhereClauseObligation(UnsatisfiedPredicate);
@@ -1903,6 +1949,7 @@ pub enum Diagnostic {
     HandleOperandNotContinuation(HandleOperandNotContinuation),
     MismatchedResumeValueCount(MismatchedResumeValueCount),
     MissingHandleClause(MissingHandleClause),
+    HandledLinearEffect(HandledLinearEffect),
     DuplicateHandleClause(DuplicateHandleClause),
     MismatchedHandleClauseParameterCount(MismatchedHandleClauseParameterCount),
     TypeMustBeKnownAtThisPoint(TypeMustBeKnownAtThisPoint),
@@ -1932,6 +1979,7 @@ pub enum Diagnostic {
     NumericLiteralOutOfRange(NumericLiteralOutOfRange),
     NumericLiteralTooLarge(NumericLiteralTooLarge),
     MissingEffectOperationHandler(MissingEffectOperationHandler),
+    NonLinearOperationHandler(NonLinearOperationHandler),
     ExtraneousEffectOperationHandler(ExtraneousEffectOperationHandler),
     DuplicateEffectOperationHandler(DuplicateEffectOperationHandler),
     MismatchedEffectOperationHandlerParameterCount(MismatchedEffectOperationHandlerParameterCount),

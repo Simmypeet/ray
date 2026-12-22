@@ -1,0 +1,31 @@
+---
+source: compiler/e2e/test/render/mod.rs
+expression: snapshot
+---
+ 1 │ @linear
+ 2 │ eff Log:
+ 3 │     def log()
+ 4 │
+ 5 │
+ 6 │ def work() \ Log:
+ 7 │     Log.log()
+ 8 │
+ 9 │
+10 │ # Error: a `handle` cannot handle a linear effect.
+11 │ def handled():
+12 │     handle coro work():
+13 │         Log.log() resume k:
+   │         ^^^^^^^
+   ┆ [error][typed_ast_builder::handled_linear_effect]: linear effect `main.Log` cannot be handled by `handle`
+   ┆    ╭▸ compiler/semantic/typed_ast_builder/src/expression/handle/fixtures/render/linear_effects/main.ray:13:9
+   ┆    │
+   ┆ 13 │         Log.log() resume k:
+   ┆    │         ━━━━━━━ a `handle` can only forward this effect
+   ┆    │
+   ┆    ╰ help: handle it with `run ... with`, or remove its clauses to forward it
+   ┆
+14 │             pass
+15 │
+16 │
+17 │ def main() -> int32:
+18 │     return 0
