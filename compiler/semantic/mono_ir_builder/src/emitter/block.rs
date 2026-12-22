@@ -179,6 +179,21 @@ impl Emitter<'_> {
         self.terminate(block, Terminator::Panic(message));
     }
 
+    pub(crate) fn branch(
+        &mut self,
+        block: Block,
+        condition: impl Into<Operand>,
+        then_target: Label,
+        else_target: Label,
+    ) {
+        let branch = cfg::Branch::new(condition.into(), then_target.0, else_target.0);
+        self.terminate(block, Terminator::Branch(branch));
+    }
+
+    pub(crate) fn unreachable(&mut self, block: Block) {
+        self.terminate(block, Terminator::Unreachable);
+    }
+
     pub(crate) fn goto(&mut self, block: Block, target: Label) {
         self.terminate(block, Terminator::Goto(target.0));
     }
@@ -186,17 +201,6 @@ impl Emitter<'_> {
     pub(crate) fn return_value(&mut self, block: Block, value: impl Into<Operand>) {
         self.terminate(block, Terminator::Return(Some(value.into())));
     }
-
-    /// Takes the selected block, for code that still selects blocks to call
-    /// code that takes them.
-    #[deprecated(since = "0.1.0", note = "pass a `Block` instead")]
-    pub(crate) const fn take_cursor(&self) -> Block { Block(self.block) }
-
-    /// Selects `block`, for code that takes blocks to call code that still
-    /// selects them.
-    #[deprecated(since = "0.1.0", note = "pass a `Block` instead")]
-    #[allow(clippy::needless_pass_by_value)]
-    pub(crate) const fn set_cursor(&mut self, block: Block) { self.block = block.0; }
 
     #[allow(clippy::needless_pass_by_ref_mut)]
     fn push(&mut self, block: &mut Block, instruction: Instruction) {

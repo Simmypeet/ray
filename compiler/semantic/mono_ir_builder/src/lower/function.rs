@@ -3,30 +3,34 @@ use rayc_ir::cfg::{Instruction as IRInstruction, Store};
 use rayc_mono_ir::operand::Operand;
 
 use crate::{
-    context::Context,
-    emitter::{Block, Emitter},
+    context::{Context, source_map::SourceBlocks},
+    emitter::{Block, Emitter, Switch},
 };
 
 impl Emitter<'_> {
     /// Lowers the function in callback style.
-    pub(crate) async fn lower_function(mut self, ctx: &Context<'_>) {
-        self.lower_blocks(ctx).await;
+    pub(crate) async fn lower_function(mut self, blocks: SourceBlocks, ctx: &Context<'_>) {
+        self.lower_blocks(blocks, None, ctx).await;
     }
 
-    /// Lowers every block that direct control flow reaches.
-    pub(super) async fn lower_blocks(&mut self, ctx: &Context<'_>) {
-        for source_block in ctx.source_direct_reachables().blocks() {
-            self.select_block(ctx.block(source_block));
-            let mut block = self.take_cursor();
+    /// Fills `blocks`. Each suspension point adds its case to `dispatch`, which
+    /// only a `coroutine_resume` has.
+    pub(super) async fn lower_blocks(
+        &mut self,
+        blocks: SourceBlocks,
+        mut dispatch: Option<&mut Switch>,
+        ctx: &Context<'_>,
+    ) {
+        for (source_block, mut block) in blocks {
             for instruction in ctx.source_block_instructions(source_block) {
                 block = self.lower_instruction(block, instruction, ctx).await;
             }
-            self.set_cursor(block);
 
             let terminator = ctx
                 .source_block_terminator(source_block)
                 .expect("reachable semantic IR block should be terminated");
-            self.lower_terminator(source_block, terminator, ctx).await;
+            self.lower_terminator(block, source_block, terminator, dispatch.as_deref_mut(), ctx)
+                .await;
         }
     }
 

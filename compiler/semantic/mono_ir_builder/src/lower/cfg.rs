@@ -1,64 +1,55 @@
 use rayc_ir::cfg::{BlockID as IRBlockID, Suspendable, Terminator as IRTerminator, VariantSwitch};
 use rayc_mono_ir::{
-    cfg::{Branch, Switch, Terminator},
-    layout::{TagType, VariantIndex},
+    layout::{TagType, VariantIndex, coroutine::FrameState},
     operand::{Constant, Operand},
     rvalue::Rvalue,
 };
 
-use crate::{context::Context, emitter::Emitter};
+use super::{next::Next, suspension::OpenSuspension};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter, Switch},
+};
 
 impl Emitter<'_> {
     pub(super) async fn lower_terminator(
         &mut self,
+        mut block: Block,
         source_block: IRBlockID,
         terminator: &IRTerminator,
+        dispatch: Option<&mut Switch>,
         ctx: &Context<'_>,
     ) {
-        let terminator = match terminator {
+        match terminator {
             IRTerminator::Suspendable(suspendable) => {
-                let result = ctx.source_result_param(suspendable);
-                let invoke = match suspendable {
-                    Suspendable::Invoke(invoke) => invoke,
-                    Suspendable::Handle(handle) => {
-                        self.lower_handle(source_block, handle, result, ctx).await;
-                        return;
-                    }
-                };
-                if let Some(point) = ctx.suspension_point(source_block) {
-                    self.lower_suspension(point, invoke, result, ctx).await;
-                    return;
-                }
-                self.lower_invocation(invoke.invocation(), result, ctx).await;
-                Terminator::Goto(ctx.block(invoke.resume_block()))
+                let suspension = self.create_suspension(source_block, dispatch, ctx);
+                self.lower_suspendable(block, suspension, suspendable, ctx).await;
             }
             IRTerminator::VariantSwitch(switch) => {
-                self.lower_variant_switch(switch, ctx).await;
-                return;
+                self.lower_variant_switch(block, switch, ctx).await;
             }
             IRTerminator::Jump(jump) => {
                 let param = ctx.source_jump_param(jump);
                 if let (Some(param), Some(argument)) = (param, jump.argument()) {
-                    self.store_at_cursor(
-                        ctx.expression_place(param),
-                        ctx.expression_operand(argument),
-                    );
+                    let argument = ctx.expression_operand(argument);
+                    self.store(&mut block, ctx.expression_place(param), argument);
                 }
-                Terminator::Goto(ctx.block(jump.target()))
+                self.goto(block, ctx.get_label_of_source_block(jump.target()));
             }
-            IRTerminator::Conditional(conditional) => Terminator::Branch(Branch::new(
+            IRTerminator::Conditional(conditional) => self.branch(
+                block,
                 ctx.expression_operand(conditional.condition()),
-                ctx.block(conditional.then_block()),
-                ctx.block(conditional.else_block()),
-            )),
+                ctx.get_label_of_source_block(conditional.then_block()),
+                ctx.get_label_of_source_block(conditional.else_block()),
+            ),
             // Only an abandon edge reaches it, which neither direct form nor
             // `coroutine_resume` takes. Only `coroutine_drop` lowers abandon
             // blocks, with `lower_abandon_block`.
             IRTerminator::Abandon => {
                 unreachable!("an abandon block is only lowered into `coroutine_drop`")
             }
-            IRTerminator::Panic(panic) => Terminator::Panic(panic.message().cloned()),
-            IRTerminator::Unreachable => Terminator::Unreachable,
+            IRTerminator::Panic(panic) => self.panic(block, panic.message().cloned()),
+            IRTerminator::Unreachable => self.unreachable(block),
             IRTerminator::Return(value) => {
                 let value = value.map_or_else(
                     || Operand::Constant(Constant::Unit),
@@ -66,47 +57,90 @@ impl Emitter<'_> {
                 );
 
                 if ctx.is_coroutine() {
-                    self.lower_complete_coroutine(value, ctx);
-                    return;
+                    self.lower_complete_coroutine(block, value, ctx);
+                } else {
+                    self.return_value(block, value);
                 }
-                Terminator::Return(Some(value))
             }
-        };
-        self.set_terminator(terminator);
+        }
     }
 
-    async fn lower_variant_switch(&mut self, switch: &VariantSwitch, ctx: &Context<'_>) {
+    /// The suspension at the end of `source_block`, if the function suspends
+    /// there, whose resumed block `dispatch` enters.
+    fn create_suspension(
+        &mut self,
+        source_block: IRBlockID,
+        dispatch: Option<&mut Switch>,
+        ctx: &Context<'_>,
+    ) -> Option<OpenSuspension> {
+        let point = ctx.suspension_point(source_block)?;
+        let dispatch = dispatch.expect("only a `coroutine_resume` suspends");
+        let state = ctx.frame().state_tag(FrameState::Suspended(point));
+
+        Some(OpenSuspension::new(point, dispatch.add_new_block_to_case(self, state)))
+    }
+
+    async fn lower_suspendable(
+        &mut self,
+        block: Block,
+        suspension: Option<OpenSuspension>,
+        suspendable: &Suspendable,
+        ctx: &Context<'_>,
+    ) {
+        let result = ctx.source_result_param(suspendable);
+        match (suspendable, suspension) {
+            (Suspendable::Handle(handle), suspension) => {
+                let next = Next::new(result, ctx.get_label_of_source_block(handle.return_block()));
+                self.lower_handle(block, suspension, handle, next, ctx).await;
+            }
+            (Suspendable::Invoke(invoke), Some(suspension)) => {
+                let next = Next::new(result, ctx.get_label_of_source_block(invoke.resume_block()));
+                self.lower_suspension(block, suspension, invoke.invocation(), next, ctx).await;
+            }
+            (Suspendable::Invoke(invoke), None) => {
+                let block = self.lower_invocation(block, invoke.invocation(), result, ctx).await;
+                self.goto(block, ctx.get_label_of_source_block(invoke.resume_block()));
+            }
+        }
+    }
+
+    async fn lower_variant_switch(
+        &mut self,
+        mut block: Block,
+        switch: &VariantSwitch,
+        ctx: &Context<'_>,
+    ) {
         let engine = self.engine();
-        let otherwise = switch.otherwise().map(|otherwise| ctx.block(otherwise));
+        let otherwise =
+            switch.otherwise().map(|otherwise| ctx.get_label_of_source_block(otherwise));
 
         // every variant goes to `otherwise`, so the discriminant is not read
         let Some((first_variant, _)) = switch.cases().next() else {
-            self.set_terminator(otherwise.map_or(Terminator::Unreachable, Terminator::Goto));
+            match otherwise {
+                Some(otherwise) => self.goto(block, otherwise),
+                None => self.unreachable(block),
+            }
             return;
         };
 
         let discriminant_type = TagType::of_variant_enum(first_variant, engine).await;
         let scrutinee = self.lower_address(switch.address(), ctx).await;
-        let discriminant = self.new_temporary_place(engine.intern(discriminant_type.mono_type()));
-        self.assign_at_cursor(discriminant.clone(), Rvalue::Discriminant(scrutinee));
+        let discriminant = self.bind(
+            &mut block,
+            engine.intern(discriminant_type.mono_type()),
+            Rvalue::Discriminant(scrutinee),
+        );
 
-        let mut targets = Vec::with_capacity(switch.cases().len());
+        let mut targets = Switch::new(block, discriminant);
         for (variant_id, target) in switch.cases() {
             let index = VariantIndex::of_variant(variant_id, engine).await;
-            let target = ctx.block(target);
-            targets.push((discriminant_type.constant(u64::from(index.index())), target));
+            let tag = discriminant_type.constant(u64::from(index.index()));
+            targets.add_jump(tag, ctx.get_label_of_source_block(target));
         }
 
-        let discriminant = Operand::Copy(discriminant);
         match otherwise {
-            Some(otherwise) => {
-                self.set_terminator(Terminator::Switch(Switch::new(
-                    discriminant,
-                    targets,
-                    otherwise,
-                )));
-            }
-            None => self.set_switch_terminator(discriminant, targets),
+            Some(otherwise) => targets.finish_or(self, otherwise),
+            None => targets.finish(self),
         }
     }
 }

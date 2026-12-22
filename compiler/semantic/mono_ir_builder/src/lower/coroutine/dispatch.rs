@@ -1,31 +1,25 @@
-use rayc_mono_ir::{layout::coroutine::FrameState, operand::Operand};
+use rayc_mono_ir::layout::coroutine::FrameState;
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::{Context, source_map::SourceBlocks},
+    emitter::{Block, Emitter, Switch},
+};
 
 impl Emitter<'_> {
-    /// Lowers the function in coroutine style.
-    pub(crate) async fn lower_coroutine(mut self, ctx: &Context<'_>) {
-        // The entry block of `coroutine_resume` is the dispatch, which is
-        // filled last, once lowering the blocks has filled every resume entry.
-        let dispatch = self.entry_block();
-        self.lower_blocks(ctx).await;
-
-        self.select_block(dispatch);
-        self.lower_resume_dispatch(ctx);
-    }
-
-    /// Jumps from the entry block to where the frame's state says to continue:
-    /// the source entry if the coroutine has not started, or else the resume
-    /// entry of the suspension point it is suspended at.
-    fn lower_resume_dispatch(&mut self, ctx: &Context<'_>) {
-        let start = ctx.block(ctx.source_entry_block());
+    /// Lowers the function in coroutine style. `entry` jumps to where the state
+    /// of the frame says to continue.
+    pub(crate) async fn lower_coroutine(
+        mut self,
+        entry: Block,
+        blocks: SourceBlocks,
+        ctx: &Context<'_>,
+    ) {
         let frame = ctx.frame();
-        let state = frame.state_place(self.engine());
+        let mut dispatch = Switch::new(entry, frame.state_place(self.engine()));
+        let start = ctx.get_label_of_source_block(ctx.source_entry_block());
+        dispatch.add_jump(frame.state_tag(FrameState::NotStarted), start);
 
-        let targets = std::iter::once((frame.state_tag(FrameState::NotStarted), start))
-            .chain(ctx.coroutine_form().resume_points())
-            .collect::<Vec<_>>();
-
-        self.set_switch_terminator(Operand::Copy(state), targets);
+        self.lower_blocks(blocks, Some(&mut dispatch), ctx).await;
+        dispatch.finish(&mut self);
     }
 }

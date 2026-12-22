@@ -1,14 +1,3 @@
-//! Lowers one concrete function into an independently cached
-//! [`MonoFunction`]: one function of the semantic IR of a concrete definition,
-//! one generated nominal Drop instance, or the `coroutine_resume` or the
-//! `coroutine_drop` of one coroutine.
-//!
-//! The crate executes the [`MonoFunctionKey`] query, which callers ask through
-//! `get_mono_function`. It exposes nothing else.
-
-// The cursor methods of `Emitter` are marked until every caller passes blocks.
-#![allow(deprecated)]
-
 use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_ir::get_ir;
@@ -87,9 +76,8 @@ async fn lower_body(engine: &TrackedEngine, instance: MonoBodyInstance) -> MonoF
     let mut output = MonoFunction::new(instance.clone(), signature, engine);
 
     let (mut emit, entry) = Emitter::new(&resolver, &mut output).await;
-    emit.set_cursor(entry);
-    let ctx = Context::new_callback(&resolver, instance, source, &mut emit).await;
-    Box::pin(emit.lower_function(&ctx)).await;
+    let (ctx, blocks) = Context::new_callback(&resolver, instance, source, &mut emit, entry).await;
+    Box::pin(emit.lower_function(blocks, &ctx)).await;
 
     output
 }
@@ -107,13 +95,12 @@ async fn lower_coroutine_resume(
         MonoFunction::new(instance.clone(), signature.resume_signature().clone(), engine);
 
     let (mut emit, entry) = Emitter::new(&resolver, &mut output).await;
-    emit.set_cursor(entry);
     assert!(
         emit.intrinsic_of(instance.body().def_id()).is_none(),
         "an intrinsic is not a coroutine"
     );
-    let ctx = Context::new_coroutine(&resolver, &instance, source, &mut emit).await;
-    Box::pin(emit.lower_coroutine(&ctx)).await;
+    let (ctx, blocks) = Context::new_coroutine(&resolver, &instance, source, &mut emit).await;
+    Box::pin(emit.lower_coroutine(entry, blocks, &ctx)).await;
 
     output
 }

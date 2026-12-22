@@ -14,7 +14,6 @@ use rayc_ir::{
 };
 use rayc_mono_ir::{
     MonoBodyInstance,
-    cfg::BlockID,
     function::LocalID,
     layout::EnvironmentLayout,
     operand::Operand,
@@ -25,11 +24,14 @@ use rayc_mono_ir::{
 use rayc_semantic_element::parameter::{ParameterID, get_parameter_map};
 
 use super::lowering_style::Frame;
-use crate::emitter::Emitter;
+use crate::emitter::{Block, Emitter, Label};
+
+/// The blocks of a function to fill, each with the source block it is for.
+pub(crate) type SourceBlocks = Vec<(IRBlockID, Block)>;
 
 /// Maps semantic IR identities to the places and blocks of one target function.
 pub(crate) struct SourceMap {
-    blocks: FxHashMap<IRBlockID, BlockID>,
+    blocks: FxHashMap<IRBlockID, Label>,
     /// The place of each expression with its type. The place alone cannot tell
     /// the type: in a coroutine, it may project a field of the frame.
     expressions: FxHashMap<IRExprID, (Place, Interned<MonoType>)>,
@@ -41,60 +43,39 @@ pub(crate) struct SourceMap {
 }
 
 impl SourceMap {
-    /// Maps the parameters, values and blocks of a function in callback style,
-    /// creating the locals and blocks they need. Also returns the place of its
-    /// environment, whose layout is `environment`, if it has anything in it.
     pub(super) async fn new_callback(
         source: &IRFunctionMap,
         body: &MonoBodyInstance,
         emit: &mut Emitter<'_>,
+        mut entry: Block,
         environment: Option<&Interned<EnvironmentLayout>>,
-    ) -> (Self, Option<Place>) {
+    ) -> (Self, SourceBlocks, Option<Place>) {
         let mut map = Self::empty();
         map.bind_parameters(source, body, emit).await;
 
         map.initialize_storage(source, body, emit, None).await;
-        map.initialize_blocks(source, body, emit, false);
-        let environment = environment.and_then(|layout| map.bind_environment(emit, layout));
+        let environment =
+            environment.and_then(|layout| map.bind_environment(emit, &mut entry, layout));
+        let blocks = map.create_blocks(source, body, emit, entry);
 
-        (map, environment)
+        (map, blocks, environment)
     }
 
-    /// Maps the values of a function in coroutine style to `frame`, and
-    /// everything else to locals of `coroutine_resume`.
-    ///
-    /// Also moves the start fields to locals at the top of the block of the
-    /// source entry, since the first value stored in a suspension variant may
-    /// overwrite them. Only the first resume runs them: the dispatch enters
-    /// that block when the coroutine has not started, and no block of a
-    /// source function jumps back to its entry.
     pub(super) async fn new_coroutine(
         source: &IRFunctionMap,
         body: &MonoBodyInstance,
         emit: &mut Emitter<'_>,
         frame: &Frame,
-    ) -> Self {
+    ) -> (Self, SourceBlocks) {
         let mut map = Self::empty();
-        map.initialize_blocks(source, body, emit, true);
-
-        // Binding the upvars emits the moves into the selected block.
-        emit.select_block(map.block(source.get_function(body.ir_function_id()).entry_block()));
-        map.bind_frame_upvars(source, body, emit, frame).await;
+        let mut start = emit.new_block();
+        map.bind_frame_upvars(source, body, emit, &mut start, frame).await;
         map.initialize_storage(source, body, emit, Some(frame)).await;
+        let blocks = map.create_blocks(source, body, emit, start);
 
-        // Leave the entry block selected for lowering.
-        emit.select_block(emit.entry_block());
-
-        map
+        (map, blocks)
     }
 
-    /// Maps what the `coroutine_drop` of a function reads: the values that
-    /// `frame` holds while the function is suspended.
-    ///
-    /// What an abandon block drops is held across its suspension point, so it
-    /// is in the frame, outside the start variant. Nothing else is mapped, so
-    /// an abandon block that reads anything else fails to lower, rather than
-    /// read memory the function no longer holds.
     pub(super) fn new_coroutine_drop(emit: &Emitter<'_>, frame: &Frame) -> Self {
         let mut map = Self::empty();
         for savable in frame.suspended_savables() {
@@ -203,13 +184,14 @@ impl SourceMap {
         source: &IRFunctionMap,
         body: &MonoBodyInstance,
         emit: &mut Emitter<'_>,
+        start: &mut Block,
         frame: &Frame,
     ) {
         let function = source.get_function(body.ir_function_id());
 
         let locals = function.parameter_locals(body.def_id(), emit.engine()).await;
         for local in locals {
-            let place = Self::bind_frame_upvar(Savable::Local(local), emit, frame);
+            let place = Self::bind_frame_upvar(Savable::Local(local), emit, start, frame);
             match local {
                 IRLocal::Parameter(parameter) => {
                     self.parameters.insert(parameter, place);
@@ -243,18 +225,25 @@ impl SourceMap {
         for (capture, _) in source.get_captures_of_function(body.ir_function_id()) {
             let place = match &shared_environment {
                 Some(environment) => emit.project(environment).environment_capture(capture),
-                None => {
-                    Self::bind_frame_upvar(Savable::Local(IRLocal::Capture(capture)), emit, frame)
-                }
+                None => Self::bind_frame_upvar(
+                    Savable::Local(IRLocal::Capture(capture)),
+                    emit,
+                    start,
+                    frame,
+                ),
             };
             self.captures.insert(capture, place);
         }
     }
 
     /// The place the function reads a parameter or capture from: its field in
-    /// the frame, or for a start field, a local that the selected block moves
-    /// it to.
-    fn bind_frame_upvar(savable: Savable, emit: &mut Emitter<'_>, frame: &Frame) -> Place {
+    /// the frame, or for a start field, a local that `start` moves it to.
+    fn bind_frame_upvar(
+        savable: Savable,
+        emit: &mut Emitter<'_>,
+        start: &mut Block,
+        frame: &Frame,
+    ) -> Place {
         let field = frame
             .place_of(savable, emit.engine())
             .expect("a frame holds every parameter and capture");
@@ -263,7 +252,7 @@ impl SourceMap {
         }
 
         let local = emit.new_variable_place(frame.raw_field_type(savable).clone());
-        emit.store_at_cursor(local.clone(), Operand::Copy(field));
+        emit.store(start, local.clone(), field);
         local
     }
 
@@ -298,24 +287,28 @@ impl SourceMap {
         }
     }
 
-    /// Creates a target block for every reachable block. The source entry takes
-    /// the target entry, unless the target function starts with a dispatch.
-    fn initialize_blocks(
+    /// Creates the target block of every reachable block but the source entry,
+    /// whose target is `entry`.
+    fn create_blocks(
         &mut self,
         source: &IRFunctionMap,
         body: &MonoBodyInstance,
         emit: &mut Emitter<'_>,
-        entry_is_dispatch: bool,
-    ) {
+        entry: Block,
+    ) -> SourceBlocks {
         let function = source.get_function(body.ir_function_id());
+        let source_entry = function.entry_block();
+
+        let mut blocks = vec![(source_entry, entry)];
         for source_block in function.direct_reachables().blocks() {
-            let target_block = if source_block == function.entry_block() && !entry_is_dispatch {
-                emit.entry_block()
-            } else {
-                emit.create_block()
-            };
-            self.blocks.insert(source_block, target_block);
+            if source_block != source_entry {
+                blocks.push((source_block, emit.new_block()));
+            }
         }
+        self.blocks
+            .extend(blocks.iter().map(|(source_block, block)| (*source_block, block.label())));
+
+        blocks
     }
 
     /// Maps the captures to the fields of the environment, whose layout is
@@ -324,6 +317,7 @@ impl SourceMap {
     fn bind_environment(
         &mut self,
         emit: &mut Emitter<'_>,
+        entry: &mut Block,
         layout: &Interned<EnvironmentLayout>,
     ) -> Option<Place> {
         const HAS_SLOT: &str = "a function with captures should have an environment slot";
@@ -338,7 +332,7 @@ impl SourceMap {
             // the correct type
             EnvironmentSlot::ByValue(_) => emit.local_place(environment_parameter),
             EnvironmentSlot::Opaque => {
-                cast_environment_pointer(layout, emit, environment_parameter)
+                cast_environment_pointer(layout, emit, entry, environment_parameter)
             }
         };
 
@@ -350,7 +344,7 @@ impl SourceMap {
         Some(environment)
     }
 
-    pub(crate) fn block(&self, block: IRBlockID) -> BlockID {
+    pub(crate) fn label(&self, block: IRBlockID) -> Label {
         *self.blocks.get(&block).expect("semantic IR block should be mapped")
     }
 
@@ -405,6 +399,7 @@ impl SourceMap {
 fn cast_environment_pointer(
     layout: &EnvironmentLayout,
     emit: &mut Emitter<'_>,
+    entry: &mut Block,
     environment_parameter: LocalID,
 ) -> Place {
     let engine = emit.engine();
@@ -414,9 +409,9 @@ fn cast_environment_pointer(
         engine,
     );
 
-    let pointer = emit.new_temporary_place(pointer_type.clone());
     let parameter = Operand::Copy(emit.local_place(environment_parameter));
-    emit.assign_at_cursor(pointer.clone(), Rvalue::Cast(Cast::new(parameter, pointer_type)));
+    let cast = Rvalue::Cast(Cast::new(parameter, pointer_type.clone()));
+    let pointer = emit.bind(entry, pointer_type, cast);
 
     emit.project(&pointer).dereference()
 }

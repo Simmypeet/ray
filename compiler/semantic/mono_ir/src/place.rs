@@ -261,16 +261,22 @@ impl PlaceProjector<'_> {
         self.with_projection(Projection::CoroutineProgress(CoroutineProgress::ReturnPayload))
     }
 
+    /// The tag of the operation that a progress yields.
     #[must_use]
-    pub fn coroutine_yield_tag(self) -> Place {
-        self.with_projection(Projection::CoroutineYield(CoroutineYield::Tag))
+    pub fn coroutine_progress_yield_tag(self) -> Place {
+        self.coroutine_progress_yield(CoroutineYield::Tag)
     }
 
+    /// The arguments of `operation`, which a progress yields.
     #[must_use]
-    pub fn coroutine_yield_operation(self, operation: RowOperationID) -> Place {
-        self.with_projection(Projection::CoroutineYield(CoroutineYield::OperationPayload(
-            operation,
-        )))
+    pub fn coroutine_progress_yield_operation(self, operation: RowOperationID) -> Place {
+        self.coroutine_progress_yield(CoroutineYield::OperationPayload(operation))
+    }
+
+    fn coroutine_progress_yield(self, field: CoroutineYield) -> Place {
+        let engine = self.engine;
+        let payload = self.coroutine_progress_yield_payload();
+        payload.project(engine).with_projection(Projection::CoroutineYield(field))
     }
 
     #[must_use]

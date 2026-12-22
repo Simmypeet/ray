@@ -6,7 +6,7 @@ use qbice::storage::intern::Interned;
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
 use rayc_ir::{
     cfg::{
-        BlockID as IRBlockID, Handle, Instruction as IRInstruction, Jump, Reachables, Suspendable,
+        BlockID as IRBlockID, Handle, Instruction as IRInstruction, Jump, Suspendable,
         Terminator as IRTerminator,
     },
     ir_closure::{CaptureID, CaptureMapID, IRClosureParameterID},
@@ -18,7 +18,6 @@ use rayc_ir::{
 use rayc_mono_ir::{
     MonoBodyInstance, MonoCoroutineInstance, MonoEffectInstance, MonoEnvironmentInstance,
     MonoRunWithInstance,
-    cfg::BlockID,
     layout::{EnvironmentLayout, build_environment_layout},
     operand::Operand,
     place::Place,
@@ -29,13 +28,16 @@ use rayc_semantic_element::parameter::ParameterID;
 use rayc_symbol::{GlobalSymbolID, parent::get_parent_global};
 use rayc_type::subst::Subst;
 
-use crate::{emitter::Emitter, resolver::Resolver};
+use crate::{
+    emitter::{Block, Emitter, Label},
+    resolver::Resolver,
+};
 
 pub(crate) mod lowering_style;
 pub(crate) mod source_map;
 
 use lowering_style::{CoroutineForm, Frame, LoweringStyle};
-use source_map::SourceMap;
+use source_map::{SourceBlocks, SourceMap};
 
 /// The handler that a `run ... with` gives its body.
 pub(crate) struct InstalledHandler {
@@ -71,41 +73,41 @@ pub(crate) struct Context<'a> {
 
 impl<'a> Context<'a> {
     /// The context of `body`, a function of `source`, performing its effects
-    /// through handlers. `emit` creates its parameters, values and blocks.
+    /// through handlers, and its blocks to fill, whose entry is `entry`.
     pub(crate) async fn new_callback(
         resolver: &'a Resolver,
         body: MonoBodyInstance,
         source: Interned<IRFunctionMap>,
         emit: &mut Emitter<'_>,
-    ) -> Self {
+        entry: Block,
+    ) -> (Self, SourceBlocks) {
         let environment = match source.try_get_capture_map_id(body.ir_function_id()) {
             Some(capture_map) => {
                 Some(environment_layout(resolver.engine(), &body, capture_map).await)
             }
             None => None,
         };
-        let (map, environment_place) =
-            SourceMap::new_callback(&source, &body, emit, environment.as_ref()).await;
+        let (map, blocks, environment_place) =
+            SourceMap::new_callback(&source, &body, emit, entry, environment.as_ref()).await;
         let style =
             LoweringStyle::new_callback(emit, environment.as_ref().zip(environment_place.as_ref()));
 
-        Self { resolver, body, source, map, style }
+        (Self { resolver, body, source, map, style }, blocks)
     }
 
     /// The context of the function that `instance` suspends, lowered into the
-    /// `coroutine_resume` of `instance`. `emit` creates its values and blocks.
+    /// `coroutine_resume` of `instance`, and its blocks to fill.
     pub(crate) async fn new_coroutine(
         resolver: &'a Resolver,
         instance: &MonoCoroutineInstance,
         source: Interned<IRFunctionMap>,
         emit: &mut Emitter<'_>,
-    ) -> Self {
+    ) -> (Self, SourceBlocks) {
         let body = instance.body().clone();
-        let function = source.get_function(body.ir_function_id());
-        let style = LoweringStyle::new_coroutine(function, emit, instance).await;
-        let map = SourceMap::new_coroutine(&source, &body, emit, style.frame()).await;
+        let style = LoweringStyle::new_coroutine(emit, instance).await;
+        let (map, blocks) = SourceMap::new_coroutine(&source, &body, emit, style.frame()).await;
 
-        Self { resolver, body, source, map, style }
+        (Self { resolver, body, source, map, style }, blocks)
     }
 
     /// The context of the function that `instance` suspends, lowered into the
@@ -174,10 +176,6 @@ impl<'a> Context<'a> {
     }
 
     pub(crate) fn source_entry_block(&self) -> IRBlockID { self.source_function().entry_block() }
-
-    pub(crate) fn source_direct_reachables(&self) -> Reachables {
-        self.source_function().direct_reachables()
-    }
 
     pub(crate) fn source_jump_param(&self, jump: &Jump) -> Option<IRExprID> {
         self.source_function().jump_param(jump)
@@ -255,7 +253,9 @@ impl<'a> Context<'a> {
         self.instantiate_effect(effect_id, handle.handled_effect(effect_id).substitution()).await
     }
 
-    pub(crate) fn block(&self, block: IRBlockID) -> BlockID { self.map.block(block) }
+    pub(crate) fn get_label_of_source_block(&self, block: IRBlockID) -> Label {
+        self.map.label(block)
+    }
 
     pub(crate) fn expression_place(&self, expression: IRExprID) -> Place {
         self.map.expression_place(expression)
