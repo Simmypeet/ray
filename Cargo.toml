@@ -91,7 +91,7 @@ backtrace = "0.3.69"
 toml = { version = "0.9.8", features = ["display"] }
 fxhash = "0.2.1"
 quote = { version = "1.0.28", features = ["proc-macro"] }
-proc-macro2 = { version = "1.0.28", features = ["proc-macro"] }
+proc-macro2 = { version = "1.0.107", features = ["proc-macro"] }
 syn = { version = "2.0.101", features = ["full", "visit"] }
 insta = { version = "1.43.0", features = ["ron", "filters"] }
 minijinja = "3.1.0"
