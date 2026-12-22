@@ -30,8 +30,12 @@ use rayc_ir::cfg::{
 };
 use rayc_mono_ir::{
     cfg::{BlockID, Terminator},
-    layout::{coroutine::FrameState, run_with::RunWithPhase},
+    layout::{
+        coroutine::FrameState,
+        run_with::{CoroutineClauses, RunWithPhase},
+    },
     operand::{Constant, Operand},
+    place::Place,
 };
 
 use crate::{context::Context, emitter::Emitter};
@@ -161,7 +165,7 @@ impl Emitter<'_> {
     /// frame is freed last, once nothing in it is left.
     ///
     /// ```c
-    ///     switch (frame->child_p.phase) {
+    ///     switch (frame->child_p.phase) {                 // coroutine clauses only
     ///     case PHASE_BODY:     goto abandon_body;
     ///     case PHASE_CLAUSE_a: goto abandon_clause_a;     // one per clause
     ///     }
@@ -185,30 +189,15 @@ impl Emitter<'_> {
             self.resolver().run_with_layout(&ctx.run_with_instance(point.block_id())).await;
         let frames = ctx.child_frame_place(point);
         let destination = self.new_unit_place();
-        let entry = self.selected_block();
 
-        // A clause that runs is suspended, and is dropped before the body.
-        let abandon_body = self.create_block();
-        let mut targets = vec![(layout.phase_tag(RunWithPhase::Body), abandon_body)];
-        for clause in layout.coroutine_clauses() {
-            let block = self.create_block();
-            self.select_block(block);
-            let frame = self.project(&frames).run_with_clause(clause.operation_id());
-            self.call_coroutine_drop(&frame, clause.coroutine(), destination.clone()).await;
-            self.set_terminator(Terminator::Goto(abandon_body));
-
-            let phase = RunWithPhase::Clause(clause.operation_id());
-            targets.push((layout.phase_tag(phase), block));
+        // A clause that runs is suspended, and is dropped before the body. A
+        // callback never is.
+        if let Some(clauses) = layout.coroutine_clauses() {
+            self.abandon_running_clause(clauses, &frames, &destination).await;
         }
 
-        // Only the phase tells which clause runs, if any.
-        self.select_block(entry);
-        let phase = Operand::Copy(self.project(&frames).run_with_phase());
-        self.set_switch_terminator(phase, targets);
-
-        // The body is suspended in every phase. The clauses are done with
-        // their captures once the clause that runs is dropped.
-        self.select_block(abandon_body);
+        // The body is suspended whichever clause runs. The clauses are done
+        // with their captures once the clause that runs is dropped.
         let body = self.project(&frames).run_with_body();
         self.call_coroutine_drop(&body, layout.body(), destination).await;
         if run_with.handler_capture_map().is_some() {
@@ -216,6 +205,35 @@ impl Emitter<'_> {
             self.drop_handler_captures(run_with, &environment, ctx).await;
         }
         self.free_frame_box(Savable::ChildFrame(point), ctx);
+    }
+
+    /// Drops the clause that runs, if any, and leaves the block after it
+    /// selected.
+    async fn abandon_running_clause(
+        &mut self,
+        clauses: &CoroutineClauses,
+        frames: &Place,
+        destination: &Place,
+    ) {
+        let entry = self.selected_block();
+        let done = self.create_block();
+        let mut targets = vec![(clauses.phase_tag(RunWithPhase::Body), done)];
+        for clause in clauses.iter() {
+            let block = self.create_block();
+            self.select_block(block);
+            let frame = self.project(frames).run_with_clause(clause.operation_id());
+            self.call_coroutine_drop(&frame, clause.coroutine(), destination.clone()).await;
+            self.set_terminator(Terminator::Goto(done));
+
+            let phase = RunWithPhase::Clause(clause.operation_id());
+            targets.push((clauses.phase_tag(phase), block));
+        }
+
+        // Only the phase tells which clause runs, if any.
+        self.select_block(entry);
+        let phase = Operand::Copy(self.project(frames).run_with_phase());
+        self.set_switch_terminator(phase, targets);
+        self.select_block(done);
     }
 
     /// Ends the selected block by returning unit, as a `Drop.drop` does.

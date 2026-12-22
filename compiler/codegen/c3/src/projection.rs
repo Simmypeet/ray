@@ -161,6 +161,9 @@ async fn run_with_member_type(
     let frame = |instance: &MonoCoroutineInstance| {
         MonoType::new_aggregate(AggregateType::CoroutineFrame(instance.clone()), engine)
     };
+    let coroutine_clauses = || {
+        layout.coroutine_clauses().expect("only clauses that are coroutines have a phase or frames")
+    };
 
     match member {
         RunWithFrames::HandlerEnvironment => {
@@ -170,7 +173,7 @@ async fn run_with_member_type(
             MonoType::new_aggregate(AggregateType::Environment(environment.clone()), engine)
         }
         RunWithFrames::Body => frame(layout.body()),
-        RunWithFrames::Phase => engine.intern(layout.phase_tag_type().mono_type()),
-        RunWithFrames::Clause(operation) => frame(layout.coroutine_clause(operation).coroutine()),
+        RunWithFrames::Phase => engine.intern(coroutine_clauses().phase_tag_type().mono_type()),
+        RunWithFrames::Clause(operation) => frame(coroutine_clauses().get(operation).coroutine()),
     }
 }

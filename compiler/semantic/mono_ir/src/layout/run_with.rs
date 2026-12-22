@@ -42,17 +42,49 @@ pub enum RunWithClauses {
     /// The handled effect is linear.
     Callbacks,
 
-    /// The body yields to them, in the order the `run ... with` lists them.
-    Coroutines(Vec<CoroutineClause>),
+    /// The body yields to them.
+    Coroutines(CoroutineClauses),
 }
 
-impl RunWithClauses {
-    /// The clauses that have a frame.
-    fn coroutines(&self) -> &[CoroutineClause] {
-        match self {
-            Self::Callbacks => &[],
-            Self::Coroutines(clauses) => clauses,
-        }
+/// The clauses of a `run ... with` that run as coroutines, in the order it
+/// lists them. A phase tells which of them runs, or that the body does.
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub struct CoroutineClauses(Vec<CoroutineClause>);
+
+impl CoroutineClauses {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &CoroutineClause> { self.0.iter() }
+
+    /// The clause of `operation_id`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no clause handles the operation.
+    #[must_use]
+    pub fn get(&self, operation_id: GlobalSymbolID) -> &CoroutineClause {
+        &self.0[self.position(operation_id)]
+    }
+
+    fn position(&self, operation_id: GlobalSymbolID) -> usize {
+        self.0
+            .iter()
+            .position(|clause| clause.operation_id == operation_id)
+            .expect("a `run ... with` should have a clause for every operation it handles")
+    }
+
+    /// The type of the phase, which tells the body and the clauses apart.
+    #[must_use]
+    pub fn phase_tag_type(&self) -> TagType { TagType::for_variant_count(1 + self.0.len()) }
+
+    /// The tag of `phase`: `0` for the body, and one more than its position
+    /// for a clause.
+    #[must_use]
+    pub fn phase_tag(&self, phase: RunWithPhase) -> Constant {
+        let tag = match phase {
+            RunWithPhase::Body => 0,
+            RunWithPhase::Clause(operation_id) => self.position(operation_id) + 1,
+        };
+
+        self.phase_tag_type().constant(u64::try_from(tag).expect("a tag should fit in u64"))
     }
 }
 
@@ -98,41 +130,13 @@ impl RunWithLayout {
     #[must_use]
     pub const fn clauses(&self) -> &RunWithClauses { &self.clauses }
 
-    /// The clauses that have a frame: none if they are callbacks.
-    pub fn coroutine_clauses(&self) -> impl ExactSizeIterator<Item = &CoroutineClause> {
-        self.clauses.coroutines().iter()
-    }
-
-    /// The clause of `operation_id`, which runs as a coroutine.
+    /// The clauses that have a frame, unless they are callbacks.
     #[must_use]
-    pub fn coroutine_clause(&self, operation_id: GlobalSymbolID) -> &CoroutineClause {
-        self.coroutine_clauses()
-            .find(|clause| clause.operation_id == operation_id)
-            .expect("the operation should have a clause that runs as a coroutine")
-    }
-
-    /// The type of the phase, which tells the body and the clauses apart.
-    #[must_use]
-    pub fn phase_tag_type(&self) -> TagType {
-        TagType::for_variant_count(1 + self.coroutine_clauses().len())
-    }
-
-    /// The tag of `phase`: `0` for the body, and one more than its position
-    /// for a clause.
-    #[must_use]
-    pub fn phase_tag(&self, phase: RunWithPhase) -> Constant {
-        let tag = match phase {
-            RunWithPhase::Body => 0,
-            RunWithPhase::Clause(operation_id) => {
-                let position = self
-                    .coroutine_clauses()
-                    .position(|clause| clause.operation_id == operation_id)
-                    .expect("the operation should have a clause that runs as a coroutine");
-                position + 1
-            }
-        };
-
-        self.phase_tag_type().constant(u64::try_from(tag).expect("a tag should fit in u64"))
+    pub const fn coroutine_clauses(&self) -> Option<&CoroutineClauses> {
+        match &self.clauses {
+            RunWithClauses::Callbacks => None,
+            RunWithClauses::Coroutines(clauses) => Some(clauses),
+        }
     }
 }
 
@@ -173,7 +177,7 @@ async fn build_run_with_layout_executor(
             operation_id: handler.operation_id(),
             coroutine: MonoCoroutineInstance::new(owner.with_ir_function(handler.function_id())),
         });
-        RunWithClauses::Coroutines(clauses.collect())
+        RunWithClauses::Coroutines(CoroutineClauses(clauses.collect()))
     };
     let handler_environment = run_with
         .handler_capture_map()

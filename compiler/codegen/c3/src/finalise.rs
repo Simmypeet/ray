@@ -352,19 +352,23 @@ async fn run_with_members(engine: &TrackedEngine, instance: &MonoRunWithInstance
         members.push(Member::field(FieldName::RunWithHandlerEnvironment, environment));
     }
     members.push(Member::field(FieldName::RunWithBody, frame(layout.body())));
-    let phase = engine.intern(layout.phase_tag_type().mono_type());
-    members.push(Member::field(FieldName::RunWithPhase, phase));
 
-    let clauses = layout
-        .coroutine_clauses()
-        .map(|clause| {
-            Member::field(
-                FieldName::RunWithClause(clause.operation_id()),
-                frame(clause.coroutine()),
-            )
-        })
-        .collect();
-    members.push(Member::Union(clauses));
+    // callbacks have no frames, so only the body can be running
+    if let Some(clauses) = layout.coroutine_clauses() {
+        let phase = engine.intern(clauses.phase_tag_type().mono_type());
+        members.push(Member::field(FieldName::RunWithPhase, phase));
+
+        let clauses = clauses
+            .iter()
+            .map(|clause| {
+                Member::field(
+                    FieldName::RunWithClause(clause.operation_id()),
+                    frame(clause.coroutine()),
+                )
+            })
+            .collect();
+        members.push(Member::Union(clauses));
+    }
     members
 }
 

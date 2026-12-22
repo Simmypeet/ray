@@ -421,6 +421,7 @@ pub enum AggregateType {
     /// typedef struct {
     ///     handler_env_t handler_env;  // only if the clauses have captures
     ///     body_frame_t  body;
+    ///     // only if the clauses are coroutines:
     ///     tag_t         phase;        // the body, or the clause that runs
     ///     union {
     ///         clause_a_frame_t clause_a;
