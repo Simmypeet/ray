@@ -2,11 +2,11 @@
 
 use rayc_lexical::tree::RelativeSpan;
 use rayc_symbol::GlobalSymbolID;
-use rayc_type::where_clause::PredicateKind;
+use rayc_type::where_clause::{LinearEffectPredicate, PredicateKind};
 
 use super::{
-    ExplainedGoal, ProofFailure, RequiredBy, UnexplainedPredicate, UnsatisfiedLinearEffect,
-    UnsatisfiedPredicate,
+    ExplainedGoal, LinearityRequiredBy, ProofFailure, RequiredBy, UnexplainedPredicate,
+    UnsatisfiedLinearEffect, UnsatisfiedPredicate,
 };
 use crate::{Solver, solver::LinearEffectEntailment};
 
@@ -20,10 +20,14 @@ impl Solver {
         span: RelativeSpan,
     ) -> UnsatisfiedPredicate {
         if let Some(linear) = predicate.as_linear_effect()
-            && let LinearEffectEntailment::Fails(non_linear) =
-                self.entails_linear_effect(linear).await
+            && let Some(linear) = self
+                .explain_linear_effect(
+                    linear.clone(),
+                    LinearityRequiredBy::WhereClause { symbol_id },
+                    span,
+                )
+                .await
         {
-            let linear = UnsatisfiedLinearEffect::new(span, symbol_id, linear.clone(), non_linear);
             return UnsatisfiedPredicate::LinearEffect(linear);
         }
 
@@ -42,6 +46,22 @@ impl Solver {
                 )))
             },
         )
+    }
+
+    /// Reports the parts of the row that are not linear, or `None` when it is
+    /// linear or still undecided.
+    pub async fn explain_linear_effect(
+        &self,
+        predicate: LinearEffectPredicate,
+        required_by: LinearityRequiredBy,
+        span: RelativeSpan,
+    ) -> Option<UnsatisfiedLinearEffect> {
+        match self.entails_linear_effect(&predicate).await {
+            LinearEffectEntailment::Fails(non_linear) => {
+                Some(UnsatisfiedLinearEffect::new(span, required_by, predicate, non_linear))
+            }
+            LinearEffectEntailment::Holds(_) | LinearEffectEntailment::Deferred => None,
+        }
     }
 
     /// Explains why `predicate` does not hold, or `None` when no proof can

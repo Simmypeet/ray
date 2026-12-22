@@ -80,12 +80,36 @@ impl UnexplainedPredicate {
     }
 }
 
-/// A `@linear` where-clause predicate that does not hold, with the parts of
-/// the row that are not linear.
+/// Why an effect row has to be linear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
+pub enum LinearityRequiredBy {
+    /// The where clause of a resolved symbol.
+    WhereClause { symbol_id: GlobalSymbolID },
+
+    /// A `run ... with` handler of an operation of a linear effect.
+    OperationHandler { operation: GlobalSymbolID },
+}
+
+impl LinearityRequiredBy {
+    async fn message(self, engine: &TrackedEngine) -> String {
+        match self {
+            Self::WhereClause { symbol_id } => {
+                let name = engine.get_qualified_name(symbol_id).await;
+                format!("where-clause obligation for `{name}` is not satisfied")
+            }
+            Self::OperationHandler { operation } => {
+                let name = engine.get_qualified_name(operation).await;
+                format!("handler for linear effect operation `{name}` performs a non-linear effect")
+            }
+        }
+    }
+}
+
+/// A row that has to be linear but is not, with the parts that are not linear.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct UnsatisfiedLinearEffect {
     span: RelativeSpan,
-    symbol_id: GlobalSymbolID,
+    required_by: LinearityRequiredBy,
     predicate: LinearEffectPredicate,
     non_linear: Vec<Generator>,
 }
@@ -94,11 +118,11 @@ impl UnsatisfiedLinearEffect {
     #[must_use]
     pub const fn new(
         span: RelativeSpan,
-        symbol_id: GlobalSymbolID,
+        required_by: LinearityRequiredBy,
         predicate: LinearEffectPredicate,
         non_linear: Vec<Generator>,
     ) -> Self {
-        Self { span, symbol_id, predicate, non_linear }
+        Self { span, required_by, predicate, non_linear }
     }
 }
 
@@ -1055,7 +1079,6 @@ impl Explain for UnexplainedPredicate {
 
 impl Explain for UnsatisfiedLinearEffect {
     async fn explain(&self, engine: &TrackedEngine) -> Explanation<ByteIndex> {
-        let name = engine.get_qualified_name(self.symbol_id).await;
         let requirement =
             PredicateKind::LinearEffect(self.predicate.clone()).describe_requirement(engine).await;
 
@@ -1086,7 +1109,7 @@ impl Explain for UnsatisfiedLinearEffect {
         });
 
         Explanation::builder()
-            .message(format!("where-clause obligation for `{name}` is not satisfied"))
+            .message(self.required_by.message(engine).await)
             .primary_highlight(labeled(engine, self.span, requirement).await)
             .notes(notes)
             .maybe_help_message(help)
