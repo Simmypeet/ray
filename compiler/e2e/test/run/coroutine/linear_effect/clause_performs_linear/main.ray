@@ -1,0 +1,42 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+eff Ask:
+    def ask()
+
+
+# The clause of `Ask` yields too, so it runs as a coroutine with its own `Log`
+# handler parameter.
+def work() -> () \ Log + Yield:
+    run:
+        Ask.ask()
+    with Ask:
+        def ask():
+            Log.log("clause before")
+            Yield.yield()
+            Log.log("clause after")
+
+
+def resumeUntilDone[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () \ Log where (co.Return = (), co.Effect = Log + Yield):
+    handle k():
+        Yield.yield() resume next:
+            puts("yielded")
+            resumeUntilDone(next)
+
+
+def main() -> int32:
+    run:
+        resumeUntilDone(coro work())
+    with Log:
+        def log(message):
+            puts(message)
+    return 0

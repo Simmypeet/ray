@@ -1,0 +1,44 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+@linear
+struct File:
+    name: cstr
+
+
+def close(file: File):
+    puts("closed")
+    core.NoDrop { value = move file }
+
+
+# `file` has no `Drop`, so it could not be held here if `Log.log` suspended.
+def work() -> () \ Log + Yield:
+    let file = File { name = "file" }
+    Log.log("file is open")
+    close(file)
+    Yield.yield()
+
+
+def resumeUntilDone[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () \ Log where (co.Return = (), co.Effect = Log + Yield):
+    handle k():
+        Yield.yield() resume next:
+            puts("yielded")
+            resumeUntilDone(next)
+
+
+def main() -> int32:
+    run:
+        resumeUntilDone(coro work())
+    with Log:
+        def log(message):
+            puts(message)
+    return 0

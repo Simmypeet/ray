@@ -1,0 +1,39 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+def inner() -> () \ Log + Yield:
+    Log.log("inner before")
+    Yield.yield()
+    Log.log("inner after")
+
+
+# `outer` passes its `Log` handler on to `inner` each time it is resumed.
+def outer() -> () \ Log + Yield:
+    Log.log("outer before")
+    inner()
+    Log.log("outer after")
+
+
+def resumeUntilDone[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () \ Log where (co.Return = (), co.Effect = Log + Yield):
+    handle k():
+        Yield.yield() resume next:
+            puts("yielded")
+            resumeUntilDone(next)
+
+
+def main() -> int32:
+    run:
+        resumeUntilDone(coro outer())
+    with Log:
+        def log(message):
+            puts(message)
+    return 0

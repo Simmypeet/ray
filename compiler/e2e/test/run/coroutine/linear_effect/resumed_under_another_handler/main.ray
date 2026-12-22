@@ -1,0 +1,39 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+def work() -> () \ Log + Yield:
+    Log.log("before")
+    Yield.yield()
+    Log.log("after")
+
+
+# `work` is resumed here, so its next `Log.log` uses this handler.
+def finish[given co: core.Coroutine[c]](k: core.Continuation[(), c]) -> () where (co.Return = (), co.Effect = Log + Yield):
+    run:
+        handle k():
+            Yield.yield() resume next: finish(next)
+    with Log:
+        def log(message):
+            puts("second handler")
+            puts(message)
+
+
+def main() -> int32:
+    run:
+        let k = coro work()
+        handle k():
+            Yield.yield() resume next: finish(next)
+    with Log:
+        def log(message):
+            puts("first handler")
+            puts(message)
+    return 0

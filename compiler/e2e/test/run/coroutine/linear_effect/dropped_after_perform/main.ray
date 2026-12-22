@@ -1,0 +1,39 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+struct Held:
+    name: cstr
+
+
+inst HeldDrop for core.Drop[Held]:
+    def drop(self: Held):
+        puts("dropped")
+        core.NoDrop { value = move self }
+
+
+def work() -> () \ Log + Yield:
+    let held = Held { name = "held" }
+    Log.log("before")
+    Yield.yield()
+    Log.log("never reached")
+
+
+# The clause drops the continuation instead of resuming it.
+def main() -> int32:
+    run:
+        let k = coro work()
+        handle k():
+            Yield.yield() resume _: puts("yielded")
+    with Log:
+        def log(message):
+            puts(message)
+    return 0

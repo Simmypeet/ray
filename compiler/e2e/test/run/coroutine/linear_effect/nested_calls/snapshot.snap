@@ -1,0 +1,17 @@
+---
+source: compiler/e2e/test/run/mod.rs
+expression: rendered
+---
+case 1:
+
+exit_code: 0
+
+stdout:
+outer before
+inner before
+yielded
+inner after
+outer after
+
+
+stderr:
