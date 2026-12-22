@@ -9,7 +9,6 @@ use rayc_mono_ir::{
     MonoCoroutineInstance, MonoFunctionInstance,
     layout::coroutine::FrameState,
     place::{FieldIndex, Place},
-    ty::{AggregateType, MonoType},
 };
 use rayc_type::ty::Ty;
 
@@ -196,11 +195,8 @@ impl Emitter<'_> {
         coroutine: &MonoCoroutineInstance,
         destination: Place,
     ) {
-        let frame_type = MonoType::new_aggregate(
-            AggregateType::CoroutineFrame(coroutine.clone()),
-            self.engine(),
-        );
-        let frame_pointer = self.take_frame_address(block, frame.clone(), frame_type);
+        let frame_pointer =
+            self.bind_frame_pointer(block, coroutine, frame.clone().into_mutable_address_of());
 
         let callee = MonoFunctionInstance::CoroutineDrop(coroutine.clone());
         let arguments = vec![frame_pointer.into()];

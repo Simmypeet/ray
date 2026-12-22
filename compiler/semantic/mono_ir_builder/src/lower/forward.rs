@@ -1,11 +1,3 @@
-//! Passes on an operation that a resumed coroutine performed and the function
-//! being lowered has no clause for.
-//!
-//! A `coroutine_resume` at a suspension point yields it as one of its own, so
-//! it is re-entered at the resume entry with the result, and polls again. Any
-//! other function has the handler of the operation at hand, so it calls it
-//! and polls again with its result.
-
 use rayc_mono_ir::{instruction::Call, layout::coroutine::RowOperationID, place::FieldIndex};
 
 use super::{coroutine::YieldArguments, poll::LoopHeader, suspension::OpenSuspension};
@@ -40,9 +32,6 @@ impl Forwarding {
 }
 
 impl LoopHeader {
-    /// Whether the function of `ctx` forwards every operation by returning
-    /// the progress of the resumed coroutine as it is, which it can when the
-    /// two progress types are the same.
     pub(super) fn forwards_whole_progress(&self, ctx: &Context<'_>) -> bool {
         match self.forwarding() {
             Forwarding::YieldOut => self.has_progress_type_of(ctx.coroutine_form().signature()),

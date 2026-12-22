@@ -4,7 +4,7 @@ use rayc_ir::{
     ir_expr::IRExprID,
 };
 use rayc_mono_ir::{
-    operand::{Constant, Operand},
+    operand::Constant,
     place::Place,
     rvalue::{OffsetDirection, PointerCast, PointerOffset, Rvalue},
     ty::MonoType,
@@ -14,7 +14,10 @@ use rayc_symbol::core_item::{
 };
 use rayc_type::poly_var::{GlobalPolyVarID, get_poly_var_map};
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 impl Emitter<'_> {
     /// The intrinsic that `call` calls, if any.
@@ -29,18 +32,20 @@ impl Emitter<'_> {
     /// whether it did.
     pub(super) async fn try_lower_intrinsic_call(
         &mut self,
+        block: &mut Block,
         call: &IRCall,
         result: IRExprID,
         ctx: &Context<'_>,
     ) -> bool {
         let Some(intrinsic) = self.intrinsic_callee(call) else { return false };
-        self.lower_intrinsic_call(intrinsic, call, result, ctx).await;
+        self.lower_intrinsic_call(block, intrinsic, call, result, ctx).await;
         true
     }
 
     /// Stores the value of `intrinsic` in the place of `result`.
     async fn lower_intrinsic_call(
         &mut self,
+        block: &mut Block,
         intrinsic: Intrinsic,
         call: &IRCall,
         result: IRExprID,
@@ -57,7 +62,7 @@ impl Emitter<'_> {
                 | PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef),
             ) => {
                 let [source] = arguments else { panic!("{intrinsic:?} takes one argument") };
-                self.store_at_cursor(destination, ctx.expression_operand(*source));
+                self.store(block, destination, ctx.expression_operand(*source));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Cast | MutPtrInstrinsic::CastConst)
@@ -68,23 +73,25 @@ impl Emitter<'_> {
                     ctx.expression_operand(*pointer),
                     ctx.expression_type(result).clone(),
                 );
-                self.assign_at_cursor(destination, Rvalue::PointerCast(cast));
+                self.assign(block, destination, Rvalue::PointerCast(cast));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Add | MutPtrInstrinsic::Offset)
                 | PtrIntrinsic::Const(ConstPtrIntrinsic::Add | ConstPtrIntrinsic::Offset),
-            ) => self.lower_pointer_offset(call, destination, OffsetDirection::Forward, ctx),
+            ) => self.lower_pointer_offset(block, call, destination, OffsetDirection::Forward, ctx),
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Sub)
                 | PtrIntrinsic::Const(ConstPtrIntrinsic::Sub),
-            ) => self.lower_pointer_offset(call, destination, OffsetDirection::Backward, ctx),
+            ) => {
+                self.lower_pointer_offset(block, call, destination, OffsetDirection::Backward, ctx);
+            }
             Intrinsic::Mem(MemIntrinsic::SizeOf) => {
                 let ty = self.sole_type_argument(call).await;
-                self.assign_at_cursor(destination, Rvalue::SizeOf(ty));
+                self.assign(block, destination, Rvalue::SizeOf(ty));
             }
             Intrinsic::Mem(MemIntrinsic::AlignOf) => {
                 let ty = self.sole_type_argument(call).await;
-                self.assign_at_cursor(destination, Rvalue::AlignOf(ty));
+                self.assign(block, destination, Rvalue::AlignOf(ty));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Read)
@@ -92,15 +99,15 @@ impl Emitter<'_> {
             ) => {
                 let [pointer] = arguments else { panic!("{intrinsic:?} takes one argument") };
                 let slot = self.pointee(*pointer, ctx);
-                self.store_at_cursor(destination, Operand::Copy(slot));
+                self.store(block, destination, slot);
             }
             Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Write)) => {
                 let [pointer, value] = arguments else {
                     panic!("{intrinsic:?} takes two arguments")
                 };
                 let slot = self.pointee(*pointer, ctx);
-                self.store_at_cursor(slot, ctx.expression_operand(*value));
-                self.store_constant(destination, Constant::Unit);
+                self.store(block, slot, ctx.expression_operand(*value));
+                self.store(block, destination, Constant::Unit);
             }
         }
     }
@@ -108,6 +115,7 @@ impl Emitter<'_> {
     /// Stores the pointer argument of `call` moved by its count argument.
     fn lower_pointer_offset(
         &mut self,
+        block: &mut Block,
         call: &IRCall,
         destination: Place,
         direction: OffsetDirection,
@@ -123,7 +131,7 @@ impl Emitter<'_> {
             ctx.expression_operand(*count),
             element,
         );
-        self.assign_at_cursor(destination, Rvalue::PointerOffset(offset));
+        self.assign(block, destination, Rvalue::PointerOffset(offset));
     }
 
     /// The type that `call` gives the only type parameter of its callee.

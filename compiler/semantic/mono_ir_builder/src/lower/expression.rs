@@ -84,15 +84,21 @@ impl Emitter<'_> {
     /// `result`.
     pub(super) async fn lower_invocation(
         &mut self,
+        mut block: Block,
         invocation: &Invocation,
         result: IRExprID,
         ctx: &Context<'_>,
-    ) {
+    ) -> Block {
         match invocation {
-            Invocation::Call(call) => self.lower_call_in_callback_style(call, result, ctx).await,
-            Invocation::Perform(perform) => self.lower_callback_perform(perform, result, ctx).await,
+            Invocation::Call(call) => {
+                self.lower_call_in_callback_style(block, call, result, ctx).await
+            }
+            Invocation::Perform(perform) => {
+                self.lower_callback_perform(&mut block, perform, result, ctx).await;
+                block
+            }
             Invocation::RunWith(run_with) => {
-                self.lower_callback_run_with(run_with, result, ctx).await;
+                self.lower_callback_run_with(block, run_with, result, ctx).await
             }
         }
     }

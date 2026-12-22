@@ -26,7 +26,7 @@ use rayc_mono_ir::{
 use rayc_symbol::GlobalSymbolID;
 
 use crate::{
-    context::{Context, InstalledHandler},
+    context::{Context, InstalledCallbackHandler},
     emitter::{Block, Emitter},
 };
 
@@ -41,6 +41,7 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn lower_callback_perform(
         &mut self,
+        block: &mut Block,
         perform: &Perform,
         result: IRExprID,
         ctx: &Context<'_>,
@@ -51,7 +52,8 @@ impl Emitter<'_> {
 
         let arguments =
             perform.arguments().iter().map(|argument| ctx.expression_operand(*argument)).collect();
-        self.push_call_at_cursor(
+        self.push_call(
+            block,
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(fn_callee)
@@ -103,24 +105,31 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn lower_callback_run_with(
         &mut self,
+        mut block: Block,
         run_with: &RunWith,
         result: IRExprID,
         ctx: &Context<'_>,
-    ) {
+    ) -> Block {
         let instance = ctx.instantiate_effect(run_with.effect_id(), run_with.substitution()).await;
-        let (installed, handler_environment) = self.lower_handler(run_with, instance, ctx).await;
+        let (installed, handler_environment) =
+            self.lower_handler(&mut block, run_with, instance, ctx).await;
 
         let body_id = run_with.body().function_id();
         let body_signature = ctx.sibling_signature(body_id).await;
         let body_environment = ctx.function_environment_layout(body_id).await;
-        let environment =
-            self.emit_environment_value(run_with.body().captures(), &body_environment, ctx);
+        let environment = self.emit_environment_value(
+            &mut block,
+            run_with.body().captures(),
+            &body_environment,
+            ctx,
+        );
 
         let handler_records =
             ctx.get_handler_record_operands_for_run_with_body(&body_signature, &installed);
 
         let callee = Operand::Function(MonoFunctionInstance::Body(ctx.sibling_body(body_id)));
-        self.push_call_at_cursor(
+        self.push_call(
+            &mut block,
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(callee)
@@ -134,10 +143,10 @@ impl Emitter<'_> {
         // once the handled body has returned.
         if let Some(environment) = handler_environment {
             let environment = self.local_place(environment);
-            let block = self.take_cursor();
-            let block = self.drop_handler_captures(block, run_with, &environment, ctx).await;
-            self.set_cursor(block);
+            block = self.drop_handler_captures(block, run_with, &environment, ctx).await;
         }
+
+        block
     }
 
     /// Drops the captures stored in a handler environment, in reverse order,
@@ -188,18 +197,19 @@ impl Emitter<'_> {
     /// ```
     async fn lower_handler(
         &mut self,
+        block: &mut Block,
         run_with: &RunWith,
         effect: MonoEffectInstance,
         ctx: &Context<'_>,
-    ) -> (InstalledHandler, Option<LocalID>) {
+    ) -> (InstalledCallbackHandler, Option<LocalID>) {
         let (environment, shared_environment) = match run_with.handler_capture_map() {
             Some(capture_map_id) => {
                 let layout = ctx.capture_environment_layout(capture_map_id).await;
-                self.emit_environment(run_with.handler_captures(), &layout, ctx)
+                self.emit_environment(block, run_with.handler_captures(), &layout, ctx)
             }
             None => (None, self.null_environment_pointer()),
         };
-        let installed = self.emit_handler_record(run_with, effect, &shared_environment, ctx);
+        let installed = self.emit_handler_record(block, run_with, effect, &shared_environment, ctx);
 
         (installed, environment)
     }
@@ -214,11 +224,12 @@ impl Emitter<'_> {
     /// ```
     pub(super) fn emit_handler_record(
         &mut self,
+        block: &mut Block,
         run_with: &RunWith,
         effect: MonoEffectInstance,
         environment: &Operand,
         ctx: &Context<'_>,
-    ) -> InstalledHandler {
+    ) -> InstalledCallbackHandler {
         let engine = self.engine();
         let aggregate =
             AggregateType::EffectHandlerCallback(EffectHandlerCallback::new(effect.clone()));
@@ -226,16 +237,13 @@ impl Emitter<'_> {
         let handler = self.new_temporary_place(handler_type.clone());
 
         let members = Self::handler_members(run_with, environment, ctx);
-        self.initialize_aggregate_at_cursor(&handler, members);
+        self.initialize_aggregate(block, &handler, members);
 
         let pointer_type = MonoType::new_pointer(handler_type, PointerMutability::Const, engine);
-        let pointer = self.new_temporary_place(pointer_type);
-        self.assign_at_cursor(
-            pointer.clone(),
-            Rvalue::AddressOf(AddressOf::new(handler, PointerMutability::Const)),
-        );
+        let address = AddressOf::new(handler, PointerMutability::Const);
+        let pointer = self.bind(block, pointer_type, Rvalue::AddressOf(address));
 
-        InstalledHandler::new(effect, Operand::Copy(pointer))
+        InstalledCallbackHandler::new(effect, pointer.into())
     }
 
     /// The members of a handler record, two per clause. Each clause is:

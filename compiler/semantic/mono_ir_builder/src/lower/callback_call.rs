@@ -13,7 +13,7 @@ use rayc_mono_ir::{
 use crate::{
     context::Context,
     emitter::{Block, Emitter},
-    lower::poll::PollSite,
+    lower::next::Next,
     resolver::InstanceCallable,
 };
 
@@ -41,6 +41,7 @@ impl Emitter<'_> {
     /// tuple.
     fn lower_closure_call_in_callback_style(
         &mut self,
+        block: &mut Block,
         call: &IRCall,
         instance: MonoBodyInstance,
         signature: &FunctionSignature,
@@ -68,7 +69,8 @@ impl Emitter<'_> {
         let handler_records = ctx.get_handler_record_operands_for_signature(signature);
         let callee = Operand::Function(MonoFunctionInstance::Body(instance));
 
-        self.push_call_at_cursor(
+        self.push_call(
+            block,
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(callee)
@@ -81,12 +83,13 @@ impl Emitter<'_> {
 
     pub(super) async fn lower_call_in_callback_style(
         &mut self,
+        mut block: Block,
         call: &IRCall,
         result: IRExprID,
         ctx: &Context<'_>,
-    ) {
-        if self.try_lower_intrinsic_call(call, result, ctx).await {
-            return;
+    ) -> Block {
+        if self.try_lower_intrinsic_call(&mut block, call, result, ctx).await {
+            return block;
         }
 
         let arguments = call
@@ -96,13 +99,20 @@ impl Emitter<'_> {
             .collect::<Vec<_>>();
 
         let resolver = self.resolver();
-        let destination = ctx.expression_place(result);
         match call.target() {
             CallTarget::Direct { function_id, subst } => {
                 let mut substitution = subst.clone();
                 ctx.apply_owner_substitution(&mut substitution).await;
                 let callee = resolver.direct_callee(*function_id, substitution).await;
-                self.lower_direct_call_in_callback_style(callee, arguments, destination, ctx).await;
+                self.lower_direct_call_in_callback_style(
+                    &mut block,
+                    callee,
+                    arguments,
+                    ctx.expression_place(result),
+                    ctx,
+                )
+                .await;
+                block
             }
             CallTarget::UnresolvedInstanceAssociated {
                 instance,
@@ -113,14 +123,9 @@ impl Emitter<'_> {
                     resolver.resolve_instance_call(instance, *trait_def_id, trait_def_subst).await;
 
                 self.lower_instance_call_in_callback_style(
-                    call,
-                    callee,
-                    arguments,
-                    destination,
-                    result,
-                    ctx,
+                    block, call, callee, arguments, result, ctx,
                 )
-                .await;
+                .await
             }
         }
     }
@@ -128,71 +133,63 @@ impl Emitter<'_> {
     /// Calls what an instance call resolved to.
     async fn lower_instance_call_in_callback_style(
         &mut self,
+        mut block: Block,
         call: &IRCall,
         callee: InstanceCallable,
         arguments: Vec<Operand>,
-        destination: Place,
         result: IRExprID,
         ctx: &Context<'_>,
-    ) {
+    ) -> Block {
+        let destination = ctx.expression_place(result);
         match callee {
             InstanceCallable::Definition(callee) => {
                 let callee = callee.into();
-                self.lower_direct_call_in_callback_style(callee, arguments, destination, ctx).await;
+                self.lower_direct_call_in_callback_style(
+                    &mut block,
+                    callee,
+                    arguments,
+                    destination,
+                    ctx,
+                )
+                .await;
+                block
             }
             InstanceCallable::Closure(instance, signature) => {
-                self.lower_closure_call_in_callback_style(call, instance, &signature, result, ctx);
+                self.lower_closure_call_in_callback_style(
+                    &mut block, call, instance, &signature, result, ctx,
+                );
+                block
             }
             InstanceCallable::TupleDrop(element_instances) => {
                 assert_eq!(call.arguments().len(), 1);
                 let tuple = ctx.expression_place(call.arguments()[0]);
-                let block = self.take_cursor();
-                let block =
-                    self.lower_tuple_drop(block, &tuple, &element_instances, destination).await;
-                self.set_cursor(block);
+                self.lower_tuple_drop(block, &tuple, &element_instances, destination).await
             }
             InstanceCallable::ClosureDrop(captures) => {
                 assert_eq!(call.arguments().len(), 1);
                 let closure = ctx.expression_place(call.arguments()[0]);
-                let block = self.take_cursor();
-                let block = self.lower_closure_drop(block, &closure, &captures, destination).await;
-                self.set_cursor(block);
+                self.lower_closure_drop(block, &closure, &captures, destination).await
             }
             InstanceCallable::NominalDrop(instance) => {
                 assert_eq!(call.arguments().len(), 1);
-                let mut block = self.take_cursor();
                 self.lower_nominal_drop_call(&mut block, instance, arguments, destination);
-                self.set_cursor(block);
+                block
             }
-            // The drop switches on the state of the frame, and what follows
-            // it continues in a new block.
             InstanceCallable::CoroutineDrop { coroutine, upvars } => {
                 assert_eq!(call.arguments().len(), 1);
                 let frame = ctx.expression_place(call.arguments()[0]);
-                let block = self.take_cursor();
-                let block = self
-                    .lower_coroutine_drop_call(block, &frame, &coroutine, &upvars, destination)
-                    .await;
-                self.set_cursor(block);
+                self.lower_coroutine_drop_call(block, &frame, &coroutine, &upvars, destination)
+                    .await
             }
-            // The call has blocks of its own, and what follows it continues
-            // in a new one.
             InstanceCallable::Continuation(instance) => {
-                let done = self.create_block();
-                self.lower_continuation_call(
-                    call,
-                    instance,
-                    PollSite::Inline,
-                    destination,
-                    done,
-                    ctx,
-                )
-                .await;
-                self.select_block(done);
+                let done = self.new_block();
+                let next = Next::new(result, done.label());
+                self.lower_continuation_call(block, call, instance, None, next, ctx).await;
+                done
             }
             // The arguments have already been evaluated by their own IR
             // expressions. A built-in no-op Drop call emits no instruction.
-            InstanceCallable::NoOp => {}
+            InstanceCallable::NoOp => block,
         }
     }
 
@@ -200,6 +197,7 @@ impl Emitter<'_> {
     /// this function's handlers.
     pub(crate) async fn lower_direct_call_in_callback_style(
         &mut self,
+        block: &mut Block,
         callee: MonoFunctionInstance,
         arguments: Vec<Operand>,
         destination: Place,
@@ -208,9 +206,6 @@ impl Emitter<'_> {
         let callee_signature = self.resolver().function_signature(&callee).await;
         let handler_records = ctx.get_handler_record_operands_for_signature(&callee_signature);
 
-        let mut block = self.take_cursor();
-        self.lower_call_with_args(&mut block, callee, arguments, handler_records, destination)
-            .await;
-        self.set_cursor(block);
+        self.lower_call_with_args(block, callee, arguments, handler_records, destination).await;
     }
 }
