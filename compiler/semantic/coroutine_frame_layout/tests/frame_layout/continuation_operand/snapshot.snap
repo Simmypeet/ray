@@ -2,28 +2,33 @@
 source: compiler/semantic/coroutine_frame_layout/tests/frame_layout/mod.rs
 expression: snapshot
 ---
+main.both:
+  prefix:
+  start:
+  suspended at 14:12 `Ask.ask()`:
+  suspended at 14:24 `Tell.tell()`:
+    14:12 `Ask.ask()` (expression)
+
 main.call_continuation:
   prefix:
-    parameter #2
-  start:
     parameter #0
-    parameter #1
-  suspended at 22:12 `k(value)`:
-    22:12 `k` (expression)
+  start:
+  suspended at 27:12 `k(())`:
+    26:13 `coro inner()` (variable)
+    27:12 `k` (expression)
 
 main.call_new_frame:
   prefix:
   start:
-  suspended at 15:12 `inner()`:
-    15:12 `inner()` (child frame)
+  suspended at 19:12 `inner()`:
+    19:12 `inner()` (child frame)
 
 main.forward_handle:
   prefix:
   start:
-    parameter #0
-    parameter #1
-  suspended at 27:12 `handle k(value): …`:
-    27:19 `k` (expression)
+  suspended at 33:12 `handle k(): …`:
+    32:13 `coro both()` (variable)
+    33:19 `k` (expression)
 
 main.inner:
   prefix:

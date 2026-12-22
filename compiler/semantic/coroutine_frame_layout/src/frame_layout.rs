@@ -76,6 +76,8 @@ pub struct FrameLayout {
 }
 
 impl FrameLayout {
+    /// Computes the layout of the function once `subst` is applied, which must
+    /// make every type of the function concrete.
     pub async fn compute(
         engine: TrackedEngine,
         def_id: GlobalSymbolID,

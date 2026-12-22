@@ -24,7 +24,7 @@ use rayc_symbol::{
     name::get_qualified_name, source_map::to_absolute_span, symbol_kind::get_all_def_with_body_ids,
 };
 use rayc_target::{Arguments, Input};
-use rayc_type::subst::Subst;
+use rayc_type::{poly_var::get_enclosing_poly_var_maps, subst::Subst};
 
 #[test_generator::test_resources(
     "compiler/semantic/coroutine_frame_layout/tests/frame_layout/**/main.ray"
@@ -59,7 +59,7 @@ async fn test(file_path: &Path) {
 }
 
 /// Checks the fixture, which must be free of errors, and renders the frame
-/// layout of each of its functions that suspends, ordered by name.
+/// layout of each of its non-generic functions that suspends, ordered by name.
 async fn render_fixture(file_path: &Path) -> String {
     let input =
         Input::builder().path(file_path.to_path_buf()).target_seed(0).verify_ir(true).build();
@@ -89,6 +89,12 @@ async fn render_fixture(file_path: &Path) -> String {
     let mut functions = Vec::new();
     for &symbol_id in engine.get_all_def_with_body_ids(target_id).await.iter() {
         let def_id = target_id.make_global(symbol_id);
+
+        // no substitution makes the types of a generic function concrete here
+        if !engine.get_enclosing_poly_var_maps(def_id).await.has_only_lifetimes() {
+            continue;
+        }
+
         let ir = engine.get_ir(def_id).await;
         let root_id = ir.root_id();
 
