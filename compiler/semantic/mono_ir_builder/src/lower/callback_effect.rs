@@ -6,10 +6,9 @@
 //! effect of its row as a parameter after its source parameters. An operation
 //! handler finds them in fields of its environment after its captures.
 //!
-//! A coroutine yields its operations instead, so a `perform` of one is not
-//! lowered here. Neither is a `run ... with` of one, unless it suspends
-//! nothing: then its body and clauses only perform the handled effect, and
-//! run to completion as callbacks.
+//! A coroutine receives the handlers of its linear effects as parameters too,
+//! so a linear `perform` is lowered here everywhere. It yields its other
+//! operations, and a `run ... with` that suspends is in `run_with_yield.rs`.
 
 use rayc_ir::{
     cfg::{Perform, RunWith},

@@ -60,11 +60,7 @@ impl Emitter<'_> {
             .collect();
 
         // Resolve handlers at the call site, outside the capture storage.
-        let handler_records = signature
-            .handler_record_slots()
-            .iter()
-            .map(|effect| ctx.get_effect_instance_handler_operand(effect))
-            .collect();
+        let handler_records = ctx.get_handler_record_operands_for_signature(signature);
         let callee = Operand::Function(MonoFunctionInstance::Body(instance));
 
         self.push_call(
@@ -194,11 +190,7 @@ impl Emitter<'_> {
         ctx: &Context<'_>,
     ) {
         let callee_signature = self.resolver().function_signature(&callee).await;
-        let handler_records = callee_signature
-            .handler_record_slots()
-            .iter()
-            .map(|effect| ctx.get_effect_instance_handler_operand(effect))
-            .collect();
+        let handler_records = ctx.get_handler_record_operands_for_signature(&callee_signature);
 
         self.lower_call_with_args(callee, arguments, handler_records, destination).await;
     }

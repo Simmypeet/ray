@@ -146,6 +146,7 @@ impl Emitter<'_> {
                 point,
                 layout.body().clone(),
                 self.project(&site.frames).run_with_body(),
+                ctx,
             )
             .await;
         let clauses = self.create_clause_loops(&site, &body, ctx).await;
@@ -200,8 +201,9 @@ impl Emitter<'_> {
         for clause in site.layout.clauses() {
             let operation_id = clause.operation_id();
             let frame = self.project(&site.frames).run_with_clause(operation_id);
-            let poll =
-                self.create_held_frame_poll(site.point, clause.coroutine().clone(), frame).await;
+            let poll = self
+                .create_held_frame_poll(site.point, clause.coroutine().clone(), frame, ctx)
+                .await;
             let operation = body.row_operation(&RowOperationKey::new(operation_id, effect.clone()));
             clauses.push(ClauseLoop { operation_id, operation, poll });
         }
@@ -233,7 +235,7 @@ impl Emitter<'_> {
 
         // The clauses only borrow their captures, so they live in the
         // child frame. The handler records of the environment stay unset: a
-        // clause yields its operations rather than call a handler.
+        // clause is a coroutine, which receives its handlers on each resume.
         if let Some(capture_map) = run_with.handler_capture_map() {
             let layout = ctx.capture_environment_layout(capture_map).await;
             let handler_captures = run_with.handler_captures();

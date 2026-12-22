@@ -288,6 +288,17 @@ impl<'a> Context<'a> {
         self.style.handler_place(effect)
     }
 
+    pub(crate) fn get_handler_record_operands_for_signature(
+        &self,
+        signature: &FunctionSignature,
+    ) -> Vec<Operand> {
+        signature
+            .handler_record_slots()
+            .iter()
+            .map(|x| self.get_effect_instance_handler_operand(x))
+            .collect()
+    }
+
     pub(crate) fn get_effect_instance_handler_operand(
         &self,
         effect: &MonoEffectInstance,

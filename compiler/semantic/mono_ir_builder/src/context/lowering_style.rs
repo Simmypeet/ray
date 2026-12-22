@@ -26,14 +26,24 @@ use rayc_qbice::TrackedEngine;
 use crate::emitter::Emitter;
 
 /// Why a function has no handlers to pass on.
-pub(crate) const NO_HANDLERS: &str = "a coroutine yields its operations rather than call a \
-                                      handler, so nothing in one should need a handler";
+pub(crate) const NO_HANDLERS: &str =
+    "a `coroutine_drop` performs nothing, so nothing in one should need a handler";
 
 /// The handler of each effect of a function, as places of that function.
 #[derive(Default)]
 pub(crate) struct EffectHandlers(FxHashMap<MonoEffectInstance, Place>);
 
 impl EffectHandlers {
+    /// The handlers that the function receives as parameters.
+    fn from_parameters(emit: &Emitter<'_>) -> Self {
+        let mut handlers = Self::default();
+        for (effect, parameter) in emit.handler_record_parameters() {
+            handlers.insert(effect.clone(), emit.local_place(parameter));
+        }
+
+        handlers
+    }
+
     fn insert(&mut self, effect: MonoEffectInstance, place: Place) { self.0.insert(effect, place); }
 
     fn get_place_of_effect_instance(&self, effect: &MonoEffectInstance) -> Place {
@@ -199,6 +209,8 @@ pub(crate) struct CoroutineForm {
     resume_args: Place,
     signature: Interned<CoroutineSignature>,
     row_layout: Interned<EffectRowLayout>,
+    /// The handlers of the linear effects, which only last for one resume.
+    handlers: EffectHandlers,
     /// The resume entry of each suspension point, which lowering the point
     /// fills.
     resume_entries: FxHashMap<SuspensionPointID, ResumeEntry>,
@@ -223,6 +235,7 @@ impl CoroutineForm {
 
         let frame = Frame::new(emit, frame_param, instance).await;
         let resume_args = emit.local_place(resume_param);
+        let handlers = EffectHandlers::from_parameters(emit);
 
         // Only a suspension point that direct control flow reaches is lowered.
         let mut resume_entries = FxHashMap::default();
@@ -233,7 +246,7 @@ impl CoroutineForm {
             }
         }
 
-        Self { frame, resume_args, signature, row_layout, resume_entries }
+        Self { frame, resume_args, signature, row_layout, handlers, resume_entries }
     }
 
     pub(crate) const fn resume_args_place(&self) -> &Place { &self.resume_args }
@@ -268,8 +281,9 @@ pub(crate) enum LoweringStyle {
     /// to the function. The function holds its values in locals.
     Callback(EffectHandlers),
 
-    /// An operation returns from `coroutine_resume` to whatever resumed it. The
-    /// function holds what it needs across a suspension in its frame.
+    /// An operation returns from `coroutine_resume` to whatever resumed it,
+    /// unless its effect is linear: then it is a call, as in callback style.
+    /// The function holds what it needs across a suspension in its frame.
     Coroutine(CoroutineForm),
 
     /// The `coroutine_drop` of the function: it performs nothing, and only
@@ -285,11 +299,7 @@ impl LoweringStyle {
         emit: &Emitter<'_>,
         environment: Option<(&Interned<EnvironmentLayout>, &Place)>,
     ) -> Self {
-        let mut handlers = EffectHandlers::default();
-
-        for (effect, parameter) in emit.handler_record_parameters() {
-            handlers.insert(effect.clone(), emit.local_place(parameter));
-        }
+        let mut handlers = EffectHandlers::from_parameters(emit);
 
         // Only an operation handler's environment has handler records.
         if let Some((layout, environment)) = environment {
@@ -325,9 +335,6 @@ impl LoweringStyle {
         Self::CoroutineDrop(Frame::new(emit, frame_param, instance).await)
     }
 
-    /// Whether the function is lowered from the function that a coroutine
-    /// suspends, into its `coroutine_resume` or its `coroutine_drop`. Such a
-    /// function has a frame, and no handlers.
     pub(crate) const fn is_coroutine(&self) -> bool {
         match self {
             Self::Callback(_) => false,
@@ -338,7 +345,8 @@ impl LoweringStyle {
     pub(crate) const fn handlers(&self) -> Option<&EffectHandlers> {
         match self {
             Self::Callback(handlers) => Some(handlers),
-            Self::Coroutine(_) | Self::CoroutineDrop(_) => None,
+            Self::Coroutine(form) => Some(&form.handlers),
+            Self::CoroutineDrop(_) => None,
         }
     }
 

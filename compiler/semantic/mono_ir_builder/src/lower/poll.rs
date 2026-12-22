@@ -252,7 +252,7 @@ impl Emitter<'_> {
         // out first: the values a clause receives may share memory with the
         // operand that holds the continuation.
         let frame_pointer = self.load_frame_pointer(&resumee).await;
-        let progress = self.push_resume_call(&coroutine, &frame_pointer, &args);
+        let progress = self.push_resume_call(&coroutine, &frame_pointer, &args, ctx);
         let heap_box = resumee.heap_box().cloned();
 
         PollLoop { resumed: coroutine, site, block, args, progress, frame_pointer, heap_box }
@@ -280,6 +280,7 @@ impl Emitter<'_> {
         point: SuspensionPointID,
         instance: MonoCoroutineInstance,
         frame: Place,
+        ctx: &Context<'_>,
     ) -> PollLoop {
         let engine = self.engine();
         let coroutine = self.resumed_coroutine(instance).await;
@@ -292,7 +293,7 @@ impl Emitter<'_> {
         let block = self.create_block();
         let (frame_pointer, progress) = self.in_block(block, |emit| {
             let frame_pointer = emit.take_frame_address(frame, frame_type);
-            let progress = emit.push_resume_call(&coroutine, &frame_pointer, &args);
+            let progress = emit.push_resume_call(&coroutine, &frame_pointer, &args, ctx);
             (frame_pointer, progress)
         });
 
@@ -316,18 +317,23 @@ impl Emitter<'_> {
         ResumedCoroutine { instance, signature, row_layout }
     }
 
-    /// Resumes `coroutine` in the selected block, and returns the new local
-    /// that holds what it returned.
+    /// Resumes `coroutine` in the selected block, passing on this function's
+    /// handlers of its linear effects, and returns the new local that holds
+    /// what it returned.
     ///
     /// ```c
-    ///     progress = callee_resume(frame_pointer, args);
+    ///     progress = callee_resume(frame_pointer, args, handler_L...);
     /// ```
     fn push_resume_call(
         &mut self,
         coroutine: &ResumedCoroutine,
         frame_pointer: &Place,
         args: &Place,
+        ctx: &Context<'_>,
     ) -> Place {
+        let handler_records =
+            ctx.get_handler_record_operands_for_signature(coroutine.signature.resume_signature());
+
         let progress = self.new_progress_temporary_place(&coroutine.signature);
         self.push_call(
             Call::builder()
@@ -336,6 +342,7 @@ impl Emitter<'_> {
                     coroutine.instance.clone(),
                 )))
                 .arguments(vec![Operand::Copy(frame_pointer.clone()), Operand::Copy(args.clone())])
+                .handler_records(handler_records)
                 .build(),
         );
 
