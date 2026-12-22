@@ -11,6 +11,8 @@ use crate::{
         HandlerRecordID, VariantIndex,
         coroutine::{ResumeVariantID, RowOperationID},
     },
+    rvalue::{AddressOf, Rvalue},
+    ty::PointerMutability,
 };
 
 /// The zero-based field position within an aggregate value.
@@ -162,6 +164,11 @@ impl Place {
     #[must_use]
     pub fn new(local: LocalID, engine: &TrackedEngine) -> Self {
         Self { local, projections: engine.intern_unsized(Vec::new()) }
+    }
+
+    #[must_use]
+    pub const fn into_mutable_address_of(self) -> Rvalue {
+        Rvalue::AddressOf(AddressOf::new(self, PointerMutability::Mut))
     }
 
     /// Starts a projection of this place, whose result `engine` interns.

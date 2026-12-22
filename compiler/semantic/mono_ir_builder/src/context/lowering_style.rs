@@ -211,7 +211,7 @@ impl CoroutineForm {
     async fn new(emit: &Emitter<'_>, instance: &MonoCoroutineInstance) -> Self {
         let resolver = emit.resolver();
         let signature = resolver.coroutine_signature(instance).await;
-        let row_layout = resolver.effect_row_layout(signature.yielded_row()).await;
+        let row_layout = signature.coroutine_effect_row_layout(emit.engine()).await;
 
         let mut parameters = emit.parameter_ids();
         let frame_param = parameters.next().expect("should exist");

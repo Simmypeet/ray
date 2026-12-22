@@ -1,88 +1,89 @@
-use rayc_ir::{
-    cfg::{BlockID as IRBlockID, Handle},
-    ir_expr::IRExprID,
-};
+use rayc_ir::cfg::{BlockID as IRBlockID, Handle};
 use rayc_mono_ir::{
-    cfg::{BlockID, Terminator},
     layout::coroutine::{RowOperationID, RowOperationKey},
-    operand::Operand,
     place::FieldIndex,
+    rvalue::Rvalue,
 };
 
-use super::poll::{PollLoop, PollSite, Resumee, continuation_frame_field};
-use crate::{context::Context, emitter::Emitter};
+use super::{
+    forward::Forwarding,
+    next::Next,
+    poll::{LoopHeader, ResumeValue},
+    suspension::OpenSuspension,
+};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter, Label},
+};
 
 impl Emitter<'_> {
     /// Lowers a `handle`: resumes the continuation in a poll loop, enters the
-    /// clause of each operation it handles, and forwards the others. The
-    /// return block receives what the coroutine returned in `result`.
+    /// clause of each operation it handles, and forwards the others. Continues
+    /// in `next` with what the coroutine returned.
     pub(super) async fn lower_handle(
         &mut self,
-        source_block: IRBlockID,
+        block: Block,
+        suspension: Option<OpenSuspension>,
         handle: &Handle,
-        result: IRExprID,
+        next: Next,
         ctx: &Context<'_>,
     ) {
         // Resume the continuation with the value.
         let instance =
             self.resolver().resolve_coroutine_dictionary(handle.coroutine_instance()).await;
-        let resumee = Resumee::Continuation {
-            continuation: ctx.expression_place(handle.continuation()),
-            continuation_type: ctx.expression_type(handle.continuation()).clone(),
-            value: ctx.expression_operand(handle.value()),
-            value_type: ctx.expression_type(handle.value()).clone(),
-        };
-        let poll = self.begin_poll(PollSite::of(source_block, ctx), instance, resumee, ctx).await;
+        let pointer = self.continuation_frame_pointer(handle.continuation(), ctx).await;
+        let forwarding = Forwarding::of(suspension.as_ref(), ctx);
+        let (header, after_resume) = self
+            .create_loop_header_and_resume(
+                instance,
+                Rvalue::Use(pointer.into()),
+                forwarding,
+                None,
+                ctx,
+            )
+            .await;
 
-        // A completed coroutine gives its value to the return block.
-        let done = ctx.block(handle.return_block());
-        let destination = ctx.expression_place(result);
-        let return_arm = self.return_arm(&poll, destination, done);
+        let value_type = ctx.expression_type(handle.value()).clone();
+        let value = ResumeValue::new(ctx.expression_operand(handle.value()), value_type);
+        self.enter_loop(block, suspension, &header, value, ctx);
 
         // Each clause handles its operation.
         let mut handled = Vec::with_capacity(handle.clauses().len());
         for (operation_id, block) in handle.clauses() {
             let effect = ctx.lower_handled_effect(handle, operation_id).await;
-            let operation = poll.row_operation(&RowOperationKey::new(operation_id, effect));
-            let arm = self.clause_arm(block, &poll, operation, ctx).await;
+            let operation = header.row_operation(&RowOperationKey::new(operation_id, effect));
+            let arm = self.clause_arm(block, &header, operation, ctx).await;
             handled.push((operation, arm));
         }
 
-        self.finish_poll(&poll, return_arm, &handled, ctx);
+        let returned = self.finish_loop(after_resume, &header, &handled, ctx);
+        self.continue_with(returned, next, header.return_value(self.engine()), ctx);
     }
 
-    /// Creates the arm that enters the clause `block` with the arguments of
+    /// Creates the arm that enters the clause `clause` with the arguments of
     /// `operation` and a new continuation that waits for its result.
     async fn clause_arm(
         &mut self,
-        block: IRBlockID,
-        poll: &PollLoop,
+        clause: IRBlockID,
+        header: &LoopHeader,
         operation: RowOperationID,
         ctx: &Context<'_>,
-    ) -> BlockID {
-        let edge = ctx.block(block);
-        let arguments = self.yielded_arguments(poll, operation);
+    ) -> Label {
+        let mut block = self.new_block();
+        let label = block.label();
         let (continuation, received) =
-            ctx.source_block_params(block).split_last().expect("a clause receives a continuation");
+            ctx.source_block_params(clause).split_last().expect("a clause receives a continuation");
 
-        let mut stores = Vec::with_capacity(received.len() + 1);
+        let arguments = header.yielded_arguments(operation, self.engine());
         for (index, argument) in received.iter().enumerate() {
             let value = self.project(&arguments).tuple_field(FieldIndex::from_usize(index));
-            stores.push((ctx.expression_place(*argument), Operand::Copy(value)));
+            self.store(&mut block, ctx.expression_place(*argument), value);
         }
 
-        // The only field of a continuation is the pointer to the resumed frame.
-        let continuation_type = ctx.expression_type(*continuation);
-        let (field, _) = continuation_frame_field(self.resolver(), continuation_type).await;
-        let place = self.project(&ctx.expression_place(*continuation)).struct_field(field);
-        stores.push((place, Operand::Copy(poll.frame_pointer().clone())));
+        let pointer = self.continuation_frame_pointer(*continuation, ctx).await;
+        self.store(&mut block, pointer, header.coroutine_frame_pointer().clone());
 
-        self.in_new_block(|emit| {
-            for (destination, operand) in stores {
-                emit.store_at_cursor(destination, operand);
-            }
-
-            emit.set_terminator(Terminator::Goto(edge));
-        })
+        self.goto(block, ctx.get_label_of_source_block(clause));
+        label
     }
 }

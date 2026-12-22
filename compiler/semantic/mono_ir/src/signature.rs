@@ -21,6 +21,7 @@ use rayc_type::{
 
 use crate::{
     MonoBodyInstance, MonoCoroutineInstance, MonoEnvironmentInstance,
+    layout::coroutine::{EffectRowLayout, build_effect_row_layout},
     ty::{
         AggregateType, CoroutineProgress, CoroutineResume, EffectRow, EnvironmentSlot,
         FunctionSignature, MonoType, PointerMutability, ReturnType, lower_type,
@@ -237,9 +238,27 @@ pub struct CoroutineSignature {
 }
 
 impl CoroutineSignature {
-    /// The effects the coroutine performs by yielding: the non-linear ones.
+    /// Retrieves the [`CoroutineResume`] type used to resume this particular
+    /// coroutine.
     #[must_use]
-    pub const fn yielded_row(&self) -> &EffectRow { &self.yielded_row }
+    pub fn coroutine_resume_type(&self, engine: &TrackedEngine) -> Interned<MonoType> {
+        engine.intern(MonoType::Aggregate(AggregateType::CoroutineResume(CoroutineResume::new(
+            self.yielded_row.clone(),
+        ))))
+    }
+
+    #[must_use]
+    pub async fn coroutine_effect_row_layout(
+        &self,
+        engine: &TrackedEngine,
+    ) -> Interned<EffectRowLayout> {
+        engine.build_effect_row_layout(self.yielded_row.clone()).await
+    }
+
+    #[must_use]
+    pub fn need_reinterpret_on_resume_args(&self, other: &Self) -> bool {
+        self.yielded_row != other.yielded_row
+    }
 
     /// What resuming the coroutine gives.
     #[must_use]

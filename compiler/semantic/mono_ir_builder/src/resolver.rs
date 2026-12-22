@@ -12,10 +12,7 @@ use rayc_mono_ir::{
     MonoFunctionInstance, MonoGeneratedAdtDropInstance, MonoRunWithInstance, MonoStructInstance,
     layout::{
         EnumLayout, StructLayout, build_enum_layout, build_struct_layout,
-        coroutine::{
-            EffectRowLayout, FrameFieldTypes, build_effect_row_layout, build_frame_field_types,
-            build_frame_layout,
-        },
+        coroutine::{FrameFieldTypes, build_frame_field_types, build_frame_layout},
         run_with::{RunWithLayout, build_run_with_layout},
     },
     signature::{
@@ -23,8 +20,8 @@ use rayc_mono_ir::{
         get_extern_def_signature,
     },
     ty::{
-        ConcreteSubst, EffectRow, FunctionSignature, MonoType, ReturnType, concretize,
-        instantiate_effect, lower_type, monomorphize_type,
+        ConcreteSubst, FunctionSignature, MonoType, ReturnType, concretize, instantiate_effect,
+        lower_type, monomorphize_type,
     },
 };
 use rayc_qbice::TrackedEngine;
@@ -360,10 +357,6 @@ impl Resolver {
         instance: &MonoCoroutineInstance,
     ) -> Interned<CoroutineSignature> {
         self.engine.get_coroutine_signature(instance.clone()).await
-    }
-
-    pub(crate) async fn effect_row_layout(&self, row: &EffectRow) -> Interned<EffectRowLayout> {
-        self.engine.build_effect_row_layout(row.clone()).await
     }
 
     pub(crate) async fn struct_layout(

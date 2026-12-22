@@ -40,13 +40,13 @@ use lowering_style::{CoroutineForm, Frame, LoweringStyle};
 use source_map::{SourceBlocks, SourceMap};
 
 /// The handler that a `run ... with` gives its body.
-pub(crate) struct InstalledHandler {
+pub(crate) struct InstalledCallbackHandler {
     effect: MonoEffectInstance,
     /// Points to the handler record.
     record: Operand,
 }
 
-impl InstalledHandler {
+impl InstalledCallbackHandler {
     pub(crate) const fn new(effect: MonoEffectInstance, record: Operand) -> Self {
         Self { effect, record }
     }
@@ -314,7 +314,7 @@ impl<'a> Context<'a> {
     pub(crate) fn get_handler_record_operands_for_run_with_body(
         &self,
         signature: &FunctionSignature,
-        installed: &InstalledHandler,
+        installed: &InstalledCallbackHandler,
     ) -> Vec<Operand> {
         signature
             .handler_record_slots()
