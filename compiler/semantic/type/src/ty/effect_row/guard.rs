@@ -27,7 +27,6 @@ impl Guard {
     #[must_use]
     pub const fn new() -> Self { Self(BTreeSet::new()) }
 
-    #[must_use]
     pub fn exclusions(&self) -> impl ExactSizeIterator<Item = &ErasedLabel> + Clone {
         self.0.iter()
     }

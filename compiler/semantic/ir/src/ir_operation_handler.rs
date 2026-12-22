@@ -56,7 +56,6 @@ impl IROperationHandlerContext {
     #[must_use]
     pub const fn operation(&self) -> GlobalSymbolID { self.operation }
 
-    #[must_use]
     pub fn parameters(
         &self,
     ) -> impl ExactSizeIterator<Item = (IROperationHandlerParameterID, &IROperationHandlerParameter)>

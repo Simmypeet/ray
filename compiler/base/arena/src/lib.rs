@@ -265,7 +265,6 @@ impl<T, G: State<T>> Arena<T, G> {
     pub fn get_mut(&mut self, id: G::ID) -> Option<&mut T> { self.items.get_mut(&id) }
 
     /// Returns an iterator over the items in the [`Arena`].
-    #[must_use]
     pub fn items(&self) -> impl ExactSizeIterator<Item = &T> { self.items.values() }
 
     /// Checks if the [`Arena`] contains an item with the given ID.
@@ -276,13 +275,11 @@ impl<T, G: State<T>> Arena<T, G> {
     pub fn items_mut(&mut self) -> impl ExactSizeIterator<Item = &mut T> { self.items.values_mut() }
 
     /// Returns an iterator over the items in the [`Arena`] with their IDs.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (G::ID, &T)> {
         self.items.iter().map(|(idx, i)| (*idx, i))
     }
 
     /// Returns an mutable iterator over the items in the [`Arena`] with their
-    #[must_use]
     pub fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = (G::ID, &mut T)> {
         self.items.iter_mut().map(|(idx, i)| (*idx, i))
     }
@@ -418,13 +415,11 @@ impl<T, G: State<T>> OrderedArena<T, G> {
     }
 
     /// Obtains an iterator over the items in the order they were inserted.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (G::ID, &T)> {
         self.order.iter().map(move |id| (*id, &self.arena[*id]))
     }
 
     /// Obtains an mutable iterator over the items.
-    #[must_use]
     pub fn iter_mut_unordered(&mut self) -> impl ExactSizeIterator<Item = (G::ID, &mut T)> {
         self.arena.iter_mut()
     }
@@ -435,7 +430,6 @@ impl<T, G: State<T>> OrderedArena<T, G> {
 
     /// Obtains an iterator over the IDs of the items in the order they were
     /// inserted.
-    #[must_use]
     pub fn ids(&self) -> impl ExactSizeIterator<Item = G::ID> + '_ { self.order.iter().copied() }
 
     /// Returns the index of the given ID in the insertion order.

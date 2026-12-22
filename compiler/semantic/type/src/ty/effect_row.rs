@@ -302,7 +302,6 @@ impl Family {
     #[must_use]
     pub const fn representative(&self) -> &Generator { &self.representative }
 
-    #[must_use]
     pub fn guards(&self) -> impl ExactSizeIterator<Item = &Guard> {
         self.guards.iter().map(|guard| &**guard)
     }
@@ -337,7 +336,6 @@ impl EffectRow {
     }
 
     /// The families of the row, by their lifetime-erased generator.
-    #[must_use]
     pub fn families(&self) -> impl ExactSizeIterator<Item = (&ErasedGenerator, &Family)> {
         self.families.iter().map(|(key, family)| (key, &**family))
     }

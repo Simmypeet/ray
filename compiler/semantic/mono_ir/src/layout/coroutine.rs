@@ -144,18 +144,15 @@ impl FrameFieldTypes {
     pub fn is_boxed(&self, savable: Savable) -> bool { self.boxed.contains(&savable) }
 
     /// Iterates over the values whose members are boxed, in `Savable` order.
-    #[must_use]
     pub fn boxed(&self) -> impl ExactSizeIterator<Item = Savable> + '_ {
         self.boxed.iter().copied()
     }
 
     /// Iterates over the type of every member.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &Interned<MonoType>> { self.types.values() }
 
     /// Iterates over every value the frame holds with the type of its
     /// member, in `Savable` order.
-    #[must_use]
     pub fn fields(&self) -> impl ExactSizeIterator<Item = (Savable, &Interned<MonoType>)> {
         self.types.iter().map(|(savable, ty)| (*savable, ty))
     }
@@ -443,13 +440,11 @@ impl EffectRowLayout {
     }
 
     /// Iterates over the operations of the row, in the order of their tags.
-    #[must_use]
     pub fn row_operations(&self) -> impl ExactSizeIterator<Item = (RowOperationID, &RowOperation)> {
         self.row_operations.iter()
     }
 
     /// Iterates over the IDs of the operations, in the order of their tags.
-    #[must_use]
     pub fn row_operation_ids(&self) -> impl ExactSizeIterator<Item = RowOperationID> + use<'_> {
         self.row_operations.ids()
     }

@@ -98,7 +98,6 @@ impl Handle {
     pub const fn abandon(&self) -> Option<BlockID> { self.abandon }
 
     /// Iterates over the block of each handled operation.
-    #[must_use]
     pub fn clauses(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, BlockID)> {
         self.clauses.iter().map(|(operation_id, block)| (*operation_id, *block))
     }
@@ -135,7 +134,6 @@ impl Handle {
 
     /// Iterates over the effects the terminator has clauses for, in no
     /// particular order.
-    #[must_use]
     pub fn handled_effects(
         &self,
     ) -> impl ExactSizeIterator<Item = (GlobalSymbolID, &HandledEffect)> {

@@ -32,7 +32,6 @@ impl CandidateIndex {
     #[must_use]
     pub fn value_of(&self, number: usize) -> Savable { self.values[number] }
 
-    #[must_use]
     pub fn values(&self) -> impl ExactSizeIterator<Item = Savable> + '_ {
         self.values.iter().copied()
     }

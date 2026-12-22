@@ -559,8 +559,8 @@ impl Solver {
                         Self::create_structural_from_components(goal.marker_id(), fields)
                     }
 
-                    // An enum holds the payload of whichever variant it is, so each
-                    // payload type is a field.
+                    // An enum holds the payload of whichever variant it is, so
+                    // each payload type is a field.
                     ApplicationView::Enum(enum_) => {
                         let subst = enum_.create_subst(self.engine()).await;
                         let mut fields = Vec::new();

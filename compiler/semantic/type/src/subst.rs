@@ -58,7 +58,6 @@ impl Subst {
         self.0.insert(var.into(), ty)
     }
 
-    #[must_use]
     pub fn codomain(&self) -> impl ExactSizeIterator<Item = &Interned<Ty>> { self.0.values() }
 
     /// Iterates mutably over the types this substitution maps to.

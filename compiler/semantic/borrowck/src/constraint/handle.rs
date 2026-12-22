@@ -28,8 +28,8 @@ impl ConstraintCollector<'_> {
         // - `typeof(value) <: r`;
         // - the dictionary of the `handle` implements `Coroutine[c]`;
         // - `Coroutine[c].Return <: ty`;
-        // - `Coroutine[c].Effect` flows into the forwarded effect past the handled
-        //   labels;
+        // - `Coroutine[c].Effect` flows into the forwarded effect past the
+        //   handled labels;
         // - the forwarded effect is performed in the effect of this function.
         let (resume_ty, coroutine_ty) = self.continuation_arguments(handle);
 

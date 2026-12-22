@@ -9,7 +9,6 @@ use crate::term::ReportTerm;
 
 /// Creates the project described by `arguments` and reports the outcome to
 /// `err_writer`.
-#[must_use]
 pub fn create_project(arguments: &New, err_writer: &mut dyn Write) -> ExitCode {
     let kind = if arguments.is_library() { Kind::Library } else { Kind::Binary };
     let mut report_term = ReportTerm::new(err_writer, arguments.fancy());

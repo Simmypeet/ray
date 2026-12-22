@@ -43,7 +43,6 @@ impl TypedOperationHandlerContext {
     #[must_use]
     pub const fn return_type(&self) -> &Interned<Ty> { &self.return_type }
 
-    #[must_use]
     pub fn parameters(
         &self,
     ) -> impl ExactSizeIterator<Item = (TypedOperationHandlerParameterID, &TypedOperationHandlerParameter)>

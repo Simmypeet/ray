@@ -17,8 +17,8 @@ use crate::{
 /// The loans active at one point of an IR function.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ActiveLoans {
-    // PERF: immutable hash set might be more efficient, since we clone it often.
-    // Until it's measured, we can keep it simple.
+    // PERF: immutable hash set might be more efficient, since we clone it
+    // often. Until it's measured, we can keep it simple.
     loans: FxHashSet<LoanID>,
 }
 
@@ -28,7 +28,6 @@ impl ActiveLoans {
     pub fn contains(&self, loan: LoanID) -> bool { self.loans.contains(&loan) }
 
     /// Iterates over the active loans, in unspecified order.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = LoanID> + '_ { self.loans.iter().copied() }
 }
 

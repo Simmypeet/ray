@@ -40,7 +40,6 @@ impl LifetimeVariances {
     }
 
     /// Iterates over every lifetime in the IR together with its variance.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&Interned<Ty>, Variance)> {
         self.variances.iter().map(|(lifetime, variance)| (lifetime, *variance))
     }

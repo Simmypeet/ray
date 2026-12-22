@@ -411,7 +411,6 @@ impl TypedExprMap {
     /// Iterates over all expressions and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn expressions(&self) -> impl ExactSizeIterator<Item = (TypedExprID, &TypedExpr)> {
         self.typed_exprs.iter()
     }

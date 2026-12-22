@@ -118,7 +118,6 @@ impl FunctionCapturePlan {
     #[must_use]
     pub fn new() -> Self { Self { captures: Vec::new(), capture_slots: FxHashMap::default() } }
 
-    #[must_use]
     pub fn captures(&self) -> impl ExactSizeIterator<Item = (CaptureSlot, &CaptureRequirement)> {
         self.captures.iter().enumerate().map(|(index, capture)| (CaptureSlot(index), capture))
     }

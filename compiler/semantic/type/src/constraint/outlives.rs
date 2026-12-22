@@ -79,7 +79,6 @@ impl OutlivesConstraints {
     pub fn len(&self) -> usize { self.0.len() }
 
     /// Returns the constraints in an unspecified order.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &OutlivesPredicate> { self.0.iter() }
 }
 

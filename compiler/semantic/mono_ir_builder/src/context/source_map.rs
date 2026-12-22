@@ -116,8 +116,8 @@ impl SourceMap {
                 }
 
                 // Nothing in an abandon block names them: the lowering
-                // abandons the child frame itself, and an environment that is only
-                // pointed to is not dropped.
+                // abandons the child frame itself, and an environment that is
+                // only pointed to is not dropped.
                 Savable::ChildFrame(_) | Savable::Environment => {}
             }
         }

@@ -136,7 +136,7 @@ where
             (None, None) => {}
 
             (x, y) => {
-                return Err(TestCaseError::fail(format!("expected {x:?} got {y:?}",)));
+                return Err(TestCaseError::fail(format!("expected {x:?} got {y:?}")));
             }
         }
 

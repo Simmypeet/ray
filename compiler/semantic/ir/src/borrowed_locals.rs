@@ -20,7 +20,6 @@ impl BorrowedLocals {
     pub fn contains(&self, local: Local) -> bool { self.locals.contains(&local) }
 
     /// Returns the locals that may be borrowed, in order.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Local> + '_ { self.locals.iter().copied() }
 }
 

@@ -70,8 +70,8 @@ impl MarkerEntailment {
                 return Some(explained.failure);
             }
 
-            // a repeated goal reads `Holds` first, so a failure starts at a goal
-            // that fails on its own
+            // a repeated goal reads `Holds` first, so a failure starts at a
+            // goal that fails on its own
             Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(None))) => {
                 unreachable!("a failing marker goal must be explained");
             }

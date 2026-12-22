@@ -300,7 +300,6 @@ impl Session {
 }
 
 /// Runs the program with the given arguments.
-#[must_use]
 #[instrument(skip(err_writer, _out_writer))]
 pub async fn run(
     argument: Arguments,

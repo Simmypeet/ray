@@ -119,7 +119,6 @@ impl FrameLayout {
         }
     }
 
-    #[must_use]
     pub fn placements(&self) -> impl ExactSizeIterator<Item = (Savable, Placement)> + '_ {
         self.placements.iter().map(|(savable, placement)| (*savable, *placement))
     }
@@ -189,15 +188,16 @@ impl LayoutContext<'_> {
                 );
 
                 match layout.placements.entry(savable) {
-                    // it has been placed elsewhere, need to promote it to the prefix part
+                    // it has been placed elsewhere, need to promote it to the
+                    // prefix part
                     Entry::Occupied(mut occupied_entry) => {
                         if occupied_entry.get_mut() != &local_suspension {
                             *occupied_entry.get_mut() = Placement::Prefix;
                         }
                     }
 
-                    // The value is not yet placed in the coroutine frame. place it exclusively in
-                    // the suspension local part.
+                    // The value is not yet placed in the coroutine frame. place
+                    // it exclusively in the suspension local part.
                     Entry::Vacant(vacant_entry) => {
                         vacant_entry.insert(local_suspension);
                     }

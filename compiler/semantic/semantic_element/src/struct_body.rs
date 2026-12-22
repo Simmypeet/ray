@@ -51,7 +51,6 @@ impl StructBody {
     #[must_use]
     pub fn is_empty(&self) -> bool { self.fields.is_empty() }
 
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (FieldID, &Field)> { self.fields.iter() }
 
     #[must_use]

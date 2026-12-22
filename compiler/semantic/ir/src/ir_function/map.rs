@@ -146,7 +146,6 @@ impl IRFunctionMap {
     }
 
     /// Iterates over nominal closure identities and their lowered functions.
-    #[must_use]
     pub fn closures(&self) -> impl ExactSizeIterator<Item = (ClosureID, IRFunctionID)> {
         self.closures.iter().map(|(closure_id, function_id)| (*closure_id, *function_id))
     }
@@ -179,7 +178,6 @@ impl IRFunctionMap {
     /// Iterates over all IR functions belonging to a source def and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn functions(&self) -> impl ExactSizeIterator<Item = (IRFunctionID, &IRFunction)> {
         self.functions.iter()
     }
@@ -306,7 +304,6 @@ impl IRFunctionMap {
         self.capture_map(function_id).get_capture(capture_id)
     }
 
-    #[must_use]
     pub fn get_captures_of_function(
         &self,
         function_id: IRFunctionID,

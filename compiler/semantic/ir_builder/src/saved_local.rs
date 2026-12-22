@@ -78,7 +78,8 @@ impl Collector<'_> {
                 Invocation::Perform(_) => {}
 
                 // The arguments of a call are the callee's upvars, so they are
-                // in its coroutine type. An `extern def` has no body to wait in.
+                // in its coroutine type. An `extern def` has no body to wait
+                // in.
                 Invocation::Call(call) => {
                     if let Some(coroutine) = call.coroutine_ty(self.engine).await {
                         self.push(

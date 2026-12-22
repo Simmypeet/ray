@@ -164,7 +164,6 @@ impl VariantSwitch {
     #[must_use]
     pub const fn address(&self) -> &Address { &self.address }
 
-    #[must_use]
     pub fn cases(&self) -> impl ExactSizeIterator<Item = (GlobalSymbolID, BlockID)> {
         self.cases.iter().map(|(variant_id, block)| (*variant_id, *block))
     }
@@ -202,7 +201,8 @@ pub enum Terminator {
     VariantSwitch(VariantSwitch),
     Suspendable(Suspendable),
     Abandon,
-    // TODO: Let's rather make a `Panic` instruction instead of making this a terminator.
+    // TODO: Let's rather make a `Panic` instruction instead of making this a
+    // terminator.
     Panic(Panic),
     /// Ends a block that control never reaches the end of, such as one after a
     /// call that returns `!`.

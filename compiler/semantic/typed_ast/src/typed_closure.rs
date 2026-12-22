@@ -25,7 +25,6 @@ impl TypedClosureContext {
         self.parameter_name_binding_group_id
     }
 
-    #[must_use]
     pub fn parameters(
         &self,
     ) -> impl ExactSizeIterator<Item = (TypedClosureParameterID, &TypedClosureParameter)> {
@@ -99,7 +98,6 @@ impl TypedClosureParameterMap {
         self.parameters.insert(parameter)
     }
 
-    #[must_use]
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (TypedClosureParameterID, &TypedClosureParameter)> {

@@ -47,13 +47,11 @@ pub struct Reachables {
 }
 
 impl Reachables {
-    #[must_use]
     pub fn blocks(&self) -> impl ExactSizeIterator<Item = BlockID> + '_ {
         self.reachable_blocks.iter().copied()
     }
 
     /// Iterates over the reachable values.
-    #[must_use]
     pub fn expressions(&self) -> impl ExactSizeIterator<Item = IRExprID> + '_ {
         self.reachable_expressions.iter().copied()
     }

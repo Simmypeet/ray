@@ -206,7 +206,6 @@ impl IRFunction {
     /// Iterates over function-local storage and its IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn variables(&self) -> impl ExactSizeIterator<Item = (IRVariableID, &IRVariable)> {
         self.variable_map.variables()
     }
@@ -214,7 +213,6 @@ impl IRFunction {
     #[must_use]
     pub const fn root_scope_id(&self) -> ScopeID { self.scope_map.root_id() }
 
-    #[must_use]
     pub fn declared_variables(
         &self,
         scope_id: ScopeID,
@@ -331,7 +329,6 @@ impl IRFunction {
 
     /// Iterates over the instructions of a block, in order, each with the
     /// point it sits at.
-    #[must_use]
     pub fn block_instructions_with_points(
         &self,
         block_id: BlockID,
@@ -341,7 +338,6 @@ impl IRFunction {
 
     /// Iterates over the instructions of a block, last to first, each with the
     /// point it sits at.
-    #[must_use]
     pub fn block_instructions_with_points_rev(
         &self,
         block_id: BlockID,
@@ -350,7 +346,6 @@ impl IRFunction {
     }
 
     /// Iterates over the points of `block_id` in order, its terminator last.
-    #[must_use]
     pub fn block_points(&self, block_id: BlockID) -> impl DoubleEndedIterator<Item = Point> {
         self.cfg.points(block_id)
     }

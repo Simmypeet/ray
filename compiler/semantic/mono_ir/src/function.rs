@@ -117,13 +117,11 @@ impl MonoFunction {
 
     /// The locals of the source parameters, without the environment and the
     /// handler records.
-    #[must_use]
     pub fn parameters(&self) -> impl ExactSizeIterator<Item = LocalID> + '_ {
         self.parameters.iter().copied()
     }
 
     /// The local that receives each handler record, with its effect.
-    #[must_use]
     pub fn handler_records(
         &self,
     ) -> impl ExactSizeIterator<Item = (&MonoEffectInstance, LocalID)> + '_ {
@@ -144,7 +142,6 @@ impl MonoFunction {
         self.locals.get(local_id).expect("MonoFunction local should exist")
     }
 
-    #[must_use]
     pub fn locals(&self) -> impl ExactSizeIterator<Item = (LocalID, &Local)> { self.locals.iter() }
 
     #[must_use]
@@ -167,7 +164,6 @@ impl MonoFunction {
     #[must_use]
     pub fn get_block(&self, block_id: BlockID) -> &BasicBlock { self.cfg.get_block(block_id) }
 
-    #[must_use]
     pub fn blocks(&self) -> impl ExactSizeIterator<Item = (BlockID, &BasicBlock)> {
         self.cfg.blocks()
     }

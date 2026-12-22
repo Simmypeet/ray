@@ -18,7 +18,8 @@ pub struct FlowStore {
     by_variable: FxHashMap<Inference, Vec<ID<Flow>>>,
     queue: WorkQueue,
 
-    // temporary buffer of FlowConstraints before being converted to `Flow` and added to `flows`.
+    // temporary buffer of FlowConstraints before being converted to `Flow` and
+    // added to `flows`.
     new: Vec<(FlowConstraint, CauseID)>,
 }
 impl FlowStore {

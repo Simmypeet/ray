@@ -245,7 +245,6 @@ impl NameBindingMap {
     /// Iterates over all name bindings and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn name_bindings(&self) -> impl ExactSizeIterator<Item = (NameBindingID, &NameBinding)> {
         self.name_bindings.iter()
     }
@@ -280,7 +279,6 @@ impl NameBindingGroup {
         Self { name_bindings: FxHashMap::default(), insertion_order: Vec::new(), visibility }
     }
 
-    #[must_use]
     pub fn name_bindings_in_order(&self) -> impl ExactSizeIterator<Item = NameBindingID> {
         self.insertion_order.iter().copied()
     }

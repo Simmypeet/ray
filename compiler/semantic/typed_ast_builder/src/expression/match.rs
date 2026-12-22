@@ -167,7 +167,7 @@ async fn add_variant_case(
     let mut next_rows_by_variant_id = FxHashMap::<GlobalSymbolID, Vec<MatchRow>>::default();
     let mut default = Vec::new();
 
-    for row in rows {
+    for mut row in rows {
         // irrefutable pattern, we can just add it to the default case and all
         // other cases
         let Some(idx) = row.checks.iter().position(|x| x.projections() == projections) else {
@@ -180,7 +180,6 @@ async fn add_variant_case(
             continue;
         };
 
-        let mut row = row.clone();
         let removed_check = row.checks.remove(idx);
         let CheckKind::Variant(variant_check) = removed_check.kind();
 

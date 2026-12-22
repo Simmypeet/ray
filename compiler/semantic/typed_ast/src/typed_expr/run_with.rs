@@ -45,7 +45,6 @@ impl RunWith {
     #[must_use]
     pub const fn body(&self) -> TypedFunctionID { self.body }
 
-    #[must_use]
     pub fn operation_handlers(&self) -> impl ExactSizeIterator<Item = TypedFunctionID> + '_ {
         self.operation_handlers.values().copied()
     }
@@ -55,7 +54,6 @@ impl RunWith {
     #[must_use]
     pub const fn residual_effect(&self) -> &Interned<Ty> { &self.residual_effect }
 
-    #[must_use]
     pub fn operation_handler_entries(
         &self,
     ) -> impl ExactSizeIterator<Item = (SymbolID, TypedFunctionID)> + '_ {

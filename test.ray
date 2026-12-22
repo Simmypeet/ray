@@ -1,0 +1,2 @@
+pub def something() \ e 
+    where(linear(e, e.Aef))

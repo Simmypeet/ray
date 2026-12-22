@@ -55,7 +55,6 @@ impl<T: Ord + Copy> LiveSet<T> {
     }
 
     /// Returns every live value, use-live or drop-live, in order.
-    #[must_use]
     pub fn live(&self) -> impl ExactSizeIterator<Item = T> + '_ { self.live.keys().copied() }
 }
 

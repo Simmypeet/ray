@@ -258,7 +258,7 @@ impl ConstraintSolver {
                 PredicateConstraint::Outlives(_) => continue,
             };
 
-            let predicate_cause_id = self.insert_root_cause(obligation.clone());
+            let predicate_cause_id = self.insert_root_cause(obligation);
 
             queued.push(
                 PendingConstraint::builder()

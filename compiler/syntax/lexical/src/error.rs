@@ -258,7 +258,7 @@ impl Explain for MismatchedClosingDelimiter {
             ))
             .related(vec![Highlight::new(
                 self.opening_span,
-                Some(format!("has an opening delimiter `{opening_delimiter_p}`",)),
+                Some(format!("has an opening delimiter `{opening_delimiter_p}`")),
             )])
             .build()
     }

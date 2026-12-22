@@ -84,7 +84,6 @@ impl TypedFunctionMap {
     }
 
     /// Iterates over nominal closure identities and their local functions.
-    #[must_use]
     pub fn closures(&self) -> impl ExactSizeIterator<Item = (ClosureID, TypedFunctionID)> {
         self.closures.iter().map(|(closure_id, function_id)| (*closure_id, *function_id))
     }
@@ -149,7 +148,6 @@ impl TypedFunctionMap {
     /// Iterates over all functions belonging to this def and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn functions(&self) -> impl ExactSizeIterator<Item = (TypedFunctionID, &TypedFunction)> {
         self.functions.iter()
     }
@@ -278,7 +276,6 @@ impl TypedFunctionMap {
     /// Iterates over all name bindings belonging to this def and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn name_bindings(&self) -> impl ExactSizeIterator<Item = (NameBindingID, &NameBinding)> {
         self.name_binding_map.name_bindings()
     }
@@ -466,7 +463,6 @@ impl TypedFunction {
     /// Iterates over all expressions of this function and their IDs.
     ///
     /// The iteration order is not stable.
-    #[must_use]
     pub fn expressions(&self) -> impl ExactSizeIterator<Item = (TypedExprID, &TypedExpr)> {
         self.typed_expr_map.expressions()
     }

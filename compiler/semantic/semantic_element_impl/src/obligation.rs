@@ -57,7 +57,8 @@ impl ExpandedObligation {
     async fn expand_into(obligation: Obligation, engine: &TrackedEngine, expanded: &mut Vec<Self>) {
         match obligation {
             Obligation::TraitRefCheck(check) => expanded.push(Self::TraitRefCheck(check)),
-            // a where clause cut short by unsettled inference is reported already
+            // a where clause cut short by unsettled inference is reported
+            // already
             Obligation::WfCheck(check) => {
                 if unsettled_implied_bounds(check.symbol_id(), engine).await.is_none() {
                     let predicates = check.predicate_obligations(engine).await;

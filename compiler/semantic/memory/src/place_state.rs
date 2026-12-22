@@ -33,7 +33,6 @@ impl MoveHistory {
         self.may_be_uninitialized_without_move
     }
 
-    #[must_use]
     pub fn points(&self) -> impl ExactSizeIterator<Item = Point> + '_ {
         self.points.iter().copied()
     }
@@ -431,9 +430,15 @@ impl PlaceState {
                 true
             }
 
-            (Self::Partial(current), incoming @ Self::Uniform(_)) => current
-                .values_mut()
-                .fold(false, |changed, state| state.join_in_place(incoming) || changed),
+            (Self::Partial(current), incoming @ Self::Uniform(_)) => {
+                // every component must join, so this can't be a
+                // short-circuiting `any`
+                let mut changed = false;
+                for state in current.values_mut() {
+                    changed |= state.join_in_place(incoming);
+                }
+                changed
+            }
 
             (Self::Partial(current), Self::Partial(incoming)) => join_components(current, incoming),
         }

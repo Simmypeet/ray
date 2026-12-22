@@ -241,7 +241,6 @@ impl<'x, P: Hereditary> Witness<'x, P> {
 pub struct WitnessBrandIsInvariant;
 
 impl<'a, T, P: Hereditary> Refined<&'a [T], P> {
-    #[must_use]
     pub fn iter(self) -> impl ExactSizeIterator<Item = Refined<&'a T, P>> {
         self.0.iter().map(|element| Refined(element, PhantomData))
     }

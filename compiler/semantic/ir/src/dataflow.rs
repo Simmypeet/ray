@@ -140,13 +140,11 @@ impl<L> DataflowSolution<L> {
     }
 
     /// Returns the reachable blocks that were solved.
-    #[must_use]
     pub fn reachable_blocks(&self) -> impl ExactSizeIterator<Item = BlockID> + '_ {
         self.reachable_blocks.iter().copied()
     }
 
     /// Returns the reachable edges that were solved.
-    #[must_use]
     pub fn edges(&self) -> impl ExactSizeIterator<Item = &'_ ControlFlowEdge> + '_ {
         self.edges.iter()
     }

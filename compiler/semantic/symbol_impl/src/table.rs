@@ -742,7 +742,6 @@ impl TableSummary {
 
     /// Returns the keys of the tables of the file modules declared in the
     /// file.
-    #[must_use]
     pub fn next_tables(&self) -> impl DoubleEndedIterator<Item = &Interned<TableKey>> {
         self.next_tables.iter()
     }

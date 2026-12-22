@@ -40,7 +40,6 @@ impl TableIndex {
     }
 
     /// Returns the keys of the tables of every source file of the target.
-    #[must_use]
     pub fn table_keys(&self) -> impl ExactSizeIterator<Item = &Interned<TableKey>> {
         self.table_keys.iter()
     }

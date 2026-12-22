@@ -139,7 +139,6 @@ impl VarianceMap {
     }
 
     /// Returns the variances in the order of the poly var map.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Variance> + '_ {
         self.variances.iter().copied()
     }

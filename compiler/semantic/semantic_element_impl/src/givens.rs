@@ -261,13 +261,10 @@ impl Build for GivensKey {
         let mut facts = Vec::new();
         let mut conditional_facts = Vec::new();
         let mut linear_errors = Vec::new();
-        let mut requirements = saturated
-            .required
-            .iter()
-            .map(|relations| {
-                (relations.span, relations.required.clone(), RelationCause::Equalities)
-            })
-            .collect::<Vec<_>>();
+        let mut requirements = Vec::new();
+        requirements.extend(saturated.required.iter().map(|relations| {
+            (relations.span, relations.required.clone(), RelationCause::Equalities)
+        }));
 
         // Walks the scopes itself rather than reading `AmbientKey`, which
         // drops the spans.

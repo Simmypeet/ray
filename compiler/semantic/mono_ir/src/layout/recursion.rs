@@ -76,7 +76,6 @@ impl FrameSlot {
 
     /// The coroutines whose frames the slot holds, in `Ord` order, without
     /// repetition.
-    #[must_use]
     pub fn targets(&self) -> impl ExactSizeIterator<Item = &MonoCoroutineInstance> {
         self.targets.iter()
     }

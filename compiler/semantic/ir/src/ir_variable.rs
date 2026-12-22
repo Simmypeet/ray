@@ -90,7 +90,6 @@ impl IRVariableMap {
         self.variables.get(id).expect("Variable should exist")
     }
 
-    #[must_use]
     pub fn variables(&self) -> impl ExactSizeIterator<Item = (IRVariableID, &IRVariable)> {
         self.variables.iter()
     }

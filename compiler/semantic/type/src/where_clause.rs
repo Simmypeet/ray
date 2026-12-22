@@ -398,7 +398,6 @@ impl WhereClause {
 
     /// Returns every predicate that holds for the symbol: the declared ones,
     /// in declaration order, followed by the implied bounds.
-    #[must_use]
     pub fn predicates(&self) -> impl ExactSizeIterator<Item = &Predicate> { self.predicates.iter() }
 
     /// Returns the predicates written in the where clause, in declaration
@@ -461,7 +460,6 @@ impl Givens {
         OutlivesConstraints::new()
     }
 
-    #[must_use]
     pub fn predicates(&self) -> impl ExactSizeIterator<Item = &PredicateKind> + Clone {
         self.predicates.iter()
     }

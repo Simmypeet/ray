@@ -71,7 +71,7 @@ async fn compare_loop(
                 comparison = comparison.min(Comparison::WaitForInference);
             }
 
-            (assoc @ Ty::Application(_), other) | (other, assoc @ Ty::Application(_))
+            (assoc @ Ty::Application(_), _) | (_, assoc @ Ty::Application(_))
                 if assoc.is_projection() =>
             {
                 // if both happens to be the same associated type with same

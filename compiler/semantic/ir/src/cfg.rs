@@ -310,7 +310,6 @@ impl Cfg {
         critical_edges.len()
     }
 
-    #[must_use]
     pub fn instructions_with_points(
         &self,
         block_id: BlockID,
@@ -322,7 +321,6 @@ impl Cfg {
         )
     }
 
-    #[must_use]
     pub fn instructions_with_points_rev(
         &self,
         block_id: BlockID,
@@ -340,7 +338,6 @@ impl Cfg {
     }
 
     /// Iterates over the points of `block_id` in order, its terminator last.
-    #[must_use]
     pub fn points(&self, block_id: BlockID) -> impl DoubleEndedIterator<Item = Point> {
         (0..self.instructions(block_id).len())
             .map(move |instruction_idx| Point::new_instruction(block_id, instruction_idx))

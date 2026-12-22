@@ -26,7 +26,8 @@ type BoundField = (Option<Identifier>, Option<TypedExprID>);
 impl Bind<StructInitializationSyntax> for TAstBuilder {
     async fn bind(&mut self, syn: StructInitializationSyntax) -> TypedExprID {
         // Bind every initializer in source order before resolving the struct so
-        // malformed initializations retain the effects of their value expressions.
+        // malformed initializations retain the effects of their value
+        // expressions.
         let fields = self.bind_struct_initializers(syn.fields()).await;
 
         let Some(path) = syn.path() else {
@@ -43,7 +44,8 @@ impl Bind<StructInitializationSyntax> for TAstBuilder {
             );
         };
 
-        // Resolve field names while retaining the initializer order from the source.
+        // Resolve field names while retaining the initializer order from the
+        // source.
         let body = self.engine().get_struct_body(struct_.symbol_id()).await;
         let subst = struct_.substitution(self.engine()).await;
         let mut initializers = Vec::with_capacity(fields.len());
@@ -93,7 +95,8 @@ impl Bind<StructInitializationSyntax> for TAstBuilder {
             initializers.push(FieldInitializer::new(field_id, expression));
         }
 
-        // Diagnose absent fields in their declaration order for deterministic output.
+        // Diagnose absent fields in their declaration order for deterministic
+        // output.
         for (field_id, field) in body.iter() {
             if !initialized_fields.contains_key(&field_id) {
                 self.push_diagnostic(Diagnostic::StructInitialization(

@@ -326,7 +326,8 @@ impl TAstBuilder {
                     self.build_closure_call(callee, &call).await
                 }
 
-                // TODO: A coroutine cannot be created from a callable value yet.
+                // TODO: A coroutine cannot be created from a callable value
+                // yet.
                 Invocation::Coroutine { span } => {
                     self.reject_coro_operand(syn.span(), true, [], span)
                 }
@@ -464,12 +465,8 @@ impl TAstBuilder {
         found: usize,
         span: RelativeSpan,
     ) {
-        let is_variadic = if matches!(target.symbol_kind(), SymbolKind::Def | SymbolKind::ExternDef)
-        {
-            self.engine().is_variadic_def(target.function_id()).await
-        } else {
-            false
-        };
+        let is_variadic = matches!(target.symbol_kind(), SymbolKind::Def | SymbolKind::ExternDef)
+            && self.engine().is_variadic_def(target.function_id()).await;
 
         // Variadic calls must still provide all fixed parameters.
         if (!is_variadic && expected != found) || (is_variadic && found < expected) {

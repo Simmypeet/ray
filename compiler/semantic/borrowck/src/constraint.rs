@@ -234,10 +234,8 @@ impl LocalizedConstraints {
         })
     }
 
-    #[must_use]
     pub fn type_tests(&self) -> impl ExactSizeIterator<Item = &TypeTest> { self.type_tests.iter() }
 
-    #[must_use]
     pub fn loans(&self) -> impl ExactSizeIterator<Item = (LoanID, &Loan)> { self.loans.iter() }
 
     #[must_use]

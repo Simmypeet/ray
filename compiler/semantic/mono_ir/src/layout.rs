@@ -206,7 +206,6 @@ impl EnumLayout {
     pub const fn instance(&self) -> &MonoEnumInstance { &self.instance }
 
     /// Every variant with its index, in order.
-    #[must_use]
     pub fn variants(&self) -> impl ExactSizeIterator<Item = (VariantIndex, &EnumVariant)> {
         self.variants
             .iter()
@@ -470,7 +469,6 @@ impl EnvironmentLayout {
 
     /// The type of each capture, in the order of the capture expressions that
     /// build the environment.
-    #[must_use]
     pub fn captures(
         &self,
     ) -> impl ExactSizeIterator<Item = (CaptureID, &Interned<MonoType>)> + DoubleEndedIterator {
@@ -479,7 +477,6 @@ impl EnvironmentLayout {
 
     /// The captures, in the order of the capture expressions that build the
     /// environment.
-    #[must_use]
     pub fn capture_ids(
         &self,
     ) -> impl ExactSizeIterator<Item = CaptureID> + DoubleEndedIterator + '_ {
@@ -497,7 +494,6 @@ impl EnvironmentLayout {
         self.captures.get(&capture).expect("the environment should hold the capture")
     }
 
-    #[must_use]
     pub fn handler_records(
         &self,
     ) -> impl ExactSizeIterator<Item = (HandlerRecordID, &HandlerRecord)> {

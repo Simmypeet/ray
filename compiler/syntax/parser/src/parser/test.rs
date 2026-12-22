@@ -771,20 +771,20 @@ fn reference_missing_type() {
         token_node.is_some_and(|x| { x.kind.as_identifier().is_some_and(|x| x.as_ref() == "x") })
     );
 
-    assert!(
-        error.expecteds.iter().copied().collect::<HashSet<_>>()
-            == [
-                expect::Keyword::Int32.into(),
-                expect::Keyword::Uint32.into(),
-                expect::Keyword::Float32.into(),
-                expect::Keyword::Bool.into(),
-                expect::Keyword::Mut.into(),
-                expect::Fragment::Delimited(DelimiterKind::Bracket).into(),
-                expect::Fragment::Delimited(DelimiterKind::Parenthesis).into(),
-                '&'.into(),
-            ]
-            .into_iter()
-            .collect::<HashSet<_>>()
+    assert_eq!(
+        error.expecteds.iter().copied().collect::<HashSet<_>>(),
+        [
+            expect::Keyword::Int32.into(),
+            expect::Keyword::Uint32.into(),
+            expect::Keyword::Float32.into(),
+            expect::Keyword::Bool.into(),
+            expect::Keyword::Mut.into(),
+            expect::Fragment::Delimited(DelimiterKind::Bracket).into(),
+            expect::Fragment::Delimited(DelimiterKind::Parenthesis).into(),
+            '&'.into(),
+        ]
+        .into_iter()
+        .collect::<HashSet<_>>()
     );
 
     assert!(

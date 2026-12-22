@@ -26,7 +26,6 @@ impl Scope {
     pub fn children(&self) -> &[ScopeChild] { &self.children }
 
     /// Iterates over variables declared directly in this scope.
-    #[must_use]
     pub fn declared_variables(&self) -> impl ExactSizeIterator<Item = IRVariableID> + '_ {
         self.declared_variables.iter().copied()
     }

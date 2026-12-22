@@ -38,11 +38,7 @@ impl BitSet {
     }
 
     /// Set all bits to 0
-    pub fn clear(&mut self) {
-        for word in &mut self.bits {
-            *word = 0;
-        }
-    }
+    pub fn clear(&mut self) { self.bits.fill(0); }
 
     /// Set the bit at the given index to `false`
     ///

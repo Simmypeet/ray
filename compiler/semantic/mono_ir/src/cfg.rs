@@ -57,7 +57,6 @@ impl Switch {
     pub const fn discriminant(&self) -> &Operand { &self.discriminant }
 
     /// Iterates over the listed values with the block each jumps to.
-    #[must_use]
     pub fn targets(&self) -> impl ExactSizeIterator<Item = (&Constant, BlockID)> {
         self.targets.iter().map(|(value, block)| (value, *block))
     }
@@ -139,7 +138,6 @@ impl MonoCfg {
         self.blocks.get(block_id).expect("MonoIR block should exist")
     }
 
-    #[must_use]
     pub fn blocks(&self) -> impl ExactSizeIterator<Item = (BlockID, &BasicBlock)> {
         self.blocks.iter()
     }

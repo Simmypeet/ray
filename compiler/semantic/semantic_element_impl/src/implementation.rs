@@ -350,23 +350,24 @@ async fn duplicate_members_executor(
     let mut duplicates = Vec::new();
 
     for member in members_in_source_order(engine, adt_id).await {
-        let previous_span =
-            if let Some(variant_id) = engine.get_member_by_name(adt_id, &member.name).await {
-                engine.get_span(variant_id).await
-            } else {
-                match first_of_name.entry(member.name.clone()) {
-                    Entry::Occupied(first) if first.get().impl_id != member.impl_id => {
-                        Some(first.get().span)
-                    }
-
-                    // the symbol table reports a repeat within one implementation
-                    Entry::Occupied(_) => continue,
-                    Entry::Vacant(entry) => {
-                        entry.insert(member);
-                        continue;
-                    }
+        let previous_span = if let Some(variant_id) =
+            engine.get_member_by_name(adt_id, &member.name).await
+        {
+            engine.get_span(variant_id).await
+        } else {
+            match first_of_name.entry(member.name.clone()) {
+                Entry::Occupied(first) if first.get().impl_id != member.impl_id => {
+                    Some(first.get().span)
                 }
-            };
+
+                // the symbol table reports a repeat within one implementation
+                Entry::Occupied(_) => continue,
+                Entry::Vacant(entry) => {
+                    entry.insert(member);
+                    continue;
+                }
+            }
+        };
 
         duplicates.push(DuplicateImplMember {
             name: member.name,

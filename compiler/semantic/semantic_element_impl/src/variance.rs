@@ -335,7 +335,8 @@ impl<'a> UseCollector<'a> {
                     );
                 }
 
-                // An exclusion names one exact label, so its arguments are invariant.
+                // An exclusion names one exact label, so its arguments are
+                // invariant.
                 Ty::EffectRow(row) => {
                     for (_, family) in row.families() {
                         match family.representative() {

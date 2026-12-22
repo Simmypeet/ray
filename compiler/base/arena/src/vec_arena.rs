@@ -53,11 +53,9 @@ impl<T> VecArena<T> {
     pub fn contains_id(&self, id: ID<T>) -> bool { self.get(id).is_some() }
 
     /// Returns an iterator over the items in insertion order.
-    #[must_use]
     pub fn items(&self) -> impl ExactSizeIterator<Item = &T> { self.items.iter() }
 
     /// Returns an iterator over the items with their IDs in insertion order.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (ID<T>, &T)> + DoubleEndedIterator + Clone {
         self.items.iter().enumerate().map(|(index, item)| (ID::new(index as u64), item))
     }
@@ -69,7 +67,6 @@ impl<T> VecArena<T> {
     }
 
     /// Returns an iterator over the IDs in insertion order.
-    #[must_use]
     pub fn ids(&self) -> impl ExactSizeIterator<Item = ID<T>> + DoubleEndedIterator + Clone {
         (0..self.items.len()).map(|index| ID::new(index as u64))
     }

@@ -81,7 +81,6 @@ impl RunWithLayout {
     pub const fn body(&self) -> &MonoCoroutineInstance { &self.body }
 
     /// The clauses, in the order the `run ... with` lists them.
-    #[must_use]
     pub fn clauses(&self) -> impl ExactSizeIterator<Item = &RunWithClause> { self.clauses.iter() }
 
     /// The clause of `operation_id`.

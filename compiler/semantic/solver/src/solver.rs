@@ -362,7 +362,6 @@ impl Solver {
 
     /// The normalized givens visible at this solver's site, nearest scope
     /// first.
-    #[must_use]
     pub fn givens(&self) -> impl ExactSizeIterator<Item = &PredicateKind> + Clone {
         self.givens.predicates()
     }

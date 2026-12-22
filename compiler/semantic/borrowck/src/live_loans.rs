@@ -12,8 +12,8 @@ use crate::{
 /// The points at which each loan of an IR function is live.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct LiveLoans {
-    // TODO: We'd need a more compact representation in the future. In rustc, they use a matrix of
-    // bitsets
+    // TODO: We'd need a more compact representation in the future. In rustc,
+    // they use a matrix of bitsets
     /// The loans live at each point. A point where no loan is live has no
     /// entry.
     loans_by_point: FxHashMap<Point, FxHashSet<LoanID>>,

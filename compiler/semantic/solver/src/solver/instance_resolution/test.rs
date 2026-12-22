@@ -58,8 +58,8 @@ async fn nominal_drop_fixture(
     let no_drop = target.make_global(SymbolID::from_u128(5));
     let mut engine = Arc::new(engine);
     let tracked = engine.clone().tracked().await;
-    // Model Wrapper[t] and a call site generic over an opaque `s` with a lexical
-    // given Drop[s]. A concrete type such as int32 would resolve to the
+    // Model Wrapper[t] and a call site generic over an opaque `s` with a
+    // lexical given Drop[s]. A concrete type such as int32 would resolve to the
     // built-in no-op Drop before lexical lookup, so the site must be opaque.
     let mut wrapper_params = PolyVarMap::new();
     let t = wrapper_params.insert(PolyVar::new_type(engine.intern_unsized("t"), span())).id();

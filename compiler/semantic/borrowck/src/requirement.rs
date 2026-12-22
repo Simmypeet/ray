@@ -73,7 +73,6 @@ impl ExternalRequirements {
     }
 
     /// Iterates over the requirements, in the order they were found.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &ExternalRequirement> {
         self.requirements.iter()
     }

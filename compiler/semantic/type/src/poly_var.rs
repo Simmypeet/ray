@@ -221,7 +221,6 @@ impl PolyVarMap {
     #[must_use]
     pub const fn is_empty(&self) -> bool { self.poly_vars.is_empty() }
 
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
         self.poly_vars.iter()
     }
@@ -269,13 +268,11 @@ impl PolyVarMap {
 
     /// Returns the type, effect and lifetime variables, which type arguments
     /// instantiate, in order.
-    #[must_use]
     pub fn type_parameters(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
         self.iter().take(self.given_start)
     }
 
     /// Returns the givens, which given arguments instantiate, in order.
-    #[must_use]
     pub fn givens(&self) -> impl ExactSizeIterator<Item = (PolyVarID, &PolyVar)> {
         self.iter().skip(self.given_start)
     }

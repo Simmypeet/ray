@@ -65,9 +65,9 @@ impl TAstBuilder {
             bound = match val {
                 Ok(val) => val,
 
-                // if the postfix operator failed to bind then we return an error expression
-                // but we still want to keep the children of the expression so that we can
-                // report errors on them as well
+                // if the postfix operator failed to bind then we return an
+                // error expression but we still want to keep the children of
+                // the expression so that we can report errors on them as well
                 Err(operand) => {
                     self.push_error_expression_with_children(syn.span(), vec![operand.into()])
                 }

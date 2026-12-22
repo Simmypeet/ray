@@ -97,7 +97,7 @@ impl<T, L> Token<T, L> {
     /// part).
     #[must_use]
     pub fn start_location(&self) -> &L {
-        self.prior_insignificant.as_ref().map_or_else(|| &self.span.start, |span| &span.start)
+        self.prior_insignificant.as_ref().map_or(&self.span.start, |span| &span.start)
     }
 }
 

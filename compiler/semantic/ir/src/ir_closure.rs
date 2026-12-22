@@ -60,7 +60,6 @@ impl IRClosureContext {
         Self { parameters: ClosureParameterMap::default(), return_ty, effect, capture_map }
     }
 
-    #[must_use]
     pub fn parameters(
         &self,
     ) -> impl ExactSizeIterator<Item = (IRClosureParameterID, &IRClosureParameter)> {
@@ -130,7 +129,6 @@ impl ClosureParameterMap {
         self.parameters.insert(parameter)
     }
 
-    #[must_use]
     pub fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (IRClosureParameterID, &IRClosureParameter)> {
@@ -206,13 +204,11 @@ impl CaptureMap {
         self.captures.insert(capture)
     }
 
-    #[must_use]
     pub fn ordered_captures(&self) -> impl ExactSizeIterator<Item = (CaptureID, &Capture)> {
         self.captures.iter()
     }
 
     /// Returns the local of each capture, in capture-layout order.
-    #[must_use]
     pub fn locals(&self) -> impl ExactSizeIterator<Item = Local> + '_ {
         self.captures.iter().map(|(capture_id, _)| Local::Capture(capture_id))
     }
@@ -237,13 +233,11 @@ impl CaptureOperands {
     }
 
     /// The operand of each capture, in no particular order.
-    #[must_use]
     pub fn operands(&self) -> impl ExactSizeIterator<Item = IRExprID> + '_ {
         self.operands.values().copied()
     }
 
     /// The captures that have an operand, in no particular order.
-    #[must_use]
     pub fn captures(&self) -> impl ExactSizeIterator<Item = CaptureID> + '_ {
         self.operands.keys().copied()
     }

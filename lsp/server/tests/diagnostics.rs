@@ -236,7 +236,8 @@ fn diagnostics_follow_unsaved_edits_and_close() {
     assert_eq!(editor.diagnostics(&uri, Some(3)), diagnostics);
     editor.change(&uri, 4, "def");
     assert!(!editor.diagnostics(&uri, Some(4)).is_empty());
-    // Reintroducing a different declaration must also recover in the same engine.
+    // Reintroducing a different declaration must also recover in the same
+    // engine.
     editor.change(&uri, 5, "def replacement() -> int32:\n    return 42\n");
     assert!(editor.diagnostics(&uri, Some(5)).is_empty());
 
