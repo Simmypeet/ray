@@ -7,7 +7,6 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-rayc_arena = { path = "../arena" }
 rayc_target = { path = "../target" }
 rayc_extend = { path = "../extend" }
 rayc_qbice.path = "../qbice"

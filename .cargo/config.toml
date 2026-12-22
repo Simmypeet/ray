@@ -1,12 +1,12 @@
 [env]
 RAYC_CARGO_WORKSPACE_DIR = { value = "", relative = true }
 
-# The flag -Zhigher-ranked-assumptions is needed to work around the false 
-# positive in borrow-checker when working with async trait and GATs. 
-# If this issue is fixed in Rust, this flag can be removed 
-# https://github.com/rust-lang/rust/pull/143545
+# -Zhigher-ranked-assumptions works around false borrow-checker errors with
+# async traits and GATs (https://github.com/rust-lang/rust/issues/100013).
+# Only the old trait solver supports it, hence -Znext-solver=no. Try replacing
+# both with -Zassumptions-on-binders once that stops crashing rustc.
 [target.'cfg(all())']
-rustflags = ["-Zhigher-ranked-assumptions"]
+rustflags = ["-Zhigher-ranked-assumptions", "-Znext-solver=no"]
 
 # Resolve features once for the whole workspace, so `cargo test -p X`,
 # workspace builds, and rust-analyzer share the same dependency builds
