@@ -114,13 +114,6 @@ impl Emitter<'_> {
         let environment =
             self.emit_environment_value(run_with.body().captures(), &body_environment, ctx);
 
-        // The new record handles its effect, and this function's own handlers
-        // the others. A coroutine has none, so there it suspends instead,
-        // unless the body performs nothing else.
-        assert!(
-            !ctx.is_coroutine() || body_signature.handler_record_slots() == [instance.clone()],
-            "a `run ... with` of a coroutine forwards its residual effect by suspending"
-        );
         let handler_records = body_signature
             .handler_record_slots()
             .iter()
