@@ -25,7 +25,10 @@ use rayc_mono_ir::{
 };
 use rayc_symbol::GlobalSymbolID;
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::{Context, InstalledHandler},
+    emitter::Emitter,
+};
 
 impl Emitter<'_> {
     /// Lowers a `perform` to a call of the callback of its operation in this
@@ -105,8 +108,7 @@ impl Emitter<'_> {
         ctx: &Context<'_>,
     ) {
         let instance = ctx.instantiate_effect(run_with.effect_id(), run_with.substitution()).await;
-        let (handler_pointer, handler_environment) =
-            self.lower_effect_handler_pointer(run_with, instance.clone(), ctx).await;
+        let (installed, handler_environment) = self.lower_handler(run_with, instance, ctx).await;
 
         let body_id = run_with.body().function_id();
         let body_signature = ctx.sibling_signature(body_id).await;
@@ -114,17 +116,8 @@ impl Emitter<'_> {
         let environment =
             self.emit_environment_value(run_with.body().captures(), &body_environment, ctx);
 
-        let handler_records = body_signature
-            .handler_record_slots()
-            .iter()
-            .map(|effect| {
-                if effect == &instance {
-                    Operand::Copy(self.local_place(handler_pointer))
-                } else {
-                    ctx.get_effect_instance_handler_operand(effect)
-                }
-            })
-            .collect();
+        let handler_records =
+            ctx.get_handler_record_operands_for_run_with_body(&body_signature, &installed);
 
         let callee = Operand::Function(MonoFunctionInstance::Body(ctx.sibling_body(body_id)));
         self.push_call(
@@ -178,89 +171,95 @@ impl Emitter<'_> {
         }
     }
 
-    /// Builds the handler record of a `run ... with` on the stack, and returns
-    /// the local of a pointer to it with the local of the environment its
-    /// clauses share, if it has captures:
+    /// Builds the handler record of a `run ... with` on the stack with the
+    /// environment its clauses share, and returns both. An environment that
+    /// holds nothing has no local.
     ///
     /// ```c
-    /// E_handler_t handler = { ... };              // lower_handler_members
-    /// const E_handler_t *handler_pointer = &handler;
+    /// // The captures of the clauses, then the handlers of the effects they
+    /// // perform.
+    /// handler_env_t handler_env = { capture_0, ..., handler_F };
+    /// <emit_handler_record>
     /// ```
-    async fn lower_effect_handler_pointer(
+    async fn lower_handler(
         &mut self,
         run_with: &RunWith,
-        instance: MonoEffectInstance,
+        effect: MonoEffectInstance,
         ctx: &Context<'_>,
-    ) -> (LocalID, Option<LocalID>) {
+    ) -> (InstalledHandler, Option<LocalID>) {
+        let (environment, shared_environment) = match run_with.handler_capture_map() {
+            Some(capture_map_id) => {
+                let layout = ctx.capture_environment_layout(capture_map_id).await;
+                self.emit_environment(run_with.handler_captures(), &layout, ctx)
+            }
+            None => (None, self.null_environment_pointer()),
+        };
+        let installed = self.emit_handler_record(run_with, effect, &shared_environment, ctx);
+
+        (installed, environment)
+    }
+
+    /// Builds the handler record of a `run ... with` in a new local, whose
+    /// clauses share the environment that `environment` points to:
+    ///
+    /// ```c
+    /// // One callback per operation, each with the shared environment.
+    /// E_handler_t handler = { .op = { .environment = environment, .function = op_handler } };
+    /// const E_handler_t *handler_pointer = &handler;
+    /// ```
+    pub(super) fn emit_handler_record(
+        &mut self,
+        run_with: &RunWith,
+        effect: MonoEffectInstance,
+        environment: &Operand,
+        ctx: &Context<'_>,
+    ) -> InstalledHandler {
         let engine = self.engine();
-        let aggregate = AggregateType::EffectHandlerCallback(EffectHandlerCallback::new(instance));
+        let aggregate =
+            AggregateType::EffectHandlerCallback(EffectHandlerCallback::new(effect.clone()));
         let handler_type = MonoType::new_aggregate(aggregate, engine);
         let handler = self.new_temporary_place(handler_type.clone());
 
-        let (members, environment) = self.lower_handler_members(run_with, ctx).await;
+        let members = Self::handler_members(run_with, environment, ctx);
         self.initialize_aggregate(&handler, members);
 
         let pointer_type = MonoType::new_pointer(handler_type, PointerMutability::Const, engine);
-        let pointer_local = self.new_temporary_local(pointer_type);
+        let pointer = self.new_temporary_place(pointer_type);
         self.assign(
-            self.local_place(pointer_local),
+            pointer.clone(),
             Rvalue::AddressOf(AddressOf::new(handler, PointerMutability::Const)),
         );
 
-        (pointer_local, environment)
+        InstalledHandler::new(effect, Operand::Copy(pointer))
     }
 
-    /// Builds the members of a handler record, and returns them with the local
-    /// of the environment the handlers share, if it has captures. Each
-    /// operation is a closure: an environment and a callback.
-    ///
-    /// ```c
-    /// // The clauses share one environment: their captures, then the
-    /// // handlers of the effects the clauses perform. Without operation handlers
-    /// // it is NULL.
-    /// handler_env_t handler_env = { capture_0, ..., handler_F };
-    /// void *handler_env_pointer = (void *)&handler_env;
-    ///
-    /// // One callback per operation, each with the shared environment.
-    /// { .op = { .environment = handler_env_pointer, .function = op_handler } }
-    /// ```
-    ///
-    /// where each clause is
+    /// The members of a handler record, two per clause. Each clause is:
     ///
     /// ```c
     /// T op_handler(void *env, X x); // its handlers are in `env`, after the captures
     /// ```
-    async fn lower_handler_members(
-        &mut self,
+    fn handler_members(
         run_with: &RunWith,
+        environment: &Operand,
         ctx: &Context<'_>,
-    ) -> (Vec<(Projection, Operand)>, Option<LocalID>) {
-        let Some(capture_map_id) = run_with.handler_capture_map() else {
-            assert!(run_with.handlers().is_empty());
-            return (Vec::new(), None);
-        };
-
-        // Construct the environment that the handlers share exactly once.
-        let environment_layout = ctx.capture_environment_layout(capture_map_id).await;
-        let (environment, shared_environment) =
-            self.emit_environment(run_with.handler_captures(), &environment_layout, ctx);
-
+    ) -> Vec<(Projection, Operand)> {
         let mut members = Vec::with_capacity(run_with.handlers().len() * 2);
         for handler in run_with.handlers() {
+            let capture_map_id =
+                run_with.handler_capture_map().expect("clauses share a capture map");
             ctx.assert_function_uses_capture_environment(handler.function_id(), capture_map_id);
-            let fn_ptr = Operand::Function(MonoFunctionInstance::Body(
-                ctx.sibling_body(handler.function_id()),
-            ));
 
             let operation = handler.operation_id();
-
+            let function = Operand::Function(MonoFunctionInstance::Body(
+                ctx.sibling_body(handler.function_id()),
+            ));
             members.push((
                 Projection::OperationRecordEnvironmentField(operation),
-                shared_environment.clone(),
+                environment.clone(),
             ));
-            members.push((Projection::OperationRecordFunctionPointerField(operation), fn_ptr));
+            members.push((Projection::OperationRecordFunctionPointerField(operation), function));
         }
 
-        (members, environment)
+        members
     }
 }

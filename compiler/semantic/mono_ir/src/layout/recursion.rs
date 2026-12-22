@@ -39,7 +39,7 @@ use crate::{
     layout::{
         coroutine::build_inline_frame_field_types as _,
         recursion::solver::Component,
-        run_with::{RunWithClause, build_run_with_layout as _},
+        run_with::{CoroutineClause, build_run_with_layout as _},
     },
     ty::{AggregateType, MonoType},
 };
@@ -137,7 +137,7 @@ impl HeldFrame<'_> {
             Self::RunWith(run_with) => {
                 let layout = engine.build_run_with_layout(run_with.clone()).await;
                 std::iter::once(layout.body())
-                    .chain(layout.clauses().map(RunWithClause::coroutine))
+                    .chain(layout.coroutine_clauses().map(CoroutineClause::coroutine))
                     .cloned()
                     .collect()
             }

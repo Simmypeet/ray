@@ -37,6 +37,19 @@ pub(crate) mod source_map;
 use lowering_style::{CoroutineForm, Frame, LoweringStyle};
 use source_map::SourceMap;
 
+/// The handler that a `run ... with` gives its body.
+pub(crate) struct InstalledHandler {
+    effect: MonoEffectInstance,
+    /// Points to the handler record.
+    record: Operand,
+}
+
+impl InstalledHandler {
+    pub(crate) const fn new(effect: MonoEffectInstance, record: Operand) -> Self {
+        Self { effect, record }
+    }
+}
+
 /// What lowering one function of a definition's IR reads, which stays the
 /// same while it is lowered: the function and the instantiation it is lowered
 /// in, the IR it is part of, where the values and blocks of the source went,
@@ -296,6 +309,26 @@ impl<'a> Context<'a> {
             .handler_record_slots()
             .iter()
             .map(|x| self.get_effect_instance_handler_operand(x))
+            .collect()
+    }
+
+    /// The handlers for the body of a `run ... with`: `installed` for the
+    /// effect it handles, and this function's own for the others.
+    pub(crate) fn get_handler_record_operands_for_run_with_body(
+        &self,
+        signature: &FunctionSignature,
+        installed: &InstalledHandler,
+    ) -> Vec<Operand> {
+        signature
+            .handler_record_slots()
+            .iter()
+            .map(|effect| {
+                if effect == &installed.effect {
+                    installed.record.clone()
+                } else {
+                    self.get_effect_instance_handler_operand(effect)
+                }
+            })
             .collect()
     }
 

@@ -1,10 +1,3 @@
-//! What a `coroutine_resume` holds while it is suspended at a `run ... with`.
-//!
-//! The handled body and the clauses run as coroutines of their own, which the
-//! suspended function resumes. They all live in one aggregate at the
-//! suspension point, so the frame keeps one state per suspension point, and
-//! the aggregate tells by itself which of them runs.
-
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
@@ -15,7 +8,7 @@ use rayc_ir::{
     get_ir,
 };
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
-use rayc_symbol::GlobalSymbolID;
+use rayc_symbol::{GlobalSymbolID, linear_effect::get_effect_linearity};
 
 use crate::{
     MonoCoroutineInstance, MonoEnvironmentInstance, MonoRunWithInstance, layout::TagType,
@@ -27,12 +20,12 @@ use crate::{
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Identifiable,
 )]
-pub struct RunWithClause {
+pub struct CoroutineClause {
     operation_id: GlobalSymbolID,
     coroutine: MonoCoroutineInstance,
 }
 
-impl RunWithClause {
+impl CoroutineClause {
     /// The operation that the clause handles.
     #[must_use]
     pub const fn operation_id(&self) -> GlobalSymbolID { self.operation_id }
@@ -40,6 +33,27 @@ impl RunWithClause {
     /// The coroutine that runs the clause.
     #[must_use]
     pub const fn coroutine(&self) -> &MonoCoroutineInstance { &self.coroutine }
+}
+
+/// How the clauses of a `run ... with` run.
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub enum RunWithClauses {
+    /// The body calls them through a handler record, so they have no frame.
+    /// The handled effect is linear.
+    Callbacks,
+
+    /// The body yields to them, in the order the `run ... with` lists them.
+    Coroutines(Vec<CoroutineClause>),
+}
+
+impl RunWithClauses {
+    /// The clauses that have a frame.
+    fn coroutines(&self) -> &[CoroutineClause] {
+        match self {
+            Self::Callbacks => &[],
+            Self::Coroutines(clauses) => clauses,
+        }
+    }
 }
 
 /// What runs while a function is suspended at a `run ... with`: the handled
@@ -62,7 +76,7 @@ pub struct RunWithLayout {
     instance: MonoRunWithInstance,
     handler_environment: Option<MonoEnvironmentInstance>,
     body: MonoCoroutineInstance,
-    clauses: Vec<RunWithClause>,
+    clauses: RunWithClauses,
 }
 
 impl RunWithLayout {
@@ -80,25 +94,28 @@ impl RunWithLayout {
     #[must_use]
     pub const fn body(&self) -> &MonoCoroutineInstance { &self.body }
 
-    /// The clauses, in the order the `run ... with` lists them.
-    pub fn clauses(&self) -> impl ExactSizeIterator<Item = &RunWithClause> { self.clauses.iter() }
-
-    /// The clause of `operation_id`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the `run ... with` has no clause for the operation.
+    /// How the clauses run.
     #[must_use]
-    pub fn clause(&self, operation_id: GlobalSymbolID) -> &RunWithClause {
-        self.clauses
-            .iter()
+    pub const fn clauses(&self) -> &RunWithClauses { &self.clauses }
+
+    /// The clauses that have a frame: none if they are callbacks.
+    pub fn coroutine_clauses(&self) -> impl ExactSizeIterator<Item = &CoroutineClause> {
+        self.clauses.coroutines().iter()
+    }
+
+    /// The clause of `operation_id`, which runs as a coroutine.
+    #[must_use]
+    pub fn coroutine_clause(&self, operation_id: GlobalSymbolID) -> &CoroutineClause {
+        self.coroutine_clauses()
             .find(|clause| clause.operation_id == operation_id)
-            .expect("a `run ... with` should have a clause for every operation it handles")
+            .expect("the operation should have a clause that runs as a coroutine")
     }
 
     /// The type of the phase, which tells the body and the clauses apart.
     #[must_use]
-    pub fn phase_tag_type(&self) -> TagType { TagType::for_variant_count(1 + self.clauses.len()) }
+    pub fn phase_tag_type(&self) -> TagType {
+        TagType::for_variant_count(1 + self.coroutine_clauses().len())
+    }
 
     /// The tag of `phase`: `0` for the body, and one more than its position
     /// for a clause.
@@ -108,10 +125,9 @@ impl RunWithLayout {
             RunWithPhase::Body => 0,
             RunWithPhase::Clause(operation_id) => {
                 let position = self
-                    .clauses
-                    .iter()
+                    .coroutine_clauses()
                     .position(|clause| clause.operation_id == operation_id)
-                    .expect("a `run ... with` should have a clause for every operation it handles");
+                    .expect("the operation should have a clause that runs as a coroutine");
                 position + 1
             }
         };
@@ -148,16 +164,17 @@ async fn build_run_with_layout_executor(
     };
 
     // The body and the clauses are functions of the IR of the owner, in its
-    // instantiation, each suspended as a coroutine of its own.
+    // instantiation. A clause of a linear effect never suspends.
     let body = MonoCoroutineInstance::new(owner.with_ir_function(run_with.body().function_id()));
-    let clauses = run_with
-        .handlers()
-        .iter()
-        .map(|handler| RunWithClause {
+    let clauses = if engine.get_effect_linearity(run_with.effect_id()).await {
+        RunWithClauses::Callbacks
+    } else {
+        let clauses = run_with.handlers().iter().map(|handler| CoroutineClause {
             operation_id: handler.operation_id(),
             coroutine: MonoCoroutineInstance::new(owner.with_ir_function(handler.function_id())),
-        })
-        .collect();
+        });
+        RunWithClauses::Coroutines(clauses.collect())
+    };
     let handler_environment = run_with
         .handler_capture_map()
         .map(|capture_map| MonoEnvironmentInstance::new(owner, capture_map));

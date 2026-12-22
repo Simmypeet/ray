@@ -3,6 +3,7 @@ use rayc_mono_ir::{
     function::LocalID,
     layout::EnvironmentLayout,
     operand::{Constant, Operand},
+    place::Place,
     rvalue::{AddressOf, Cast, Rvalue},
     ty::{AggregateType, MonoType, PointerMutability},
 };
@@ -46,30 +47,46 @@ impl Emitter<'_> {
         layout: &EnvironmentLayout,
         ctx: &Context<'_>,
     ) -> (Option<LocalID>, Operand) {
-        let engine = self.engine();
-        let opaque_type = MonoType::new_opaque_pointer(engine);
-
         let Some(environment_local) = self.build_environment(args, layout, ctx) else {
-            return (None, Operand::Constant(Constant::NullPointer(opaque_type)));
+            return (None, self.null_environment_pointer());
         };
 
-        // The environment is passed through a pointer to it, cast to an opaque
-        // pointer type.
+        let pointer =
+            self.emit_opaque_environment_pointer(self.local_place(environment_local), layout);
+
+        (Some(environment_local), pointer)
+    }
+
+    /// The environment pointer of a clause whose environment holds nothing.
+    pub(super) fn null_environment_pointer(&self) -> Operand {
+        Operand::Constant(Constant::NullPointer(MonoType::new_opaque_pointer(self.engine())))
+    }
+
+    /// Takes the address of `environment`, with `layout`, as the opaque pointer
+    /// that a clause receives. It is null if the environment holds nothing.
+    pub(super) fn emit_opaque_environment_pointer(
+        &mut self,
+        environment: Place,
+        layout: &EnvironmentLayout,
+    ) -> Operand {
+        if layout.is_empty() {
+            return self.null_environment_pointer();
+        }
+
+        let engine = self.engine();
+        let opaque_type = MonoType::new_opaque_pointer(engine);
         let environment_ty = engine.intern(layout.environment_type());
         let pointer_type = MonoType::new_pointer(environment_ty, PointerMutability::Const, engine);
         let pointer = self.new_temporary_place(pointer_type);
         self.assign(
             pointer.clone(),
-            Rvalue::AddressOf(AddressOf::new(
-                self.local_place(environment_local),
-                PointerMutability::Const,
-            )),
+            Rvalue::AddressOf(AddressOf::new(environment, PointerMutability::Const)),
         );
 
         let opaque = self.new_temporary_place(opaque_type.clone());
         self.assign(opaque.clone(), Rvalue::Cast(Cast::new(Operand::Copy(pointer), opaque_type)));
 
-        (Some(environment_local), Operand::Copy(opaque))
+        Operand::Copy(opaque)
     }
 
     /// Initializes a new local of the environment with `layout` from `args`,
