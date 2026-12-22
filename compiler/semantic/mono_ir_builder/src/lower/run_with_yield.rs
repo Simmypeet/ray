@@ -186,7 +186,7 @@ impl Emitter<'_> {
         let arguments = self.forwarded_resume_args(body.yielded_row(), ctx);
         let args = body.args().clone();
         self.fill_resume_entry(site.point, ctx, |emit| {
-            emit.assign(args, arguments);
+            emit.assign_at_cursor(args, arguments);
             emit.set_terminator(Terminator::Goto(install.block));
         });
 
@@ -304,7 +304,7 @@ impl Emitter<'_> {
                     let handler_records = layout.handler_records().map(|(record_id, record)| {
                         (record_id, ctx.get_effect_instance_handler_operand(record.effect()))
                     });
-                    emit.initialize_environment(&environment, [], handler_records);
+                    emit.initialize_environment_at_cursor(&environment, [], handler_records);
                     emit.emit_opaque_environment_pointer(environment, layout)
                 }
                 None => emit.null_environment_pointer(),
@@ -369,7 +369,9 @@ impl Emitter<'_> {
     /// ```
     async fn initialize_run_with(&mut self, site: &RunWithSite<'_>, ctx: &Context<'_>) {
         let run_with = site.run_with;
-        self.allocate_frame_box(Savable::ChildFrame(site.point), ctx);
+        let mut block = self.take_cursor();
+        self.allocate_frame_box(&mut block, Savable::ChildFrame(site.point), ctx);
+        self.set_cursor(block);
 
         // The clauses only borrow their captures, so they live in the
         // child frame. The handler records of the environment stay unset: a
@@ -382,12 +384,21 @@ impl Emitter<'_> {
                 (capture, ctx.expression_operand(handler_captures.get_operand_of(capture)))
             });
             let environment = self.project(&site.frames).run_with_handler_environment();
-            self.initialize_environment(&environment, captures, []);
+            self.initialize_environment_at_cursor(&environment, captures, []);
         }
 
         // The body owns its captures, which move into its frame.
         let frame = self.project(&site.frames).run_with_body();
-        self.initialize_run_with_body(&frame, site.layout.body(), run_with.captures(), ctx).await;
+        let mut block = self.take_cursor();
+        self.initialize_run_with_body(
+            &mut block,
+            &frame,
+            site.layout.body(),
+            run_with.captures(),
+            ctx,
+        )
+        .await;
+        self.set_cursor(block);
     }
 
     /// Ends the current block by entering the loop of a body that has not
@@ -447,7 +458,7 @@ impl Emitter<'_> {
             let args = poll.args().clone();
             let block = poll.block();
             let entry = self.in_new_block(|emit| {
-                emit.assign(args, arguments);
+                emit.assign_at_cursor(args, arguments);
                 emit.set_terminator(Terminator::Goto(block));
             });
             targets.push((clauses.phase_tag(phase), entry));
@@ -485,11 +496,15 @@ impl Emitter<'_> {
 
         if site.run_with.handler_capture_map().is_some() {
             let environment = self.project(&site.frames).run_with_handler_environment();
-            self.drop_handler_captures(site.run_with, &environment, ctx).await;
+            let block = self.take_cursor();
+            let block = self.drop_handler_captures(block, site.run_with, &environment, ctx).await;
+            self.set_cursor(block);
         }
-        self.free_frame_box(Savable::ChildFrame(site.point), ctx);
+        let mut block = self.take_cursor();
+        self.free_frame_box(&mut block, Savable::ChildFrame(site.point), ctx);
+        self.set_cursor(block);
         let value = self.project(body.progress()).coroutine_progress_return_payload();
-        self.store(site.destination.clone(), Operand::Copy(value));
+        self.store_at_cursor(site.destination.clone(), Operand::Copy(value));
         self.set_terminator(Terminator::Goto(site.done));
 
         self.select_block(previous);
@@ -529,7 +544,10 @@ impl Emitter<'_> {
         let environment = self.project(&site.frames).run_with_handler_environment();
         let arguments = self.yielded_arguments(body, clause.operation);
         let instance = clause.clause.coroutine();
-        self.initialize_run_with_clause(&frame, instance, environment, &arguments).await;
+        let mut block = self.take_cursor();
+        self.initialize_run_with_clause(&mut block, &frame, instance, environment, &arguments)
+            .await;
+        self.set_cursor(block);
 
         self.store_phase(site, clauses, clause.phase());
         self.store_start_resume_args(&clause.poll);
@@ -564,7 +582,7 @@ impl Emitter<'_> {
         let body_block = body.block();
 
         self.in_new_block(|emit| {
-            emit.store(destination, Operand::Copy(value));
+            emit.store_at_cursor(destination, Operand::Copy(value));
             emit.store_constant(phase, body_phase);
             emit.set_terminator(Terminator::Goto(body_block));
         })

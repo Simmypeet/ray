@@ -6,6 +6,9 @@
 //! The crate executes the [`MonoFunctionKey`] query, which callers ask through
 //! `get_mono_function`. It exposes nothing else.
 
+// The cursor methods of `Emitter` are marked until every caller passes blocks.
+#![allow(deprecated)]
+
 use linkme::distributed_slice;
 use qbice::{executor, program::Registration, storage::intern::Interned};
 use rayc_ir::get_ir;
@@ -32,7 +35,22 @@ async fn mono_function_executor(
     key: &MonoFunctionKey,
     engine: &TrackedEngine,
 ) -> Interned<MonoFunction> {
-    engine.intern(lower_function(engine, key.instance.clone()).await)
+    let function = lower_function(engine, key.instance.clone()).await;
+    assert_terminated(&function);
+
+    engine.intern(function)
+}
+
+/// Catches a block that lowering forgot to end, while it is known which
+/// function it is in.
+fn assert_terminated(function: &MonoFunction) {
+    for (id, block) in function.blocks() {
+        assert!(
+            block.terminator().is_some(),
+            "MonoIR block {id:?} of {:?} should be terminated",
+            function.instance()
+        );
+    }
 }
 
 #[distributed_slice(RAY_PROGRAM)]
@@ -68,7 +86,8 @@ async fn lower_body(engine: &TrackedEngine, instance: MonoBodyInstance) -> MonoF
     let signature = resolver.callback_signature(&instance).await;
     let mut output = MonoFunction::new(instance.clone(), signature, engine);
 
-    let mut emit = Emitter::new(&resolver, &mut output).await;
+    let (mut emit, entry) = Emitter::new(&resolver, &mut output).await;
+    emit.set_cursor(entry);
     let ctx = Context::new_callback(&resolver, instance, source, &mut emit).await;
     Box::pin(emit.lower_function(&ctx)).await;
 
@@ -87,7 +106,8 @@ async fn lower_coroutine_resume(
     let mut output =
         MonoFunction::new(instance.clone(), signature.resume_signature().clone(), engine);
 
-    let mut emit = Emitter::new(&resolver, &mut output).await;
+    let (mut emit, entry) = Emitter::new(&resolver, &mut output).await;
+    emit.set_cursor(entry);
     assert!(
         emit.intrinsic_of(instance.body().def_id()).is_none(),
         "an intrinsic is not a coroutine"
@@ -113,13 +133,13 @@ async fn lower_coroutine_drop(
         engine,
     );
 
-    let mut emit = Emitter::new(&resolver, &mut output).await;
+    let (emit, entry) = Emitter::new(&resolver, &mut output).await;
     assert!(
         emit.intrinsic_of(instance.body().def_id()).is_none(),
         "an intrinsic is not a coroutine"
     );
-    let ctx = Context::new_coroutine_drop(&resolver, &instance, source, &mut emit).await;
-    Box::pin(emit.lower_coroutine_drop(&ctx)).await;
+    let ctx = Context::new_coroutine_drop(&resolver, &instance, source, &emit).await;
+    Box::pin(emit.lower_coroutine_drop(entry, &ctx)).await;
 
     output
 }

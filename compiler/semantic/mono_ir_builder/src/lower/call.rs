@@ -84,10 +84,12 @@ impl Emitter<'_> {
 
         // Create the frame of the callee where this coroutine holds what it
         // waits for, in a box if it is boxed.
-        let heap_box = self.allocate_frame_box(Savable::ChildFrame(point), ctx);
+        let mut block = self.take_cursor();
+        let heap_box = self.allocate_frame_box(&mut block, Savable::ChildFrame(point), ctx);
         let frame = ctx.child_frame_place(point);
         let arguments = call.arguments().iter().map(|argument| ctx.expression_place(*argument));
-        self.initialize_coroutine(&frame, &instance, arguments).await;
+        self.initialize_coroutine(&mut block, &frame, &instance, arguments).await;
+        self.set_cursor(block);
 
         // Resume the new frame until it returns, forwarding every operation.
         let resumee = Resumee::NewFrame { frame, frame_type, heap_box };

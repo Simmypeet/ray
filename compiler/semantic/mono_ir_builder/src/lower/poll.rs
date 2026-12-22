@@ -48,7 +48,7 @@ use rayc_semantic_element::struct_body::FieldID;
 
 use crate::{
     context::{Context, InstalledHandler},
-    emitter::Emitter,
+    emitter::{Block, Emitter},
     resolver::Resolver,
 };
 
@@ -247,7 +247,7 @@ impl Emitter<'_> {
         // `args` holds the first resume value in the member of its type.
         let (value, value_type) = resumee.first_resume_value(self.engine());
         let member = coroutine.row_layout.get_resume_variant_id(&value_type);
-        self.store(self.project(&args).coroutine_resume_value(member), value);
+        self.store_at_cursor(self.project(&args).coroutine_resume_value(member), value);
 
         let block = self.enter_poll_block(site, coroutine.signature.yielded_row(), &args, ctx);
 
@@ -309,7 +309,9 @@ impl Emitter<'_> {
 
         let block = self.create_block();
         let (frame_pointer, progress) = self.in_block(block, |emit| {
-            let frame_pointer = emit.take_frame_address(frame, frame_type);
+            let mut block = emit.take_cursor();
+            let frame_pointer = emit.take_frame_address(&mut block, frame, frame_type);
+            emit.set_cursor(block);
             let progress =
                 emit.push_resume_call(&coroutine, &frame_pointer, &args, handler_records);
             (frame_pointer, progress)
@@ -350,7 +352,7 @@ impl Emitter<'_> {
         handler_records: Vec<Operand>,
     ) -> Place {
         let progress = self.new_progress_temporary_place(&coroutine.signature);
-        self.push_call(
+        self.push_call_at_cursor(
             Call::builder()
                 .destination(progress.clone())
                 .callee(Operand::Function(MonoFunctionInstance::CoroutineResume(
@@ -402,7 +404,7 @@ impl Emitter<'_> {
             let forwarded_args = self.forwarded_resume_args(row, ctx);
             let destination = args.clone();
             self.fill_resume_entry(point, ctx, |emit| {
-                emit.assign(destination, forwarded_args);
+                emit.assign_at_cursor(destination, forwarded_args);
                 emit.set_terminator(Terminator::Goto(poll));
             });
             self.store_suspended_state(point, ctx);
@@ -456,13 +458,16 @@ impl Emitter<'_> {
         let held = resumee.place().clone();
         match resumee {
             Resumee::NewFrame { frame_type, .. } => {
-                self.take_frame_address(held, frame_type.clone())
+                let mut block = self.take_cursor();
+                let pointer = self.take_frame_address(&mut block, held, frame_type.clone());
+                self.set_cursor(block);
+                pointer
             }
             Resumee::Continuation { continuation_type, .. } => {
                 let (field, pointer_type) =
                     continuation_frame_field(self.resolver(), continuation_type).await;
                 let frame_pointer = self.new_temporary_place(pointer_type);
-                self.store(
+                self.store_at_cursor(
                     frame_pointer.clone(),
                     Operand::Copy(self.project(&held).struct_field(field)),
                 );
@@ -471,21 +476,16 @@ impl Emitter<'_> {
         }
     }
 
-    /// Stores the address of `frame`, of type `frame_type`, in a new local of
-    /// the selected block.
+    /// Stores the address of `frame`, of type `frame_type`, in a new local.
     pub(super) fn take_frame_address(
         &mut self,
+        block: &mut Block,
         frame: Place,
         frame_type: Interned<MonoType>,
     ) -> Place {
         let pointer_type = MonoType::new_pointer(frame_type, PointerMutability::Mut, self.engine());
-        let frame_pointer = self.new_temporary_place(pointer_type);
-        self.assign(
-            frame_pointer.clone(),
-            Rvalue::AddressOf(AddressOf::new(frame, PointerMutability::Mut)),
-        );
-
-        frame_pointer
+        let address = AddressOf::new(frame, PointerMutability::Mut);
+        self.bind(block, pointer_type, Rvalue::AddressOf(address))
     }
 
     /// Creates the arm taken when the coroutine completed, which frees the box
@@ -515,9 +515,9 @@ impl Emitter<'_> {
 
         self.in_new_block(|emit| {
             if let Some(heap_box) = heap_box {
-                emit.heap_free(heap_box);
+                emit.heap_free_at_cursor(heap_box);
             }
-            emit.store(destination, Operand::Copy(value));
+            emit.store_at_cursor(destination, Operand::Copy(value));
             emit.set_terminator(Terminator::Goto(done));
         })
     }

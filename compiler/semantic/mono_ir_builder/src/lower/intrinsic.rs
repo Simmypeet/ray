@@ -57,7 +57,7 @@ impl Emitter<'_> {
                 | PtrIntrinsic::Const(ConstPtrIntrinsic::ToRef),
             ) => {
                 let [source] = arguments else { panic!("{intrinsic:?} takes one argument") };
-                self.store(destination, ctx.expression_operand(*source));
+                self.store_at_cursor(destination, ctx.expression_operand(*source));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Cast | MutPtrInstrinsic::CastConst)
@@ -68,7 +68,7 @@ impl Emitter<'_> {
                     ctx.expression_operand(*pointer),
                     ctx.expression_type(result).clone(),
                 );
-                self.assign(destination, Rvalue::PointerCast(cast));
+                self.assign_at_cursor(destination, Rvalue::PointerCast(cast));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Add | MutPtrInstrinsic::Offset)
@@ -80,11 +80,11 @@ impl Emitter<'_> {
             ) => self.lower_pointer_offset(call, destination, OffsetDirection::Backward, ctx),
             Intrinsic::Mem(MemIntrinsic::SizeOf) => {
                 let ty = self.sole_type_argument(call).await;
-                self.assign(destination, Rvalue::SizeOf(ty));
+                self.assign_at_cursor(destination, Rvalue::SizeOf(ty));
             }
             Intrinsic::Mem(MemIntrinsic::AlignOf) => {
                 let ty = self.sole_type_argument(call).await;
-                self.assign(destination, Rvalue::AlignOf(ty));
+                self.assign_at_cursor(destination, Rvalue::AlignOf(ty));
             }
             Intrinsic::Ptr(
                 PtrIntrinsic::Mut(MutPtrInstrinsic::Read)
@@ -92,14 +92,14 @@ impl Emitter<'_> {
             ) => {
                 let [pointer] = arguments else { panic!("{intrinsic:?} takes one argument") };
                 let slot = self.pointee(*pointer, ctx);
-                self.store(destination, Operand::Copy(slot));
+                self.store_at_cursor(destination, Operand::Copy(slot));
             }
             Intrinsic::Ptr(PtrIntrinsic::Mut(MutPtrInstrinsic::Write)) => {
                 let [pointer, value] = arguments else {
                     panic!("{intrinsic:?} takes two arguments")
                 };
                 let slot = self.pointee(*pointer, ctx);
-                self.store(slot, ctx.expression_operand(*value));
+                self.store_at_cursor(slot, ctx.expression_operand(*value));
                 self.store_constant(destination, Constant::Unit);
             }
         }
@@ -123,7 +123,7 @@ impl Emitter<'_> {
             ctx.expression_operand(*count),
             element,
         );
-        self.assign(destination, Rvalue::PointerOffset(offset));
+        self.assign_at_cursor(destination, Rvalue::PointerOffset(offset));
     }
 
     /// The type that `call` gives the only type parameter of its callee.

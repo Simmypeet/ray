@@ -109,22 +109,19 @@ impl<'a> Context<'a> {
     }
 
     /// The context of the function that `instance` suspends, lowered into the
-    /// `coroutine_drop` of `instance`. `emit` creates its blocks.
+    /// `coroutine_drop` of `instance`.
     ///
-    /// Only the abandon block of each suspension point is lowered, so only
-    /// those blocks and the values held in the frame are mapped.
+    /// Only the abandon block of each suspension point is lowered, so only the
+    /// values held in the frame are mapped, and no blocks are.
     pub(crate) async fn new_coroutine_drop(
         resolver: &'a Resolver,
         instance: &MonoCoroutineInstance,
         source: Interned<IRFunctionMap>,
-        emit: &mut Emitter<'_>,
+        emit: &Emitter<'_>,
     ) -> Self {
         let body = instance.body().clone();
-        let function = source.get_function(body.ir_function_id());
         let style = LoweringStyle::new_coroutine_drop(emit, instance).await;
-        let frame = style.frame();
-        let abandon_blocks = frame.suspension_points().map(|point| abandon_block(function, point));
-        let map = SourceMap::new_coroutine_drop(emit, frame, abandon_blocks);
+        let map = SourceMap::new_coroutine_drop(emit, style.frame());
 
         Self { resolver, body, source, map, style }
     }

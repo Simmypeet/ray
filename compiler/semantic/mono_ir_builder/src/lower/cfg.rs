@@ -39,7 +39,10 @@ impl Emitter<'_> {
             IRTerminator::Jump(jump) => {
                 let param = ctx.source_jump_param(jump);
                 if let (Some(param), Some(argument)) = (param, jump.argument()) {
-                    self.store(ctx.expression_place(param), ctx.expression_operand(argument));
+                    self.store_at_cursor(
+                        ctx.expression_place(param),
+                        ctx.expression_operand(argument),
+                    );
                 }
                 Terminator::Goto(ctx.block(jump.target()))
             }
@@ -85,7 +88,7 @@ impl Emitter<'_> {
         let discriminant_type = TagType::of_variant_enum(first_variant, engine).await;
         let scrutinee = self.lower_address(switch.address(), ctx).await;
         let discriminant = self.new_temporary_place(engine.intern(discriminant_type.mono_type()));
-        self.assign(discriminant.clone(), Rvalue::Discriminant(scrutinee));
+        self.assign_at_cursor(discriminant.clone(), Rvalue::Discriminant(scrutinee));
 
         let mut targets = Vec::with_capacity(switch.cases().len());
         for (variant_id, target) in switch.cases() {

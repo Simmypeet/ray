@@ -28,39 +28,48 @@
 use rayc_coroutine_frame_layout::savable::Savable;
 use rayc_ir::ir_expr::IRExprID;
 use rayc_mono_ir::{
-    operand::Operand,
     place::Place,
+    rvalue::Rvalue,
     ty::{MonoType, PointerMutability},
 };
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 impl Emitter<'_> {
-    /// Allocates the box of `savable` in the selected block, if the frame
-    /// boxes it, and returns the member that points to it.
+    /// Allocates the box of `savable`, if the frame boxes it, and returns the
+    /// member that points to it.
     ///
     /// ```c
     ///     frame->savable = ray_alloc(sizeof(value_t));
     /// ```
     pub(in crate::lower) fn allocate_frame_box(
         &mut self,
+        block: &mut Block,
         savable: Savable,
         ctx: &Context<'_>,
     ) -> Option<Place> {
         let pointer = ctx.frame_box(savable)?;
-        self.heap_allocate(pointer.clone(), ctx.raw_frame_field_type(savable));
+        self.heap_allocate(block, pointer.clone(), ctx.raw_frame_field_type(savable));
         Some(pointer)
     }
 
-    /// Frees the box of `savable` in the selected block, if the frame boxes
-    /// it. Whatever it held must already be done with.
+    /// Frees the box of `savable`, if the frame boxes it. Whatever it held must
+    /// already be done with.
     ///
     /// ```c
     ///     ray_free(frame->savable);
     /// ```
-    pub(in crate::lower) fn free_frame_box(&mut self, savable: Savable, ctx: &Context<'_>) {
+    pub(in crate::lower) fn free_frame_box(
+        &mut self,
+        block: &mut Block,
+        savable: Savable,
+        ctx: &Context<'_>,
+    ) {
         if let Some(pointer) = ctx.frame_box(savable) {
-            self.heap_free(pointer);
+            self.heap_free(block, pointer);
         }
     }
 
@@ -79,6 +88,7 @@ impl Emitter<'_> {
     /// ```
     pub(in crate::lower) fn take_expression_box(
         &mut self,
+        block: &mut Block,
         expression: IRExprID,
         ctx: &Context<'_>,
     ) -> Option<Place> {
@@ -94,8 +104,6 @@ impl Emitter<'_> {
             PointerMutability::Mut,
             self.engine(),
         );
-        let pointer = self.new_temporary_place(pointer_type);
-        self.store(pointer.clone(), Operand::Copy(member));
-        Some(pointer)
+        Some(self.bind(block, pointer_type, Rvalue::Use(member.into())))
     }
 }

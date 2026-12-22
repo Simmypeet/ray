@@ -79,7 +79,7 @@ impl Emitter<'_> {
 
         self.in_new_block(|emit| {
             for (destination, operand) in stores {
-                emit.store(destination, operand);
+                emit.store_at_cursor(destination, operand);
             }
 
             emit.set_terminator(Terminator::Goto(edge));

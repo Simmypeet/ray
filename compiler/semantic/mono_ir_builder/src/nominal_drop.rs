@@ -10,14 +10,8 @@
 
 use qbice::storage::intern::Interned;
 use rayc_mono_ir::{
-    MonoGeneratedAdtDropInstance,
-    cfg::Terminator,
-    function::MonoFunction,
-    layout::EnumLayout,
-    operand::{Constant, Operand},
-    place::Place,
-    rvalue::Rvalue,
-    ty::concretize,
+    MonoGeneratedAdtDropInstance, function::MonoFunction, layout::EnumLayout, operand::Constant,
+    place::Place, rvalue::Rvalue, ty::concretize,
 };
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::drop_plan::{
@@ -25,7 +19,10 @@ use rayc_semantic_element::drop_plan::{
 };
 use rayc_type::{subst::Subst, ty::Ty};
 
-use crate::{emitter::Emitter, resolver::Resolver};
+use crate::{
+    emitter::{Block, Emitter, Switch},
+    resolver::Resolver,
+};
 
 /// Lowers one generated nominal Drop instance into its own `MonoFunction`.
 pub(crate) async fn lower(
@@ -59,22 +56,24 @@ pub(crate) async fn lower(
     // the unit result of every field drop call.
     let signature = resolver.nominal_drop_signature(&nominal).await;
     let mut output = MonoFunction::new(instance.clone(), signature, engine);
-    let mut emit = Emitter::new(&resolver, &mut output).await;
+    let (mut emit, entry) = Emitter::new(&resolver, &mut output).await;
 
     let value = emit.local_place(emit.parameter_ids().next().expect("should have self parameter"));
     let destination = emit.new_unit_place();
     let drops = PayloadDrops { substitution: &substitution, external_instances, destination };
 
-    match plan.body() {
-        GeneratedDropBody::Struct(fields) => drops.drop_fields(&mut emit, &value, fields).await,
+    let end = match plan.body() {
+        GeneratedDropBody::Struct(fields) => {
+            drops.drop_fields(&mut emit, entry, &value, fields).await
+        }
         GeneratedDropBody::Enum(variants) => {
             let ty = resolver.lower_type(&nominal).await;
             let layout = resolver.enum_layout(ty.assert_as_enum()).await;
-            drops.drop_variants(&mut emit, &value, &layout, variants).await;
+            drops.drop_variants(&mut emit, entry, &value, &layout, variants).await
         }
-    }
+    };
 
-    emit.set_terminator(Terminator::Return(Some(Operand::Constant(Constant::Unit))));
+    emit.return_value(end, Constant::Unit);
     output
 }
 
@@ -90,19 +89,27 @@ struct PayloadDrops<'a> {
 impl PayloadDrops<'_> {
     /// Drops the owned fields of the struct at `value` in reverse declaration
     /// order, matching scope teardown and the tuple Drop instance.
-    async fn drop_fields(&self, emit: &mut Emitter<'_>, value: &Place, fields: &[FieldDrop]) {
+    async fn drop_fields(
+        &self,
+        emit: &mut Emitter<'_>,
+        mut block: Block,
+        value: &Place,
+        fields: &[FieldDrop],
+    ) -> Block {
         for field in fields.iter().rev() {
             let field_place = emit.project(value).struct_field(field.field_id());
-            self.drop_owned(emit, field_place, field.dictionary()).await;
+            block = self.drop_owned(emit, block, field_place, field.dictionary()).await;
         }
+
+        block
     }
 
     /// Drops the payload of whichever variant the enum at `value` holds.
     ///
     /// The function switches on the discriminant to a block per variant,
-    /// which drops its payload, if it has one, and goes on to the block that
-    /// returns, which is left selected. An enum without variants has no
-    /// value, so the switch has no target: dropping one is unreachable.
+    /// which drops its payload, if it has one, and goes on to the returned
+    /// block. An enum without variants has no value, so the switch has no
+    /// target: dropping one is unreachable.
     ///
     /// ```c
     ///     discriminant = discriminant(value);
@@ -116,46 +123,50 @@ impl PayloadDrops<'_> {
     async fn drop_variants(
         &self,
         emit: &mut Emitter<'_>,
+        mut block: Block,
         value: &Place,
         layout: &EnumLayout,
         variants: &[VariantDrop],
-    ) {
+    ) -> Block {
         let engine = emit.engine();
         let discriminant_type = layout.discriminant_type();
-        let discriminant = emit.new_temporary_place(engine.intern(discriminant_type.mono_type()));
-        emit.assign(discriminant.clone(), Rvalue::Discriminant(value.clone()));
+        let discriminant = emit.bind(
+            &mut block,
+            engine.intern(discriminant_type.mono_type()),
+            Rvalue::Discriminant(value.clone()),
+        );
 
-        // a variant without a payload has nothing to drop, so it goes to the
-        // block after them directly
-        let switch_block = emit.selected_block();
-        let after = emit.create_block();
-        let mut targets = Vec::with_capacity(variants.len());
+        let after = emit.new_block();
+        let mut switch = Switch::new(block, discriminant);
         for variant in variants {
             let index = layout.variant_index(variant.variant_id());
-            let target = match variant.payload() {
-                Some(dictionary) => {
-                    let block = emit.create_block();
-                    emit.select_block(block);
-                    let payload = emit.project(value).variant_payload(index);
-                    self.drop_owned(emit, payload, dictionary).await;
-                    emit.set_terminator(Terminator::Goto(after));
-                    block
-                }
-                None => after,
+            let tag = discriminant_type.constant(u64::from(index.index()));
+            let Some(dictionary) = variant.payload() else {
+                switch.add_jump(tag, after.label());
+                continue;
             };
-            targets.push((discriminant_type.constant(u64::from(index.index())), target));
-        }
 
-        emit.select_block(switch_block);
-        emit.set_switch_terminator(Operand::Copy(discriminant), targets);
-        emit.select_block(after);
+            let arm = switch.add_new_block_to_case(emit, tag);
+            let payload = emit.project(value).variant_payload(index);
+            let arm = self.drop_owned(emit, arm, payload, dictionary).await;
+            emit.goto(arm, after.label());
+        }
+        switch.finish(emit);
+
+        after
     }
 
     /// Drops the value at `place` with the plan's recipe `dictionary`.
-    async fn drop_owned(&self, emit: &mut Emitter<'_>, place: Place, dictionary: &DictionaryExpr) {
+    async fn drop_owned(
+        &self,
+        emit: &mut Emitter<'_>,
+        block: Block,
+        place: Place,
+        dictionary: &DictionaryExpr,
+    ) -> Block {
         let engine = emit.engine();
         let dictionary =
             dictionary.instantiate(self.substitution, self.external_instances, engine).await;
-        emit.lower_drop(place, &dictionary, self.destination.clone()).await;
+        emit.lower_drop(block, place, &dictionary, self.destination.clone()).await
     }
 }

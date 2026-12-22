@@ -46,9 +46,9 @@ impl Emitter<'_> {
         self.store_constant(own_yield.operation_tag, own_yield.operation);
         match arguments {
             YieldArguments::Elements(elements) => {
-                self.initialize_tuple(&own_yield.arguments, elements);
+                self.initialize_tuple_at_cursor(&own_yield.arguments, elements);
             }
-            YieldArguments::Tuple(tuple) => self.store(own_yield.arguments, tuple),
+            YieldArguments::Tuple(tuple) => self.store_at_cursor(own_yield.arguments, tuple),
         }
 
         self.set_terminator(Terminator::Return(Some(Operand::Copy(own_yield.progress))));
@@ -111,7 +111,7 @@ impl Emitter<'_> {
             self.project(&progress).coroutine_progress_tag(),
             CoroutineProgress::return_tag(),
         );
-        self.store(self.project(&progress).coroutine_progress_return_payload(), value);
+        self.store_at_cursor(self.project(&progress).coroutine_progress_return_payload(), value);
         self.set_terminator(Terminator::Return(Some(Operand::Copy(progress))));
     }
 }

@@ -1,10 +1,14 @@
 use rayc_ir::ir_expr::{IRExprID, closure::Closure};
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 impl Emitter<'_> {
     pub(super) async fn lower_closure(
         &mut self,
+        block: &mut Block,
         closure: &Closure,
         expression_id: IRExprID,
         ctx: &Context<'_>,
@@ -24,6 +28,6 @@ impl Emitter<'_> {
         assert_eq!(layout.handler_records().len(), 0);
 
         let destination = ctx.expression_place(expression_id);
-        self.initialize_environment(&destination, captures, []);
+        self.initialize_environment(block, &destination, captures, []);
     }
 }

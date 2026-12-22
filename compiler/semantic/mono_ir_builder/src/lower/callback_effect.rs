@@ -27,7 +27,7 @@ use rayc_symbol::GlobalSymbolID;
 
 use crate::{
     context::{Context, InstalledHandler},
-    emitter::Emitter,
+    emitter::{Block, Emitter},
 };
 
 impl Emitter<'_> {
@@ -51,7 +51,7 @@ impl Emitter<'_> {
 
         let arguments =
             perform.arguments().iter().map(|argument| ctx.expression_operand(*argument)).collect();
-        self.push_call(
+        self.push_call_at_cursor(
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(fn_callee)
@@ -120,7 +120,7 @@ impl Emitter<'_> {
             ctx.get_handler_record_operands_for_run_with_body(&body_signature, &installed);
 
         let callee = Operand::Function(MonoFunctionInstance::Body(ctx.sibling_body(body_id)));
-        self.push_call(
+        self.push_call_at_cursor(
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(callee)
@@ -134,7 +134,9 @@ impl Emitter<'_> {
         // once the handled body has returned.
         if let Some(environment) = handler_environment {
             let environment = self.local_place(environment);
-            self.drop_handler_captures(run_with, &environment, ctx).await;
+            let block = self.take_cursor();
+            let block = self.drop_handler_captures(block, run_with, &environment, ctx).await;
+            self.set_cursor(block);
         }
     }
 
@@ -147,10 +149,11 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn drop_handler_captures(
         &mut self,
+        mut block: Block,
         run_with: &RunWith,
         environment: &Place,
         ctx: &Context<'_>,
-    ) {
+    ) -> Block {
         let drops = run_with.handler_capture_drops();
 
         // `Drop.drop` returns unit, which is itself unused, so every call
@@ -167,8 +170,10 @@ impl Emitter<'_> {
                 .get(&capture)
                 .expect("memory analysis selects a Drop dictionary for every handler capture");
             let capture = self.project(environment).environment_capture(capture);
-            self.lower_drop(capture, drop_instance, destination.clone()).await;
+            block = self.lower_drop(block, capture, drop_instance, destination.clone()).await;
         }
+
+        block
     }
 
     /// Builds the handler record of a `run ... with` on the stack with the
@@ -221,11 +226,11 @@ impl Emitter<'_> {
         let handler = self.new_temporary_place(handler_type.clone());
 
         let members = Self::handler_members(run_with, environment, ctx);
-        self.initialize_aggregate(&handler, members);
+        self.initialize_aggregate_at_cursor(&handler, members);
 
         let pointer_type = MonoType::new_pointer(handler_type, PointerMutability::Const, engine);
         let pointer = self.new_temporary_place(pointer_type);
-        self.assign(
+        self.assign_at_cursor(
             pointer.clone(),
             Rvalue::AddressOf(AddressOf::new(handler, PointerMutability::Const)),
         );

@@ -11,7 +11,10 @@ use rayc_mono_ir::{
 };
 
 use crate::{
-    context::Context, emitter::Emitter, lower::poll::PollSite, resolver::InstanceCallable,
+    context::Context,
+    emitter::{Block, Emitter},
+    lower::poll::PollSite,
+    resolver::InstanceCallable,
 };
 
 impl Emitter<'_> {
@@ -19,11 +22,13 @@ impl Emitter<'_> {
     /// discovered and lowered by the backend worklist.
     pub(crate) fn lower_nominal_drop_call(
         &mut self,
+        block: &mut Block,
         instance: MonoGeneratedAdtDropInstance,
         arguments: Vec<Operand>,
         destination: Place,
     ) {
         self.push_call(
+            block,
             Call::builder()
                 .destination(destination)
                 .callee(Operand::Function(MonoFunctionInstance::NominalDrop(instance)))
@@ -63,7 +68,7 @@ impl Emitter<'_> {
         let handler_records = ctx.get_handler_record_operands_for_signature(signature);
         let callee = Operand::Function(MonoFunctionInstance::Body(instance));
 
-        self.push_call(
+        self.push_call_at_cursor(
             Call::builder()
                 .destination(ctx.expression_place(result))
                 .callee(callee)
@@ -141,23 +146,34 @@ impl Emitter<'_> {
             InstanceCallable::TupleDrop(element_instances) => {
                 assert_eq!(call.arguments().len(), 1);
                 let tuple = ctx.expression_place(call.arguments()[0]);
-                self.lower_tuple_drop(&tuple, &element_instances, destination).await;
+                let block = self.take_cursor();
+                let block =
+                    self.lower_tuple_drop(block, &tuple, &element_instances, destination).await;
+                self.set_cursor(block);
             }
             InstanceCallable::ClosureDrop(captures) => {
                 assert_eq!(call.arguments().len(), 1);
                 let closure = ctx.expression_place(call.arguments()[0]);
-                self.lower_closure_drop(&closure, &captures, destination).await;
+                let block = self.take_cursor();
+                let block = self.lower_closure_drop(block, &closure, &captures, destination).await;
+                self.set_cursor(block);
             }
             InstanceCallable::NominalDrop(instance) => {
                 assert_eq!(call.arguments().len(), 1);
-                self.lower_nominal_drop_call(instance, arguments, destination);
+                let mut block = self.take_cursor();
+                self.lower_nominal_drop_call(&mut block, instance, arguments, destination);
+                self.set_cursor(block);
             }
             // The drop switches on the state of the frame, and what follows
             // it continues in a new block.
             InstanceCallable::CoroutineDrop { coroutine, upvars } => {
                 assert_eq!(call.arguments().len(), 1);
                 let frame = ctx.expression_place(call.arguments()[0]);
-                self.lower_coroutine_drop_call(&frame, &coroutine, &upvars, destination).await;
+                let block = self.take_cursor();
+                let block = self
+                    .lower_coroutine_drop_call(block, &frame, &coroutine, &upvars, destination)
+                    .await;
+                self.set_cursor(block);
             }
             // The call has blocks of its own, and what follows it continues
             // in a new one.
@@ -192,6 +208,9 @@ impl Emitter<'_> {
         let callee_signature = self.resolver().function_signature(&callee).await;
         let handler_records = ctx.get_handler_record_operands_for_signature(&callee_signature);
 
-        self.lower_call_with_args(callee, arguments, handler_records, destination).await;
+        let mut block = self.take_cursor();
+        self.lower_call_with_args(&mut block, callee, arguments, handler_records, destination)
+            .await;
+        self.set_cursor(block);
     }
 }

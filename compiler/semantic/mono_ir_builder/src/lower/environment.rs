@@ -78,13 +78,16 @@ impl Emitter<'_> {
         let environment_ty = engine.intern(layout.environment_type());
         let pointer_type = MonoType::new_pointer(environment_ty, PointerMutability::Const, engine);
         let pointer = self.new_temporary_place(pointer_type);
-        self.assign(
+        self.assign_at_cursor(
             pointer.clone(),
             Rvalue::AddressOf(AddressOf::new(environment, PointerMutability::Const)),
         );
 
         let opaque = self.new_temporary_place(opaque_type.clone());
-        self.assign(opaque.clone(), Rvalue::Cast(Cast::new(Operand::Copy(pointer), opaque_type)));
+        self.assign_at_cursor(
+            opaque.clone(),
+            Rvalue::Cast(Cast::new(Operand::Copy(pointer), opaque_type)),
+        );
 
         Operand::Copy(opaque)
     }
@@ -116,7 +119,7 @@ impl Emitter<'_> {
         let environment_ty = self.engine().intern(layout.environment_type());
         let environment_local = self.new_temporary_local(environment_ty);
         let environment_place = self.local_place(environment_local);
-        self.initialize_environment(&environment_place, captures, handler_records);
+        self.initialize_environment_at_cursor(&environment_place, captures, handler_records);
 
         Some(environment_local)
     }

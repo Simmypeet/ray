@@ -27,7 +27,7 @@ impl Emitter<'_> {
         let member = form.row_layout().get_resume_variant_id(ctx.expression_type(result));
         let result = self.project(form.resume_args_place()).coroutine_resume_value(member);
         self.fill_resume_entry(point, ctx, |emit| {
-            emit.store(destination, Operand::Copy(result));
+            emit.store_at_cursor(destination, Operand::Copy(result));
             emit.set_terminator(Terminator::Goto(after));
         });
 

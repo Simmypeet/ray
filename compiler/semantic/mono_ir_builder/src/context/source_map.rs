@@ -88,24 +88,15 @@ impl SourceMap {
         map
     }
 
-    /// Maps what the `coroutine_drop` of a function reads: `abandon_blocks`,
-    /// the abandon block of each suspension point, and the values that `frame`
-    /// holds while the function is suspended.
+    /// Maps what the `coroutine_drop` of a function reads: the values that
+    /// `frame` holds while the function is suspended.
     ///
     /// What an abandon block drops is held across its suspension point, so it
     /// is in the frame, outside the start variant. Nothing else is mapped, so
     /// an abandon block that reads anything else fails to lower, rather than
     /// read memory the function no longer holds.
-    pub(super) fn new_coroutine_drop(
-        emit: &mut Emitter<'_>,
-        frame: &Frame,
-        abandon_blocks: impl IntoIterator<Item = IRBlockID>,
-    ) -> Self {
+    pub(super) fn new_coroutine_drop(emit: &Emitter<'_>, frame: &Frame) -> Self {
         let mut map = Self::empty();
-        for block in abandon_blocks {
-            map.blocks.insert(block, emit.create_block());
-        }
-
         for savable in frame.suspended_savables() {
             let place = frame.place_of(savable, emit.engine()).expect("the frame holds it");
             match savable {
@@ -272,7 +263,7 @@ impl SourceMap {
         }
 
         let local = emit.new_variable_place(frame.raw_field_type(savable).clone());
-        emit.store(local.clone(), Operand::Copy(field));
+        emit.store_at_cursor(local.clone(), Operand::Copy(field));
         local
     }
 
@@ -425,7 +416,7 @@ fn cast_environment_pointer(
 
     let pointer = emit.new_temporary_place(pointer_type.clone());
     let parameter = Operand::Copy(emit.local_place(environment_parameter));
-    emit.assign(pointer.clone(), Rvalue::Cast(Cast::new(parameter, pointer_type)));
+    emit.assign_at_cursor(pointer.clone(), Rvalue::Cast(Cast::new(parameter, pointer_type)));
 
     emit.project(&pointer).dereference()
 }

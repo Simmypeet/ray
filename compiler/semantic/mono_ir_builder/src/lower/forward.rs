@@ -129,7 +129,7 @@ impl Emitter<'_> {
         let poll_block = poll.block();
 
         self.in_new_block(|emit| {
-            emit.push_call(call);
+            emit.push_call_at_cursor(call);
             emit.set_terminator(Terminator::Goto(poll_block));
         })
     }

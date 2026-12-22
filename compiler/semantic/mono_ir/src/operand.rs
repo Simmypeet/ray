@@ -47,3 +47,15 @@ pub enum Operand {
     Constant(Constant),
     Function(MonoFunctionInstance),
 }
+
+impl From<Place> for Operand {
+    fn from(place: Place) -> Self { Self::Copy(place) }
+}
+
+impl From<Constant> for Operand {
+    fn from(constant: Constant) -> Self { Self::Constant(constant) }
+}
+
+impl From<MonoFunctionInstance> for Operand {
+    fn from(instance: MonoFunctionInstance) -> Self { Self::Function(instance) }
+}

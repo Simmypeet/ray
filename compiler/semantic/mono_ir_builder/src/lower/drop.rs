@@ -7,34 +7,48 @@ use rayc_ir::{
 };
 use rayc_mono_ir::{
     MonoCoroutineInstance, MonoFunctionInstance,
-    cfg::{Switch, Terminator},
     layout::coroutine::FrameState,
-    operand::Operand,
     place::{FieldIndex, Place},
     ty::{AggregateType, MonoType},
 };
 use rayc_type::ty::Ty;
 
 use super::coro::Upvars;
-use crate::{context::Context, emitter::Emitter, resolver::InstanceCallable};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter, Switch},
+    resolver::InstanceCallable,
+};
 
 impl Emitter<'_> {
-    pub(super) async fn lower_expr_discard(&mut self, discard: &ExprDiscard, ctx: &Context<'_>) {
+    pub(super) async fn lower_expr_discard(
+        &mut self,
+        block: Block,
+        discard: &ExprDiscard,
+        ctx: &Context<'_>,
+    ) -> Block {
         let destination = self.new_unit_place();
 
         let value = ctx.expression_place(discard.expression());
-        self.lower_drop(value, discard.drop_instance(), destination).await;
-        self.free_frame_box(Savable::Expression(discard.expression()), ctx);
+        let mut block = self.lower_drop(block, value, discard.drop_instance(), destination).await;
+        self.free_frame_box(&mut block, Savable::Expression(discard.expression()), ctx);
+
+        block
     }
 
-    pub(super) async fn lower_address_drop(&mut self, drop: &AddressDrop, ctx: &Context<'_>) {
+    pub(super) async fn lower_address_drop(
+        &mut self,
+        block: Block,
+        drop: &AddressDrop,
+        ctx: &Context<'_>,
+    ) -> Block {
         let destination = self.new_unit_place();
 
         let value = self.lower_address(drop.address(), ctx).await;
-        self.lower_drop(value, drop.drop_instance(), destination).await;
+        let mut block = self.lower_drop(block, value, drop.drop_instance(), destination).await;
 
         match drop.address().whole_local() {
-            Some(local) => self.free_frame_box(Savable::Local(local), ctx),
+            Some(local) => self.free_frame_box(&mut block, Savable::Local(local), ctx),
             None => assert!(
                 drop.address()
                     .direct_local()
@@ -42,35 +56,54 @@ impl Emitter<'_> {
                 "a boxed local holds a frame, which is only dropped whole"
             ),
         }
+
+        block
     }
 }
 
 impl Emitter<'_> {
     pub(crate) async fn lower_drop(
         &mut self,
+        mut block: Block,
         value: Place,
         dictionary: &Interned<Ty>,
         destination: Place,
-    ) {
+    ) -> Block {
         match self.resolver().resolve_drop_call(dictionary).await {
             InstanceCallable::Definition(callee) => {
-                let arguments = vec![Operand::Copy(value)];
-                self.lower_call_with_args(callee.into(), arguments, Vec::new(), destination).await;
+                let arguments = vec![value.into()];
+                self.lower_call_with_args(
+                    &mut block,
+                    callee.into(),
+                    arguments,
+                    Vec::new(),
+                    destination,
+                )
+                .await;
+                block
             }
             InstanceCallable::TupleDrop(element_instances) => {
-                Box::pin(self.lower_tuple_drop(&value, &element_instances, destination)).await;
+                Box::pin(self.lower_tuple_drop(block, &value, &element_instances, destination))
+                    .await
             }
             InstanceCallable::ClosureDrop(captures) => {
-                Box::pin(self.lower_closure_drop(&value, &captures, destination)).await;
+                Box::pin(self.lower_closure_drop(block, &value, &captures, destination)).await
             }
             InstanceCallable::NominalDrop(instance) => {
-                self.lower_nominal_drop_call(instance, vec![Operand::Copy(value)], destination);
+                self.lower_nominal_drop_call(&mut block, instance, vec![value.into()], destination);
+                block
             }
             InstanceCallable::CoroutineDrop { coroutine, upvars } => {
-                Box::pin(self.lower_coroutine_drop_call(&value, &coroutine, &upvars, destination))
-                    .await;
+                Box::pin(self.lower_coroutine_drop_call(
+                    block,
+                    &value,
+                    &coroutine,
+                    &upvars,
+                    destination,
+                ))
+                .await
             }
-            InstanceCallable::NoOp => {}
+            InstanceCallable::NoOp => block,
             InstanceCallable::Closure(_, _) | InstanceCallable::Continuation(_) => {
                 panic!("a Drop dictionary cannot call a closure or a continuation")
             }
@@ -79,26 +112,32 @@ impl Emitter<'_> {
 
     pub(crate) async fn lower_tuple_drop(
         &mut self,
+        mut block: Block,
         tuple: &Place,
         element_instances: &[Interned<Ty>],
         destination: Place,
-    ) {
+    ) -> Block {
         for (index, element_instance) in element_instances.iter().enumerate().rev() {
             let field = self.project(tuple).tuple_field(FieldIndex::from_usize(index));
-            self.lower_drop(field, element_instance, destination.clone()).await;
+            block = self.lower_drop(block, field, element_instance, destination.clone()).await;
         }
+
+        block
     }
 
     pub(crate) async fn lower_closure_drop(
         &mut self,
+        mut block: Block,
         closure: &Place,
         captures: &[(CaptureID, Interned<Ty>)],
         destination: Place,
-    ) {
+    ) -> Block {
         for (capture, capture_instance) in captures.iter().rev() {
             let capture = self.project(closure).environment_capture(*capture);
-            self.lower_drop(capture, capture_instance, destination.clone()).await;
+            block = self.lower_drop(block, capture, capture_instance, destination.clone()).await;
         }
+
+        block
     }
 
     /// ```c
@@ -117,35 +156,33 @@ impl Emitter<'_> {
     ///     coroutine_drop(frame_pointer);
     ///     goto done;
     ///
-    /// done:                               // left selected
+    /// done:                               // returned
     /// ```
     pub(crate) async fn lower_coroutine_drop_call(
         &mut self,
+        block: Block,
         frame: &Place,
         coroutine: &MonoCoroutineInstance,
         upvars: &[Interned<Ty>],
         destination: Place,
-    ) {
+    ) -> Block {
         let layout = self.resolver().frame_layout(coroutine).await;
-        let state = Operand::Copy(self.project(frame).coroutine_frame_state());
-        let not_started = FrameState::NotStarted.tag(&layout);
+        let mut switch = Switch::new(block, self.project(frame).coroutine_frame_state());
+        let not_started = switch.add_new_block_to_case(self, FrameState::NotStarted.tag(&layout));
+        let mut started = self.new_block();
+        let done = self.new_block();
+        switch.finish_or(self, started.label());
 
-        let drop_upvars = self.create_block();
-        let drop_started = self.create_block();
-        let done = self.create_block();
-        let targets = vec![(not_started, drop_upvars)];
-        self.set_terminator(Terminator::Switch(Switch::new(state, targets, drop_started)));
-
-        self.select_block(drop_upvars);
-        self.drop_not_started_upvars(frame, coroutine, upvars, destination.clone()).await;
-        self.set_terminator(Terminator::Goto(done));
+        let not_started = self
+            .drop_not_started_upvars(not_started, frame, coroutine, upvars, destination.clone())
+            .await;
+        self.goto(not_started, done.label());
 
         // A frame that has started drops what it holds by itself.
-        self.select_block(drop_started);
-        self.call_coroutine_drop(frame, coroutine, destination).await;
-        self.set_terminator(Terminator::Goto(done));
+        self.call_coroutine_drop(&mut started, frame, coroutine, destination).await;
+        self.goto(started, done.label());
 
-        self.select_block(done);
+        done
     }
 
     /// ```c
@@ -154,6 +191,7 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn call_coroutine_drop(
         &mut self,
+        block: &mut Block,
         frame: &Place,
         coroutine: &MonoCoroutineInstance,
         destination: Place,
@@ -162,20 +200,21 @@ impl Emitter<'_> {
             AggregateType::CoroutineFrame(coroutine.clone()),
             self.engine(),
         );
-        let frame_pointer = self.take_frame_address(frame.clone(), frame_type);
+        let frame_pointer = self.take_frame_address(block, frame.clone(), frame_type);
 
         let callee = MonoFunctionInstance::CoroutineDrop(coroutine.clone());
-        let arguments = vec![Operand::Copy(frame_pointer)];
-        self.lower_call_with_args(callee, arguments, Vec::new(), destination).await;
+        let arguments = vec![frame_pointer.into()];
+        self.lower_call_with_args(block, callee, arguments, Vec::new(), destination).await;
     }
 
     async fn drop_not_started_upvars(
         &mut self,
+        mut block: Block,
         frame: &Place,
         coroutine: &MonoCoroutineInstance,
         upvars: &[Interned<Ty>],
         destination: Place,
-    ) {
+    ) -> Block {
         match Upvars::of(coroutine, self.engine()).await {
             Upvars::Definition(parameters) => {
                 assert_eq!(
@@ -185,7 +224,7 @@ impl Emitter<'_> {
                 );
                 for (local, dictionary) in parameters.into_iter().zip(upvars).rev() {
                     let field = self.upvar_field(frame, local);
-                    self.lower_drop(field, dictionary, destination.clone()).await;
+                    block = self.lower_drop(block, field, dictionary, destination.clone()).await;
                 }
             }
 
@@ -210,7 +249,7 @@ impl Emitter<'_> {
                 );
                 for (local, dictionary) in parameters.into_iter().zip(&elements).rev() {
                     let field = self.upvar_field(frame, local);
-                    self.lower_drop(field, dictionary, destination.clone()).await;
+                    block = self.lower_drop(block, field, dictionary, destination.clone()).await;
                 }
 
                 let InstanceCallable::ClosureDrop(capture_drops) =
@@ -224,9 +263,11 @@ impl Emitter<'_> {
                 );
                 for (capture, dictionary) in capture_drops.iter().rev() {
                     let field = self.upvar_field(frame, Local::Capture(*capture));
-                    self.lower_drop(field, dictionary, destination.clone()).await;
+                    block = self.lower_drop(block, field, dictionary, destination.clone()).await;
                 }
             }
         }
+
+        block
     }
 }

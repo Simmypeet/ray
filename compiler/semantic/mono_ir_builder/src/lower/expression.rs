@@ -11,17 +11,25 @@ use rayc_ir::{
     },
 };
 use rayc_mono_ir::{
-    cfg::Terminator,
-    operand::{Constant, Operand},
+    operand::Constant,
     place::{Place, Projection},
     rvalue::{AddressOf, Binary, BinaryOperator, Rvalue},
     ty::MonoType,
 };
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 impl Emitter<'_> {
-    pub(super) async fn lower_expression(&mut self, expression_id: IRExprID, ctx: &Context<'_>) {
+    /// Continues in a new block after a typed hole, which ends the block.
+    pub(super) async fn lower_expression(
+        &mut self,
+        mut block: Block,
+        expression_id: IRExprID,
+        ctx: &Context<'_>,
+    ) -> Block {
         let destination = ctx.expression_place(expression_id);
 
         match ctx.source_expression(expression_id).kind() {
@@ -34,37 +42,42 @@ impl Emitter<'_> {
             IRExprKind::Hole(hole) => {
                 let message = format!("reached typed hole `?{}`", &**hole.name());
                 let message = self.engine().intern_unsized(message);
-                self.set_terminator(Terminator::Panic(Some(message)));
+                self.panic(block, Some(message));
 
-                let dead = self.create_block();
-                self.select_block(dead);
+                return self.new_block();
             }
             IRExprKind::Literal(literal) => {
                 let constant = lower_literal(literal, ctx.expression_type(expression_id));
-                self.store_constant(destination, constant);
+                self.store(&mut block, destination, constant);
             }
             IRExprKind::RefOf(reference) => {
                 let ty = ctx.expression_type(expression_id).assert_as_pointer();
                 let address = self.lower_address(reference.address(), ctx).await;
                 let value = Rvalue::AddressOf(AddressOf::new(address, ty.mutability()));
-                self.assign(destination, value);
+                self.assign(&mut block, destination, value);
             }
             IRExprKind::Load(load) => {
                 let source = self.lower_address(load.address(), ctx).await;
-                self.store(destination, Operand::Copy(source));
+                self.store(&mut block, destination, source);
             }
             IRExprKind::BlockParam => {}
-            IRExprKind::Binary(binary) => self.lower_binary(binary, destination, ctx),
-            IRExprKind::Tuple(tuple) => self.lower_tuple(tuple, expression_id, ctx),
-            IRExprKind::StructInitialization(st) => self.lower_struct(st, expression_id, ctx).await,
-            IRExprKind::Variant(variant) => {
-                self.lower_variant(*variant, expression_id, ctx).await;
+            IRExprKind::Binary(binary) => self.lower_binary(&mut block, binary, destination, ctx),
+            IRExprKind::Tuple(tuple) => self.lower_tuple(&mut block, tuple, expression_id, ctx),
+            IRExprKind::StructInitialization(st) => {
+                self.lower_struct(&mut block, st, expression_id, ctx).await;
             }
-            IRExprKind::Closure(closure) => self.lower_closure(closure, expression_id, ctx).await,
+            IRExprKind::Variant(variant) => {
+                self.lower_variant(&mut block, *variant, expression_id, ctx).await;
+            }
+            IRExprKind::Closure(closure) => {
+                self.lower_closure(&mut block, closure, expression_id, ctx).await;
+            }
             IRExprKind::Coroutine(coroutine) => {
-                self.lower_coro(coroutine, expression_id, ctx).await;
+                self.lower_coro(&mut block, coroutine, expression_id, ctx).await;
             }
         }
+
+        block
     }
 
     /// Lowers `invocation` in direct form, where it returns its value into
@@ -84,17 +97,24 @@ impl Emitter<'_> {
         }
     }
 
-    fn lower_binary(&mut self, binary: &IRBinary, destination: Place, ctx: &Context<'_>) {
+    fn lower_binary(
+        &mut self,
+        block: &mut Block,
+        binary: &IRBinary,
+        destination: Place,
+        ctx: &Context<'_>,
+    ) {
         let value = Binary::new(
             ctx.expression_operand(binary.left()),
             lower_binary_operator(binary.operator()),
             ctx.expression_operand(binary.right()),
         );
-        self.assign(destination, Rvalue::Binary(value));
+        self.assign(block, destination, Rvalue::Binary(value));
     }
 
     async fn lower_struct(
         &mut self,
+        block: &mut Block,
         st: &StructInitialization,
         expression_id: IRExprID,
         ctx: &Context<'_>,
@@ -106,6 +126,7 @@ impl Emitter<'_> {
 
         let destination = ctx.expression_place(expression_id);
         self.initialize_aggregate(
+            block,
             &destination,
             st.initializers().iter().map(|(field_id, field)| {
                 (Projection::StructFieldIndex(*field_id), ctx.expression_operand(*field))
@@ -117,6 +138,7 @@ impl Emitter<'_> {
     /// variant, which may store the discriminant in the payload's bytes.
     async fn lower_variant(
         &mut self,
+        block: &mut Block,
         variant: Variant,
         expression_id: IRExprID,
         ctx: &Context<'_>,
@@ -128,15 +150,22 @@ impl Emitter<'_> {
 
         if let Some(payload) = variant.payload() {
             let payload_place = self.project(&destination).variant_payload(index);
-            self.store(payload_place, ctx.expression_operand(payload));
+            self.store(block, payload_place, ctx.expression_operand(payload));
         }
-        self.set_discriminant(destination, index);
+        self.set_discriminant(block, destination, index);
     }
 
-    fn lower_tuple(&mut self, tuple: &Tuple, expression_id: IRExprID, ctx: &Context<'_>) {
+    fn lower_tuple(
+        &mut self,
+        block: &mut Block,
+        tuple: &Tuple,
+        expression_id: IRExprID,
+        ctx: &Context<'_>,
+    ) {
         let destination = ctx.expression_place(expression_id);
 
         self.initialize_tuple(
+            block,
             &destination,
             tuple.elements().iter().map(|element| ctx.expression_operand(*element)),
         );

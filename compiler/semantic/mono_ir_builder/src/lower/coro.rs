@@ -8,14 +8,16 @@ use rayc_ir::{
 use rayc_mono_ir::{
     MonoCoroutineInstance,
     layout::coroutine::FrameState,
-    operand::Operand,
     place::{FieldIndex, Place},
     rvalue::{AddressOf, Rvalue},
     ty::PointerMutability,
 };
 use rayc_qbice::TrackedEngine;
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 /// Where the frame of a coroutine that has not started holds its upvars: the
 /// arguments of the call that the coroutine suspends.
@@ -68,28 +70,30 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn lower_coro(
         &mut self,
+        block: &mut Block,
         coroutine: &Coroutine,
         expression_id: IRExprID,
         ctx: &Context<'_>,
     ) {
-        self.allocate_frame_box(Savable::Expression(expression_id), ctx);
+        self.allocate_frame_box(block, Savable::Expression(expression_id), ctx);
         let destination = ctx.expression_place(expression_id);
         let instance = ctx.expression_type(expression_id).assert_as_coroutine_frame().clone();
         let arguments =
             coroutine.arguments().iter().map(|argument| ctx.expression_place(*argument));
 
-        self.initialize_coroutine(&destination, &instance, arguments).await;
+        self.initialize_coroutine(block, &destination, &instance, arguments).await;
     }
 
     /// Creates at `destination` a frame of `instance` that has not started,
     /// from the places of the arguments of its call.
     pub(super) async fn initialize_coroutine(
         &mut self,
+        block: &mut Block,
         destination: &Place,
         instance: &MonoCoroutineInstance,
         mut arguments: impl ExactSizeIterator<Item = Place>,
     ) {
-        self.store_not_started_state(destination, instance).await;
+        self.store_not_started_state(block, destination, instance).await;
 
         // What the frame stores depends on the function it suspends.
         match Upvars::of(instance, self.engine()).await {
@@ -97,7 +101,7 @@ impl Emitter<'_> {
             Upvars::Definition(parameters) => {
                 assert_eq!(parameters.len(), arguments.len(), "a `coro` passes every parameter");
                 for (local, argument) in parameters.into_iter().zip(arguments) {
-                    self.store_upvar(destination, local, argument);
+                    self.store_upvar(block, destination, local, argument);
                 }
             }
 
@@ -114,12 +118,12 @@ impl Emitter<'_> {
 
                 for capture in captures {
                     let value = self.project(&environment).environment_capture(capture);
-                    self.store_upvar(destination, Local::Capture(capture), value);
+                    self.store_upvar(block, destination, Local::Capture(capture), value);
                 }
 
                 for (index, local) in parameters.into_iter().enumerate() {
                     let value = self.project(&tuple).tuple_field(FieldIndex::from_usize(index));
-                    self.store_upvar(destination, local, value);
+                    self.store_upvar(block, destination, local, value);
                 }
             }
         }
@@ -134,16 +138,17 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn initialize_run_with_body(
         &mut self,
+        block: &mut Block,
         destination: &Place,
         instance: &MonoCoroutineInstance,
         captures: &CaptureOperands,
         ctx: &Context<'_>,
     ) {
-        self.store_not_started_state(destination, instance).await;
+        self.store_not_started_state(block, destination, instance).await;
 
         for capture in captures.captures() {
             let value = ctx.expression_place(captures.get_operand_of(capture));
-            self.store_upvar(destination, Local::Capture(capture), value);
+            self.store_upvar(block, destination, Local::Capture(capture), value);
         }
     }
 
@@ -157,16 +162,18 @@ impl Emitter<'_> {
     /// ```
     pub(super) async fn initialize_run_with_clause(
         &mut self,
+        block: &mut Block,
         destination: &Place,
         instance: &MonoCoroutineInstance,
         environment: Place,
         arguments: &Place,
     ) {
         let engine = self.engine();
-        self.store_not_started_state(destination, instance).await;
+        self.store_not_started_state(block, destination, instance).await;
 
         let pointer = self.project(destination).coroutine_frame_savable(Savable::Environment);
         self.assign(
+            block,
             pointer,
             Rvalue::AddressOf(AddressOf::new(environment, PointerMutability::Mut)),
         );
@@ -177,7 +184,7 @@ impl Emitter<'_> {
         let parameters = function.parameter_locals(body.def_id(), engine).await;
         for (index, local) in parameters.into_iter().enumerate() {
             let value = self.project(arguments).tuple_field(FieldIndex::from_usize(index));
-            self.store_upvar(destination, local, value);
+            self.store_upvar(block, destination, local, value);
         }
     }
 
@@ -185,20 +192,22 @@ impl Emitter<'_> {
     /// started.
     async fn store_not_started_state(
         &mut self,
+        block: &mut Block,
         destination: &Place,
         instance: &MonoCoroutineInstance,
     ) {
         let layout = self.resolver().frame_layout(instance).await;
-        self.store_constant(
+        self.store(
+            block,
             self.project(destination).coroutine_frame_state(),
             FrameState::NotStarted.tag(&layout),
         );
     }
 
     /// Stores what `local` starts with in the frame at `frame`.
-    fn store_upvar(&mut self, frame: &Place, local: Local, value: Place) {
+    fn store_upvar(&mut self, block: &mut Block, frame: &Place, local: Local, value: Place) {
         let field = self.upvar_field(frame, local);
-        self.store(field, Operand::Copy(value));
+        self.store(block, field, value);
     }
 
     /// The field of the frame at `frame` that holds `local`, a parameter or a

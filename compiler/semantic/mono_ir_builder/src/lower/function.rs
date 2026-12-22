@@ -2,7 +2,10 @@ use rayc_coroutine_frame_layout::savable::Savable;
 use rayc_ir::cfg::{Instruction as IRInstruction, Store};
 use rayc_mono_ir::operand::Operand;
 
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 impl Emitter<'_> {
     /// Lowers the function in callback style.
@@ -14,9 +17,11 @@ impl Emitter<'_> {
     pub(super) async fn lower_blocks(&mut self, ctx: &Context<'_>) {
         for source_block in ctx.source_direct_reachables().blocks() {
             self.select_block(ctx.block(source_block));
+            let mut block = self.take_cursor();
             for instruction in ctx.source_block_instructions(source_block) {
-                self.lower_instruction(instruction, ctx).await;
+                block = self.lower_instruction(block, instruction, ctx).await;
             }
+            self.set_cursor(block);
 
             let terminator = ctx
                 .source_block_terminator(source_block)
@@ -27,17 +32,23 @@ impl Emitter<'_> {
 
     pub(super) async fn lower_instruction(
         &mut self,
+        mut block: Block,
         instruction: &IRInstruction,
         ctx: &Context<'_>,
-    ) {
+    ) -> Block {
         match instruction {
-            IRInstruction::ScopePush(_) | IRInstruction::ScopePop(_) => {}
-            IRInstruction::ExprDiscard(discard) => self.lower_expr_discard(discard, ctx).await,
-            IRInstruction::AddressDrop(drop) => self.lower_address_drop(drop, ctx).await,
-            IRInstruction::Expression(expression_id) => {
-                self.lower_expression(*expression_id, ctx).await;
+            IRInstruction::ScopePush(_) | IRInstruction::ScopePop(_) => block,
+            IRInstruction::ExprDiscard(discard) => {
+                self.lower_expr_discard(block, discard, ctx).await
             }
-            IRInstruction::Store(store) => self.lower_store(store, ctx).await,
+            IRInstruction::AddressDrop(drop) => self.lower_address_drop(block, drop, ctx).await,
+            IRInstruction::Expression(expression_id) => {
+                self.lower_expression(block, *expression_id, ctx).await
+            }
+            IRInstruction::Store(store) => {
+                self.lower_store(&mut block, store, ctx).await;
+                block
+            }
         }
     }
 
@@ -58,13 +69,13 @@ impl Emitter<'_> {
     ///     *frame->storage = *e_box;                        // or `e`, unboxed
     ///     ray_free(e_box);                                 // a boxed expression only
     /// ```
-    async fn lower_store(&mut self, store: &Store, ctx: &Context<'_>) {
+    async fn lower_store(&mut self, block: &mut Block, store: &Store, ctx: &Context<'_>) {
         let expression = store.expression();
 
         // The member of the expression may share memory with the storage,
         // which the store is the first to write. So the pointer to a boxed
         // expression is read before anything is written.
-        let expression_box = self.take_expression_box(expression, ctx);
+        let expression_box = self.take_expression_box(block, expression, ctx);
         let value = expression_box.as_ref().map_or_else(
             || ctx.expression_operand(expression),
             |pointer| Operand::Copy(self.project(pointer).dereference()),
@@ -75,7 +86,7 @@ impl Emitter<'_> {
         // `Coroutine` expression of a `coro` is stored there, and the frame
         // never holds it by value.
         if let Some(storage) = store.address().whole_local()
-            && self.allocate_frame_box(Savable::Local(storage), ctx).is_some()
+            && self.allocate_frame_box(block, Savable::Local(storage), ctx).is_some()
         {
             assert!(
                 expression_box.is_some() || !ctx.frame_holds(Savable::Expression(expression)),
@@ -84,11 +95,11 @@ impl Emitter<'_> {
         }
 
         let destination = self.lower_address(store.address(), ctx).await;
-        self.store(destination, value);
+        self.store(block, destination, value);
 
         // The value has moved out of the box.
         if let Some(pointer) = expression_box {
-            self.heap_free(pointer);
+            self.heap_free(block, pointer);
         }
     }
 }
