@@ -2,7 +2,7 @@ use derive_more::From;
 use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_type::ty::Ty;
+use rayc_type::{ty::Ty, where_clause::LinearEffectPredicate};
 
 use crate::{
     cfg::BlockID,
@@ -22,14 +22,22 @@ pub use invoke::{
     Call, CallTarget, HandledFunction, Invocation, Invoke, OperationHandler, Perform, RunWith,
 };
 
-/// Whether a [`Suspendable`] may suspend the function.
+/// When a [`Suspendable`] may suspend the function: unless the effect row it
+/// leaves to the function is linear, as the empty row is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Suspension {
-    /// It always suspends: a `perform`.
-    Always,
+pub struct Suspension {
+    unless: LinearEffectPredicate,
+}
 
-    /// It suspends unless this effect row is empty.
-    UnlessEmpty(Interned<Ty>),
+impl Suspension {
+    #[must_use]
+    pub const fn unless_linear(effect_row: Interned<Ty>) -> Self {
+        Self { unless: LinearEffectPredicate::new(effect_row) }
+    }
+
+    /// Returns the predicate that rules the suspension out when it holds.
+    #[must_use]
+    pub const fn ruled_out_by(&self) -> &LinearEffectPredicate { &self.unless }
 }
 
 /// Ends a block with code that may suspend the function. It is a suspension
@@ -71,7 +79,7 @@ impl Suspendable {
     pub async fn suspension(&self, engine: &TrackedEngine) -> Suspension {
         match self {
             Self::Invoke(invoke) => invoke.invocation().suspension(engine).await,
-            Self::Handle(handle) => Suspension::UnlessEmpty(handle.forwarded_effect().clone()),
+            Self::Handle(handle) => Suspension::unless_linear(handle.forwarded_effect().clone()),
         }
     }
 

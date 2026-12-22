@@ -538,7 +538,7 @@ impl Builder {
     ) -> IRExprID {
         let (resume_block, value) = self.create_block_with_param(span, ty);
         let suspension = invocation.suspension(&self.engine).await;
-        let abandon_block = if self.may_suspend(suspension).await {
+        let abandon_block = if self.may_suspend(&suspension).await {
             Some(self.create_abandon_block())
         } else {
             None
@@ -555,13 +555,6 @@ impl Builder {
         value
     }
 
-    /// Creates the block taken when the function is dropped while it is
-    /// suspended at the current position.
-    ///
-    /// It takes the path an early `return` takes from here: it pops every
-    /// active scope, innermost first, and ends in [`Terminator::Abandon`].
-    /// Memory analysis then drops what is still initialized on the way, like
-    /// on any other scope exit.
     pub fn create_abandon_block(&mut self) -> BlockID {
         let current_block = self.building_function.current_block;
         let abandon_block = self.create_block();
@@ -574,20 +567,8 @@ impl Builder {
         abandon_block
     }
 
-    /// Returns whether a [`Suspendable`] of `suspension` may suspend the
-    /// function.
-    ///
-    /// The row is normalized under the givens of the function first. The
-    /// effect of a call through an instance is written as a projection, such
-    /// as `DefInstance(C).Effect` for a call of a closure, and is empty only
-    /// once it reduces.
-    pub async fn may_suspend(&self, suspension: Suspension) -> bool {
-        match suspension {
-            Suspension::Always => true,
-            Suspension::UnlessEmpty(effect) => {
-                !self.solver.normalize(&effect).await.is_empty_effect_row()
-            }
-        }
+    pub async fn may_suspend(&self, suspension: &Suspension) -> bool {
+        !self.solver.entails_linear_effect(suspension.ruled_out_by()).await.holds()
     }
 
     /// Emits the unit value `()`.

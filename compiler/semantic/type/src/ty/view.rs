@@ -384,19 +384,6 @@ impl Ty {
         }
     }
 
-    /// Returns whether this is the empty effect row `{}`.
-    #[must_use]
-    pub fn is_empty_effect_row(&self) -> bool {
-        match self {
-            Self::EffectRow(row) => row.is_empty(),
-            Self::Application(_)
-            | Self::Inference(_)
-            | Self::PolyVar(_)
-            | Self::SelfInstance(_)
-            | Self::Lifetime(_) => false,
-        }
-    }
-
     #[must_use]
     pub fn is_unit_type(&self) -> bool {
         matches!(self, Self::Application(application) if matches!(application.view(), ApplicationView::Tuple(tuple) if tuple.args().is_empty()))

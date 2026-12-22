@@ -35,10 +35,6 @@ pub struct Invoke {
 }
 
 impl Invoke {
-    /// # Panics
-    ///
-    /// Panics if `invocation` is a `perform` without an abandon block: it
-    /// always suspends.
     #[must_use]
     pub const fn new(
         invocation: Invocation,
@@ -46,10 +42,6 @@ impl Invoke {
         resume: BlockID,
         abandon: Option<BlockID>,
     ) -> Self {
-        assert!(
-            abandon.is_some() || !matches!(invocation, Invocation::Perform(_)),
-            "a `perform` always suspends"
-        );
         Self { invocation, span, resume, abandon }
     }
 
@@ -77,11 +69,13 @@ pub enum Invocation {
 
 impl Invocation {
     pub async fn suspension(&self, engine: &TrackedEngine) -> Suspension {
-        match self {
-            Self::Perform(_) => Suspension::Always,
-            Self::Call(call) => Suspension::UnlessEmpty(call.callee_effect_row(engine).await),
-            Self::RunWith(run_with) => Suspension::UnlessEmpty(run_with.residual_effect().clone()),
-        }
+        let effect_row = match self {
+            Self::Perform(perform) => perform.effect_row(engine).await,
+            Self::Call(call) => call.callee_effect_row(engine).await,
+            Self::RunWith(run_with) => run_with.residual_effect().clone(),
+        };
+
+        Suspension::unless_linear(effect_row)
     }
 
     /// Iterates over the values it consumes.

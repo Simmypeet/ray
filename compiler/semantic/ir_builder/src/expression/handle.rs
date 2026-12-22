@@ -83,8 +83,8 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
         // A `Handle` that forwards an operation suspends this function
         // while the operation is handled further out, so it may be dropped
         // there.
-        let forwarded = Suspension::UnlessEmpty(handle.forwarded_effect().clone());
-        let abandon_block = if self.may_suspend(forwarded).await {
+        let forwarded = Suspension::unless_linear(handle.forwarded_effect().clone());
+        let abandon_block = if self.may_suspend(&forwarded).await {
             Some(self.create_abandon_block())
         } else {
             None

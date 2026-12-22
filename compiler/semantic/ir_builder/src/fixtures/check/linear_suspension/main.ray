@@ -1,0 +1,88 @@
+# Only a row that is not linear makes a suspension point, which a linear value
+# cannot be held across.
+
+@linear
+eff Log:
+    def log(value: int32) -> ()
+
+
+eff Yield:
+    def yield() -> ()
+
+
+@linear
+struct Handle:
+    fd: int32
+
+
+def close(opened: Handle):
+    core.NoDrop { value = move opened }
+
+
+def logs() -> () \ Log:
+    Log.log(1)
+
+
+def generic[e: Effect]() -> () \ e:
+    pass
+
+
+def acrossLinearPerform(opened: Handle) -> () \ Log + Yield:
+    Log.log(1)
+    close(opened)
+    Yield.yield()
+
+
+def acrossLinearCall(opened: Handle) -> () \ Log:
+    logs()
+    close(opened)
+
+
+def acrossLinearRunWith(opened: Handle) -> () \ Log:
+    run:
+        Yield.yield()
+        Log.log(1)
+    with Yield:
+        def yield():
+            pass
+    close(opened)
+
+
+def acrossLinearHandle(opened: Handle) -> () \ Log:
+    let k = coro logs()
+    handle k():
+        return:
+            close(opened)
+
+
+def acrossGiven[e: Effect](opened: Handle) -> () \ e where (@linear(e)):
+    generic[e]()
+    close(opened)
+
+
+def acrossPerform(opened: Handle) -> () \ Yield:
+#                 ^^^^^^^^^^^^^^ ERROR[1] no implicit instance found: `core.Drop[Handle]`
+#                 ^^^^^^^^^^^^^^ [1] this value is held across a suspension point
+    Yield.yield()
+#   ------------- [1] it is dropped here if the coroutine is dropped while suspended
+    close(opened)
+
+
+def acrossMixedCall(opened: Handle) -> () \ Log + Yield:
+#                   ^^^^^^^^^^^^^^ ERROR[2] no implicit instance found: `core.Drop[Handle]`
+#                   ^^^^^^^^^^^^^^ [2] this value is held across a suspension point
+    generic[Log + Yield]()
+#   ---------------------- [2] it is dropped here if the coroutine is dropped while suspended
+    close(opened)
+
+
+def acrossUnknown[e: Effect](opened: Handle) -> () \ e:
+#                            ^^^^^^^^^^^^^^ ERROR[3] no implicit instance found: `core.Drop[Handle]`
+#                            ^^^^^^^^^^^^^^ [3] this value is held across a suspension point
+    generic[e]()
+#   ------------ [3] it is dropped here if the coroutine is dropped while suspended
+    close(opened)
+
+
+def main() -> int32:
+    return 0

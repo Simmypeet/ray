@@ -1,10 +1,11 @@
-use qbice::{Decode, Encode, StableHash};
+use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::FxHashMap;
 use rayc_ir::{
-    cfg::{BlockID, Call, Invocation, Suspendable, Suspension},
+    cfg::{BlockID, Call, Invocation, Suspendable},
     ir_expr::IRExprID,
 };
-use rayc_type::ty::{Ty, application::View as ApplicationView};
+use rayc_symbol::linear_effect::get_effect_linearity;
+use rayc_type::ty::{Ty, application::View as ApplicationView, effect_row::EffectRow};
 
 use crate::{layout_context::LayoutContext, savable::Savable};
 
@@ -49,16 +50,28 @@ impl LayoutContext<'_> {
         &self,
         suspending: &Suspendable,
     ) -> bool {
-        match suspending.suspension(self.engine()).await {
-            Suspension::Always => true,
-            Suspension::UnlessEmpty(effect_row) => {
-                !self.latest_type(&effect_row).await.is_empty_effect_row()
+        let suspension = suspending.suspension(self.engine()).await;
+        let effect_row = self.latest_type(suspension.ruled_out_by().effect()).await;
+
+        !self.is_linear_concrete_row(&effect_row).await
+    }
+
+    /// Whether every effect of `effect_row` is linear. A concrete row needs no
+    /// givens, and hence no solver.
+    async fn is_linear_concrete_row(&self, effect_row: &Interned<Ty>) -> bool {
+        for generator in EffectRow::generators_of(effect_row) {
+            let label = generator.as_label().expect("should be a concrete label");
+
+            if !self.engine().get_effect_linearity(label.effect_symbol_id()).await {
+                return false;
             }
         }
+
+        true
     }
 
     // NOTE: This still doesn't account for the case where a substitution is
-    // applied and the effect row becomes empty
+    // applied and the effect row becomes linear
     pub(crate) fn ir_suspension_points(
         &self,
     ) -> impl Iterator<Item = (SuspensionPointID, &Suspendable)> + '_ {
