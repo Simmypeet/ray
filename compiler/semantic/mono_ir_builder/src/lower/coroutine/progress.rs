@@ -3,28 +3,16 @@
 
 use rayc_coroutine_frame_layout::suspension_point::SuspensionPointID;
 use rayc_mono_ir::{
-    cfg::Terminator,
     layout::coroutine::{FrameState, RowOperationKey},
-    operand::{Constant, Operand},
+    operand::Operand,
     place::Place,
     ty::CoroutineProgress,
 };
 
-use crate::{context::Context, emitter::Emitter};
-
-/// A return from `coroutine_resume` that yields one operation of its own row.
-pub(in crate::lower) struct OwnYield {
-    /// The progress the function returns.
-    progress: Place,
-    /// The tag of `progress`, which tells a yield from a return.
-    progress_tag: Place,
-    /// The tag of the yield payload, which tells the operations apart.
-    operation_tag: Place,
-    /// The value of `operation_tag` for the yielded operation.
-    operation: Constant,
-    /// The member of the yield payload that holds the arguments.
-    arguments: Place,
-}
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+};
 
 /// The arguments of a yielded operation.
 pub(in crate::lower) enum YieldArguments {
@@ -35,33 +23,44 @@ pub(in crate::lower) enum YieldArguments {
 }
 
 impl Emitter<'_> {
-    /// Ends the block `emit` has selected by returning the yield with
-    /// `arguments`.
-    pub(in crate::lower) fn emit_own_yield(
+    /// Ends `block` by returning a yield of `key`, an operation of this
+    /// coroutine's own row.
+    pub(in crate::lower) fn return_yield(
         &mut self,
-        own_yield: OwnYield,
+        mut block: Block,
+        key: &RowOperationKey,
         arguments: YieldArguments,
+        ctx: &Context<'_>,
     ) {
-        self.store_constant(own_yield.progress_tag, CoroutineProgress::yield_tag());
-        self.store_constant(own_yield.operation_tag, own_yield.operation);
+        let progress = self.create_own_progress_temporary(ctx);
+        let row_layout = ctx.coroutine_form().row_layout();
+        let operation = row_layout.get_row_operation_id(key);
+
+        let progress_tag = self.project(&progress).coroutine_progress_tag();
+        self.store(&mut block, progress_tag, CoroutineProgress::yield_tag());
+        let operation_tag = self.project(&progress).coroutine_progress_yield_tag();
+        self.store(&mut block, operation_tag, row_layout.yield_tag(operation));
+
+        let payload = self.project(&progress).coroutine_progress_yield_operation(operation);
         match arguments {
             YieldArguments::Elements(elements) => {
-                self.initialize_tuple_at_cursor(&own_yield.arguments, elements);
+                self.initialize_tuple(&mut block, &payload, elements);
             }
-            YieldArguments::Tuple(tuple) => self.store_at_cursor(own_yield.arguments, tuple),
+            YieldArguments::Tuple(tuple) => self.store(&mut block, payload, tuple),
         }
 
-        self.set_terminator(Terminator::Return(Some(Operand::Copy(own_yield.progress))));
+        self.return_value(block, progress);
     }
 
     /// Records in the frame that the coroutine is suspended at `point`, so
     /// that the next resume enters the resume entry of `point`.
     pub(in crate::lower) fn store_suspended_state(
         &mut self,
+        block: &mut Block,
         point: SuspensionPointID,
         ctx: &Context<'_>,
     ) {
-        self.store_frame_state(FrameState::Suspended(point), ctx);
+        self.store_frame_state(block, FrameState::Suspended(point), ctx);
     }
 
     /// Records `state` in the tag of the frame.
@@ -69,9 +68,9 @@ impl Emitter<'_> {
     /// ```c
     ///     frame->state = STATE;
     /// ```
-    fn store_frame_state(&mut self, state: FrameState, ctx: &Context<'_>) {
+    fn store_frame_state(&mut self, block: &mut Block, state: FrameState, ctx: &Context<'_>) {
         let frame = ctx.frame();
-        self.store_constant(frame.state_place(self.engine()), frame.state_tag(state));
+        self.store(block, frame.state_place(self.engine()), frame.state_tag(state));
     }
 
     /// A new local for the progress this coroutine returns.
@@ -80,38 +79,22 @@ impl Emitter<'_> {
         self.new_progress_temporary_place(&signature)
     }
 
-    /// The yield of `key`, an operation of this coroutine's own row, built in
-    /// a new progress local.
-    pub(in crate::lower) fn create_own_yield(
-        &mut self,
-        key: &RowOperationKey,
-        ctx: &Context<'_>,
-    ) -> OwnYield {
-        let progress = self.create_own_progress_temporary(ctx);
-        let row_layout = ctx.coroutine_form().row_layout();
-        let operation = row_layout.get_row_operation_id(key);
-
-        let yielded = self.project(&progress).coroutine_progress_yield_payload();
-
-        OwnYield {
-            progress_tag: self.project(&progress).coroutine_progress_tag(),
-            operation_tag: self.project(&yielded).coroutine_yield_tag(),
-            operation: row_layout.yield_tag(operation),
-            arguments: self.project(&yielded).coroutine_yield_operation(operation),
-            progress,
-        }
-    }
-
     /// Lowers a `return` of a coroutine, which completes it.
-    pub(in crate::lower) fn lower_complete_coroutine(&mut self, value: Operand, ctx: &Context<'_>) {
+    pub(in crate::lower) fn lower_complete_coroutine(
+        &mut self,
+        mut block: Block,
+        value: Operand,
+        ctx: &Context<'_>,
+    ) {
         let progress = self.create_own_progress_temporary(ctx);
 
-        self.store_frame_state(FrameState::Completed, ctx);
-        self.store_constant(
+        self.store_frame_state(&mut block, FrameState::Completed, ctx);
+        self.store(
+            &mut block,
             self.project(&progress).coroutine_progress_tag(),
             CoroutineProgress::return_tag(),
         );
-        self.store_at_cursor(self.project(&progress).coroutine_progress_return_payload(), value);
-        self.set_terminator(Terminator::Return(Some(Operand::Copy(progress))));
+        self.store(&mut block, self.project(&progress).coroutine_progress_return_payload(), value);
+        self.return_value(block, progress);
     }
 }

@@ -10,7 +10,7 @@
 //!
 //! entry:
 //!     ...
-//!     frame->state = SUSPENDED_AT_p;          // yield.rs, through progress.rs
+//!     frame->state = SUSPENDED_AT_p;          // perform_yield.rs, progress.rs
 //!     progress = { YIELD, { op_tag, args } };
 //!     return progress;
 //!

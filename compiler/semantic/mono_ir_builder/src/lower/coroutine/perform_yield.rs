@@ -1,44 +1,54 @@
+//! ```c
+//! block<S>:
+//!     frame->state = CORRESPONDING_SUSPENSION_POINT<S>;
+//!     progress = { YIELD, { op_tag, args } };
+//!     return progress;
+//!
+//! resumed_<S>:
+//!     result = args.member;
+//!     goto done_<S>;  
+//!
+//! done_<S>:          // next source block after the suspension point
+//!     ...
+//! ```
+
 use rayc_coroutine_frame_layout::suspension_point::SuspensionPointID;
-use rayc_ir::{
-    cfg::{Invoke, Perform},
-    ir_expr::IRExprID,
-};
-use rayc_mono_ir::{cfg::Terminator, layout::coroutine::RowOperationKey, operand::Operand};
+use rayc_ir::cfg::Perform;
+use rayc_mono_ir::layout::coroutine::RowOperationKey;
 
 use super::YieldArguments;
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::Context,
+    emitter::{Block, Emitter},
+    lower::next::Next,
+};
 
 impl Emitter<'_> {
-    /// Lowers a `perform` of a coroutine: records where to continue, and
-    /// returns the operation to whatever resumed the coroutine.
-    pub(in crate::lower) async fn lower_yield_perform(
+    pub(in crate::lower) async fn yield_operation(
         &mut self,
+        mut block: Block,
         point: SuspensionPointID,
         perform: &Perform,
-        invoke: &Invoke,
-        result: IRExprID,
         ctx: &Context<'_>,
     ) {
-        // Once resumed, the result of the `perform` is in the member of `args`
-        // of its type, and control continues on the resume edge.
-        let after = ctx.block(invoke.resume_block());
-        let destination = ctx.expression_place(result);
-        let form = ctx.coroutine_form();
-        let member = form.row_layout().get_resume_variant_id(ctx.expression_type(result));
-        let result = self.project(form.resume_args_place()).coroutine_resume_value(member);
-        self.fill_resume_entry(point, ctx, |emit| {
-            emit.store_at_cursor(destination, Operand::Copy(result));
-            emit.set_terminator(Terminator::Goto(after));
-        });
-
-        // Suspend here, and yield the operation with its arguments.
         let effect = ctx.instantiate_effect(perform.effect_id(), perform.substitution()).await;
-        let own_yield =
-            self.create_own_yield(&RowOperationKey::new(perform.operation_id(), effect), ctx);
+        let key = RowOperationKey::new(perform.operation_id(), effect);
         let arguments =
             perform.arguments().iter().map(|argument| ctx.expression_operand(*argument)).collect();
 
-        self.store_suspended_state(point, ctx);
-        self.emit_own_yield(own_yield, YieldArguments::Elements(arguments));
+        self.store_suspended_state(&mut block, point, ctx);
+        self.return_yield(block, &key, YieldArguments::Elements(arguments), ctx);
+    }
+
+    pub(in crate::lower) fn receive_resume_value(
+        &mut self,
+        resumed: Block,
+        next: Next,
+        ctx: &Context<'_>,
+    ) {
+        let form = ctx.coroutine_form();
+        let member = form.row_layout().get_resume_variant_id(ctx.expression_type(next.result()));
+        let value = self.project(form.resume_args_place()).coroutine_resume_value(member);
+        self.continue_with(resumed, next, value, ctx);
     }
 }

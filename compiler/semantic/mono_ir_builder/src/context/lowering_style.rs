@@ -7,10 +7,9 @@ use rayc_coroutine_frame_layout::{
     suspension_point::SuspensionPointID,
 };
 use rayc_hash::FxHashMap;
-use rayc_ir::{cfg::BlockID as IRBlockID, ir_function::IRFunction};
+use rayc_ir::cfg::BlockID as IRBlockID;
 use rayc_mono_ir::{
     MonoCoroutineInstance, MonoEffectInstance,
-    cfg::BlockID,
     function::LocalID,
     layout::{
         EnvironmentLayout,
@@ -63,7 +62,7 @@ impl EffectHandlers {
 /// and what the tag of the frame says.
 ///
 /// Unlike [`CoroutineForm`], it needs nothing that only `coroutine_resume`
-/// has, such as `args` or the resume entries.
+/// has, such as `args`.
 pub(crate) struct Frame {
     /// The frame, behind the pointer parameter of the function.
     place: Place,
@@ -194,12 +193,6 @@ impl Frame {
     }
 }
 
-/// The block that the dispatch of `coroutine_resume` enters to continue one
-/// suspension point, and whether lowering the point has filled it yet.
-struct ResumeEntry {
-    block: BlockID,
-}
-
 /// What lowering a `coroutine_resume` function needs beyond a callback-style
 /// function.
 pub(crate) struct CoroutineForm {
@@ -211,19 +204,11 @@ pub(crate) struct CoroutineForm {
     row_layout: Interned<EffectRowLayout>,
     /// The handlers of the linear effects, which only last for one resume.
     handlers: EffectHandlers,
-    /// The resume entry of each suspension point, which lowering the point
-    /// fills.
-    resume_entries: FxHashMap<SuspensionPointID, ResumeEntry>,
 }
 
 impl CoroutineForm {
-    /// Reads the layouts of `instance`, and creates the resume entry of each
-    /// suspension point of `function`, the function it suspends.
-    async fn new(
-        function: &IRFunction,
-        emit: &mut Emitter<'_>,
-        instance: &MonoCoroutineInstance,
-    ) -> Self {
+    /// Reads the layouts of `instance`.
+    async fn new(emit: &Emitter<'_>, instance: &MonoCoroutineInstance) -> Self {
         let resolver = emit.resolver();
         let signature = resolver.coroutine_signature(instance).await;
         let row_layout = resolver.effect_row_layout(signature.yielded_row()).await;
@@ -237,16 +222,7 @@ impl CoroutineForm {
         let resume_args = emit.local_place(resume_param);
         let handlers = EffectHandlers::from_parameters(emit);
 
-        // Only a suspension point that direct control flow reaches is lowered.
-        let mut resume_entries = FxHashMap::default();
-        for block in function.direct_reachables().blocks() {
-            if let Some(point) = frame.suspension_point(block) {
-                let entry = ResumeEntry { block: emit.create_block() };
-                resume_entries.insert(point, entry);
-            }
-        }
-
-        Self { frame, resume_args, signature, row_layout, handlers, resume_entries }
+        Self { frame, resume_args, signature, row_layout, handlers }
     }
 
     pub(crate) const fn resume_args_place(&self) -> &Place { &self.resume_args }
@@ -254,25 +230,6 @@ impl CoroutineForm {
     pub(crate) const fn signature(&self) -> &Interned<CoroutineSignature> { &self.signature }
 
     pub(crate) const fn row_layout(&self) -> &Interned<EffectRowLayout> { &self.row_layout }
-
-    /// Claims the resume entry of `point` for the lowering of that point to
-    /// fill. Each point fills its entry exactly once.
-    pub(crate) fn claim_resume_entry(&self, point: SuspensionPointID) -> BlockID {
-        self.resume_entries
-            .get(&point)
-            .expect("a lowered suspension point has a resume entry")
-            .block
-    }
-
-    /// The state of each suspension point with its resume entry.
-    ///
-    /// The dispatch reads them once every block is lowered, so by then every
-    /// entry must have been filled.
-    pub(crate) fn resume_points(&self) -> impl Iterator<Item = (Constant, BlockID)> {
-        self.resume_entries.iter().map(|(point, entry)| {
-            (self.frame.state_tag(FrameState::Suspended(*point)), entry.block)
-        })
-    }
 }
 
 /// How the function being lowered performs its effects.
@@ -312,14 +269,12 @@ impl LoweringStyle {
         Self::Callback(handlers)
     }
 
-    /// The style of `function` lowered into the `coroutine_resume` of
-    /// `instance`, which suspends it.
+    /// The style of the `coroutine_resume` of `instance`.
     pub(super) async fn new_coroutine(
-        function: &IRFunction,
-        emit: &mut Emitter<'_>,
+        emit: &Emitter<'_>,
         instance: &MonoCoroutineInstance,
     ) -> Self {
-        Self::Coroutine(CoroutineForm::new(function, emit, instance).await)
+        Self::Coroutine(CoroutineForm::new(emit, instance).await)
     }
 
     /// The style of the `coroutine_drop` of `instance`, whose only parameter
