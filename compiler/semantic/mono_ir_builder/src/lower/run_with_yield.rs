@@ -287,7 +287,7 @@ impl Emitter<'_> {
         // One block per phase converts the result to the row of its loop.
         let mut targets = Vec::with_capacity(clauses.len() + 1);
         for (phase, poll) in loops {
-            let arguments = self.forwarded_resume_args(poll.row(), ctx);
+            let arguments = self.forwarded_resume_args(poll.yielded_row(), ctx);
             let args = poll.args().clone();
             let block = poll.block();
             let entry = self.in_new_block(|emit| {

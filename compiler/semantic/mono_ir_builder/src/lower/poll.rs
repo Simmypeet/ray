@@ -169,8 +169,8 @@ impl PollLoop {
 
     pub(super) const fn row_layout(&self) -> &Interned<EffectRowLayout> { &self.resumed.row_layout }
 
-    /// The row of the resumed coroutine.
-    pub(super) fn row(&self) -> &EffectRow { self.resumed.signature.row() }
+    /// The effects the resumed coroutine yields.
+    pub(super) fn yielded_row(&self) -> &EffectRow { self.resumed.signature.yielded_row() }
 
     /// The member of `args` that holds a value of `ty`, which the resumed
     /// coroutine is resumed with.
@@ -237,14 +237,15 @@ impl Emitter<'_> {
         ctx: &Context<'_>,
     ) -> PollLoop {
         let coroutine = self.resumed_coroutine(instance).await;
-        let args = self.new_temporary_place(resume_type(coroutine.signature.row(), self.engine()));
+        let args =
+            self.new_temporary_place(resume_type(coroutine.signature.yielded_row(), self.engine()));
 
         // `args` holds the first resume value in the member of its type.
         let (value, value_type) = resumee.first_resume_value(self.engine());
         let member = coroutine.row_layout.get_resume_variant_id(&value_type);
         self.store(self.project(&args).coroutine_resume_value(member), value);
 
-        let block = self.enter_poll_block(site, coroutine.signature.row(), &args, ctx);
+        let block = self.enter_poll_block(site, coroutine.signature.yielded_row(), &args, ctx);
 
         // The frame pointer is taken in the poll block, since nothing but the
         // frame outlives a return from `coroutine_resume`. It is also copied
@@ -282,7 +283,7 @@ impl Emitter<'_> {
     ) -> PollLoop {
         let engine = self.engine();
         let coroutine = self.resumed_coroutine(instance).await;
-        let args = self.new_temporary_place(resume_type(coroutine.signature.row(), engine));
+        let args = self.new_temporary_place(resume_type(coroutine.signature.yielded_row(), engine));
         let frame_type = MonoType::new_aggregate(
             AggregateType::CoroutineFrame(coroutine.instance.clone()),
             engine,
@@ -310,7 +311,7 @@ impl Emitter<'_> {
     async fn resumed_coroutine(&self, instance: MonoCoroutineInstance) -> ResumedCoroutine {
         let resolver = self.resolver();
         let signature = resolver.coroutine_signature(&instance).await;
-        let row_layout = resolver.effect_row_layout(signature.row()).await;
+        let row_layout = resolver.effect_row_layout(signature.yielded_row()).await;
 
         ResumedCoroutine { instance, signature, row_layout }
     }
@@ -409,7 +410,7 @@ impl Emitter<'_> {
         let engine = self.engine();
         let form = ctx.coroutine_form();
         let args = Operand::Copy(form.resume_args_place().clone());
-        let own_row = form.signature().row();
+        let own_row = form.signature().yielded_row();
 
         if own_row == row {
             return Rvalue::Use(args);

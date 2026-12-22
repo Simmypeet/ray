@@ -1,7 +1,7 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_extend::extend;
 use rayc_qbice::TrackedEngine;
-use rayc_symbol::GlobalSymbolID;
+use rayc_symbol::{GlobalSymbolID, linear_effect::get_effect_linearity};
 use rayc_type::{
     fold::TyFoldable,
     poly_var::build_subst_from_args,
@@ -453,6 +453,30 @@ impl EffectRow {
     #[must_use]
     pub fn new_empty(engine: &TrackedEngine) -> Self {
         Self { effects: engine.intern_unsized(Vec::new()) }
+    }
+
+    /// The linear effects of the row, which a coroutine performs by calling a
+    /// handler record.
+    #[must_use]
+    pub async fn linear_part(&self, engine: &TrackedEngine) -> Self {
+        self.part_of_linearity(true, engine).await
+    }
+
+    /// The other effects of the row, which a coroutine yields.
+    #[must_use]
+    pub async fn non_linear_part(&self, engine: &TrackedEngine) -> Self {
+        self.part_of_linearity(false, engine).await
+    }
+
+    async fn part_of_linearity(&self, is_linear: bool, engine: &TrackedEngine) -> Self {
+        let mut effects = Vec::new();
+        for effect in self.effects() {
+            if engine.get_effect_linearity(effect.effect_id()).await == is_linear {
+                effects.push(effect.clone());
+            }
+        }
+
+        Self { effects: engine.intern_unsized(effects) }
     }
 
     #[must_use]

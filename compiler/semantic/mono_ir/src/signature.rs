@@ -1,14 +1,3 @@
-//! Calling signatures of concrete functions.
-//!
-//! A caller only needs a callee's interface, so the signature is a query of
-//! its own rather than something read off the callee's lowered body. Callers
-//! therefore depend on the declaration, not the implementation, of what they
-//! call.
-//!
-//! In callback style, a function receives its environment first and a handler
-//! record per effect last; see [`FunctionSignature`]. A `coroutine_resume`
-//! receives its frame and what it is resumed with instead.
-
 use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
@@ -38,37 +27,24 @@ use crate::{
     },
 };
 
-/// Derives the callback-style signature of a function in the IR of a concrete
-/// definition instantiation: the definition itself, the body of one of its
-/// closures, the body of a `run ... with`, or the clause of one.
-///
-/// The signature of the definition function is its declared signature.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, StableHash, Encode, Decode, Query)]
 #[value(FunctionSignature)]
 #[extend(name = get_callback_signature, by_val)]
 pub struct CallbackSignatureKey {
-    /// The function whose interface is requested.
     pub instance: MonoBodyInstance,
 }
 
-/// Derives the C signature of an `extern def` from its declaration, since it
-/// has no IR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, StableHash, Encode, Decode, Query)]
 #[value(FunctionSignature)]
 #[extend(name = get_extern_def_signature, by_val)]
 pub struct ExternDefSignatureKey {
-    /// The `extern def` whose interface is requested.
     pub def_id: GlobalSymbolID,
 }
 
-/// How a definition's kind shapes its calling convention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DefKind {
-    /// A source definition outside an instance.
     Free,
-    /// A source definition implementing a trait member in an instance.
     InstanceMember,
-    /// A function provided by the C environment.
     Extern,
 }
 
@@ -96,16 +72,13 @@ impl DefKind {
         }
     }
 
-    /// Source definitions receive a handler for each effect they perform;
-    /// C functions cannot perform Ray effects.
-    const fn receives_handlers(self) -> bool {
+    const fn can_receieve_handlers(self) -> bool {
         match self {
             Self::Free | Self::InstanceMember => true,
             Self::Extern => false,
         }
     }
 
-    /// Only extern functions spell a unit result as C `void`.
     const fn returns_unit_as_void(self) -> bool {
         match self {
             Self::Extern => true,
@@ -113,8 +86,6 @@ impl DefKind {
         }
     }
 
-    /// The symbol table records a variadic marker only for free and extern
-    /// definitions.
     const fn may_be_variadic(self) -> bool {
         match self {
             Self::Free | Self::Extern => true,
@@ -164,7 +135,7 @@ async fn declared_signature(
         parameter_types.push(lower_type(engine, parameter.ty(), substitution).await);
     }
 
-    let effects = if kind.receives_handlers() {
+    let effects = if kind.can_receieve_handlers() {
         EffectRow::new(engine, &engine.get_effect_row(def_id).await, substitution).await
     } else {
         EffectRow::new_empty(engine)
@@ -259,22 +230,23 @@ async fn nested_function_signature(
 /// suspends.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct CoroutineSignature {
-    row: EffectRow,
+    yielded_row: EffectRow,
     progress: CoroutineProgress,
     resume_signature: FunctionSignature,
     drop_signature: FunctionSignature,
 }
 
 impl CoroutineSignature {
-    /// The effects the coroutine may perform.
+    /// The effects the coroutine performs by yielding: the non-linear ones.
     #[must_use]
-    pub const fn row(&self) -> &EffectRow { &self.row }
+    pub const fn yielded_row(&self) -> &EffectRow { &self.yielded_row }
 
     /// What resuming the coroutine gives.
     #[must_use]
     pub const fn progress(&self) -> &CoroutineProgress { &self.progress }
 
-    /// The signature of `coroutine_resume`.
+    /// The signature of `coroutine_resume`, whose handler-record slots are the
+    /// linear effects of the coroutine.
     #[must_use]
     pub const fn resume_signature(&self) -> &FunctionSignature { &self.resume_signature }
 
@@ -306,16 +278,17 @@ async fn coroutine_signature_executor(
     // returns.
     let effect = source.effect_of(body.ir_function_id(), engine).await;
     let row = EffectRow::new(engine, &effect, substitution).await;
+    let yielded_row = row.non_linear_part(engine).await;
     let return_type = function.context().return_ty(body.def_id(), engine).await;
     let return_type = lower_type(engine, &return_type, substitution).await;
-    let progress = CoroutineProgress::new(row.clone(), return_type);
+    let progress = CoroutineProgress::new(yielded_row.clone(), return_type);
 
-    // `coroutine_resume(frame, args)` returns the progress.
+    // `coroutine_resume(frame, args, handler...)` returns the progress.
     let frame =
         engine.intern(MonoType::Aggregate(AggregateType::CoroutineFrame(key.instance.clone())));
     let frame = MonoType::new_pointer(frame, PointerMutability::Mut, engine);
     let args = engine.intern(MonoType::Aggregate(AggregateType::CoroutineResume(
-        CoroutineResume::new(row.clone()),
+        CoroutineResume::new(yielded_row.clone()),
     )));
 
     let progress_type =
@@ -324,6 +297,7 @@ async fn coroutine_signature_executor(
     let resume_signature = FunctionSignature::builder()
         .parameter_types(engine.intern_unsized([frame.clone(), args]))
         .return_type(ReturnType::Value(progress_type))
+        .handler_record_slots(row.linear_part(engine).await)
         .engine(engine)
         .build();
 
@@ -335,7 +309,7 @@ async fn coroutine_signature_executor(
         .engine(engine)
         .build();
 
-    engine.intern(CoroutineSignature { row, progress, resume_signature, drop_signature })
+    engine.intern(CoroutineSignature { yielded_row, progress, resume_signature, drop_signature })
 }
 
 #[distributed_slice(RAY_PROGRAM)]
