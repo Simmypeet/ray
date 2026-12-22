@@ -46,7 +46,11 @@ use rayc_mono_ir::{
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::struct_body::FieldID;
 
-use crate::{context::Context, emitter::Emitter, resolver::Resolver};
+use crate::{
+    context::{Context, InstalledHandler},
+    emitter::Emitter,
+    resolver::Resolver,
+};
 
 /// Where a poll loop is in the function being lowered.
 #[derive(Debug, Clone, Copy)]
@@ -252,7 +256,9 @@ impl Emitter<'_> {
         // out first: the values a clause receives may share memory with the
         // operand that holds the continuation.
         let frame_pointer = self.load_frame_pointer(&resumee).await;
-        let progress = self.push_resume_call(&coroutine, &frame_pointer, &args, ctx);
+        let handler_records =
+            ctx.get_handler_record_operands_for_signature(coroutine.signature.resume_signature());
+        let progress = self.push_resume_call(&coroutine, &frame_pointer, &args, handler_records);
         let heap_box = resumee.heap_box().cloned();
 
         PollLoop { resumed: coroutine, site, block, args, progress, frame_pointer, heap_box }
@@ -261,6 +267,8 @@ impl Emitter<'_> {
     /// Creates a poll loop that resumes the frame of `instance` at `frame`,
     /// which the child frame of `point` holds, without entering it. Its poll
     /// block is filled, and the current block stays selected.
+    ///
+    /// The coroutine receives `installed`, if any, for the effect it handles.
     ///
     /// The frame is not freed when it completes: it is part of a child frame,
     /// which is freed as a whole, if it is boxed.
@@ -280,6 +288,7 @@ impl Emitter<'_> {
         point: SuspensionPointID,
         instance: MonoCoroutineInstance,
         frame: Place,
+        installed: Option<&InstalledHandler>,
         ctx: &Context<'_>,
     ) -> PollLoop {
         let engine = self.engine();
@@ -290,10 +299,19 @@ impl Emitter<'_> {
             engine,
         );
 
+        let resume_signature = coroutine.signature.resume_signature();
+        let handler_records = installed.map_or_else(
+            || ctx.get_handler_record_operands_for_signature(resume_signature),
+            |installed| {
+                ctx.get_handler_record_operands_for_run_with_body(resume_signature, installed)
+            },
+        );
+
         let block = self.create_block();
         let (frame_pointer, progress) = self.in_block(block, |emit| {
             let frame_pointer = emit.take_frame_address(frame, frame_type);
-            let progress = emit.push_resume_call(&coroutine, &frame_pointer, &args, ctx);
+            let progress =
+                emit.push_resume_call(&coroutine, &frame_pointer, &args, handler_records);
             (frame_pointer, progress)
         });
 
@@ -317,9 +335,9 @@ impl Emitter<'_> {
         ResumedCoroutine { instance, signature, row_layout }
     }
 
-    /// Resumes `coroutine` in the selected block, passing on this function's
-    /// handlers of its linear effects, and returns the new local that holds
-    /// what it returned.
+    /// Resumes `coroutine` in the selected block with `handler_records`, one
+    /// per linear effect of its row, and returns the new local that holds what
+    /// it returned.
     ///
     /// ```c
     ///     progress = callee_resume(frame_pointer, args, handler_L...);
@@ -329,11 +347,8 @@ impl Emitter<'_> {
         coroutine: &ResumedCoroutine,
         frame_pointer: &Place,
         args: &Place,
-        ctx: &Context<'_>,
+        handler_records: Vec<Operand>,
     ) -> Place {
-        let handler_records =
-            ctx.get_handler_record_operands_for_signature(coroutine.signature.resume_signature());
-
         let progress = self.new_progress_temporary_place(&coroutine.signature);
         self.push_call(
             Call::builder()

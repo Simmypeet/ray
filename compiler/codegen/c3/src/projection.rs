@@ -171,6 +171,6 @@ async fn run_with_member_type(
         }
         RunWithFrames::Body => frame(layout.body()),
         RunWithFrames::Phase => engine.intern(layout.phase_tag_type().mono_type()),
-        RunWithFrames::Clause(operation) => frame(layout.clause(operation).coroutine()),
+        RunWithFrames::Clause(operation) => frame(layout.coroutine_clause(operation).coroutine()),
     }
 }

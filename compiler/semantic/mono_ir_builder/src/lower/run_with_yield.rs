@@ -64,6 +64,18 @@
 //!
 //! Every jump between the loops stays in one call of `coroutine_resume`, so
 //! nothing but the child frame lives across a return from it.
+//!
+//! The clauses of a linear effect are callbacks that the body calls through a
+//! handler record, so only the body has a loop. The record and the handlers
+//! that the clauses use only last for one resume, so both the start and the
+//! resume entry install them before the first poll:
+//!
+//! ```c
+//! install_handler:                            // create_install_handler_block
+//!     frame->child_p.handler_environment.handler_F = handler_F;
+//!     handler = { .a = { &frame->child_p.handler_environment, clause_a } };
+//!     goto poll_body;                         // body_resume(..., &handler)
+//! ```
 
 use rayc_coroutine_frame_layout::{savable::Savable, suspension_point::SuspensionPointID};
 use rayc_ir::cfg::RunWith;
@@ -71,7 +83,7 @@ use rayc_mono_ir::{
     cfg::{BlockID, Terminator},
     layout::{
         coroutine::{RowOperationID, RowOperationKey},
-        run_with::{RunWithLayout, RunWithPhase},
+        run_with::{RunWithClauses, RunWithLayout, RunWithPhase},
     },
     operand::Operand,
     place::Place,
@@ -79,7 +91,10 @@ use rayc_mono_ir::{
 use rayc_symbol::GlobalSymbolID;
 
 use super::poll::PollLoop;
-use crate::{context::Context, emitter::Emitter};
+use crate::{
+    context::{Context, InstalledHandler},
+    emitter::Emitter,
+};
 
 /// The poll loop of the clause of one operation.
 struct ClauseLoop {
@@ -87,6 +102,12 @@ struct ClauseLoop {
     /// The operation in the row of the body, which yields it.
     operation: RowOperationID,
     poll: PollLoop,
+}
+
+/// The block that installs the handler of a linear effect for one resume.
+struct InstallHandler {
+    block: BlockID,
+    handler: InstalledHandler,
 }
 
 /// What the lowering of a `run ... with` at one suspension point refers to.
@@ -140,21 +161,35 @@ impl Emitter<'_> {
         let site =
             RunWithSite { point, run_with, layout: &layout, frames: ctx.child_frame_place(point) };
 
+        // The handler only lasts for one resume, so every entry to the loop of
+        // the body goes through the block that installs it.
+        let install = match layout.clauses() {
+            RunWithClauses::Callbacks => Some(self.create_install_handler_block(&site, ctx).await),
+            RunWithClauses::Coroutines(_) => None,
+        };
+
         // The loops are created first, since their blocks jump to each other.
         let body = self
             .create_held_frame_poll(
                 point,
                 layout.body().clone(),
                 self.project(&site.frames).run_with_body(),
+                install.as_ref().map(|install| &install.handler),
                 ctx,
             )
             .await;
+        let body_entry = install.map_or(body.block(), |install| {
+            self.in_block(install.block, |emit| {
+                emit.set_terminator(Terminator::Goto(body.block()));
+            });
+            install.block
+        });
         let clauses = self.create_clause_loops(&site, &body, ctx).await;
 
         // Start the body, and let the resume entry continue whichever loop
         // yielded.
-        self.start_run_with(&site, &body, ctx).await;
-        self.fill_run_with_resume_entry(&site, &body, &clauses, ctx);
+        self.start_run_with(&site, &body, body_entry, ctx).await;
+        self.fill_run_with_resume_entry(&site, &body, body_entry, &clauses, ctx);
 
         // The body completes the `run ... with`, or starts the clause of an
         // operation it handles, and forwards any other operation.
@@ -172,6 +207,51 @@ impl Emitter<'_> {
             let return_arm = self.clause_return_arm(&site, &body, clause);
             self.finish_poll(&clause.poll, return_arm, &[], ctx);
         }
+    }
+
+    /// Creates the block that every resume passes through before it polls a
+    /// body whose clauses are callbacks. It sets what only lasts for one
+    /// resume: the handlers that the clauses perform with, which this resume
+    /// received, and the handler record, which is on the stack. The caller
+    /// terminates it.
+    ///
+    /// ```c
+    /// install_handler:
+    ///     frame->child_p.handler_environment.handler_F = handler_F;   // one per effect
+    ///     E_handler_t handler = {
+    ///         .a = { .environment = &frame->child_p.handler_environment, .function = clause_a },
+    ///     };
+    ///     handler_pointer = &handler;
+    /// ```
+    async fn create_install_handler_block(
+        &mut self,
+        site: &RunWithSite<'_>,
+        ctx: &Context<'_>,
+    ) -> InstallHandler {
+        let run_with = site.run_with;
+        let effect = ctx.instantiate_effect(run_with.effect_id(), run_with.substitution()).await;
+        let layout = match run_with.handler_capture_map() {
+            Some(capture_map) => Some(ctx.capture_environment_layout(capture_map).await),
+            None => None,
+        };
+
+        let block = self.create_block();
+        let handler = self.in_block(block, |emit| {
+            let pointer = match &layout {
+                Some(layout) => {
+                    let environment = emit.project(&site.frames).run_with_handler_environment();
+                    let handler_records = layout.handler_records().map(|(record_id, record)| {
+                        (record_id, ctx.get_effect_instance_handler_operand(record.effect()))
+                    });
+                    emit.initialize_environment(&environment, [], handler_records);
+                    emit.emit_opaque_environment_pointer(environment, layout)
+                }
+                None => emit.null_environment_pointer(),
+            };
+            emit.emit_handler_record(run_with, effect, &pointer, ctx)
+        });
+
+        InstallHandler { block, handler }
     }
 
     /// Creates the poll loop of each clause, whose frame is in the union of
@@ -197,12 +277,12 @@ impl Emitter<'_> {
         let run_with = site.run_with;
         let effect = ctx.instantiate_effect(run_with.effect_id(), run_with.substitution()).await;
 
-        let mut clauses = Vec::with_capacity(site.layout.clauses().len());
-        for clause in site.layout.clauses() {
+        let mut clauses = Vec::with_capacity(site.layout.coroutine_clauses().len());
+        for clause in site.layout.coroutine_clauses() {
             let operation_id = clause.operation_id();
             let frame = self.project(&site.frames).run_with_clause(operation_id);
             let poll = self
-                .create_held_frame_poll(site.point, clause.coroutine().clone(), frame, ctx)
+                .create_held_frame_poll(site.point, clause.coroutine().clone(), frame, None, ctx)
                 .await;
             let operation = body.row_operation(&RowOperationKey::new(operation_id, effect.clone()));
             clauses.push(ClauseLoop { operation_id, operation, poll });
@@ -229,13 +309,20 @@ impl Emitter<'_> {
     ///     frame->state = SUSPENDED_AT_p;          // every phase shares it
     ///     goto poll_body;
     /// ```
-    async fn start_run_with(&mut self, site: &RunWithSite<'_>, body: &PollLoop, ctx: &Context<'_>) {
+    async fn start_run_with(
+        &mut self,
+        site: &RunWithSite<'_>,
+        body: &PollLoop,
+        body_entry: BlockID,
+        ctx: &Context<'_>,
+    ) {
         let run_with = site.run_with;
         self.allocate_frame_box(Savable::ChildFrame(site.point), ctx);
 
         // The clauses only borrow their captures, so they live in the
         // child frame. The handler records of the environment stay unset: a
-        // clause is a coroutine, which receives its handlers on each resume.
+        // clause that is a coroutine receives its handlers on each resume, and
+        // `create_install_handler_block` sets those of a callback.
         if let Some(capture_map) = run_with.handler_capture_map() {
             let layout = ctx.capture_environment_layout(capture_map).await;
             let handler_captures = run_with.handler_captures();
@@ -254,7 +341,7 @@ impl Emitter<'_> {
         self.store_phase(site, RunWithPhase::Body);
         self.store_start_resume_args(body);
         self.store_suspended_state(site.point, ctx);
-        self.set_terminator(Terminator::Goto(body.block()));
+        self.set_terminator(Terminator::Goto(body_entry));
     }
 
     /// Fills the resume entry of the suspension point, which continues the
@@ -279,19 +366,22 @@ impl Emitter<'_> {
         &mut self,
         site: &RunWithSite<'_>,
         body: &PollLoop,
+        body_entry: BlockID,
         clauses: &[ClauseLoop],
         ctx: &Context<'_>,
     ) {
-        let loops = std::iter::once((RunWithPhase::Body, body)).chain(
-            clauses.iter().map(|clause| (RunWithPhase::Clause(clause.operation_id), &clause.poll)),
+        let loops = std::iter::once((RunWithPhase::Body, body, body_entry)).chain(
+            clauses.iter().map(|clause| {
+                let phase = RunWithPhase::Clause(clause.operation_id);
+                (phase, &clause.poll, clause.poll.block())
+            }),
         );
 
         // One block per phase converts the result to the row of its loop.
         let mut targets = Vec::with_capacity(clauses.len() + 1);
-        for (phase, poll) in loops {
+        for (phase, poll, block) in loops {
             let arguments = self.forwarded_resume_args(poll.yielded_row(), ctx);
             let args = poll.args().clone();
-            let block = poll.block();
             let entry = self.in_new_block(|emit| {
                 emit.assign(args, arguments);
                 emit.set_terminator(Terminator::Goto(block));
@@ -375,7 +465,7 @@ impl Emitter<'_> {
         let frame = self.project(&site.frames).run_with_clause(clause.operation_id);
         let environment = self.project(&site.frames).run_with_handler_environment();
         let arguments = self.yielded_arguments(body, clause.operation);
-        let instance = site.layout.clause(clause.operation_id).coroutine();
+        let instance = site.layout.coroutine_clause(clause.operation_id).coroutine();
         self.initialize_run_with_clause(&frame, instance, environment, &arguments).await;
 
         self.store_phase(site, RunWithPhase::Clause(clause.operation_id));

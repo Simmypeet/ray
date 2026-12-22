@@ -190,7 +190,7 @@ impl Emitter<'_> {
         // A clause that runs is suspended, and is dropped before the body.
         let abandon_body = self.create_block();
         let mut targets = vec![(layout.phase_tag(RunWithPhase::Body), abandon_body)];
-        for clause in layout.clauses() {
+        for clause in layout.coroutine_clauses() {
             let block = self.create_block();
             self.select_block(block);
             let frame = self.project(&frames).run_with_clause(clause.operation_id());

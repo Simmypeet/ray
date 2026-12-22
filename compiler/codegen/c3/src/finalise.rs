@@ -356,7 +356,7 @@ async fn run_with_members(engine: &TrackedEngine, instance: &MonoRunWithInstance
     members.push(Member::field(FieldName::RunWithPhase, phase));
 
     let clauses = layout
-        .clauses()
+        .coroutine_clauses()
         .map(|clause| {
             Member::field(
                 FieldName::RunWithClause(clause.operation_id()),

@@ -1,0 +1,50 @@
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Yield:
+    def yield()
+
+
+struct Held:
+    name: cstr
+
+
+inst HeldDrop for core.Drop[Held]:
+    def drop(self: Held):
+        puts(self.name)
+        core.NoDrop { value = move self }
+    
+
+impl !core.Copy for Held
+
+
+def keep(held: &Held):
+    pass
+
+
+# Suspended in the body, whose local is dropped before the value that the clause
+# captured.
+def work() -> () \ Yield:
+    let captured = Held { name = "drop captured" }
+    run:
+        let local = Held { name = "drop local" }
+        Log.log("before")
+        Yield.yield()
+        Log.log("never reached")
+    with Log:
+        def log(message):
+            keep(captured.&)
+            puts(message)
+
+
+def main() -> int32:
+    let k = coro work()
+    handle k():
+        Yield.yield() resume _: puts("yielded")
+    puts("end of main")
+    return 0

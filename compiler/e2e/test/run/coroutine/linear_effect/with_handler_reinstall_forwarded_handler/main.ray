@@ -1,0 +1,40 @@
+extern def printf(format: cstr, ...) -> c_int
+extern def puts(message: cstr) -> c_int
+
+
+@linear
+eff Log:
+    def log(message: cstr)
+
+
+eff Pause:
+    def pause()
+
+
+def work() -> int32 \ Log + Pause:
+    run:
+        Log.log("body before")
+        Pause.pause()
+        Log.log("body after")
+        0
+    with Log:
+        def log(message):
+            puts("will be forwarded")
+            Log.log(message)
+
+
+def handleLogIncreasing[given co: core.Coroutine[c]](
+    c: core.Continuation[(), c],
+    nthHandler: int32
+) -> co.Return \ co.Effect - Log - Pause:
+    run:
+        handle c():
+            Pause.pause() resume k: handleLogIncreasing(k, nthHandler + 1)
+    with Log:
+        def log(message):
+            printf("handler %d: %s\n", nthHandler, message)
+
+
+def main() -> int32:
+    let mut k = coro work()
+    handleLogIncreasing(k, 0)
