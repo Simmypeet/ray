@@ -17,7 +17,6 @@ rayc_diagnostic = { path = "../../base/diagnostic" }
 rayc_handler = { path = "../../base/handler" }
 rayc_arena = { path = "../../base/arena" }
 rayc_target = { path = "../../base/target" }
-rayc_test_input = { path = "../../base/test_input" }
 rayc_qbice.path = "../../base/qbice"
 qbice.workspace = true
 getset = { workspace = true }

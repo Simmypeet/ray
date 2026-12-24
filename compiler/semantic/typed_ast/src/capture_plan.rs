@@ -1,5 +1,5 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_arena::{Arena, ID};
+use rayc_arena::{ID, VecArena};
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
@@ -35,7 +35,7 @@ pub trait CopyOracle {
 /// Stable capture layouts for every function in a typed AST.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct CapturePlan {
-    plans: Arena<FunctionCapturePlan>,
+    plans: VecArena<FunctionCapturePlan>,
     function_plans: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
 }
 
@@ -47,7 +47,7 @@ impl CapturePlan {
     /// value moves the binding into the closure.
     pub async fn analyze(functions: &TypedFunctionMap, copy_oracle: &mut impl CopyOracle) -> Self {
         let mut analyzer = Analyzer {
-            plans: Arena::default(),
+            plans: VecArena::default(),
             function_plans: FxHashMap::default(),
             parents: FxHashMap::default(),
             visiting: FxHashSet::default(),
@@ -81,7 +81,7 @@ impl CapturePlan {
 impl MutSubstitutable for CapturePlan {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         for plan in self.plans.items_mut() {
-            for requirement in &mut plan.captures {
+            for requirement in plan.captures.items_mut() {
                 requirement.binding_ty.apply_in_place(subst, engine).await;
             }
         }
@@ -89,17 +89,16 @@ impl MutSubstitutable for CapturePlan {
 }
 
 /// Index into [`FunctionCapturePlan::captures`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, StableHash, Encode, Decode)]
-pub struct CaptureSlot(usize);
+pub type CaptureSlotID = ID<CaptureSlot>;
 
 /// The capture layout of one `TypedAST` function.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct FunctionCapturePlan {
     /// Stable closure-field order, determined by first encounter.
-    captures: Vec<CaptureRequirement>,
+    captures: VecArena<CaptureSlot>,
     /// Deduplication and lookup only; never iterate this map to create a
     /// layout.
-    capture_slots: FxHashMap<NameBindingID, CaptureSlot>,
+    capture_slots: FxHashMap<NameBindingID, CaptureSlotID>,
 }
 
 /// Identifies one arena-owned function capture plan.
@@ -107,7 +106,7 @@ pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
 
 /// One original binding that this function must receive.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
-pub struct CaptureRequirement {
+pub struct CaptureSlot {
     name_binding_id: NameBindingID,
     binding_ty: Interned<Ty>,
     mode: CaptureMode,
@@ -116,33 +115,32 @@ pub struct CaptureRequirement {
 
 impl FunctionCapturePlan {
     #[must_use]
-    pub fn new() -> Self { Self { captures: Vec::new(), capture_slots: FxHashMap::default() } }
+    pub fn new() -> Self { Self { captures: VecArena::new(), capture_slots: FxHashMap::default() } }
 
-    pub fn captures(&self) -> impl ExactSizeIterator<Item = (CaptureSlot, &CaptureRequirement)> {
-        self.captures.iter().enumerate().map(|(index, capture)| (CaptureSlot(index), capture))
+    pub fn captures(&self) -> impl ExactSizeIterator<Item = (CaptureSlotID, &CaptureSlot)> {
+        self.captures.iter()
     }
 
     #[must_use]
-    pub fn capture_slot(&self, name_binding_id: NameBindingID) -> Option<CaptureSlot> {
+    pub fn capture_slot(&self, name_binding_id: NameBindingID) -> Option<CaptureSlotID> {
         self.capture_slots.get(&name_binding_id).copied()
     }
 
-    pub fn require(&mut self, requirement: CaptureRequirement) -> CaptureSlot {
-        if let Some(slot) = self.capture_slot(requirement.name_binding_id) {
-            let existing = &mut self.captures[slot.0];
-            existing.mode = existing.mode.join(requirement.mode);
-            return slot;
+    pub fn require(&mut self, slot: CaptureSlot) -> CaptureSlotID {
+        if let Some(existing_id) = self.capture_slot(slot.name_binding_id) {
+            let existing = &mut self.captures[existing_id];
+            existing.mode = existing.mode.join(slot.mode);
+            return existing_id;
         }
 
-        let source = requirement.name_binding_id;
-        let slot = CaptureSlot(self.captures.len());
-        self.captures.push(requirement);
+        let source = slot.name_binding_id;
+        let slot = self.captures.insert(slot);
         self.capture_slots.insert(source, slot);
         slot
     }
 }
 
-impl CaptureRequirement {
+impl CaptureSlot {
     #[must_use]
     pub const fn name_binding_id(&self) -> NameBindingID { self.name_binding_id }
 
@@ -182,14 +180,14 @@ impl FunctionCapturePlan {
     pub fn captured_tuple(&self, engine: &TrackedEngine) -> Interned<Ty> {
         Ty::new_tuple(
             engine.intern_unsized(
-                self.captures.iter().map(|capture| capture.storage_ty(engine)).collect::<Vec<_>>(),
+                self.captures.items().map(|capture| capture.storage_ty(engine)).collect::<Vec<_>>(),
             ),
             engine,
         )
     }
 }
 
-impl CaptureRequirement {
+impl CaptureSlot {
     #[must_use]
     pub const fn new(
         name_binding_id: NameBindingID,
@@ -215,7 +213,7 @@ impl UseMode {
 }
 
 struct Analyzer<'a, O> {
-    plans: Arena<FunctionCapturePlan>,
+    plans: VecArena<FunctionCapturePlan>,
     function_plans: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
     parents: FxHashMap<TypedFunctionID, TypedFunctionID>,
     visiting: FxHashSet<TypedFunctionID>,
@@ -680,12 +678,7 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             UseMode::Address(mutability) => CaptureMode::Reference(mutability),
         };
 
-        plan.require(CaptureRequirement::new(
-            binding_id,
-            binding.ty().clone(),
-            mode,
-            *binding.span(),
-        ));
+        plan.require(CaptureSlot::new(binding_id, binding.ty().clone(), mode, *binding.span()));
     }
 
     async fn visit_run_with(

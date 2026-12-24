@@ -55,6 +55,8 @@ impl<T> VecArena<T> {
     /// Returns an iterator over the items in insertion order.
     pub fn items(&self) -> impl ExactSizeIterator<Item = &T> { self.items.iter() }
 
+    pub fn items_mut(&mut self) -> impl ExactSizeIterator<Item = &mut T> { self.items.iter_mut() }
+
     /// Returns an iterator over the items with their IDs in insertion order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (ID<T>, &T)> + DoubleEndedIterator + Clone {
         self.items.iter().enumerate().map(|(index, item)| (ID::new(index as u64), item))
