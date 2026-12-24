@@ -1,3 +1,5 @@
+#![feature(coroutines, iter_from_coroutine)]
+
 use bon::Builder;
 use qbice::{Decode, Encode, Identifiable, Query, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
@@ -11,7 +13,9 @@ use rayc_type::{
 use crate::{capture_plan::CapturePlan, typed_function::TypedFunctionMap};
 
 pub mod block;
+pub mod body_dependency_graph;
 pub mod capture_plan;
+pub mod capture_plan2;
 pub mod irrefutable_pattern;
 pub mod member_access;
 pub mod name_binding;

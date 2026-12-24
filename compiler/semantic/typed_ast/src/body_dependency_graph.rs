@@ -1,0 +1,66 @@
+use rayc_arena::{ID, VecArena};
+use rayc_hash::FxHashMap;
+
+use super::typed_expr::SubExprs;
+use crate::typed_function::{TypedFunctionID, TypedFunctionMap};
+
+#[derive(Debug)]
+pub struct BodyDependencyGraph {
+    nodes: VecArena<Node>,
+    nodes_by_function_id: FxHashMap<TypedFunctionID, ID<Node>>,
+}
+
+#[derive(Debug)]
+struct Node {
+    parent: Option<ID<Self>>,
+    children: Vec<ID<Self>>,
+}
+
+impl BodyDependencyGraph {
+    #[must_use]
+    pub fn new(f: &TypedFunctionMap) -> Self {
+        let mut graph = Self { nodes: VecArena::new(), nodes_by_function_id: FxHashMap::default() };
+
+        graph.add_node(f.root_id(), None);
+        graph.walk(f, f.root_id());
+
+        graph
+    }
+
+    fn walk(&mut self, f: &TypedFunctionMap, function_id: TypedFunctionID) {
+        let function_body = f.get_function(function_id);
+        for child_function_id in function_body
+            .statements()
+            .flat_map(SubExprs::sub_exprs)
+            .flat_map(|x| function_body.descendants(x.id()))
+            .flat_map(|(_, expr)| expr.created_typed_function_id())
+        {
+            self.add_node(child_function_id, Some(function_id));
+            self.walk(f, child_function_id);
+        }
+    }
+
+    fn add_node(&mut self, function_id: TypedFunctionID, parent: Option<TypedFunctionID>) {
+        let id = self.nodes.insert(Node {
+            parent: None, /* Will be properly linked later */
+            children: Vec::new(),
+        });
+
+        // duplicated function IDs are not allowed
+        assert!(self.nodes_by_function_id.insert(function_id, id).is_none());
+
+        let Some(parent) = parent else {
+            return;
+        };
+
+        let parent_node_id = self
+            .nodes_by_function_id
+            .get(&parent)
+            .copied()
+            .expect("parent function not yet registered");
+
+        // link the child to the parent
+        self.nodes[id].parent = Some(parent_node_id);
+        self.nodes[parent_node_id].children.push(id);
+    }
+}

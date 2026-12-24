@@ -19,6 +19,7 @@ use crate::{
         struct_initialization::StructInitialization, tuple::Tuple, tuple_index::TupleIndex,
         variant::Variant, while_loop::While,
     },
+    typed_function::TypedFunctionID,
 };
 
 pub mod binary;
@@ -317,6 +318,48 @@ impl TypedExpr {
 
     #[must_use]
     pub const fn kind(&self) -> &TypedExprKind { &self.kind }
+
+    pub fn created_typed_function_id(&self) -> impl Iterator<Item = TypedFunctionID> {
+        std::iter::from_coroutine(
+            #[coroutine]
+            || match &self.kind {
+                TypedExprKind::Closure(c) => yield c.function_id(),
+                TypedExprKind::RunWith(rw) => {
+                    yield rw.body();
+                    for handler in rw.operation_handlers() {
+                        yield handler;
+                    }
+                }
+
+                TypedExprKind::Identifier(_)
+                | TypedExprKind::Literal(_)
+                | TypedExprKind::TupleIndex(_)
+                | TypedExprKind::FieldAccess(_)
+                | TypedExprKind::Tuple(_)
+                | TypedExprKind::Call(_)
+                | TypedExprKind::Coro(_)
+                | TypedExprKind::Binary(_)
+                | TypedExprKind::IfElse(_)
+                | TypedExprKind::While(_)
+                | TypedExprKind::RefOf(_)
+                | TypedExprKind::Deref(_)
+                | TypedExprKind::Move(_)
+                | TypedExprKind::Paren(_)
+                | TypedExprKind::Handle(_)
+                | TypedExprKind::StructInitialization(_)
+                | TypedExprKind::Variant(_)
+                | TypedExprKind::StatementBlock(_)
+                | TypedExprKind::Panic(_)
+                | TypedExprKind::NeverToAny(_)
+                | TypedExprKind::Hole(_)
+                | TypedExprKind::Match(_)
+                | TypedExprKind::Return(_)
+                | TypedExprKind::Break(_)
+                | TypedExprKind::Continue(_)
+                | TypedExprKind::Errored(_) => {}
+            },
+        )
+    }
 
     #[must_use]
     pub const fn is_errored(&self) -> bool {
