@@ -1,5 +1,5 @@
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashMap;
+use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
     ty::{Mutability, Ty},
@@ -28,6 +28,7 @@ pub trait CopyOracle {
 #[derive(Debug)]
 struct FunctionCapturePlanDraft {
     captures: FxHashMap<NameBindingID, CaptureMode>,
+    not_copy_refined: FxHashSet<NameBindingID>,
 }
 
 struct CurrentFunction<'x> {
@@ -214,6 +215,7 @@ impl FunctionCapturePlanDraft {
             .entry(name_binding_id)
             .and_modify(|mode| *mode = mode.join(capture_mode))
             .or_insert(capture_mode);
+        self.not_copy_refined.insert(name_binding_id);
     }
 
     async fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
@@ -343,6 +345,7 @@ impl FunctionCapturePlanDraft {
 #[derive(Debug)]
 pub struct CapturePlanBuilder {
     dependency_graph: BodyDependencyGraph,
+
     drafts_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanDraft>,
 }
 
@@ -352,7 +355,10 @@ impl CapturePlanBuilder {
         let dependency_graph = BodyDependencyGraph::new(typed_function_map);
 
         for (id, func) in typed_function_map.functions() {
-            let mut draft = FunctionCapturePlanDraft { captures: FxHashMap::default() };
+            let mut draft = FunctionCapturePlanDraft {
+                captures: FxHashMap::default(),
+                not_copy_refined: FxHashSet::default(),
+            };
             let current_function =
                 CurrentFunction { function_map: typed_function_map, function_id: id };
 
@@ -360,5 +366,36 @@ impl CapturePlanBuilder {
         }
 
         Self { dependency_graph, drafts_by_function_id: FxHashMap::default() }
+    }
+
+    pub async fn try_copy_refine(
+        &mut self,
+        typed_function_map: &TypedFunctionMap,
+        copy_oracle: &mut impl CopyOracle,
+    ) {
+        for draft in self.drafts_by_function_id.values_mut() {
+            let mut refined = Vec::new();
+
+            for name_binding_id in draft.not_copy_refined.iter().copied() {
+                let name_binding = typed_function_map.get_name_binding(name_binding_id);
+                let ty = name_binding.ty();
+
+                let Some(is_copy) = copy_oracle.is_copy(ty).await else {
+                    continue;
+                };
+
+                refined.push(name_binding_id);
+
+                let capture = draft.captures.get_mut(&name_binding_id).unwrap();
+
+                if is_copy && *capture == CaptureMode::Value(LoadKind::Implicit) {
+                    *capture = CaptureMode::Reference(Mutability::Immutable);
+                }
+            }
+
+            for name_binding_id in refined {
+                draft.not_copy_refined.remove(&name_binding_id);
+            }
+        }
     }
 }
