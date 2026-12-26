@@ -1,4 +1,4 @@
-use qbice::storage::intern::Interned;
+use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
@@ -49,7 +49,7 @@ impl<'x> CurrentFunction<'x> {
 
 impl FunctionCapturePlanDraft {
     #[expect(clippy::too_many_lines)]
-    async fn visit_expression(
+    fn visit_expression(
         &mut self,
         current_function: &CurrentFunction<'_>,
         expression_id: TypedExprID,
@@ -70,36 +70,34 @@ impl FunctionCapturePlanDraft {
             TypedExprKind::Closure(_) | TypedExprKind::RunWith(_) => {}
 
             TypedExprKind::TupleIndex(tuple_index) => {
-                self.visit_projection_operand(
-                    current_function,
-                    tuple_index.operand(),
-                    capture_mode,
-                )
-                .await;
+                {
+                    let this = &mut *self;
+                    let projection = tuple_index.operand();
+                    this.visit_expression(current_function, projection, capture_mode);
+                };
             }
             TypedExprKind::FieldAccess(field_access) => {
-                self.visit_projection_operand(
-                    current_function,
-                    field_access.operand(),
-                    capture_mode,
-                )
-                .await;
+                {
+                    let this = &mut *self;
+                    let projection = field_access.operand();
+                    this.visit_expression(current_function, projection, capture_mode);
+                };
             }
 
             TypedExprKind::Tuple(tuple) => {
-                self.visit_operands(current_function, tuple.elements().iter().copied()).await;
+                self.visit_operands(current_function, tuple.elements().iter().copied());
             }
 
             TypedExprKind::Call(call) => {
-                self.visit_operands(current_function, call.arguments().iter().copied()).await;
+                self.visit_operands(current_function, call.arguments().iter().copied());
             }
 
             TypedExprKind::Coro(coro) => {
-                self.visit_operands(current_function, coro.arguments().iter().copied()).await;
+                self.visit_operands(current_function, coro.arguments().iter().copied());
             }
 
             TypedExprKind::Binary(binary) => {
-                Box::pin(self.visit_binary(current_function, binary)).await;
+                self.visit_binary(current_function, binary);
             }
             TypedExprKind::IfElse(if_else) => {
                 self.visit_operands(
@@ -108,86 +106,82 @@ impl FunctionCapturePlanDraft {
                         .conditional_arms()
                         .flat_map(|x| [x.condition(), x.arm()])
                         .chain(if_else.else_arm()),
-                )
-                .await;
+                );
             }
 
             TypedExprKind::While(w) => {
-                Box::pin(self.visit_expression(
+                self.visit_expression(
                     current_function,
                     w.condition(),
                     CaptureMode::Value(LoadKind::Implicit),
-                ))
-                .await;
-                self.visit_statements(current_function, w.body()).await;
+                );
+                self.visit_statements(current_function, w.body());
             }
 
             TypedExprKind::RefOf(ref_of) => {
-                Box::pin(self.visit_expression(
+                self.visit_expression(
                     current_function,
                     ref_of.pointee(),
                     CaptureMode::Reference(ref_of.mutability()),
-                ))
-                .await;
+                );
             }
 
             TypedExprKind::Deref(deref) => {
-                self.visit_operand(current_function, deref.pointee()).await;
+                self.visit_operand(current_function, deref.pointee());
             }
 
             TypedExprKind::Move(mv) => {
-                Box::pin(self.visit_expression(
+                self.visit_expression(
                     current_function,
                     mv.operand(),
                     CaptureMode::Value(LoadKind::Move),
-                ))
-                .await;
+                );
             }
 
             TypedExprKind::Paren(paren) => {
-                self.visit_projection_operand(current_function, paren.expression(), capture_mode)
-                    .await;
+                {
+                    let this = &mut *self;
+                    let projection = paren.expression();
+                    this.visit_expression(current_function, projection, capture_mode);
+                };
             }
 
             TypedExprKind::Handle(handle) => {
                 self.visit_operands(
                     current_function,
                     [handle.continuation(), handle.value()].into_iter().chain(handle.arms()),
-                )
-                .await;
+                );
             }
 
             TypedExprKind::StructInitialization(struct_initialization) => {
                 self.visit_operands(
                     current_function,
                     struct_initialization.initializers().iter().map(FieldInitializer::expression),
-                )
-                .await;
+                );
             }
 
             TypedExprKind::Variant(variant) => {
-                self.visit_operands(current_function, variant.payload()).await;
+                self.visit_operands(current_function, variant.payload());
             }
 
             TypedExprKind::StatementBlock(statement_block) => {
-                self.visit_statements(current_function, statement_block.statements()).await;
-                self.visit_operands(current_function, statement_block.tail()).await;
+                self.visit_statements(current_function, statement_block.statements());
+                self.visit_operands(current_function, statement_block.tail());
             }
 
             TypedExprKind::NeverToAny(never_to_any) => {
-                self.visit_operand(current_function, never_to_any.operand()).await;
+                self.visit_operand(current_function, never_to_any.operand());
             }
 
             TypedExprKind::Match(mat) => {
                 self.visit_operands(
                     current_function,
                     std::iter::once(mat.scrutinee()).chain(mat.arms().map(|(_, arm)| arm.arm())),
-                )
-                .await;
+                );
             }
 
             TypedExprKind::Return(ret) => {
-                self.visit_operands(current_function, ret.value()).await;
+                self.visit_operands(current_function, ret.value());
             }
 
             TypedExprKind::Panic(_)
@@ -196,7 +190,7 @@ impl FunctionCapturePlanDraft {
             | TypedExprKind::Continue(_) => {}
 
             TypedExprKind::Errored(errored) => {
-                Box::pin(self.visit_errored(current_function, errored)).await;
+                self.visit_errored(current_function, errored);
             }
         }
     }
@@ -218,64 +212,38 @@ impl FunctionCapturePlanDraft {
         self.not_copy_refined.insert(name_binding_id);
     }
 
-    async fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
+    fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
         for child in errored.children() {
             match child {
                 ErroredChild::Expression(expression) => {
-                    self.visit_operand(current_function, *expression).await;
+                    self.visit_operand(current_function, *expression);
                 }
                 ErroredChild::Statement(statement) => {
-                    self.visit_statement(current_function, statement).await;
+                    self.visit_statement(current_function, statement);
                 }
             }
         }
     }
 
-    async fn visit_projection_operand(
-        &mut self,
-        current_function: &CurrentFunction<'_>,
-        projection: TypedExprID,
-        capture_mode: CaptureMode,
-    ) {
-        Box::pin(self.visit_expression(current_function, projection, capture_mode)).await;
+    fn visit_operand(&mut self, current_function: &CurrentFunction<'_>, projection: TypedExprID) {
+        self.visit_expression(current_function, projection, CaptureMode::Value(LoadKind::Implicit));
     }
 
-    async fn visit_operand(
-        &mut self,
-        current_function: &CurrentFunction<'_>,
-        projection: TypedExprID,
-    ) {
-        Box::pin(self.visit_expression(
-            current_function,
-            projection,
-            CaptureMode::Value(LoadKind::Implicit),
-        ))
-        .await;
-    }
-
-    async fn visit_operands(
+    fn visit_operands(
         &mut self,
         current_function: &CurrentFunction<'_>,
         operands: impl IntoIterator<Item = TypedExprID>,
     ) {
-        Box::pin(async move {
-            for operand in operands {
-                self.visit_expression(
-                    current_function,
-                    operand,
-                    CaptureMode::Value(LoadKind::Implicit),
-                )
-                .await;
-            }
-        })
-        .await;
+        for operand in operands {
+            self.visit_expression(
+                current_function,
+                operand,
+                CaptureMode::Value(LoadKind::Implicit),
+            );
+        }
     }
 
-    async fn visit_statement(
-        &mut self,
-        current_function: &CurrentFunction<'_>,
-        statement: &Statement,
-    ) {
+    fn visit_statement(&mut self, current_function: &CurrentFunction<'_>, statement: &Statement) {
         let expr_id = match statement {
             Statement::Let(l) => l.expression(),
             Statement::Expression(expression_statement) => Some(expression_statement.expression()),
@@ -286,25 +254,21 @@ impl FunctionCapturePlanDraft {
                 current_function,
                 expr_id,
                 CaptureMode::Value(LoadKind::Implicit),
-            )
-            .await;
+            );
         }
     }
 
-    async fn visit_statements<'s>(
+    fn visit_statements<'s>(
         &mut self,
         current_function: &CurrentFunction<'_>,
         statements: impl IntoIterator<Item = &'s Statement>,
     ) {
-        Box::pin(async move {
-            for statement in statements {
-                self.visit_statement(current_function, statement).await;
-            }
-        })
-        .await;
+        for statement in statements {
+            self.visit_statement(current_function, statement);
+        }
     }
 
-    async fn visit_binary(
+    fn visit_binary(
         &mut self,
         current_function: &CurrentFunction<'_>,
         binary: &typed_expr::binary::Binary,
@@ -315,14 +279,12 @@ impl FunctionCapturePlanDraft {
                     current_function,
                     binary.left(),
                     CaptureMode::Reference(Mutability::Mutable),
-                )
-                .await;
+                );
                 self.visit_expression(
                     current_function,
                     binary.right(),
                     CaptureMode::Value(LoadKind::Implicit),
-                )
-                .await;
+                );
             }
             BinaryOp::Equal
             | BinaryOp::NotEqual
@@ -336,10 +298,15 @@ impl FunctionCapturePlanDraft {
             | BinaryOp::Divide
             | BinaryOp::And
             | BinaryOp::Or => {
-                self.visit_operands(current_function, [binary.left(), binary.right()]).await;
+                self.visit_operands(current_function, [binary.left(), binary.right()]);
             }
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
+pub struct FunctionCapturePlan {
+    captures: FxHashMap<NameBindingID, CaptureMode>,
 }
 
 #[derive(Debug)]
@@ -347,25 +314,28 @@ pub struct CapturePlanBuilder {
     dependency_graph: BodyDependencyGraph,
 
     drafts_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanDraft>,
+    plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlan>,
 }
 
 impl CapturePlanBuilder {
     #[must_use]
-    pub async fn new(typed_function_map: &TypedFunctionMap) -> Self {
+    pub fn new(typed_function_map: &TypedFunctionMap) -> Self {
         let dependency_graph = BodyDependencyGraph::new(typed_function_map);
+        let mut drafts_by_function_id = FxHashMap::default();
 
         for (id, func) in typed_function_map.functions() {
+            let current_function =
+                CurrentFunction { function_map: typed_function_map, function_id: id };
             let mut draft = FunctionCapturePlanDraft {
                 captures: FxHashMap::default(),
                 not_copy_refined: FxHashSet::default(),
             };
-            let current_function =
-                CurrentFunction { function_map: typed_function_map, function_id: id };
 
-            draft.visit_statements(&current_function, func.statements()).await;
+            draft.visit_statements(&current_function, func.statements());
+            drafts_by_function_id.insert(id, draft);
         }
 
-        Self { dependency_graph, drafts_by_function_id: FxHashMap::default() }
+        Self { dependency_graph, drafts_by_function_id, plans_by_function_id: FxHashMap::default() }
     }
 
     pub async fn try_copy_refine(
