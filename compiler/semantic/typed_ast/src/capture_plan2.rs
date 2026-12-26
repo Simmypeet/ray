@@ -1,4 +1,5 @@
-use qbice::{Decode, Encode, StableHash, storage::intern::Interned};
+use qbice::storage::intern::Interned;
+use rayc_arena::{ID, VecArena};
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
@@ -27,7 +28,10 @@ pub trait CopyOracle {
 
 #[derive(Debug)]
 struct FunctionCapturePlanDraft {
+    parent_draft: Option<ID<Self>>,
     captures: FxHashMap<NameBindingID, CaptureMode>,
+    child_drafts: Vec<ID<Self>>,
+
     not_copy_refined: FxHashSet<NameBindingID>,
 }
 
@@ -47,7 +51,17 @@ impl<'x> CurrentFunction<'x> {
     }
 }
 
-impl FunctionCapturePlanDraft {
+impl Drafts {
+    fn visit_body(&mut self, function_map: &TypedFunctionMap, function_id: TypedFunctionID) {
+        let current_function = CurrentFunction { function_map, function_id };
+
+        let function_body = function_map.get_function(function_id);
+
+        for statement in function_body.statements() {
+            self.visit_statement(&current_function, statement);
+        }
+    }
+
     #[expect(clippy::too_many_lines)]
     fn visit_expression(
         &mut self,
@@ -67,21 +81,26 @@ impl FunctionCapturePlanDraft {
 
             // NOTE: This expression has nested function bodies. It will be
             // handled in a separate pass.
-            TypedExprKind::Closure(_) | TypedExprKind::RunWith(_) => {}
+            TypedExprKind::Closure(cl) => {
+                self.new_draft(current_function.function_id, std::iter::once(cl.function_id()));
+                self.visit_body(current_function.function_map, cl.function_id());
+            }
+
+            TypedExprKind::RunWith(rw) => {
+                self.new_draft(current_function.function_id, std::iter::once(rw.body()));
+                self.visit_body(current_function.function_map, rw.body());
+
+                self.new_draft(current_function.function_id, rw.operation_handlers());
+                for handler in rw.operation_handlers() {
+                    self.visit_body(current_function.function_map, handler);
+                }
+            }
 
             TypedExprKind::TupleIndex(tuple_index) => {
-                {
-                    let this = &mut *self;
-                    let projection = tuple_index.operand();
-                    this.visit_expression(current_function, projection, capture_mode);
-                };
+                self.visit_expression(current_function, tuple_index.operand(), capture_mode);
             }
             TypedExprKind::FieldAccess(field_access) => {
-                {
-                    let this = &mut *self;
-                    let projection = field_access.operand();
-                    this.visit_expression(current_function, projection, capture_mode);
-                };
+                self.visit_expression(current_function, field_access.operand(), capture_mode);
             }
 
             TypedExprKind::Tuple(tuple) => {
@@ -201,15 +220,21 @@ impl FunctionCapturePlanDraft {
         name_binding_id: NameBindingID,
         capture_mode: CaptureMode,
     ) {
+        // NOTE: Root function id should not capture any bindings
+
         if current_function.owns_binding(name_binding_id) {
             return;
         }
 
-        self.captures
+        let draft_id = self.drafts_by_function_id[&current_function.function_id];
+
+        let draft = &mut self.drafts[draft_id];
+        draft
+            .captures
             .entry(name_binding_id)
             .and_modify(|mode| *mode = mode.join(capture_mode))
             .or_insert(capture_mode);
-        self.not_copy_refined.insert(name_binding_id);
+        draft.not_copy_refined.insert(name_binding_id);
     }
 
     fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
@@ -304,38 +329,79 @@ impl FunctionCapturePlanDraft {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
+#[derive(Debug)]
+struct Drafts {
+    drafts: VecArena<FunctionCapturePlanDraft>,
+    drafts_by_function_id: FxHashMap<TypedFunctionID, ID<FunctionCapturePlanDraft>>,
+}
+
+impl Drafts {
+    fn new() -> Self {
+        Self { drafts: VecArena::new(), drafts_by_function_id: FxHashMap::default() }
+    }
+
+    fn new_draft(
+        &mut self,
+        parent_function_id: TypedFunctionID,
+        designated_funcction_ids: impl IntoIterator<Item = TypedFunctionID>,
+    ) -> ID<FunctionCapturePlanDraft> {
+        let parent_draft = self.drafts_by_function_id.get(&parent_function_id).copied();
+
+        let draft = self.drafts.insert(FunctionCapturePlanDraft {
+            parent_draft,
+            captures: FxHashMap::default(),
+            not_copy_refined: FxHashSet::default(),
+            child_drafts: Vec::new(),
+        });
+
+        for function_id in designated_funcction_ids {
+            assert!(self.drafts_by_function_id.insert(function_id, draft).is_none());
+        }
+
+        if let Some(parent_draft) = parent_draft {
+            self.drafts[parent_draft].child_drafts.push(draft);
+        }
+
+        draft
+    }
+}
+
+#[derive(Debug, Default)]
 pub struct FunctionCapturePlan {
     captures: FxHashMap<NameBindingID, CaptureMode>,
+}
+
+#[derive(Debug, Default)]
+pub struct CapturePlan {
+    capture_plans: VecArena<FunctionCapturePlan>,
+    capture_plans_by_function_id: FxHashMap<TypedFunctionID, ID<FunctionCapturePlan>>,
 }
 
 #[derive(Debug)]
 pub struct CapturePlanBuilder {
     dependency_graph: BodyDependencyGraph,
 
-    drafts_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanDraft>,
-    plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlan>,
+    capture_plans: CapturePlan,
+
+    drafts_to_capture_plan: FxHashMap<ID<FunctionCapturePlanDraft>, ID<FunctionCapturePlan>>,
+
+    drafts: Drafts,
 }
 
 impl CapturePlanBuilder {
     #[must_use]
     pub fn new(typed_function_map: &TypedFunctionMap) -> Self {
         let dependency_graph = BodyDependencyGraph::new(typed_function_map);
-        let mut drafts_by_function_id = FxHashMap::default();
+        let mut drafts = Drafts::new();
 
-        for (id, func) in typed_function_map.functions() {
-            let current_function =
-                CurrentFunction { function_map: typed_function_map, function_id: id };
-            let mut draft = FunctionCapturePlanDraft {
-                captures: FxHashMap::default(),
-                not_copy_refined: FxHashSet::default(),
-            };
+        drafts.visit_body(typed_function_map, typed_function_map.root_id());
 
-            draft.visit_statements(&current_function, func.statements());
-            drafts_by_function_id.insert(id, draft);
+        Self {
+            dependency_graph,
+            capture_plans: CapturePlan::default(),
+            drafts_to_capture_plan: FxHashMap::default(),
+            drafts,
         }
-
-        Self { dependency_graph, drafts_by_function_id, plans_by_function_id: FxHashMap::default() }
     }
 
     pub async fn try_copy_refine(
@@ -343,7 +409,7 @@ impl CapturePlanBuilder {
         typed_function_map: &TypedFunctionMap,
         copy_oracle: &mut impl CopyOracle,
     ) {
-        for draft in self.drafts_by_function_id.values_mut() {
+        for draft in self.drafts.drafts.items_mut() {
             let mut refined = Vec::new();
 
             for name_binding_id in draft.not_copy_refined.iter().copied() {

@@ -1,7 +1,6 @@
 use rayc_arena::{ID, VecArena};
 use rayc_hash::FxHashMap;
 
-use super::typed_expr::SubExprs;
 use crate::typed_function::{TypedFunctionID, TypedFunctionMap};
 
 #[derive(Debug)]
@@ -12,6 +11,7 @@ pub struct BodyDependencyGraph {
 
 #[derive(Debug)]
 struct Node {
+    typed_function_id: TypedFunctionID,
     parent: Option<ID<Self>>,
     children: Vec<ID<Self>>,
 }
@@ -27,13 +27,18 @@ impl BodyDependencyGraph {
         graph
     }
 
+    pub fn children_of(
+        &self,
+        function_id: TypedFunctionID,
+    ) -> impl Iterator<Item = TypedFunctionID> + '_ {
+        let node_id = self.nodes_by_function_id[&function_id];
+        self.nodes[node_id].children.iter().map(|&child_id| self.nodes[child_id].typed_function_id)
+    }
+
     fn walk(&mut self, f: &TypedFunctionMap, function_id: TypedFunctionID) {
         let function_body = f.get_function(function_id);
-        for child_function_id in function_body
-            .statements()
-            .flat_map(SubExprs::sub_exprs)
-            .flat_map(|x| function_body.descendants(x.id()))
-            .flat_map(|(_, expr)| expr.created_typed_function_id())
+        for child_function_id in
+            function_body.expressions().flat_map(|(_, expr)| expr.created_typed_function_id())
         {
             self.add_node(child_function_id, Some(function_id));
             self.walk(f, child_function_id);
@@ -43,6 +48,7 @@ impl BodyDependencyGraph {
     fn add_node(&mut self, function_id: TypedFunctionID, parent: Option<TypedFunctionID>) {
         let id = self.nodes.insert(Node {
             parent: None, /* Will be properly linked later */
+            typed_function_id: function_id,
             children: Vec::new(),
         });
 
