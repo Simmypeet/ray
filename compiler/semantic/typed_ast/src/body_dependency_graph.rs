@@ -1,7 +1,10 @@
 use rayc_arena::{ID, VecArena};
 use rayc_hash::FxHashMap;
 
-use crate::typed_function::{TypedFunctionID, TypedFunctionMap};
+use crate::{
+    typed_expr::{SubExpr, SubExprs, TypedExprID, TypedExprKind},
+    typed_function::{TypedFunctionID, TypedFunctionLocalID, TypedFunctionMap},
+};
 
 #[derive(Debug)]
 pub struct BodyDependencyGraph {
@@ -14,6 +17,9 @@ struct Node {
     typed_function_id: TypedFunctionID,
     parent: Option<ID<Self>>,
     children: Vec<ID<Self>>,
+
+    /// The expression that creates this body, `None` for the root.
+    created_by: Option<TypedFunctionLocalID<TypedExprID>>,
 }
 
 impl BodyDependencyGraph {
@@ -36,13 +42,41 @@ impl BodyDependencyGraph {
     }
 
     fn walk(&mut self, f: &TypedFunctionMap, function_id: TypedFunctionID) {
-        let function_body = f.get_function(function_id);
-        for child_function_id in
-            function_body.expressions().flat_map(|(_, expr)| expr.created_typed_function_id())
-        {
-            self.add_node(child_function_id, Some(function_id));
-            self.walk(f, child_function_id);
+        let function = f.get_function(function_id);
+        let mut pending = function
+            .statements()
+            .flat_map(SubExprs::sub_exprs)
+            .map(SubExpr::id)
+            .collect::<Vec<_>>();
+
+        while let Some(expression_id) = pending.pop() {
+            let expression = function.get_expression(expression_id);
+            if matches!(expression.kind(), TypedExprKind::Errored(_)) {
+                continue;
+            }
+
+            for child in expression.created_typed_function_id() {
+                self.add_node(child, Some(TypedFunctionLocalID::new(function_id, expression_id)));
+                self.walk(f, child);
+            }
+            pending.extend(expression.kind().sub_exprs().map(SubExpr::id));
         }
+    }
+
+    /// Returns the expression of the parent that creates `function_id`, or
+    /// `None` for the root.
+    #[must_use]
+    pub fn created_by(
+        &self,
+        function_id: TypedFunctionID,
+    ) -> Option<TypedFunctionLocalID<TypedExprID>> {
+        self.nodes[self.nodes_by_function_id[&function_id]].created_by
+    }
+
+    /// Returns every body after the bodies nested in it.
+    pub fn innermost_first(&self) -> impl Iterator<Item = TypedFunctionID> + '_ {
+        // `walk` adds a parent before its children
+        self.nodes.iter().rev().map(|(_, node)| node.typed_function_id)
     }
 
     pub fn leaves(&self) -> impl Iterator<Item = TypedFunctionID> + '_ {
@@ -52,17 +86,22 @@ impl BodyDependencyGraph {
             .map(|node| node.1.typed_function_id)
     }
 
-    fn add_node(&mut self, function_id: TypedFunctionID, parent: Option<TypedFunctionID>) {
+    fn add_node(
+        &mut self,
+        function_id: TypedFunctionID,
+        created_by: Option<TypedFunctionLocalID<TypedExprID>>,
+    ) {
         let id = self.nodes.insert(Node {
             parent: None, /* Will be properly linked later */
             typed_function_id: function_id,
             children: Vec::new(),
+            created_by,
         });
 
         // duplicated function IDs are not allowed
         assert!(self.nodes_by_function_id.insert(function_id, id).is_none());
 
-        let Some(parent) = parent else {
+        let Some(parent) = created_by.map(|expression| expression.function_id()) else {
             return;
         };
 
