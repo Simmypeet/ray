@@ -1,5 +1,5 @@
 use qbice::storage::intern::Interned;
-use rayc_arena::{ID, VecArena};
+use rayc_arena::{Arena, ID, VecArena};
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
@@ -31,12 +31,14 @@ struct FunctionCapturePlanDraft {
     parent_draft: Option<ID<Self>>,
     captures: FxHashMap<NameBindingID, CaptureMode>,
     child_drafts: Vec<ID<Self>>,
+    designated_function_ids: Vec<TypedFunctionID>,
 
     not_copy_refined: FxHashSet<NameBindingID>,
 }
 
 struct CurrentFunction<'x> {
     function_map: &'x TypedFunctionMap,
+    capture_plan_draft_id: Option<ID<FunctionCapturePlanDraft>>,
     function_id: TypedFunctionID,
 }
 
@@ -52,8 +54,13 @@ impl<'x> CurrentFunction<'x> {
 }
 
 impl Drafts {
-    fn visit_body(&mut self, function_map: &TypedFunctionMap, function_id: TypedFunctionID) {
-        let current_function = CurrentFunction { function_map, function_id };
+    fn visit_body(
+        &mut self,
+        function_map: &TypedFunctionMap,
+        function_id: TypedFunctionID,
+        capture_plan_draft_id: Option<ID<FunctionCapturePlanDraft>>,
+    ) {
+        let current_function = CurrentFunction { function_map, capture_plan_draft_id, function_id };
 
         let function_body = function_map.get_function(function_id);
 
@@ -82,17 +89,21 @@ impl Drafts {
             // NOTE: This expression has nested function bodies. It will be
             // handled in a separate pass.
             TypedExprKind::Closure(cl) => {
-                self.new_draft(current_function.function_id, std::iter::once(cl.function_id()));
-                self.visit_body(current_function.function_map, cl.function_id());
+                let draft_id = self.new_draft(
+                    current_function.capture_plan_draft_id,
+                    std::iter::once(cl.function_id()),
+                );
+                self.visit_body(current_function.function_map, cl.function_id(), Some(draft_id));
             }
 
             TypedExprKind::RunWith(rw) => {
-                self.new_draft(current_function.function_id, std::iter::once(rw.body()));
-                self.visit_body(current_function.function_map, rw.body());
+                let draft_id = self
+                    .new_draft(current_function.capture_plan_draft_id, std::iter::once(rw.body()));
+                self.visit_body(current_function.function_map, rw.body(), Some(draft_id));
 
-                self.new_draft(current_function.function_id, rw.operation_handlers());
+                self.new_draft(current_function.capture_plan_draft_id, rw.operation_handlers());
                 for handler in rw.operation_handlers() {
-                    self.visit_body(current_function.function_map, handler);
+                    self.visit_body(current_function.function_map, handler, Some(draft_id));
                 }
             }
 
@@ -158,11 +169,7 @@ impl Drafts {
             }
 
             TypedExprKind::Paren(paren) => {
-                {
-                    let this = &mut *self;
-                    let projection = paren.expression();
-                    this.visit_expression(current_function, projection, capture_mode);
-                };
+                self.visit_expression(current_function, paren.expression(), capture_mode);
             }
 
             TypedExprKind::Handle(handle) => {
@@ -226,9 +233,7 @@ impl Drafts {
             return;
         }
 
-        let draft_id = self.drafts_by_function_id[&current_function.function_id];
-
-        let draft = &mut self.drafts[draft_id];
+        let draft = &mut self.drafts[current_function.capture_plan_draft_id.unwrap()];
         draft
             .captures
             .entry(name_binding_id)
@@ -329,34 +334,44 @@ impl Drafts {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Drafts {
-    drafts: VecArena<FunctionCapturePlanDraft>,
-    drafts_by_function_id: FxHashMap<TypedFunctionID, ID<FunctionCapturePlanDraft>>,
+    drafts: Arena<FunctionCapturePlanDraft>,
 }
 
 impl Drafts {
-    fn new() -> Self {
-        Self { drafts: VecArena::new(), drafts_by_function_id: FxHashMap::default() }
+    fn materialize_draft(
+        &mut self,
+        id: ID<FunctionCapturePlanDraft>,
+    ) -> (
+        FunctionCapturePlan,
+        Vec<ID<FunctionCapturePlanDraft>>,
+        Option<ID<FunctionCapturePlanDraft>>,
+    ) {
+        let pop = self.drafts.remove(id).unwrap();
+
+        (
+            FunctionCapturePlan {
+                captures: pop.captures,
+                designated_function_ids: pop.designated_function_ids,
+            },
+            pop.child_drafts,
+            pop.parent_draft,
+        )
     }
 
     fn new_draft(
         &mut self,
-        parent_function_id: TypedFunctionID,
+        parent_draft: Option<ID<FunctionCapturePlanDraft>>,
         designated_funcction_ids: impl IntoIterator<Item = TypedFunctionID>,
     ) -> ID<FunctionCapturePlanDraft> {
-        let parent_draft = self.drafts_by_function_id.get(&parent_function_id).copied();
-
         let draft = self.drafts.insert(FunctionCapturePlanDraft {
             parent_draft,
             captures: FxHashMap::default(),
             not_copy_refined: FxHashSet::default(),
+            designated_function_ids: designated_funcction_ids.into_iter().collect(),
             child_drafts: Vec::new(),
         });
-
-        for function_id in designated_funcction_ids {
-            assert!(self.drafts_by_function_id.insert(function_id, draft).is_none());
-        }
 
         if let Some(parent_draft) = parent_draft {
             self.drafts[parent_draft].child_drafts.push(draft);
@@ -369,6 +384,23 @@ impl Drafts {
 #[derive(Debug, Default)]
 pub struct FunctionCapturePlan {
     captures: FxHashMap<NameBindingID, CaptureMode>,
+    designated_function_ids: Vec<TypedFunctionID>,
+}
+
+impl FunctionCapturePlan {
+    fn merge_for_child(&mut self, typed_function_map: &TypedFunctionMap, child: &Self) {
+        for (name_binding_id, capture_mode) in &child.captures {
+            let owning_function_id =
+                typed_function_map.get_name_binding(*name_binding_id).originating_function_id();
+
+            if self.designated_function_ids.contains(&owning_function_id) {
+                self.captures
+                    .entry(*name_binding_id)
+                    .and_modify(|mode| *mode = mode.join(*capture_mode))
+                    .or_insert(*capture_mode);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -392,9 +424,9 @@ impl CapturePlanBuilder {
     #[must_use]
     pub fn new(typed_function_map: &TypedFunctionMap) -> Self {
         let dependency_graph = BodyDependencyGraph::new(typed_function_map);
-        let mut drafts = Drafts::new();
+        let mut drafts = Drafts::default();
 
-        drafts.visit_body(typed_function_map, typed_function_map.root_id());
+        drafts.visit_body(typed_function_map, typed_function_map.root_id(), None);
 
         Self {
             dependency_graph,
@@ -402,6 +434,64 @@ impl CapturePlanBuilder {
             drafts_to_capture_plan: FxHashMap::default(),
             drafts,
         }
+    }
+
+    pub fn try_materialize(&mut self, typed_function_map: &TypedFunctionMap) {
+        let mut works =
+            self.drafts.drafts.ids().filter(|x| self.can_materialize(*x)).collect::<Vec<_>>();
+
+        while let Some(draft_id) = works.pop() {
+            let (mut plan, designated_function_ids, parent_draft_id) =
+                self.drafts.materialize_draft(draft_id);
+
+            // propagate the captures of the child to the parent
+            for child_draft_id in designated_function_ids {
+                let child_plan_id = self.drafts_to_capture_plan[&child_draft_id];
+                plan.merge_for_child(
+                    typed_function_map,
+                    &self.capture_plans.capture_plans[child_plan_id],
+                );
+            }
+
+            let plan_id = self.capture_plans.capture_plans.insert(plan);
+            for designated_functino_id in
+                self.capture_plans.capture_plans[plan_id].designated_function_ids.iter().copied()
+            {
+                self.capture_plans
+                    .capture_plans_by_function_id
+                    .insert(designated_functino_id, plan_id);
+            }
+
+            // enqueue the parent draft for materialization if it can be
+            // materialized
+            let Some(parent_draft_id) = parent_draft_id else {
+                continue;
+            };
+
+            if self.can_materialize(parent_draft_id) {
+                works.push(parent_draft_id);
+            }
+        }
+    }
+
+    fn can_materialize(&self, draft_id: ID<FunctionCapturePlanDraft>) -> bool {
+        if self.drafts_to_capture_plan.contains_key(&draft_id) {
+            // already materialized
+            return false;
+        }
+
+        let draft = &self.drafts.drafts[draft_id];
+
+        // has some type left to refine, so we can't materialize yet
+        if !draft.not_copy_refined.is_empty() {
+            return false;
+        }
+
+        // all of it children must be materialized
+        draft
+            .child_drafts
+            .iter()
+            .all(|&child_id| self.drafts_to_capture_plan.contains_key(&child_id))
     }
 
     pub async fn try_copy_refine(
@@ -421,7 +511,6 @@ impl CapturePlanBuilder {
                 };
 
                 refined.push(name_binding_id);
-
                 let capture = draft.captures.get_mut(&name_binding_id).unwrap();
 
                 if is_copy && *capture == CaptureMode::Value(LoadKind::Implicit) {
