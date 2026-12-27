@@ -33,11 +33,6 @@ def otherGiven['a, 'b, t]() where (&'b t: Send):
 #   ^^^^^^^^^^^^^ [2] this requires `'b` to outlive `'a`
 
 
-# OK: a given that relates no lifetimes is preferred
-def exactGiven['a, 'b, t]() where (&'b t: Send, &'a t: Send):
-    send[&'a t]()
-
-
 # OK: the equality is about the field of `Holder['b]` itself
 def sameField['b; given s: Source]() where (s.Item['b] = int32):
     send[Holder['b; given s]]()

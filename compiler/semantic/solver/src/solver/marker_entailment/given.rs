@@ -57,6 +57,8 @@ impl Solver {
             .into_parts();
 
         if subst.is_empty() {
+            // FIXME: We'll no longer make marker entailment emit outlives
+            // constraints.
             Ok(outlives)
         } else if subst.inference_mappings().any(|(var, _)| var.kind() != TyKind::Lifetime) {
             Err(Unsolved::Stuck)
