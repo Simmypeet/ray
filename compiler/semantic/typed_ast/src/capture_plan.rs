@@ -825,4 +825,4 @@ impl<O: CopyOracle> Analyzer<'_, O> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

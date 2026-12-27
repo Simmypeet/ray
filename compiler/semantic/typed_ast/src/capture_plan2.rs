@@ -1,6 +1,6 @@
 use qbice::storage::intern::Interned;
 use rayc_arena::{Arena, ID, VecArena};
-use rayc_hash::{FxHashMap, FxHashSet};
+use rayc_hash::FxHashMap;
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
     ty::{Mutability, Ty},
@@ -32,7 +32,75 @@ struct FunctionCapturePlanDraft {
     child_drafts: Vec<ID<Self>>,
     designated_function_ids: Vec<TypedFunctionID>,
 
-    not_copy_refined: FxHashSet<NameBindingID>,
+    /// Uses not in `captures` yet, as they wait on whether a type is `Copy`.
+    pending_uses: Vec<PendingUse>,
+}
+
+/// A plain value use of a binding, possibly through projections.
+#[derive(Debug)]
+struct PendingUse {
+    name_binding_id: NameBindingID,
+
+    /// The type of the value read, such as that of `p.count`.
+    used_ty: Interned<Ty>,
+}
+
+impl PendingUse {
+    /// Returns how the use captures its binding, once that is known.
+    async fn refine(&self, copy_oracle: &mut impl CopyOracle) -> Option<CaptureMode> {
+        let is_copy = copy_oracle.is_copy(&self.used_ty).await?;
+
+        Some(if is_copy {
+            // a `Copy` value is copied out through a shared reference
+            CaptureMode::Reference(Mutability::Immutable)
+        } else {
+            CaptureMode::Value(LoadKind::Implicit)
+        })
+    }
+}
+
+/// How the enclosing expression uses its child.
+enum UseMode {
+    /// A plain read of a value of type `used_ty`.
+    Implicit {
+        used_ty: Interned<Ty>,
+    },
+    Known(CaptureMode),
+}
+
+impl FunctionCapturePlanDraft {
+    fn add_use(&mut self, name_binding_id: NameBindingID, use_mode: UseMode) {
+        match use_mode {
+            UseMode::Implicit { used_ty } => {
+                self.pending_uses.push(PendingUse { name_binding_id, used_ty });
+            }
+            UseMode::Known(mode) => join_capture(&mut self.captures, name_binding_id, mode),
+        }
+    }
+
+    async fn refine_pending_uses(&mut self, copy_oracle: &mut impl CopyOracle) {
+        let mut i = 0;
+        while i < self.pending_uses.len() {
+            let pending = &self.pending_uses[i];
+            if let Some(mode) = pending.refine(copy_oracle).await {
+                join_capture(&mut self.captures, pending.name_binding_id, mode);
+                self.pending_uses.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+}
+
+fn join_capture(
+    captures: &mut FxHashMap<NameBindingID, CaptureMode>,
+    name_binding_id: NameBindingID,
+    mode: CaptureMode,
+) {
+    captures
+        .entry(name_binding_id)
+        .and_modify(|existing| *existing = existing.join(mode))
+        .or_insert(mode);
 }
 
 struct CurrentFunction<'x> {
@@ -73,14 +141,14 @@ impl Drafts {
         &mut self,
         current_function: &CurrentFunction<'_>,
         expression_id: TypedExprID,
-        capture_mode: CaptureMode,
+        use_mode: UseMode,
     ) {
         let expr = current_function.get_expression(expression_id);
 
         #[expect(clippy::match_same_arms)]
         match expr.kind() {
             TypedExprKind::Identifier(identifier) => {
-                self.visit_identifier(current_function, identifier.name_binding_id(), capture_mode);
+                self.visit_identifier(current_function, identifier.name_binding_id(), use_mode);
             }
 
             TypedExprKind::Literal(_) => {}
@@ -100,17 +168,19 @@ impl Drafts {
                     .new_draft(current_function.capture_plan_draft_id, std::iter::once(rw.body()));
                 self.visit_body(current_function.function_map, rw.body(), Some(draft_id));
 
-                self.new_draft(current_function.capture_plan_draft_id, rw.operation_handlers());
+                // The handlers of one `run ... with` share a capture layout.
+                let draft_id =
+                    self.new_draft(current_function.capture_plan_draft_id, rw.operation_handlers());
                 for handler in rw.operation_handlers() {
                     self.visit_body(current_function.function_map, handler, Some(draft_id));
                 }
             }
 
             TypedExprKind::TupleIndex(tuple_index) => {
-                self.visit_expression(current_function, tuple_index.operand(), capture_mode);
+                self.visit_expression(current_function, tuple_index.operand(), use_mode);
             }
             TypedExprKind::FieldAccess(field_access) => {
-                self.visit_expression(current_function, field_access.operand(), capture_mode);
+                self.visit_expression(current_function, field_access.operand(), use_mode);
             }
 
             TypedExprKind::Tuple(tuple) => {
@@ -139,11 +209,7 @@ impl Drafts {
             }
 
             TypedExprKind::While(w) => {
-                self.visit_expression(
-                    current_function,
-                    w.condition(),
-                    CaptureMode::Value(LoadKind::Implicit),
-                );
+                self.visit_operand(current_function, w.condition());
                 self.visit_statements(current_function, w.body());
             }
 
@@ -151,7 +217,7 @@ impl Drafts {
                 self.visit_expression(
                     current_function,
                     ref_of.pointee(),
-                    CaptureMode::Reference(ref_of.mutability()),
+                    UseMode::Known(CaptureMode::Reference(ref_of.mutability())),
                 );
             }
 
@@ -163,12 +229,12 @@ impl Drafts {
                 self.visit_expression(
                     current_function,
                     mv.operand(),
-                    CaptureMode::Value(LoadKind::Move),
+                    UseMode::Known(CaptureMode::Value(LoadKind::Move)),
                 );
             }
 
             TypedExprKind::Paren(paren) => {
-                self.visit_expression(current_function, paren.expression(), capture_mode);
+                self.visit_expression(current_function, paren.expression(), use_mode);
             }
 
             TypedExprKind::Handle(handle) => {
@@ -224,7 +290,7 @@ impl Drafts {
         &mut self,
         current_function: &CurrentFunction<'_>,
         name_binding_id: NameBindingID,
-        capture_mode: CaptureMode,
+        use_mode: UseMode,
     ) {
         // NOTE: Root function id should not capture any bindings
 
@@ -232,13 +298,8 @@ impl Drafts {
             return;
         }
 
-        let draft = &mut self.drafts[current_function.capture_plan_draft_id.unwrap()];
-        draft
-            .captures
-            .entry(name_binding_id)
-            .and_modify(|mode| *mode = mode.join(capture_mode))
-            .or_insert(capture_mode);
-        draft.not_copy_refined.insert(name_binding_id);
+        self.drafts[current_function.capture_plan_draft_id.unwrap()]
+            .add_use(name_binding_id, use_mode);
     }
 
     fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
@@ -254,8 +315,9 @@ impl Drafts {
         }
     }
 
-    fn visit_operand(&mut self, current_function: &CurrentFunction<'_>, projection: TypedExprID) {
-        self.visit_expression(current_function, projection, CaptureMode::Value(LoadKind::Implicit));
+    fn visit_operand(&mut self, current_function: &CurrentFunction<'_>, operand: TypedExprID) {
+        let used_ty = current_function.get_expression(operand).ty().clone();
+        self.visit_expression(current_function, operand, UseMode::Implicit { used_ty });
     }
 
     fn visit_operands(
@@ -264,11 +326,7 @@ impl Drafts {
         operands: impl IntoIterator<Item = TypedExprID>,
     ) {
         for operand in operands {
-            self.visit_expression(
-                current_function,
-                operand,
-                CaptureMode::Value(LoadKind::Implicit),
-            );
+            self.visit_operand(current_function, operand);
         }
     }
 
@@ -279,11 +337,7 @@ impl Drafts {
         };
 
         if let Some(expr_id) = expr_id {
-            self.visit_expression(
-                current_function,
-                expr_id,
-                CaptureMode::Value(LoadKind::Implicit),
-            );
+            self.visit_operand(current_function, expr_id);
         }
     }
 
@@ -307,13 +361,9 @@ impl Drafts {
                 self.visit_expression(
                     current_function,
                     binary.left(),
-                    CaptureMode::Reference(Mutability::Mutable),
+                    UseMode::Known(CaptureMode::Reference(Mutability::Mutable)),
                 );
-                self.visit_expression(
-                    current_function,
-                    binary.right(),
-                    CaptureMode::Value(LoadKind::Implicit),
-                );
+                self.visit_operand(current_function, binary.right());
             }
             BinaryOp::Equal
             | BinaryOp::NotEqual
@@ -367,7 +417,7 @@ impl Drafts {
         let draft = self.drafts.insert(FunctionCapturePlanDraft {
             parent_draft,
             captures: FxHashMap::default(),
-            not_copy_refined: FxHashSet::default(),
+            pending_uses: Vec::new(),
             designated_function_ids: designated_funcction_ids.into_iter().collect(),
             child_drafts: Vec::new(),
         });
@@ -392,11 +442,9 @@ impl FunctionCapturePlan {
             let owning_function_id =
                 typed_function_map.get_name_binding(*name_binding_id).originating_function_id();
 
-            if self.designated_function_ids.contains(&owning_function_id) {
-                self.captures
-                    .entry(*name_binding_id)
-                    .and_modify(|mode| *mode = mode.join(*capture_mode))
-                    .or_insert(*capture_mode);
+            // a binding this function owns is not captured from outside
+            if !self.designated_function_ids.contains(&owning_function_id) {
+                join_capture(&mut self.captures, *name_binding_id, *capture_mode);
             }
         }
     }
@@ -462,7 +510,7 @@ impl CapturePlanBuilder {
         copy_oracle: &mut impl CopyOracle,
     ) -> Vec<TypedFunctionID> {
         // refine the captures, may unlock more drafts to materialize
-        self.try_copy_refine(typed_function_map, copy_oracle).await;
+        self.try_copy_refine(copy_oracle).await;
 
         let mut unlocked_functions = Vec::new();
 
@@ -470,11 +518,11 @@ impl CapturePlanBuilder {
             self.drafts.drafts.ids().filter(|x| self.can_materialize(*x)).collect::<Vec<_>>();
 
         while let Some(draft_id) = works.pop() {
-            let (mut plan, designated_function_ids, parent_draft_id) =
+            let (mut plan, child_draft_ids, parent_draft_id) =
                 self.drafts.materialize_draft(draft_id);
 
             // propagate the captures of the child to the parent
-            for child_draft_id in designated_function_ids {
+            for child_draft_id in child_draft_ids {
                 let child_plan_id = self.drafts_to_capture_plan[&child_draft_id];
                 plan.merge_for_child(
                     typed_function_map,
@@ -483,6 +531,7 @@ impl CapturePlanBuilder {
             }
 
             let plan_id = self.capture_plans.capture_plans.insert(plan);
+            self.drafts_to_capture_plan.insert(draft_id, plan_id);
             for designated_functino_id in
                 self.capture_plans.capture_plans[plan_id].designated_function_ids.iter().copied()
             {
@@ -514,8 +563,8 @@ impl CapturePlanBuilder {
 
         let draft = &self.drafts.drafts[draft_id];
 
-        // has some type left to refine, so we can't materialize yet
-        if !draft.not_copy_refined.is_empty() {
+        // has some use left to refine, so we can't materialize yet
+        if !draft.pending_uses.is_empty() {
             return false;
         }
 
@@ -526,33 +575,9 @@ impl CapturePlanBuilder {
             .all(|&child_id| self.drafts_to_capture_plan.contains_key(&child_id))
     }
 
-    pub async fn try_copy_refine(
-        &mut self,
-        typed_function_map: &TypedFunctionMap,
-        copy_oracle: &mut impl CopyOracle,
-    ) {
+    async fn try_copy_refine(&mut self, copy_oracle: &mut impl CopyOracle) {
         for draft in self.drafts.drafts.items_mut() {
-            let mut refined = Vec::new();
-
-            for name_binding_id in draft.not_copy_refined.iter().copied() {
-                let name_binding = typed_function_map.get_name_binding(name_binding_id);
-                let ty = name_binding.ty();
-
-                let Some(is_copy) = copy_oracle.is_copy(ty).await else {
-                    continue;
-                };
-
-                refined.push(name_binding_id);
-                let capture = draft.captures.get_mut(&name_binding_id).unwrap();
-
-                if is_copy && *capture == CaptureMode::Value(LoadKind::Implicit) {
-                    *capture = CaptureMode::Reference(Mutability::Immutable);
-                }
-            }
-
-            for name_binding_id in refined {
-                draft.not_copy_refined.remove(&name_binding_id);
-            }
+            draft.refine_pending_uses(copy_oracle).await;
         }
     }
 
@@ -565,3 +590,6 @@ impl CapturePlanBuilder {
         &self.capture_plans.capture_plans[plan_id]
     }
 }
+
+#[cfg(test)]
+mod tests;

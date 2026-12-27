@@ -2,6 +2,7 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::tree::{OffsetMode, ROOT_BRANCH_ID, RelativeLocation, RelativeSpan};
 use rayc_qbice::TrackedEngine;
 use rayc_source_file::{GlobalSourceID, LocalSourceID};
+use rayc_symbol::GlobalSymbolID;
 use rayc_target::TargetID;
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
@@ -30,15 +31,15 @@ use crate::{
     typed_variable::TypedVariable,
 };
 
-struct TestMap {
-    functions: TypedFunctionMap,
+pub(crate) struct TestMap {
+    pub(crate) functions: TypedFunctionMap,
     ty: Interned<Ty>,
     effect: Interned<Ty>,
     next_span: usize,
 }
 
 impl TestMap {
-    fn new(engine: &TrackedEngine) -> Self {
+    pub(crate) fn new(engine: &TrackedEngine) -> Self {
         let effect = Ty::new_empty_effect_row(engine);
         Self {
             // the first span is the body of the def
@@ -49,7 +50,7 @@ impl TestMap {
         }
     }
 
-    fn span(&mut self) -> RelativeSpan {
+    pub(crate) fn span(&mut self) -> RelativeSpan {
         let offset = self.next_span;
         self.next_span += 1;
         Self::span_at(offset)
@@ -72,7 +73,7 @@ impl TestMap {
         }
     }
 
-    fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
+    pub(crate) fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
         let span = self.span();
         let variable =
             self.functions.insert_variable(owner, TypedVariable::new(self.ty.clone(), span, None));
@@ -105,21 +106,57 @@ impl TestMap {
         self.functions.insert_name_binding(binding)
     }
 
-    fn identifier(&mut self, function: TypedFunctionID, binding: NameBindingID) -> TypedExprID {
+    pub(crate) fn identifier(
+        &mut self,
+        function: TypedFunctionID,
+        binding: NameBindingID,
+    ) -> TypedExprID {
         self.expression(function, TypedExprKind::Identifier(Identifier::new(binding)))
     }
 
-    fn expression(&mut self, function: TypedFunctionID, kind: TypedExprKind) -> TypedExprID {
-        let span = self.span();
-        self.functions.insert_expression(function, TypedExpr::new(kind, span, self.ty.clone()))
+    pub(crate) fn expression(
+        &mut self,
+        function: TypedFunctionID,
+        kind: TypedExprKind,
+    ) -> TypedExprID {
+        self.expression_of_type(function, kind, self.ty.clone())
     }
 
-    fn closure(&mut self) -> TypedFunctionID {
+    pub(crate) fn expression_of_type(
+        &mut self,
+        function: TypedFunctionID,
+        kind: TypedExprKind,
+        ty: Interned<Ty>,
+    ) -> TypedExprID {
+        let span = self.span();
+        self.functions.insert_expression(function, TypedExpr::new(kind, span, ty))
+    }
+
+    pub(crate) fn thunk(&mut self) -> TypedFunctionID {
+        let span = self.span();
+        self.functions.insert_thunk(self.ty.clone(), self.effect.clone(), span)
+    }
+
+    pub(crate) fn operation_handler(&mut self, operation: GlobalSymbolID) -> TypedFunctionID {
+        let span = self.span();
+        self.functions.insert_operation_handler(
+            operation,
+            self.ty.clone(),
+            self.effect.clone(),
+            span,
+            span,
+        )
+    }
+
+    /// Returns the effect row that every function of the map performs in.
+    pub(crate) const fn effect(&self) -> &Interned<Ty> { &self.effect }
+
+    pub(crate) fn closure(&mut self) -> TypedFunctionID {
         let body = self.span();
         self.functions.insert_closure(self.effect.clone(), body, body)
     }
 
-    fn statement(&mut self, function: TypedFunctionID, expression: TypedExprID) {
+    pub(crate) fn statement(&mut self, function: TypedFunctionID, expression: TypedExprID) {
         // Capture analysis never inspects the discard's Drop dictionary.
         let drop_instance =
             Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Instance, 1)));
@@ -128,7 +165,7 @@ impl TestMap {
         )]);
     }
 
-    fn closure_expression(
+    pub(crate) fn closure_expression(
         &mut self,
         parent: TypedFunctionID,
         child: TypedFunctionID,
