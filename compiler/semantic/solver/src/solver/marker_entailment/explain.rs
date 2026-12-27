@@ -52,6 +52,7 @@ impl MarkerEntailment {
         match self {
             Self::Fails(MarkerFailure(MarkerFailureImpl::Unsatisfied(explained))) => explained,
             Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow))
+            | Self::CoroutineHidden
             | Self::Deferred
             | Self::Holds(_) => None,
         }
@@ -62,7 +63,7 @@ impl MarkerEntailment {
     fn into_root_failure(self, root: MarkerPredicate, max_depth: usize) -> Option<ProofFailure> {
         let leaf = match self {
             Self::Holds(_) => return None,
-            Self::Deferred => Leaf::Unexplained,
+            Self::CoroutineHidden | Self::Deferred => Leaf::Unexplained,
             Self::Fails(MarkerFailure(MarkerFailureImpl::Overflow)) => {
                 Leaf::Overflow { limit: max_depth }
             }
@@ -122,6 +123,8 @@ impl RuleAnswer {
         self.meet(Strength::Fails, reason);
     }
 
+    pub(super) fn hide_coroutine(&mut self) { self.meet(Strength::CoroutineHidden, None); }
+
     pub(super) fn defer(&mut self) { self.meet(Strength::Deferred, None); }
 
     pub(super) fn require_outlives(&mut self, outlives: OutlivesConstraints) {
@@ -151,7 +154,9 @@ impl RuleAnswer {
             }
 
             // only a goal that fails on its own has a reason
-            Strength::Overflow | Strength::Deferred => self.strength.into_unexplained(),
+            Strength::Overflow | Strength::Deferred | Strength::CoroutineHidden => {
+                self.strength.into_unexplained()
+            }
             Strength::Holds => MarkerEntailment::Holds(self.outlives),
         }
     }
@@ -185,7 +190,7 @@ impl Solver {
         let answer = self.evaluate_marker_goal(root.clone(), None).await;
         self.marker_entailment.stop_explaining();
 
-        answer.into_root_failure(root, self.marker_entailment.goals.max_depth())
+        answer.into_root_failure(root, self.marker_entailment.max_depth())
     }
 
     /// Starts deciding a goal, which holds until a premise says otherwise.
@@ -194,7 +199,7 @@ impl Solver {
             strength: Strength::Holds,
             reason: None,
             outlives: OutlivesConstraints::new(),
-            explaining: self.marker_entailment.explaining,
+            explaining: self.marker_entailment.explaining(),
         }
     }
 }

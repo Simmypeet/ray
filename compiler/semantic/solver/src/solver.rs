@@ -97,6 +97,15 @@ impl Solution {
     pub fn into_parts(self) -> (Subst, OutlivesConstraints) { (self.subst, self.outlives) }
 }
 
+/// Why a set of relations has no solution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unsolved {
+    Conflicted,
+
+    /// A relation waits for an inference variable to be bound.
+    Stuck,
+}
+
 #[derive(Debug)]
 pub struct Solver {
     inference_generator: Box<dyn InferenceGenerator>,
@@ -269,16 +278,28 @@ impl Solver {
     /// failure.
     async fn exhaustive_solve(
         &mut self,
-        mut constrs: Vec<TyRelate>,
+        constrs: Vec<TyRelate>,
         relate_env: &TyRelatingEnvironment,
     ) -> Option<Solution> {
+        self.try_exhaustive_solve(constrs, relate_env).await.ok()
+    }
+
+    /// Like [`Self::exhaustive_solve`], but tells why there is no solution.
+    async fn try_exhaustive_solve(
+        &mut self,
+        mut constrs: Vec<TyRelate>,
+        relate_env: &TyRelatingEnvironment,
+    ) -> Result<Solution, Unsolved> {
         let mut subst = Subst::new_empty();
         let mut residual = Vec::<TyRelate>::new();
         let mut outlives = OutlivesConstraints::new();
 
         while let Some(constraint) = constrs.pop() {
-            let (step, new_outlives) =
-                self.entail_ty_relate_with(&constraint, relate_env).await.ok()?.into_parts();
+            let (step, new_outlives) = self
+                .entail_ty_relate_with(&constraint, relate_env)
+                .await
+                .map_err(|_| Unsolved::Conflicted)?
+                .into_parts();
             outlives = outlives.union(new_outlives);
 
             match step {
@@ -299,14 +320,17 @@ impl Solver {
             }
         }
 
+        if residual.iter().any(TyRelate::contains_non_lifetime_inference) {
+            return Err(Unsolved::Stuck);
+        }
         if !residual.is_empty() {
-            return None;
+            return Err(Unsolved::Conflicted);
         }
 
         // A variable bound after a constraint was produced is still replaced
         // in it.
         let outlives = outlives.apply_subst_or_clone(&subst, &self.engine).await;
-        Some(Solution { subst, outlives })
+        Ok(Solution { subst, outlives })
     }
 
     /// Composes `subst` into the solved substitution, requeueing residual
