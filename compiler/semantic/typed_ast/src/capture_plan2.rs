@@ -7,7 +7,6 @@ use rayc_type::{
 };
 
 use crate::{
-    body_dependency_graph::BodyDependencyGraph,
     name_binding::NameBindingID,
     statement::Statement,
     typed_expr::{
@@ -411,8 +410,6 @@ pub struct CapturePlan {
 
 #[derive(Debug)]
 pub struct CapturePlanBuilder {
-    dependency_graph: BodyDependencyGraph,
-
     capture_plans: CapturePlan,
 
     drafts_to_capture_plan: FxHashMap<ID<FunctionCapturePlanDraft>, ID<FunctionCapturePlan>>,
@@ -423,13 +420,11 @@ pub struct CapturePlanBuilder {
 impl CapturePlanBuilder {
     #[must_use]
     pub fn new(typed_function_map: &TypedFunctionMap) -> Self {
-        let dependency_graph = BodyDependencyGraph::new(typed_function_map);
         let mut drafts = Drafts::default();
 
         drafts.visit_body(typed_function_map, typed_function_map.root_id(), None);
 
         Self {
-            dependency_graph,
             capture_plans: CapturePlan::default(),
             drafts_to_capture_plan: FxHashMap::default(),
             drafts,
