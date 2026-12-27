@@ -400,6 +400,29 @@ impl FunctionCapturePlan {
             }
         }
     }
+
+    #[must_use]
+    pub fn capture_tuple(
+        &self,
+        function_map: &TypedFunctionMap,
+        engine: &rayc_qbice::TrackedEngine,
+    ) -> Interned<Ty> {
+        let mut capture_types = Vec::new();
+
+        for (&name_binding_id, capture_mode) in &self.captures {
+            let ty = function_map.get_name_binding(name_binding_id).ty().clone();
+            let ty = match capture_mode {
+                CaptureMode::Value(_) => ty,
+                CaptureMode::Reference(mutability) => {
+                    Ty::new_erased_reference(ty, *mutability, engine)
+                }
+            };
+
+            capture_types.push(ty);
+        }
+
+        Ty::new_tuple(engine.intern_unsized(capture_types), engine)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -431,7 +454,18 @@ impl CapturePlanBuilder {
         }
     }
 
-    pub fn try_materialize(&mut self, typed_function_map: &TypedFunctionMap) {
+    /// Materializes all drafts available to concrete capture plans, returning
+    /// the function ids whose capture plans are now available.
+    pub async fn try_materialize(
+        &mut self,
+        typed_function_map: &TypedFunctionMap,
+        copy_oracle: &mut impl CopyOracle,
+    ) -> Vec<TypedFunctionID> {
+        // refine the captures, may unlock more drafts to materialize
+        self.try_copy_refine(typed_function_map, copy_oracle).await;
+
+        let mut unlocked_functions = Vec::new();
+
         let mut works =
             self.drafts.drafts.ids().filter(|x| self.can_materialize(*x)).collect::<Vec<_>>();
 
@@ -455,6 +489,7 @@ impl CapturePlanBuilder {
                 self.capture_plans
                     .capture_plans_by_function_id
                     .insert(designated_functino_id, plan_id);
+                unlocked_functions.push(designated_functino_id);
             }
 
             // enqueue the parent draft for materialization if it can be
@@ -467,6 +502,8 @@ impl CapturePlanBuilder {
                 works.push(parent_draft_id);
             }
         }
+
+        unlocked_functions
     }
 
     fn can_materialize(&self, draft_id: ID<FunctionCapturePlanDraft>) -> bool {
@@ -517,5 +554,14 @@ impl CapturePlanBuilder {
                 draft.not_copy_refined.remove(&name_binding_id);
             }
         }
+    }
+
+    #[must_use]
+    pub fn capture_plan_of_function_id(
+        &self,
+        function_id: TypedFunctionID,
+    ) -> &FunctionCapturePlan {
+        let plan_id = self.capture_plans.capture_plans_by_function_id[&function_id];
+        &self.capture_plans.capture_plans[plan_id]
     }
 }

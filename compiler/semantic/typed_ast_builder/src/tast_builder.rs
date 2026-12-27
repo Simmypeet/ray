@@ -16,7 +16,9 @@ use rayc_type::{
 };
 use rayc_typed_ast::{
     TypedAst,
+    body_dependency_graph::BodyDependencyGraph,
     capture_plan::CapturePlan,
+    capture_plan2::{self, CapturePlanBuilder},
     member_access::{MemberAccess, MethodName},
     name_binding::{NameBindingGroupID, NameBindingID},
     statement::Statement,
@@ -30,11 +32,13 @@ use rayc_typed_ast::{
 use crate::{
     diagnostic::Diagnostic,
     tast_builder::{
-        constraint_solver::ConstraintSolver, lvalue_requirements::LvalueRequirements,
-        name_env::NameEnv, numeric_literal_ranges::NumericLiteralRanges,
+        closure_captures::ClosureCaptures, constraint_solver::ConstraintSolver,
+        lvalue_requirements::LvalueRequirements, name_env::NameEnv,
+        numeric_literal_ranges::NumericLiteralRanges,
     },
 };
 
+pub mod closure_captures;
 pub mod coercion;
 pub mod constraint_solver;
 pub mod lvalue_requirements;
@@ -86,7 +90,7 @@ pub struct TAstBuilder {
     /// Nested functions inherit it, as Rust closures do.
     unsafe_depth: usize,
 
-    closure_captures: Vec<(TypedFunctionID, Interned<Ty>, RelativeSpan)>,
+    closure_captures: ClosureCaptures,
     current_def_id: GlobalSymbolID,
 
     name_env: NameEnv,
@@ -139,7 +143,7 @@ impl TAstBuilder {
             loop_depth: 0,
             suspended_loop_depths: Vec::new(),
             unsafe_depth: 0,
-            closure_captures: Vec::new(),
+            closure_captures: ClosureCaptures::default(),
             name_env,
             current_def_id,
             constraint_solver,
@@ -148,6 +152,20 @@ impl TAstBuilder {
             diagnostics: Vec::new(),
             engine,
         }
+    }
+
+    #[must_use]
+    pub fn create_capture_plan_builder(&self) -> CapturePlanBuilder {
+        CapturePlanBuilder::new(&self.function_map)
+    }
+
+    #[must_use]
+    pub fn create_body_dependency_graph(&self) -> BodyDependencyGraph {
+        BodyDependencyGraph::new(&self.function_map)
+    }
+
+    pub async fn apply_subst_to_body(&mut self) {
+        self.constraint_solver.apply_mut_subst(&mut self.function_map).await;
     }
 }
 
@@ -219,16 +237,6 @@ impl TAstBuilder {
         self.name_env.enter_scope(body_span, parameter_name_binding_group_id);
 
         function_id
-    }
-
-    pub(crate) fn defer_closure_captures(
-        &mut self,
-        function_id: TypedFunctionID,
-        span: RelativeSpan,
-    ) -> Interned<Ty> {
-        let inference = self.new_type_inference();
-        self.closure_captures.push((function_id, inference.clone(), span));
-        inference
     }
 
     pub(crate) fn register_closure(&mut self, function_id: TypedFunctionID) -> ClosureID {
@@ -465,6 +473,10 @@ impl TAstBuilder {
     ) -> Option<rayc_syntax::statement::Block> {
         self.engine.get_def_body_syntax(self.current_def_id).await
     }
+
+    fn capture_tuple(&self, capture_plan: &capture_plan2::FunctionCapturePlan) -> Interned<Ty> {
+        capture_plan.capture_tuple(&self.function_map, &self.engine)
+    }
 }
 
 impl TAstBuilder {
@@ -479,7 +491,7 @@ impl TAstBuilder {
         // contain inference variables. Each binding wakes constraints
         // waiting on a closure.
         let captures = CapturePlan::analyze(&self.function_map, &mut self.constraint_solver).await;
-        for (function_id, inference, span) in std::mem::take(&mut self.closure_captures) {
+        for (function_id, (inference, span)) in self.closure_captures.take_all_closure_captures() {
             let tuple = captures.plan(function_id).captured_tuple(&self.engine);
             self.push_capture_constraint(&inference, &tuple, span).await;
         }

@@ -39,6 +39,7 @@ members = [
     "compiler/semantic/check",
     "compiler/semantic/borrowck",
     "compiler/semantic/coroutine_frame_layout",
+    "compiler/semantic/def_body",
 
     "compiler/codegen/c3",
 

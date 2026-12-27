@@ -45,6 +45,13 @@ impl BodyDependencyGraph {
         }
     }
 
+    pub fn leaves(&self) -> impl Iterator<Item = TypedFunctionID> + '_ {
+        self.nodes
+            .iter()
+            .filter(|node| node.1.children.is_empty())
+            .map(|node| node.1.typed_function_id)
+    }
+
     fn add_node(&mut self, function_id: TypedFunctionID, parent: Option<TypedFunctionID>) {
         let id = self.nodes.insert(Node {
             parent: None, /* Will be properly linked later */

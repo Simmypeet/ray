@@ -64,6 +64,18 @@ impl Ty {
         )))
     }
 
+    #[must_use]
+    pub fn new_erased_reference(
+        pointee: Interned<Self>,
+        mutability: Mutability,
+        engine: &TrackedEngine,
+    ) -> Interned<Self> {
+        engine.intern(Self::Application(Application::new(
+            Constant::Reference(mutability),
+            engine.intern_unsized([Self::new_lifetime(Lifetime::Erased, engine), pointee]),
+        )))
+    }
+
     /// Creates a checked reference `&'lifetime pointee`.
     #[must_use]
     pub fn new_reference(

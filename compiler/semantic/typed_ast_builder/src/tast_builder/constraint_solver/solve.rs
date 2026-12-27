@@ -17,6 +17,7 @@ use rayc_type::{
     },
     where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate},
 };
+use rayc_typed_ast::capture_plan2::CapturePlanBuilder;
 
 use super::{CauseID, ConstraintSolver};
 use crate::tast_builder::{
@@ -436,6 +437,38 @@ impl TAstBuilder {
         constraints: Vec<PendingConstraint>,
     ) {
         self.constraint_solver.push_constraints(constraints).await;
+    }
+
+    pub async fn try_progress_constraints(&mut self, capture_plan: &mut CapturePlanBuilder) {
+        loop {
+            let mut progressed = false;
+            progressed |= self.constraint_solver.resolve_implicit_instances().await;
+            progressed |= self.constraint_solver.solve_flows().await;
+            progressed |= self.materialize_capture_plan(capture_plan).await;
+
+            if !progressed {
+                break;
+            }
+        }
+
+        self.apply_subst_to_body().await;
+    }
+
+    async fn materialize_capture_plan(&mut self, capture_plan: &mut CapturePlanBuilder) -> bool {
+        let mut progressed = false;
+        let unlocked_functions =
+            capture_plan.try_materialize(&self.function_map, &mut self.constraint_solver).await;
+
+        for unlocked_function in unlocked_functions {
+            progressed |= self
+                .assign_closure_capture_tuple(
+                    unlocked_function,
+                    capture_plan.capture_plan_of_function_id(unlocked_function),
+                )
+                .await;
+        }
+
+        progressed
     }
 
     pub async fn finish_constraints(&mut self) {

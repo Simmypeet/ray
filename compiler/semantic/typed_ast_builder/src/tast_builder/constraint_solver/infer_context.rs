@@ -19,7 +19,7 @@ use rayc_symbol::{
 };
 use rayc_type::{
     constraint::{instance_trait_ref::InstanceTraitRef, ty_relate::TyRelate},
-    subst::{Subst, Substitutable},
+    subst::{MutSubstitutable, Subst, Substitutable},
     trait_ref::TraitRef,
     ty::{
         InferenceConstraint, Ty, TyKind,
@@ -27,6 +27,7 @@ use rayc_type::{
     },
     where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate, PredicateKind},
 };
+use rayc_typed_ast::capture_plan2;
 
 use crate::tast_builder::{TAstBuilder, constraint_solver::ConstraintSolver};
 
@@ -276,10 +277,39 @@ impl ConstraintSolver {
         self.infer_ctx.bound.extend(subst.inference_mappings().map(|(inference, _)| inference));
         self.infer_ctx.subst.compose(subst, self.infer_ctx.solver.engine()).await;
     }
+
+    pub(in crate::tast_builder) async fn apply_mut_subst<T: MutSubstitutable>(
+        &self,
+        value: &mut T,
+    ) {
+        value.apply_mut_subst(&self.infer_ctx.subst, self.infer_ctx.solver.engine()).await;
+    }
 }
 
 impl TAstBuilder {
     pub(crate) async fn latest_type(&self, ty: &Interned<Ty>) -> Interned<Ty> {
         self.constraint_solver.latest_type(ty).await
+    }
+}
+
+impl capture_plan2::CopyOracle for ConstraintSolver {
+    async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
+        let ty = self.latest_type(ty).await;
+        let copy_marker = self.engine().get_core_item(CoreItem::Copy).await;
+        let marker_predicate = MarkerPredicate::new(copy_marker, ty);
+        let contains_non_lifetime =
+            marker_predicate.implementor().contains_non_lifetime_inference();
+
+        match self.entails_marker_predicate(marker_predicate).await {
+            MarkerEntailment::Holds(_) => Some(true),
+            MarkerEntailment::Deferred => Some(false),
+            MarkerEntailment::Fails(_) => {
+                if contains_non_lifetime {
+                    None
+                } else {
+                    Some(false)
+                }
+            }
+        }
     }
 }

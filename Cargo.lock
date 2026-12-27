@@ -1932,6 +1932,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rayc_def_body"
+version = "0.1.0-beta.2"
+dependencies = [
+ "linkme",
+ "qbice",
+ "rayc_hash",
+ "rayc_ir",
+ "rayc_ir_builder",
+ "rayc_qbice",
+ "rayc_symbol",
+ "rayc_target",
+ "rayc_typed_ast",
+ "rayc_typed_ast_builder",
+]
+
+[[package]]
 name = "rayc_diagnostic"
 version = "0.1.0-beta.2"
 dependencies = [

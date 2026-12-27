@@ -43,6 +43,16 @@ pub async fn build_tast_executor(
 }
 
 impl TAstBuilder {
+    #[must_use]
+    pub async fn build(engine: &TrackedEngine, def_id: GlobalSymbolID) -> Self {
+        let mut builder = Self::new(engine.clone(), def_id).await;
+
+        builder.build_parameter_pattern().await;
+        builder.build_body().await;
+
+        builder
+    }
+
     async fn build_parameter_pattern(&mut self) {
         let parameter_name_binding_group = self.parameter_name_binding_group();
         let parameter_map = self.parameter_map_of_current_function().await;
