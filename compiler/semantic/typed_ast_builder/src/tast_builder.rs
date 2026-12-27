@@ -528,7 +528,7 @@ impl TAstBuilder {
         self.diagnostics.extend(waiting_flows);
 
         ast.set_no_error(self.diagnostics.is_empty());
-        ast.extend_deferred_markers(solved.deferred_markers);
+        ast.extend_coroutine_markers(solved.coroutine_markers);
 
         (ast, self.diagnostics)
     }

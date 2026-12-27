@@ -345,7 +345,7 @@ impl<'x> DropElaborator<'x> {
             return;
         };
 
-        self.analyze_result.extend_deferred_markers(drop_instance.deferred_markers(span));
+        self.analyze_result.extend_coroutine_markers(drop_instance.coroutine_markers(span));
 
         let drop_instance = drop_instance.instance();
         if !drop_instance.is_no_op_drop_instance() {
@@ -374,7 +374,7 @@ impl<'x> DropElaborator<'x> {
             return;
         };
 
-        self.analyze_result.extend_deferred_markers(drop_instance.deferred_markers(span));
+        self.analyze_result.extend_coroutine_markers(drop_instance.coroutine_markers(span));
 
         let drop_instance = drop_instance.instance();
         if !drop_instance.is_no_op_drop_instance() {

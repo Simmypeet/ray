@@ -1,22 +1,22 @@
 use rayc_handler::Handler2;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 
 use crate::Diagnostic;
 
 /// Result of analyzing a function for memory safety, including the diagnostics
-/// found and deferred marker predicates.
+/// found and marker predicates that depend on hidden coroutines.
 #[derive(Debug, Default)]
 pub struct AnalyzeResult {
     diagnostics: Vec<Diagnostic>,
-    deferred_markers: Vec<DeferredMarker>,
+    coroutine_markers: Vec<CoroutineMarker>,
 }
 
 impl AnalyzeResult {
     #[must_use]
     pub fn new() -> Self { Self::default() }
 
-    pub fn extend_deferred_markers(&mut self, markers: impl IntoIterator<Item = DeferredMarker>) {
-        self.deferred_markers.extend(markers);
+    pub fn extend_coroutine_markers(&mut self, markers: impl IntoIterator<Item = CoroutineMarker>) {
+        self.coroutine_markers.extend(markers);
     }
 
     pub fn extend_diagnostics(&mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) {
@@ -24,8 +24,8 @@ impl AnalyzeResult {
     }
 
     #[must_use]
-    pub fn into_parts(self) -> (Vec<Diagnostic>, Vec<DeferredMarker>) {
-        (self.diagnostics, self.deferred_markers)
+    pub fn into_parts(self) -> (Vec<Diagnostic>, Vec<CoroutineMarker>) {
+        (self.diagnostics, self.coroutine_markers)
     }
 }
 

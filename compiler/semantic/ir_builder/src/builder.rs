@@ -95,8 +95,8 @@ impl Builder {
                     .await
                 {
                     Some(drop_instance) => {
-                        self.ir_functions.extend_deferred_markers(
-                            drop_instance.deferred_markers(requirement.span()),
+                        self.ir_functions.extend_coroutine_markers(
+                            drop_instance.coroutine_markers(requirement.span()),
                         );
                         drop_instance.instance().clone()
                     }

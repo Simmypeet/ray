@@ -3,7 +3,7 @@
 use qbice::storage::intern::Interned;
 use rayc_handler::Handler2;
 use rayc_lexical::tree::RelativeSpan;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 use rayc_solver::{
     Solver,
     explain::{RequiredBy, UnsatisfiedPredicate},
@@ -27,9 +27,9 @@ use crate::{Diagnostic, diagnostic::UnsatisfiedDropPredicate};
 pub struct DropInstance {
     instance: Interned<Ty>,
 
-    /// The marker predicates which the solver deferred, each with the
+    /// The marker predicates that depend on a hidden coroutine, each with the
     /// instance whose where clause requires it.
-    deferred: Vec<(GlobalSymbolID, MarkerPredicate)>,
+    coroutine_markers: Vec<(GlobalSymbolID, MarkerPredicate)>,
 }
 
 impl DropInstance {
@@ -37,11 +37,11 @@ impl DropInstance {
     #[must_use]
     pub const fn instance(&self) -> &Interned<Ty> { &self.instance }
 
-    /// Returns the deferred marker predicates of this dictionary, attributed
-    /// to the value declared at `span`.
-    pub fn deferred_markers(&self, span: RelativeSpan) -> impl Iterator<Item = DeferredMarker> {
-        self.deferred.iter().map(move |(instance_id, predicate)| {
-            DeferredMarker::new(predicate.clone(), span, *instance_id)
+    /// Returns the marker predicates that depend on a hidden coroutine,
+    /// attributed to the value declared at `span`.
+    pub fn coroutine_markers(&self, span: RelativeSpan) -> impl Iterator<Item = CoroutineMarker> {
+        self.coroutine_markers.iter().map(move |(instance_id, predicate)| {
+            CoroutineMarker::new(predicate.clone(), span, *instance_id)
         })
     }
 }
@@ -118,18 +118,18 @@ pub async fn resolve_drop_instance(
     // Instance search returns the where-clause predicates of the selected
     // proof tree rather than checking them itself.
     let mut holds_all = true;
-    let mut deferred = Vec::new();
+    let mut coroutine_markers = Vec::new();
     for obligation in obligations {
         let (instance_id, predicate) = obligation.into_parts();
         let holds = match &predicate {
             PredicateKind::Marker(marker) => {
                 match solver.entails_marker_predicate(marker.clone()).await {
                     MarkerEntailment::Holds(_) => true,
-                    MarkerEntailment::Deferred => {
-                        deferred.push((instance_id, marker.clone()));
+                    MarkerEntailment::CoroutineHidden => {
+                        coroutine_markers.push((instance_id, marker.clone()));
                         true
                     }
-                    MarkerEntailment::Fails(_) => false,
+                    MarkerEntailment::Deferred | MarkerEntailment::Fails(_) => false,
                 }
             }
             PredicateKind::AssociatedTypeEquality(_)
@@ -150,5 +150,5 @@ pub async fn resolve_drop_instance(
         )));
     }
 
-    holds_all.then_some(DropInstance { instance, deferred })
+    holds_all.then_some(DropInstance { instance, coroutine_markers })
 }

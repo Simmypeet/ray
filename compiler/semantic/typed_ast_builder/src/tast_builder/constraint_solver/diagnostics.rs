@@ -1,5 +1,5 @@
 use rayc_hash::FxHashSet;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 use rayc_solver::{
     explain::{ExplainedGoal, LinearityRequiredBy, RequiredBy},
     solver::InstanceResolutionError,
@@ -31,7 +31,7 @@ struct Failure {
 pub struct SolvedConstraints {
     pub diagnostics: Vec<Diagnostic>,
     pub waiting_flows: Vec<WaitingFlowDiagnostic>,
-    pub deferred_markers: Vec<DeferredMarker>,
+    pub coroutine_markers: Vec<CoroutineMarker>,
     pub subst: Subst,
 }
 
@@ -230,7 +230,7 @@ impl ConstraintSolver {
         SolvedConstraints {
             diagnostics: diags,
             waiting_flows,
-            deferred_markers: self.constraint_set.into_deferred_markers(),
+            coroutine_markers: self.constraint_set.into_coroutine_markers(),
             subst: self.infer_ctx.into_subst(),
         }
     }

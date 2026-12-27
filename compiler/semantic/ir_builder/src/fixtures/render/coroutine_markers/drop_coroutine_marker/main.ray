@@ -1,6 +1,6 @@
 # The `Drop` instance of a struct repeats the struct's marker predicate. A
 # coroutine of the function being checked holds saved locals that are not
-# known yet, so the predicate is deferred instead of failing the drop.
+# known yet, so the predicate is proved later instead of failing the drop.
 
 marker Send
 

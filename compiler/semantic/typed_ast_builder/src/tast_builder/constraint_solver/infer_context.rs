@@ -83,7 +83,7 @@ impl InferContext {
                 .engine(engine)
                 .site(site)
                 .inference_generator(Box::new(RecordingInferenceGenerator::default()))
-                .coroutine_visiblity(CoroutineSavedLocalsVisibility::Deferred)
+                .coroutine_visiblity(CoroutineSavedLocalsVisibility::Hidden)
                 .lifetime_mode(LifetimeMode::Erased)
                 .build()
                 .await,
@@ -297,19 +297,11 @@ impl capture_plan2::CopyOracle for ConstraintSolver {
         let ty = self.latest_type(ty).await;
         let copy_marker = self.engine().get_core_item(CoreItem::Copy).await;
         let marker_predicate = MarkerPredicate::new(copy_marker, ty);
-        let contains_non_lifetime =
-            marker_predicate.implementor().contains_non_lifetime_inference();
 
         match self.entails_marker_predicate(marker_predicate).await {
             MarkerEntailment::Holds(_) => Some(true),
-            MarkerEntailment::Deferred => Some(false),
-            MarkerEntailment::Fails(_) => {
-                if contains_non_lifetime {
-                    None
-                } else {
-                    Some(false)
-                }
-            }
+            MarkerEntailment::CoroutineHidden | MarkerEntailment::Fails(_) => Some(false),
+            MarkerEntailment::Deferred => None,
         }
     }
 }

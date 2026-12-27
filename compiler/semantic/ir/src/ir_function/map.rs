@@ -3,7 +3,7 @@ use rayc_arena::Arena;
 use rayc_hash::{FxHashMap, FxHashSet};
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     signature::get_effect_row,
@@ -41,7 +41,7 @@ pub struct IRFunctionMap {
     /// Whether the definition reported no error up to and including the
     /// building of this IR.
     no_error: bool,
-    deferred_markers: Vec<DeferredMarker>,
+    coroutine_markers: Vec<CoroutineMarker>,
 }
 
 impl IRFunctionMap {
@@ -56,18 +56,18 @@ impl IRFunctionMap {
             root,
             closures: FxHashMap::default(),
             no_error: false,
-            deferred_markers: Vec::new(),
+            coroutine_markers: Vec::new(),
         }
     }
 
-    pub fn extend_deferred_markers(&mut self, markers: impl IntoIterator<Item = DeferredMarker>) {
-        self.deferred_markers.extend(markers);
+    pub fn extend_coroutine_markers(&mut self, markers: impl IntoIterator<Item = CoroutineMarker>) {
+        self.coroutine_markers.extend(markers);
     }
 
-    /// Returns the marker predicates whose proof was deferred until the saved
+    /// Returns the marker predicates whose proof waits until the saved
     /// locals of the coroutines in this definition are known.
     #[must_use]
-    pub fn deferred_markers(&self) -> &[DeferredMarker] { &self.deferred_markers }
+    pub fn coroutine_markers(&self) -> &[CoroutineMarker] { &self.coroutine_markers }
 
     /// Returns whether the definition reported no error up to and including
     /// the building of this IR: none in its typed AST, in its lowering or in

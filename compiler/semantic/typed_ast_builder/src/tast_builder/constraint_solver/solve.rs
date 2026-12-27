@@ -2,7 +2,7 @@ use bon::Builder;
 use qbice::storage::intern::Interned;
 use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 use rayc_solver::{
     solver::{InstanceResolutionError, LinearEffectEntailment, MarkerEntailment},
     ty_relate::{self, DerivedConstraint, Step},
@@ -29,7 +29,7 @@ use crate::tast_builder::{
 pub struct ConstraintSet {
     residual_constraints: Vec<PendingConstraint>,
     errored_constraints: Vec<(ConstraintError, CauseID)>,
-    deferred_markers: Vec<DeferredMarker>,
+    coroutine_markers: Vec<CoroutineMarker>,
 }
 
 impl ConstraintSet {
@@ -37,7 +37,7 @@ impl ConstraintSet {
         Self {
             residual_constraints: Vec::new(),
             errored_constraints: Vec::new(),
-            deferred_markers: Vec::new(),
+            coroutine_markers: Vec::new(),
         }
     }
 
@@ -139,16 +139,19 @@ impl ConstraintSolver {
     async fn entail_marker_predicate(&mut self, predicate: MarkerPredicate, cause_id: CauseID) {
         match self.entails_marker_predicate(predicate.clone()).await {
             MarkerEntailment::Fails(_) => {
-                self.push_unproved_constraint(
-                    Constraint::MarkerPredicate(predicate),
-                    ConstraintError::Unsatisfied,
-                    cause_id,
-                );
+                self.push_errored_constraint(ConstraintError::Unsatisfied, cause_id);
             }
 
             MarkerEntailment::Deferred => {
+                self.constraint_set.residual_constraints.push(PendingConstraint {
+                    constraint: Constraint::MarkerPredicate(predicate),
+                    cause_id,
+                });
+            }
+
+            MarkerEntailment::CoroutineHidden => {
                 let predicate_obligation = self.get_predicate_obligation_from_cause_id(cause_id);
-                self.constraint_set.deferred_markers.push(DeferredMarker::new(
+                self.constraint_set.coroutine_markers.push(CoroutineMarker::new(
                     predicate.clone(),
                     predicate_obligation.span(),
                     predicate_obligation.symbol_id(),
@@ -519,9 +522,9 @@ impl TAstBuilder {
 }
 
 impl ConstraintSet {
-    pub(in crate::tast_builder::constraint_solver) fn into_deferred_markers(
+    pub(in crate::tast_builder::constraint_solver) fn into_coroutine_markers(
         self,
-    ) -> Vec<DeferredMarker> {
-        self.deferred_markers
+    ) -> Vec<CoroutineMarker> {
+        self.coroutine_markers
     }
 }

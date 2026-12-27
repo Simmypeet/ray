@@ -10,7 +10,7 @@ use crate::{builder::Builder, context::LoweringContext, diagnostic::Diagnostic};
 
 pub mod builder;
 mod context;
-mod deferred_marker;
+mod coroutine_marker;
 pub mod diagnostic;
 mod expression;
 pub mod query;

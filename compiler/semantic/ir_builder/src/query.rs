@@ -15,7 +15,7 @@ use rayc_type::signature::get_return_type;
 use rayc_typed_ast::get_typed_ast;
 
 use crate::{
-    deferred_marker::EntailDeferredMarkers, diagnostic::Diagnostic, lower_function,
+    coroutine_marker::EntailCoroutineMarkers, diagnostic::Diagnostic, lower_function,
     verification::verify,
 };
 
@@ -71,17 +71,17 @@ async fn build_ir_executor(
         .any(|diagnostic| matches!(diagnostic, Diagnostic::NotAllPathsReturnValue(_)));
 
     if control_flow_valid && well_typed {
-        let (memory_diagnostics, deferred_markers) =
+        let (memory_diagnostics, coroutine_markers) =
             analyze(engine, def_id, &mut function).await.into_parts();
 
         diagnostics.extend(memory_diagnostics.into_iter().map(Diagnostic::from));
-        function.extend_deferred_markers(deferred_markers);
+        function.extend_coroutine_markers(coroutine_markers);
     }
 
     // Later phases, like borrow checking, run only when nothing went wrong up
     // to here: an earlier error would leave them checking placeholder nodes.
     function.set_no_error(well_typed && diagnostics.is_empty());
-    function.extend_deferred_markers(typed_function.deferred_markers().iter().cloned());
+    function.extend_coroutine_markers(typed_function.coroutine_markers().iter().cloned());
 
     if engine.get_ir_verification(def_id.target_id).await {
         verify(&function).await;
@@ -129,7 +129,7 @@ async fn single_rendered_executor(
     }
 
     let (_, diagnostics) = engine.query(&BuildIR { def_id }).await;
-    let marker_diagnostics = engine.query(&EntailDeferredMarkers { def_id }).await;
+    let marker_diagnostics = engine.query(&EntailCoroutineMarkers { def_id }).await;
     let mut rendered = Vec::new();
     for diagnostic in diagnostics.iter().chain(marker_diagnostics.iter()) {
         rendered.push(diagnostic.report(engine).await);

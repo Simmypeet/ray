@@ -3,7 +3,7 @@
 use bon::Builder;
 use qbice::{Decode, Encode, Identifiable, Query, StableHash, storage::intern::Interned};
 use rayc_qbice::TrackedEngine;
-use rayc_semantic_element::deferred_marker::DeferredMarker;
+use rayc_semantic_element::coroutine_marker::CoroutineMarker;
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::{
     subst::{MutSubstitutable, Subst},
@@ -36,16 +36,16 @@ pub struct TypedAst {
     #[builder(default = false)]
     no_error: bool,
     #[builder(default = Vec::new())]
-    deferred_markers: Vec<DeferredMarker>,
+    coroutine_markers: Vec<CoroutineMarker>,
 }
 
 impl TypedAst {
-    pub fn extend_deferred_markers(&mut self, markers: impl IntoIterator<Item = DeferredMarker>) {
-        self.deferred_markers.extend(markers);
+    pub fn extend_coroutine_markers(&mut self, markers: impl IntoIterator<Item = CoroutineMarker>) {
+        self.coroutine_markers.extend(markers);
     }
 
     #[must_use]
-    pub fn deferred_markers(&self) -> &[DeferredMarker] { &self.deferred_markers }
+    pub fn coroutine_markers(&self) -> &[CoroutineMarker] { &self.coroutine_markers }
 
     /// Returns whether building this typed AST reported no error.
     ///

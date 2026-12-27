@@ -22,6 +22,12 @@ impl TyRelate {
     }
 
     #[must_use]
+    pub fn contains_non_lifetime_inference(&self) -> bool {
+        self.lesser.contains_non_lifetime_inference()
+            || self.greater.contains_non_lifetime_inference()
+    }
+
+    #[must_use]
     pub const fn lesser(&self) -> &Interned<Ty> { &self.lesser }
 
     #[must_use]

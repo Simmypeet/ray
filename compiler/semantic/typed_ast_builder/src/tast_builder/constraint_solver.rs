@@ -1,7 +1,7 @@
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 use rayc_symbol::GlobalSymbolID;
-use rayc_type::ty::{InferenceConstraint, Ty};
+use rayc_type::ty::Ty;
 use rayc_typed_ast::capture_plan::CopyOracle;
 
 use crate::tast_builder::constraint_solver::{
@@ -42,14 +42,6 @@ pub struct ConstraintSolver {
 impl CopyOracle for ConstraintSolver {
     async fn is_copy(&mut self, ty: &Interned<Ty>) -> bool {
         let ty = self.force_latest_head(ty).await;
-
-        // any numeric type is `Copy`, even if it is undetermined.
-        if let Ty::Inference(inference) = &*ty
-            && inference.constraint() == InferenceConstraint::Numeric
-        {
-            return true;
-        }
-
         self.is_type_copy(ty).await
     }
 }

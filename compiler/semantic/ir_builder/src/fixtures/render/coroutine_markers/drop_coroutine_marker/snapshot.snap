@@ -4,7 +4,7 @@ expression: snapshot
 ---
  1 │ # The `Drop` instance of a struct repeats the struct's marker predicate. A
  2 │ # coroutine of the function being checked holds saved locals that are not
- 3 │ # known yet, so the predicate is deferred instead of failing the drop.
+ 3 │ # known yet, so the predicate is proved later instead of failing the drop.
  4 │
  5 │ marker Send
  6 │

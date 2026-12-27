@@ -56,7 +56,7 @@ async fn analyze_function(
         Solver::builder()
             .engine(engine.clone())
             .site(def_id)
-            .coroutine_visiblity(CoroutineSavedLocalsVisibility::Deferred)
+            .coroutine_visiblity(CoroutineSavedLocalsVisibility::Hidden)
             .build()
             .await,
         function,
