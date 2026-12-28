@@ -17,7 +17,7 @@ use rayc_type::{
     ty::{Ty, lifetime::Lifetime},
 };
 use rayc_typed_ast::{
-    capture_plan2::CapturedBinding,
+    capture_plan::CapturedBinding,
     name_binding::{NameBindingID, Source},
     typed_closure::{TypedClosureContext, TypedClosureParameterID},
     typed_expr::TypedExprID,

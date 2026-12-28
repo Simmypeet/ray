@@ -7,7 +7,7 @@ use rayc_type::{
 };
 
 use crate::{
-    capture_plan::tests::TestMap,
+    test_map::TestMap,
     typed_expr::{TypedExprKind, literal::Literal, run_with::RunWith},
 };
 

@@ -2,7 +2,7 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::{Ty, application::ClosureID};
 use rayc_typed_ast::{
-    capture_plan2::{CapturePlan, CapturedBinding, FunctionCapturePlanID},
+    capture_plan::{CapturePlan, CapturedBinding, FunctionCapturePlanID},
     name_binding::{NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID},
     statement::Statement,
     typed_expr::{TypedExpr, TypedExprID},

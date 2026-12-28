@@ -17,7 +17,7 @@ use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::{Ty, TyKind, application::ClosureID};
 use rayc_typed_ast::{
-    capture_plan2::FunctionCapturePlanID,
+    capture_plan::FunctionCapturePlanID,
     name_binding::NameBindingID,
     typed_function::{TypedContext, TypedFunctionID, TypedFunctionMap},
 };

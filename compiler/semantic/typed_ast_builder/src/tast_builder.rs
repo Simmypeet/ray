@@ -17,7 +17,7 @@ use rayc_type::{
 use rayc_typed_ast::{
     TypedAst,
     body_dependency_graph::BodyDependencyGraph,
-    capture_plan2::{self, CapturePlanBuilder},
+    capture_plan::{self, CapturePlanBuilder},
     member_access::{MemberAccess, MethodName},
     name_binding::{NameBindingGroupID, NameBindingID},
     statement::Statement,
@@ -499,7 +499,7 @@ impl TAstBuilder {
         self.engine.get_def_body_syntax(self.current_def_id).await
     }
 
-    fn capture_tuple(&self, capture_plan: &capture_plan2::FunctionCapturePlan) -> Interned<Ty> {
+    fn capture_tuple(&self, capture_plan: &capture_plan::FunctionCapturePlan) -> Interned<Ty> {
         capture_plan.capture_tuple(&self.function_map, &self.engine)
     }
 }

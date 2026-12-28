@@ -1,26 +1,21 @@
 use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
-use rayc_arena::{ID, VecArena};
-use rayc_hash::{FxHashMap, FxHashSet};
+use rayc_arena::{Arena, ID, VecArena};
+use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
-    subst::{MutSubstitutable, Subst, Substitutable},
-    ty::{Mutability, Ty, lifetime::Lifetime},
+    ty::{Mutability, Ty},
 };
 
 use crate::{
-    name_binding::NameBindingID,
+    name_binding::{NameBinding, NameBindingID},
     statement::Statement,
     typed_expr::{
-        SubExpr, SubExprs, TypedExprID, TypedExprKind,
-        binary::{Binary, BinaryOp},
-        call::{Call, CallTarget},
-        handle::Handle,
-        if_else::IfElse,
-        r#match::Match,
-        run_with::RunWith,
-        while_loop::While,
+        self, TypedExpr, TypedExprID, TypedExprKind,
+        binary::BinaryOp,
+        errored::{Errored, ErroredChild},
+        struct_initialization::FieldInitializer,
     },
     typed_function::{TypedFunctionID, TypedFunctionMap},
 };
@@ -29,758 +24,374 @@ use crate::{
 /// to tell a read that borrows a binding from one that moves it.
 pub trait CopyOracle {
     /// Returns whether a value of `ty` is `Copy`.
-    fn is_copy(&mut self, ty: &Interned<Ty>) -> impl Future<Output = bool> + Send;
+    fn is_copy(&mut self, ty: &Interned<Ty>) -> impl Future<Output = Option<bool>> + Send;
 }
 
-/// Stable capture layouts for every function in a typed AST.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
-pub struct CapturePlan {
-    plans: VecArena<FunctionCapturePlan>,
-    function_plans: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
-}
+struct UndecidedIsNotCopy<'x, O>(&'x mut O);
 
-impl CapturePlan {
-    /// Computes capture layouts from a complete typed AST.
-    ///
-    /// `copy_oracle` decides which values are `Copy`. Reading such a value
-    /// only needs a shared reference to the binding, while reading any other
-    /// value moves the binding into the closure.
-    pub async fn analyze(functions: &TypedFunctionMap, copy_oracle: &mut impl CopyOracle) -> Self {
-        let mut analyzer = Analyzer {
-            plans: VecArena::default(),
-            function_plans: FxHashMap::default(),
-            parents: FxHashMap::default(),
-            visiting: FxHashSet::default(),
-            copy_oracle,
-        };
-        let root_id = functions.root_id();
-        let mut root_plan = FunctionCapturePlan::new();
-        analyzer.analyze_function(root_id, functions, &mut root_plan).await;
-        analyzer.insert_plan(root_id, root_plan);
-        Self { plans: analyzer.plans, function_plans: analyzer.function_plans }
-    }
-
-    #[must_use]
-    pub fn plan(&self, function_id: TypedFunctionID) -> &FunctionCapturePlan {
-        self.plans.get(self.plan_id(function_id)).expect("function capture plan should exist")
-    }
-
-    #[must_use]
-    pub fn shares_plan(&self, first: TypedFunctionID, second: TypedFunctionID) -> bool {
-        self.plan_id(first) == self.plan_id(second)
-    }
-
-    #[must_use]
-    pub fn plan_id(&self, function_id: TypedFunctionID) -> FunctionCapturePlanID {
-        *self
-            .function_plans
-            .get(&function_id)
-            .expect("capture analysis should cover every reached function")
+impl<O: CopyOracle + Send> CopyOracle for UndecidedIsNotCopy<'_, O> {
+    async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
+        Some(self.0.is_copy(ty).await.unwrap_or(false))
     }
 }
 
-impl MutSubstitutable for CapturePlan {
-    async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
-        for plan in self.plans.items_mut() {
-            for requirement in plan.captures.items_mut() {
-                requirement.binding_ty.apply_in_place(subst, engine).await;
-            }
-        }
-    }
+#[derive(Debug)]
+struct FunctionCapturePlanDraft {
+    parent_draft: Option<ID<Self>>,
+    captures: FxHashMap<NameBindingID, CaptureMode>,
+
+    /// The captured bindings by first use, which decides their drop order.
+    use_order: Vec<NameBindingID>,
+
+    child_drafts: Vec<ID<Self>>,
+    designated_function_ids: Vec<TypedFunctionID>,
+
+    /// Uses not in `captures` yet, as they wait on whether a type is `Copy`.
+    pending_uses: Vec<PendingUse>,
 }
 
-/// Index into [`FunctionCapturePlan::captures`].
-pub type CaptureSlotID = ID<CaptureSlot>;
-
-/// The capture layout of one `TypedAST` function.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
-pub struct FunctionCapturePlan {
-    /// Stable closure-field order, determined by first encounter.
-    captures: VecArena<CaptureSlot>,
-    /// Deduplication and lookup only; never iterate this map to create a
-    /// layout.
-    capture_slots: FxHashMap<NameBindingID, CaptureSlotID>,
-}
-
-/// Identifies one arena-owned function capture plan.
-pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
-
-/// One original binding that this function must receive.
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
-pub struct CaptureSlot {
+/// A plain value use of a binding, possibly through projections.
+#[derive(Debug)]
+struct PendingUse {
     name_binding_id: NameBindingID,
-    binding_ty: Interned<Ty>,
-    mode: CaptureMode,
-    span: RelativeSpan,
+
+    /// The type of the value read, such as that of `p.count`.
+    used_ty: Interned<Ty>,
 }
 
-impl FunctionCapturePlan {
-    #[must_use]
-    pub fn new() -> Self { Self { captures: VecArena::new(), capture_slots: FxHashMap::default() } }
+impl PendingUse {
+    /// Returns how the use captures its binding, once that is known.
+    async fn refine(&self, copy_oracle: &mut impl CopyOracle) -> Option<CaptureMode> {
+        let is_copy = copy_oracle.is_copy(&self.used_ty).await?;
 
-    pub fn captures(&self) -> impl ExactSizeIterator<Item = (CaptureSlotID, &CaptureSlot)> {
-        self.captures.iter()
-    }
-
-    #[must_use]
-    pub fn capture_slot(&self, name_binding_id: NameBindingID) -> Option<CaptureSlotID> {
-        self.capture_slots.get(&name_binding_id).copied()
-    }
-
-    pub fn require(&mut self, slot: CaptureSlot) -> CaptureSlotID {
-        if let Some(existing_id) = self.capture_slot(slot.name_binding_id) {
-            let existing = &mut self.captures[existing_id];
-            existing.mode = existing.mode.join(slot.mode);
-            return existing_id;
-        }
-
-        let source = slot.name_binding_id;
-        let slot = self.captures.insert(slot);
-        self.capture_slots.insert(source, slot);
-        slot
+        Some(if is_copy {
+            // a `Copy` value is copied out through a shared reference
+            CaptureMode::Reference(Mutability::Immutable)
+        } else {
+            CaptureMode::Value(LoadKind::Implicit)
+        })
     }
 }
 
-impl CaptureSlot {
-    #[must_use]
-    pub const fn name_binding_id(&self) -> NameBindingID { self.name_binding_id }
-
-    #[must_use]
-    pub const fn binding_ty(&self) -> &Interned<Ty> { &self.binding_ty }
-
-    #[must_use]
-    pub const fn mode(&self) -> CaptureMode { self.mode }
-
-    #[must_use]
-    pub const fn span(&self) -> RelativeSpan { self.span }
-
-    /// The type of this capture's environment field: the binding itself for
-    /// a value capture, or a reference to it for a reference capture.
-    #[must_use]
-    pub fn storage_ty(&self, engine: &TrackedEngine) -> Interned<Ty> {
-        match self.mode {
-            CaptureMode::Value(_) => self.binding_ty.clone(),
-            CaptureMode::Reference(mutability) => Ty::new_reference(
-                Ty::new_lifetime(Lifetime::Erased, engine),
-                self.binding_ty.clone(),
-                mutability,
-                engine,
-            ),
-        }
-    }
-}
-
-impl Default for FunctionCapturePlan {
-    fn default() -> Self { Self::new() }
-}
-
-impl FunctionCapturePlan {
-    /// The concrete environment layout, including references for borrowed
-    /// captures.
-    #[must_use]
-    pub fn captured_tuple(&self, engine: &TrackedEngine) -> Interned<Ty> {
-        Ty::new_tuple(
-            engine.intern_unsized(
-                self.captures.items().map(|capture| capture.storage_ty(engine)).collect::<Vec<_>>(),
-            ),
-            engine,
-        )
-    }
-}
-
-impl CaptureSlot {
-    #[must_use]
-    pub const fn new(
-        name_binding_id: NameBindingID,
-        binding_ty: Interned<Ty>,
-        mode: CaptureMode,
-        span: RelativeSpan,
-    ) -> Self {
-        Self { name_binding_id, binding_ty, mode, span }
-    }
-}
-
-/// How the enclosing expression uses an lvalue-shaped child.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How the enclosing expression uses its child.
 enum UseMode {
-    Value(LoadKind),
-    Address(Mutability),
+    /// A plain read of a value of type `used_ty`.
+    Implicit {
+        used_ty: Interned<Ty>,
+    },
+    Known(CaptureMode),
 }
 
-impl UseMode {
-    /// Creates an ordinary value use, which copies a `Copy` value and moves
-    /// any other value.
-    const fn new_value_implicit() -> Self { Self::Value(LoadKind::Implicit) }
-}
-
-struct Analyzer<'a, O> {
-    plans: VecArena<FunctionCapturePlan>,
-    function_plans: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
-    parents: FxHashMap<TypedFunctionID, TypedFunctionID>,
-    visiting: FxHashSet<TypedFunctionID>,
-    copy_oracle: &'a mut O,
-}
-
-impl<O: CopyOracle> Analyzer<'_, O> {
-    async fn analyze_function(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        assert!(
-            self.visiting.insert(function_id),
-            "TypedAST nested-function graph should not contain a cycle"
-        );
-        assert!(
-            !self.function_plans.contains_key(&function_id),
-            "each TypedAST function should be analyzed exactly once"
-        );
-
-        for statement in functions.statements(function_id) {
-            self.visit_statement(function_id, functions, statement, plan).await;
-        }
-
-        assert!(self.visiting.remove(&function_id));
-    }
-
-    fn insert_plan(
-        &mut self,
-        function_id: TypedFunctionID,
-        plan: FunctionCapturePlan,
-    ) -> FunctionCapturePlanID {
-        let plan_id = self.plans.insert(plan);
-        assert!(self.function_plans.insert(function_id, plan_id).is_none());
-        plan_id
-    }
-
-    async fn visit_statement(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        statement: &Statement,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        match statement {
-            Statement::Let(statement) => {
-                if let Some(expr_id) = statement.expression() {
-                    self.visit_expression(
-                        function_id,
-                        functions,
-                        expr_id,
-                        UseMode::new_value_implicit(),
-                        plan,
-                    )
-                    .await;
-                }
+impl FunctionCapturePlanDraft {
+    fn add_use(&mut self, name_binding_id: NameBindingID, use_mode: UseMode) {
+        match use_mode {
+            UseMode::Implicit { used_ty } => {
+                self.pending_uses.push(PendingUse { name_binding_id, used_ty });
             }
-            Statement::Expression(statement) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    statement.expression(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
+            UseMode::Known(mode) => join_capture(&mut self.captures, name_binding_id, mode),
+        }
+    }
+
+    /// Propagates the captures of a nested body.
+    fn merge_child(&mut self, function_map: &TypedFunctionMap, child: &FunctionCapturePlan) {
+        for &(name_binding_id, mode) in &child.captures {
+            let owning_function_id =
+                function_map.get_name_binding(name_binding_id).originating_function_id();
+
+            // a binding this function owns is not captured from outside
+            if !self.designated_function_ids.contains(&owning_function_id) {
+                join_capture(&mut self.captures, name_binding_id, mode);
             }
         }
     }
 
-    /// Every recursive traversal passes through here, so this is where the
-    /// recursion is boxed.
-    async fn visit_expression(
+    async fn refine_pending_uses(&mut self, copy_oracle: &mut impl CopyOracle) {
+        let mut i = 0;
+        while i < self.pending_uses.len() {
+            let pending = &self.pending_uses[i];
+            if let Some(mode) = pending.refine(copy_oracle).await {
+                join_capture(&mut self.captures, pending.name_binding_id, mode);
+                self.pending_uses.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+}
+
+fn join_capture(
+    captures: &mut FxHashMap<NameBindingID, CaptureMode>,
+    name_binding_id: NameBindingID,
+    mode: CaptureMode,
+) {
+    captures
+        .entry(name_binding_id)
+        .and_modify(|existing| *existing = existing.join(mode))
+        .or_insert(mode);
+}
+
+struct CurrentFunction<'x> {
+    function_map: &'x TypedFunctionMap,
+    capture_plan_draft_id: Option<ID<FunctionCapturePlanDraft>>,
+    function_id: TypedFunctionID,
+}
+
+impl<'x> CurrentFunction<'x> {
+    fn get_expression(&self, expression_id: TypedExprID) -> &'x TypedExpr {
+        self.function_map.get_expression(self.function_id, expression_id)
+    }
+
+    fn owns_binding(&self, name_binding_id: NameBindingID) -> bool {
+        self.function_map.get_name_binding(name_binding_id).originating_function_id()
+            == self.function_id
+    }
+}
+
+impl Drafts {
+    fn visit_body(
         &mut self,
+        function_map: &TypedFunctionMap,
         function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        expression_id: TypedExprID,
-        use_mode: UseMode,
-        plan: &mut FunctionCapturePlan,
+        capture_plan_draft_id: Option<ID<FunctionCapturePlanDraft>>,
     ) {
-        Box::pin(self.visit_expression_kind(function_id, functions, expression_id, use_mode, plan))
-            .await;
+        let current_function = CurrentFunction { function_map, capture_plan_draft_id, function_id };
+
+        let function_body = function_map.get_function(function_id);
+
+        for statement in function_body.statements() {
+            self.visit_statement(&current_function, statement);
+        }
     }
 
     #[expect(clippy::too_many_lines)]
-    #[expect(clippy::cognitive_complexity, reason = "one arm per expression kind")]
-    async fn visit_expression_kind(
+    fn visit_expression(
         &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
+        current_function: &CurrentFunction<'_>,
         expression_id: TypedExprID,
         use_mode: UseMode,
-        plan: &mut FunctionCapturePlan,
     ) {
-        let expression = functions.get_expression(function_id, expression_id);
-        let use_mode = self.refine_use_mode(use_mode, expression.ty()).await;
+        let expr = current_function.get_expression(expression_id);
 
-        match expression.kind() {
+        #[expect(clippy::match_same_arms)]
+        match expr.kind() {
             TypedExprKind::Identifier(identifier) => {
-                self.visit_identifier(
-                    function_id,
-                    functions,
-                    identifier.name_binding_id(),
-                    use_mode,
-                    plan,
+                self.visit_identifier(current_function, identifier.name_binding_id(), use_mode);
+            }
+
+            TypedExprKind::Literal(_) => {}
+
+            // NOTE: This expression has nested function bodies. It will be
+            // handled in a separate pass.
+            TypedExprKind::Closure(cl) => {
+                let draft_id = self.new_draft(
+                    current_function.capture_plan_draft_id,
+                    std::iter::once(cl.function_id()),
                 );
+                self.visit_body(current_function.function_map, cl.function_id(), Some(draft_id));
             }
-            TypedExprKind::Panic(_)
-            | TypedExprKind::Hole(_)
-            | TypedExprKind::Literal(_)
-            | TypedExprKind::Break(_)
-            | TypedExprKind::Continue(_) => {}
-            TypedExprKind::Return(ret) => {
-                self.visit_values(function_id, functions, ret.value(), plan).await;
+
+            TypedExprKind::RunWith(rw) => {
+                let draft_id = self
+                    .new_draft(current_function.capture_plan_draft_id, std::iter::once(rw.body()));
+                self.visit_body(current_function.function_map, rw.body(), Some(draft_id));
+
+                // The handlers of one `run ... with` share a capture layout.
+                let draft_id =
+                    self.new_draft(current_function.capture_plan_draft_id, rw.operation_handlers());
+                for handler in rw.operation_handlers() {
+                    self.visit_body(current_function.function_map, handler, Some(draft_id));
+                }
             }
-            TypedExprKind::Match(mat) => {
-                self.visit_match(function_id, functions, mat, plan).await;
-            }
+
             TypedExprKind::TupleIndex(tuple_index) => {
-                self.visit_projection(
-                    function_id,
-                    functions,
-                    tuple_index.operand(),
-                    use_mode,
-                    plan,
-                )
-                .await;
+                self.visit_expression(current_function, tuple_index.operand(), use_mode);
             }
             TypedExprKind::FieldAccess(field_access) => {
-                self.visit_projection(
-                    function_id,
-                    functions,
-                    field_access.operand(),
-                    use_mode,
-                    plan,
-                )
-                .await;
-            }
-            TypedExprKind::Tuple(tuple) => {
-                self.visit_values(function_id, functions, tuple.elements().iter().copied(), plan)
-                    .await;
-            }
-            TypedExprKind::Call(call) => {
-                self.visit_call(function_id, functions, call, plan).await;
-            }
-            TypedExprKind::Closure(closure) => {
-                self.visit_nested_function(function_id, functions, closure.function_id(), plan)
-                    .await;
+                self.visit_expression(current_function, field_access.operand(), use_mode);
             }
 
-            // The coroutine takes its arguments as a call does.
-            TypedExprKind::Coro(coro) => {
-                self.visit_values(function_id, functions, coro.arguments().iter().copied(), plan)
-                    .await;
+            TypedExprKind::Tuple(tuple) => {
+                self.visit_operands(current_function, tuple.elements().iter().copied());
             }
+
+            TypedExprKind::Call(call) => {
+                self.visit_operands(current_function, call.arguments().iter().copied());
+            }
+
+            TypedExprKind::Coro(coro) => {
+                self.visit_operands(current_function, coro.arguments().iter().copied());
+            }
+
             TypedExprKind::Binary(binary) => {
-                self.visit_binary(function_id, functions, *binary, plan).await;
+                self.visit_binary(current_function, binary);
             }
             TypedExprKind::IfElse(if_else) => {
-                self.visit_if_else(function_id, functions, if_else, plan).await;
+                self.visit_operands(
+                    current_function,
+                    if_else
+                        .conditional_arms()
+                        .flat_map(|x| [x.condition(), x.arm()])
+                        .chain(if_else.else_arm()),
+                );
             }
-            TypedExprKind::While(while_loop) => {
-                self.visit_while(function_id, functions, while_loop, plan).await;
+
+            TypedExprKind::While(w) => {
+                self.visit_operand(current_function, w.condition());
+                self.visit_statements(current_function, w.body());
             }
-            TypedExprKind::StatementBlock(block) => {
-                for statement in block.statements() {
-                    self.visit_statement(function_id, functions, statement, plan).await;
-                }
-                if let Some(tail) = block.tail() {
-                    self.visit_expression(
-                        function_id,
-                        functions,
-                        tail,
-                        UseMode::new_value_implicit(),
-                        plan,
-                    )
-                    .await;
-                }
-            }
-            TypedExprKind::RefOf(reference) => {
+
+            TypedExprKind::RefOf(ref_of) => {
                 self.visit_expression(
-                    function_id,
-                    functions,
-                    reference.pointee(),
-                    UseMode::Address(reference.mutability()),
-                    plan,
-                )
-                .await;
+                    current_function,
+                    ref_of.pointee(),
+                    UseMode::Known(CaptureMode::Reference(ref_of.mutability())),
+                );
             }
-            TypedExprKind::NeverToAny(coercion) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    coercion.operand(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
-            }
+
             TypedExprKind::Deref(deref) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    deref.pointee(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
+                self.visit_operand(current_function, deref.pointee());
             }
+
+            TypedExprKind::Move(mv) => {
+                self.visit_expression(
+                    current_function,
+                    mv.operand(),
+                    UseMode::Known(CaptureMode::Value(LoadKind::Move)),
+                );
+            }
+
             TypedExprKind::Paren(paren) => {
-                self.visit_expression(function_id, functions, paren.expression(), use_mode, plan)
-                    .await;
-            }
-            TypedExprKind::Move(move_expr) => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    move_expr.operand(),
-                    UseMode::Value(LoadKind::Move),
-                    plan,
-                )
-                .await;
-            }
-            TypedExprKind::RunWith(run_with) => {
-                self.visit_run_with(function_id, functions, run_with, plan).await;
+                self.visit_expression(current_function, paren.expression(), use_mode);
             }
 
             TypedExprKind::Handle(handle) => {
-                self.visit_handle(function_id, functions, handle, plan).await;
+                self.visit_operands(
+                    current_function,
+                    [handle.continuation(), handle.value()].into_iter().chain(handle.arms()),
+                );
             }
-            // The fields and the payload are moved into the value.
-            TypedExprKind::StructInitialization(initialization) => {
-                self.visit_values(
-                    function_id,
-                    functions,
-                    initialization.sub_exprs().map(SubExpr::id),
-                    plan,
-                )
-                .await;
+
+            TypedExprKind::StructInitialization(struct_initialization) => {
+                self.visit_operands(
+                    current_function,
+                    struct_initialization.initializers().iter().map(FieldInitializer::expression),
+                );
             }
+
             TypedExprKind::Variant(variant) => {
-                self.visit_values(
-                    function_id,
-                    functions,
-                    variant.sub_exprs().map(SubExpr::id),
-                    plan,
-                )
-                .await;
+                self.visit_operands(current_function, variant.payload());
             }
+
+            TypedExprKind::StatementBlock(statement_block) => {
+                self.visit_statements(current_function, statement_block.statements());
+                self.visit_operands(current_function, statement_block.tail());
+            }
+
+            TypedExprKind::NeverToAny(never_to_any) => {
+                self.visit_operand(current_function, never_to_any.operand());
+            }
+
+            TypedExprKind::Match(mat) => {
+                self.visit_operands(
+                    current_function,
+                    std::iter::once(mat.scrutinee()).chain(mat.arms().map(|(_, arm)| arm.arm())),
+                );
+            }
+
+            TypedExprKind::Return(ret) => {
+                self.visit_operands(current_function, ret.value());
+            }
+
+            TypedExprKind::Panic(_)
+            | TypedExprKind::Hole(_)
+            | TypedExprKind::Break(_)
+            | TypedExprKind::Continue(_) => {}
+
             TypedExprKind::Errored(errored) => {
-                self.visit_errored(function_id, functions, errored, plan).await;
-            }
-        }
-    }
-
-    /// Weakens a plain value use of a `Copy` value to a shared reference.
-    ///
-    /// Reading a `Copy` value copies it through the reference, so the binding
-    /// itself does not need to move into the closure.
-    async fn refine_use_mode(&mut self, use_mode: UseMode, ty: &Interned<Ty>) -> UseMode {
-        match use_mode {
-            UseMode::Value(LoadKind::Implicit) if self.copy_oracle.is_copy(ty).await => {
-                UseMode::Address(Mutability::Immutable)
-            }
-            UseMode::Value(_) | UseMode::Address(_) => use_mode,
-        }
-    }
-
-    async fn visit_projection(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        operand: TypedExprID,
-        use_mode: UseMode,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        self.visit_expression(function_id, functions, operand, use_mode, plan).await;
-    }
-
-    async fn visit_call(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        call: &Call,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        match call.target() {
-            CallTarget::Direct { .. }
-            | CallTarget::UnresolvedInstanceAssociated { .. }
-            | CallTarget::EffectOperation { .. } => {}
-        }
-        for argument in call.arguments() {
-            self.visit_expression(
-                function_id,
-                functions,
-                *argument,
-                UseMode::new_value_implicit(),
-                plan,
-            )
-            .await;
-        }
-    }
-
-    async fn visit_while(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        while_loop: &While,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        self.visit_expression(
-            function_id,
-            functions,
-            while_loop.condition(),
-            UseMode::new_value_implicit(),
-            plan,
-        )
-        .await;
-        for statement in while_loop.body() {
-            self.visit_statement(function_id, functions, statement, plan).await;
-        }
-    }
-
-    async fn visit_if_else(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        if_else: &IfElse,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        for conditional_arm in if_else.conditional_arms() {
-            self.visit_values(
-                function_id,
-                functions,
-                [conditional_arm.condition(), conditional_arm.arm()],
-                plan,
-            )
-            .await;
-        }
-
-        if let Some(else_arm) = if_else.else_arm() {
-            self.visit_expression(
-                function_id,
-                functions,
-                else_arm,
-                UseMode::new_value_implicit(),
-                plan,
-            )
-            .await;
-        }
-    }
-
-    async fn visit_match(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        mat: &Match,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        self.visit_expression(
-            function_id,
-            functions,
-            mat.scrutinee(),
-            UseMode::new_value_implicit(),
-            plan,
-        )
-        .await;
-
-        self.visit_values(function_id, functions, mat.arms().map(|(_, arm)| arm.arm()), plan).await;
-    }
-
-    /// Visits a `handle`. The continuation and the resume value are taken as
-    /// a call takes its arguments. The clauses are branches of this
-    /// function, so they capture nothing of their own.
-    async fn visit_handle(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        handle: &Handle,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        for operand in [handle.continuation(), handle.value()] {
-            self.visit_expression(
-                function_id,
-                functions,
-                operand,
-                UseMode::new_value_implicit(),
-                plan,
-            )
-            .await;
-        }
-        self.visit_values(function_id, functions, handle.arms(), plan).await;
-    }
-
-    /// Visits each of `values`, used as plain values.
-    async fn visit_values(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        values: impl IntoIterator<Item = TypedExprID>,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        for value in values {
-            self.visit_expression(
-                function_id,
-                functions,
-                value,
-                UseMode::new_value_implicit(),
-                plan,
-            )
-            .await;
-        }
-    }
-
-    async fn visit_errored(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        errored: &crate::typed_expr::errored::Errored,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        for child in errored.children() {
-            match child {
-                crate::typed_expr::errored::ErroredChild::Expression(expression) => {
-                    self.visit_expression(
-                        function_id,
-                        functions,
-                        *expression,
-                        UseMode::new_value_implicit(),
-                        plan,
-                    )
-                    .await;
-                }
-                crate::typed_expr::errored::ErroredChild::Statement(statement) => {
-                    self.visit_statement(function_id, functions, statement, plan).await;
-                }
+                self.visit_errored(current_function, errored);
             }
         }
     }
 
     fn visit_identifier(
-        &self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        binding_id: NameBindingID,
+        &mut self,
+        current_function: &CurrentFunction<'_>,
+        name_binding_id: NameBindingID,
         use_mode: UseMode,
-        plan: &mut FunctionCapturePlan,
     ) {
-        let binding = functions.get_name_binding(binding_id);
-        if binding.originating_function_id() == function_id {
+        // NOTE: Root function id should not capture any bindings
+
+        if current_function.owns_binding(name_binding_id) {
             return;
         }
 
-        assert!(
-            self.has_ancestor(function_id, binding.originating_function_id()),
-            "a captured source should be owned by a lexical ancestor"
-        );
-        let mode = match use_mode {
-            UseMode::Value(kind) => CaptureMode::Value(kind),
-            UseMode::Address(mutability) => CaptureMode::Reference(mutability),
-        };
-
-        plan.require(CaptureSlot::new(binding_id, binding.ty().clone(), mode, *binding.span()));
+        let draft_id = current_function.capture_plan_draft_id.unwrap();
+        self.record_use_order(current_function.function_map, draft_id, name_binding_id);
+        self.drafts[draft_id].add_use(name_binding_id, use_mode);
     }
 
-    async fn visit_run_with(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        run_with: &RunWith,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        self.visit_nested_function(function_id, functions, run_with.body(), plan).await;
-
-        let handlers = run_with.operation_handlers().collect::<Vec<_>>();
-        if handlers.is_empty() {
-            return;
-        }
-
-        // Every operation callback in one handler record contributes directly
-        // to the same capture layout.
-        let mut shared_plan = FunctionCapturePlan::new();
-        for handler in &handlers {
-            self.analyze_nested_function(function_id, functions, *handler, &mut shared_plan).await;
-        }
-
-        Self::propagate_nested_captures(function_id, functions, &shared_plan, plan);
-        let shared_plan_id = self.plans.insert(shared_plan);
-        for handler in handlers {
-            assert!(self.function_plans.insert(handler, shared_plan_id).is_none());
-        }
-    }
-
-    async fn analyze_nested_function(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        child_id: TypedFunctionID,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        assert_ne!(child_id, functions.root_id(), "the root function cannot be a nested child");
-        assert!(
-            self.parents.insert(child_id, function_id).is_none(),
-            "each TypedAST nested function should have exactly one lexical parent"
-        );
-
-        self.analyze_function(child_id, functions, plan).await;
-    }
-
-    fn propagate_nested_captures(
-        function_id: TypedFunctionID,
-        typed_function_maps: &TypedFunctionMap,
-        child_plan: &FunctionCapturePlan,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        for (_, requirement) in child_plan.captures() {
-            if typed_function_maps
-                .get_name_binding(requirement.name_binding_id)
-                .originating_function_id()
-                != function_id
-            {
-                plan.require(requirement.clone());
+    fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
+        for child in errored.children() {
+            match child {
+                ErroredChild::Expression(expression) => {
+                    self.visit_operand(current_function, *expression);
+                }
+                ErroredChild::Statement(statement) => {
+                    self.visit_statement(current_function, statement);
+                }
             }
         }
     }
 
-    async fn visit_nested_function(
-        &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        child_id: TypedFunctionID,
-        plan: &mut FunctionCapturePlan,
-    ) {
-        let mut child_plan = FunctionCapturePlan::new();
-        self.analyze_nested_function(function_id, functions, child_id, &mut child_plan).await;
-        Self::propagate_nested_captures(function_id, functions, &child_plan, plan);
-        self.insert_plan(child_id, child_plan);
+    fn visit_operand(&mut self, current_function: &CurrentFunction<'_>, operand: TypedExprID) {
+        let used_ty = current_function.get_expression(operand).ty().clone();
+        self.visit_expression(current_function, operand, UseMode::Implicit { used_ty });
     }
 
-    async fn visit_binary(
+    fn visit_operands(
         &mut self,
-        function_id: TypedFunctionID,
-        functions: &TypedFunctionMap,
-        binary: Binary,
-        plan: &mut FunctionCapturePlan,
+        current_function: &CurrentFunction<'_>,
+        operands: impl IntoIterator<Item = TypedExprID>,
+    ) {
+        for operand in operands {
+            self.visit_operand(current_function, operand);
+        }
+    }
+
+    fn visit_statement(&mut self, current_function: &CurrentFunction<'_>, statement: &Statement) {
+        let expr_id = match statement {
+            Statement::Let(l) => l.expression(),
+            Statement::Expression(expression_statement) => Some(expression_statement.expression()),
+        };
+
+        if let Some(expr_id) = expr_id {
+            self.visit_operand(current_function, expr_id);
+        }
+    }
+
+    fn visit_statements<'s>(
+        &mut self,
+        current_function: &CurrentFunction<'_>,
+        statements: impl IntoIterator<Item = &'s Statement>,
+    ) {
+        for statement in statements {
+            self.visit_statement(current_function, statement);
+        }
+    }
+
+    fn visit_binary(
+        &mut self,
+        current_function: &CurrentFunction<'_>,
+        binary: &typed_expr::binary::Binary,
     ) {
         match binary.operator() {
             BinaryOp::Assign => {
                 self.visit_expression(
-                    function_id,
-                    functions,
+                    current_function,
                     binary.left(),
-                    UseMode::Address(Mutability::Mutable),
-                    plan,
-                )
-                .await;
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    binary.right(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
+                    UseMode::Known(CaptureMode::Reference(Mutability::Mutable)),
+                );
+                self.visit_operand(current_function, binary.right());
             }
             BinaryOp::Equal
             | BinaryOp::NotEqual
@@ -794,36 +405,289 @@ impl<O: CopyOracle> Analyzer<'_, O> {
             | BinaryOp::Divide
             | BinaryOp::And
             | BinaryOp::Or => {
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    binary.left(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
-                self.visit_expression(
-                    function_id,
-                    functions,
-                    binary.right(),
-                    UseMode::new_value_implicit(),
-                    plan,
-                )
-                .await;
+                self.visit_operands(current_function, [binary.left(), binary.right()]);
             }
         }
     }
+}
 
-    fn has_ancestor(&self, mut function_id: TypedFunctionID, ancestor: TypedFunctionID) -> bool {
-        while let Some(parent) = self.parents.get(&function_id).copied() {
-            if parent == ancestor {
-                return true;
+#[derive(Debug, Default)]
+struct Drafts {
+    drafts: Arena<FunctionCapturePlanDraft>,
+}
+
+impl Drafts {
+    /// Records the use in every body it is captured through.
+    fn record_use_order(
+        &mut self,
+        function_map: &TypedFunctionMap,
+        draft_id: ID<FunctionCapturePlanDraft>,
+        name_binding_id: NameBindingID,
+    ) {
+        let owner = function_map.get_name_binding(name_binding_id).originating_function_id();
+        let mut next = Some(draft_id);
+
+        while let Some(draft_id) = next {
+            let draft = &mut self.drafts[draft_id];
+            if draft.designated_function_ids.contains(&owner) {
+                break;
             }
-            function_id = parent;
+
+            if !draft.use_order.contains(&name_binding_id) {
+                draft.use_order.push(name_binding_id);
+            }
+            next = draft.parent_draft;
         }
-        false
+    }
+
+    fn new_draft(
+        &mut self,
+        parent_draft: Option<ID<FunctionCapturePlanDraft>>,
+        designated_funcction_ids: impl IntoIterator<Item = TypedFunctionID>,
+    ) -> ID<FunctionCapturePlanDraft> {
+        let draft = self.drafts.insert(FunctionCapturePlanDraft {
+            parent_draft,
+            captures: FxHashMap::default(),
+            use_order: Vec::new(),
+            pending_uses: Vec::new(),
+            designated_function_ids: designated_funcction_ids.into_iter().collect(),
+            child_drafts: Vec::new(),
+        });
+
+        if let Some(parent_draft) = parent_draft {
+            self.drafts[parent_draft].child_drafts.push(draft);
+        }
+
+        draft
+    }
+}
+
+/// A captured binding and how it is captured.
+#[derive(Debug, Clone, Copy)]
+pub struct CapturedBinding<'a> {
+    id: NameBindingID,
+    binding: &'a NameBinding,
+    mode: CaptureMode,
+}
+
+impl CapturedBinding<'_> {
+    #[must_use]
+    pub const fn name_binding_id(&self) -> NameBindingID { self.id }
+
+    #[must_use]
+    pub const fn binding_ty(&self) -> &Interned<Ty> { self.binding.ty() }
+
+    #[must_use]
+    pub const fn mode(&self) -> CaptureMode { self.mode }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { *self.binding.span() }
+
+    /// Returns the type of the environment field that holds the capture.
+    #[must_use]
+    pub fn storage_ty(&self, engine: &TrackedEngine) -> Interned<Ty> {
+        let ty = self.binding_ty().clone();
+        match self.mode {
+            CaptureMode::Value(_) => ty,
+            CaptureMode::Reference(mutability) => Ty::new_erased_reference(ty, mutability, engine),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub struct FunctionCapturePlan {
+    /// In the order of their first use.
+    captures: Vec<(NameBindingID, CaptureMode)>,
+    designated_function_ids: Vec<TypedFunctionID>,
+}
+
+pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
+
+impl FunctionCapturePlan {
+    /// Returns the captures in the order of the environment's fields.
+    pub fn captures<'a>(
+        &'a self,
+        function_map: &'a TypedFunctionMap,
+    ) -> impl ExactSizeIterator<Item = CapturedBinding<'a>> {
+        self.captures.iter().map(|&(id, mode)| CapturedBinding {
+            id,
+            binding: function_map.get_name_binding(id),
+            mode,
+        })
+    }
+
+    #[must_use]
+    pub fn capture_tuple(
+        &self,
+        function_map: &TypedFunctionMap,
+        engine: &TrackedEngine,
+    ) -> Interned<Ty> {
+        let fields = self
+            .captures(function_map)
+            .map(|capture| capture.storage_ty(engine))
+            .collect::<Vec<_>>();
+
+        Ty::new_tuple(engine.intern_unsized(fields), engine)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
+pub struct CapturePlan {
+    capture_plans: VecArena<FunctionCapturePlan>,
+    capture_plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
+}
+
+impl CapturePlan {
+    /// Returns the plan of `function_id`, or `None` if it has none, as the root
+    /// does. The handlers of one `run ... with` share a plan.
+    #[must_use]
+    pub fn plan_id(&self, function_id: TypedFunctionID) -> Option<FunctionCapturePlanID> {
+        self.capture_plans_by_function_id.get(&function_id).copied()
+    }
+
+    #[must_use]
+    pub fn plan(&self, function_id: TypedFunctionID) -> &FunctionCapturePlan {
+        &self.capture_plans[self.capture_plans_by_function_id[&function_id]]
+    }
+}
+
+#[derive(Debug)]
+pub struct CapturePlanBuilder {
+    capture_plans: CapturePlan,
+
+    drafts_to_capture_plan: FxHashMap<ID<FunctionCapturePlanDraft>, FunctionCapturePlanID>,
+
+    drafts: Drafts,
+}
+
+impl CapturePlanBuilder {
+    #[must_use]
+    pub fn new(typed_function_map: &TypedFunctionMap) -> Self {
+        let mut drafts = Drafts::default();
+
+        drafts.visit_body(typed_function_map, typed_function_map.root_id(), None);
+
+        Self {
+            capture_plans: CapturePlan::default(),
+            drafts_to_capture_plan: FxHashMap::default(),
+            drafts,
+        }
+    }
+
+    /// Materializes all drafts available to concrete capture plans, returning
+    /// the function ids whose capture plans are now available.
+    pub async fn try_materialize(
+        &mut self,
+        typed_function_map: &TypedFunctionMap,
+        copy_oracle: &mut impl CopyOracle,
+    ) -> Vec<TypedFunctionID> {
+        // refine the captures, may unlock more drafts to materialize
+        self.try_copy_refine(copy_oracle).await;
+
+        let mut unlocked_functions = Vec::new();
+
+        let mut works =
+            self.drafts.drafts.ids().filter(|x| self.can_materialize(*x)).collect::<Vec<_>>();
+
+        while let Some(draft_id) = works.pop() {
+            let mut draft = self.drafts.drafts.remove(draft_id).unwrap();
+
+            // propagate the captures of the child to the parent
+            for child_draft_id in std::mem::take(&mut draft.child_drafts) {
+                let child_plan_id = self.drafts_to_capture_plan[&child_draft_id];
+                draft.merge_child(
+                    typed_function_map,
+                    &self.capture_plans.capture_plans[child_plan_id],
+                );
+            }
+
+            let parent_draft_id = draft.parent_draft;
+            let plan_id = self.capture_plans.capture_plans.insert(FunctionCapturePlan {
+                captures: draft.use_order.into_iter().map(|id| (id, draft.captures[&id])).collect(),
+                designated_function_ids: draft.designated_function_ids,
+            });
+            self.drafts_to_capture_plan.insert(draft_id, plan_id);
+            for designated_functino_id in
+                self.capture_plans.capture_plans[plan_id].designated_function_ids.iter().copied()
+            {
+                self.capture_plans
+                    .capture_plans_by_function_id
+                    .insert(designated_functino_id, plan_id);
+                unlocked_functions.push(designated_functino_id);
+            }
+
+            // enqueue the parent draft for materialization if it can be
+            // materialized
+            let Some(parent_draft_id) = parent_draft_id else {
+                continue;
+            };
+
+            if self.can_materialize(parent_draft_id) {
+                works.push(parent_draft_id);
+            }
+        }
+
+        unlocked_functions
+    }
+
+    /// Materializes every remaining draft, treating a type as not `Copy` when
+    /// that is undecided.
+    pub async fn force_materialize(
+        &mut self,
+        typed_function_map: &TypedFunctionMap,
+        copy_oracle: &mut (impl CopyOracle + Send),
+    ) -> Vec<TypedFunctionID> {
+        self.try_materialize(typed_function_map, &mut UndecidedIsNotCopy(copy_oracle)).await
+    }
+
+    fn can_materialize(&self, draft_id: ID<FunctionCapturePlanDraft>) -> bool {
+        if self.drafts_to_capture_plan.contains_key(&draft_id) {
+            // already materialized
+            return false;
+        }
+
+        let draft = &self.drafts.drafts[draft_id];
+
+        // has some use left to refine, so we can't materialize yet
+        if !draft.pending_uses.is_empty() {
+            return false;
+        }
+
+        // all of it children must be materialized
+        draft
+            .child_drafts
+            .iter()
+            .all(|&child_id| self.drafts_to_capture_plan.contains_key(&child_id))
+    }
+
+    async fn try_copy_refine(&mut self, copy_oracle: &mut impl CopyOracle) {
+        for draft in self.drafts.drafts.items_mut() {
+            draft.refine_pending_uses(copy_oracle).await;
+        }
+    }
+
+    /// Returns the plan of `function_id`, or `None` until it is materialized.
+    /// The handlers of one `run ... with` share a plan.
+    #[must_use]
+    pub fn plan_id(&self, function_id: TypedFunctionID) -> Option<FunctionCapturePlanID> {
+        self.capture_plans.plan_id(function_id)
+    }
+
+    #[must_use]
+    pub fn capture_plan_of_function_id(
+        &self,
+        function_id: TypedFunctionID,
+    ) -> &FunctionCapturePlan {
+        self.capture_plans.plan(function_id)
+    }
+
+    /// Returns the plans, all of which must be materialized.
+    #[must_use]
+    pub fn finish(self) -> CapturePlan {
+        assert!(self.drafts.drafts.is_empty(), "every capture plan should be materialized");
+        self.capture_plans
     }
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

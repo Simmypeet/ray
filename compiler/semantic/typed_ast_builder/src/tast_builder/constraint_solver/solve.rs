@@ -17,7 +17,7 @@ use rayc_type::{
     },
     where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate},
 };
-use rayc_typed_ast::capture_plan2::CapturePlanBuilder;
+use rayc_typed_ast::capture_plan::CapturePlanBuilder;
 
 use super::{CauseID, ConstraintSolver};
 use crate::tast_builder::{

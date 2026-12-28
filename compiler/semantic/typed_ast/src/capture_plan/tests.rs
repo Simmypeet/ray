@@ -1,191 +1,222 @@
 use qbice::storage::intern::Interned;
-use rayc_lexical::tree::{OffsetMode, ROOT_BRANCH_ID, RelativeLocation, RelativeSpan};
-use rayc_qbice::TrackedEngine;
-use rayc_source_file::{GlobalSourceID, LocalSourceID};
-use rayc_symbol::GlobalSymbolID;
+use rayc_symbol::SymbolID;
 use rayc_target::TargetID;
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
+    subst::Subst,
     ty::{Mutability, Ty, TyKind, inference::Inference},
 };
 
-use super::{CapturePlan, CopyOracle};
+use super::{CapturePlanBuilder, CopyOracle};
 use crate::{
-    name_binding::{NameBinding, NameBindingID, PatternBinding, Source},
-    statement::{ExpressionStatement, Statement},
-    typed_closure::TypedClosureParameter,
+    name_binding::NameBindingID,
+    test_map::TestMap,
     typed_expr::{
-        TypedExpr, TypedExprID, TypedExprKind,
+        TypedExprKind,
         binary::{Binary, BinaryOp},
-        closure::Closure,
         deref::Deref,
-        identifier::Identifier,
         literal::Literal,
         r#move::Move,
         paren::Paren,
         ref_of::RefOf,
+        run_with::RunWith,
         tuple::Tuple,
         tuple_index::TupleIndex,
     },
-    typed_function::{TypedFunctionID, TypedFunctionMap},
-    typed_variable::TypedVariable,
+    typed_function::TypedFunctionID,
 };
 
-pub(crate) struct TestMap {
-    pub(crate) functions: TypedFunctionMap,
-    ty: Interned<Ty>,
-    effect: Interned<Ty>,
-    next_span: usize,
+const READ: CaptureMode = CaptureMode::Reference(Mutability::Immutable);
+const WRITE: CaptureMode = CaptureMode::Reference(Mutability::Mutable);
+const MOVE: CaptureMode = CaptureMode::Value(LoadKind::Implicit);
+
+/// Gives every type the same answer, except `copy`, which is `Copy`.
+struct Oracle {
+    copy: Option<Interned<Ty>>,
+    others: Option<bool>,
 }
 
-impl TestMap {
-    pub(crate) fn new(engine: &TrackedEngine) -> Self {
-        let effect = Ty::new_empty_effect_row(engine);
-        Self {
-            // the first span is the body of the def
-            functions: TypedFunctionMap::new(effect.clone(), Self::span_at(0)),
-            ty: Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Star, 0))),
-            effect,
-            next_span: 1,
-        }
-    }
+impl Oracle {
+    const fn new(others: Option<bool>) -> Self { Self { copy: None, others } }
+}
 
-    pub(crate) fn span(&mut self) -> RelativeSpan {
-        let offset = self.next_span;
-        self.next_span += 1;
-        Self::span_at(offset)
-    }
-
-    fn span_at(offset: usize) -> RelativeSpan {
-        let source_id: GlobalSourceID = TargetID::TEST.make_global(LocalSourceID::new(0, 0));
-        RelativeSpan {
-            start: RelativeLocation {
-                offset,
-                mode: OffsetMode::Start,
-                relative_to: ROOT_BRANCH_ID,
-            },
-            end: RelativeLocation {
-                offset: offset + 1,
-                mode: OffsetMode::End,
-                relative_to: ROOT_BRANCH_ID,
-            },
-            source_id,
-        }
-    }
-
-    pub(crate) fn variable(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
-        let span = self.span();
-        let variable =
-            self.functions.insert_variable(owner, TypedVariable::new(self.ty.clone(), span, None));
-        self.insert_binding(owner, Source::Variable(variable), name, span)
-    }
-
-    fn closure_parameter(&mut self, owner: TypedFunctionID, name: &'static str) -> NameBindingID {
-        let span = self.span();
-        let parameter = self
-            .functions
-            .insert_closure_parameter(owner, TypedClosureParameter::new(self.ty.clone(), span));
-        self.insert_binding(owner, Source::ClosureParameter(parameter), name, span)
-    }
-
-    fn insert_binding(
-        &mut self,
-        owner: TypedFunctionID,
-        source: Source,
-        name: &'static str,
-        span: RelativeSpan,
-    ) -> NameBindingID {
-        let binding = NameBinding::builder()
-            .ty(self.ty.clone())
-            .name(Interned::new_duplicating_unsized(name))
-            .pattern_binding(PatternBinding::new_canonical(source))
-            .mutability(Mutability::Mutable)
-            .span(span)
-            .declared_in(owner)
-            .build();
-        self.functions.insert_name_binding(binding)
-    }
-
-    pub(crate) fn identifier(
-        &mut self,
-        function: TypedFunctionID,
-        binding: NameBindingID,
-    ) -> TypedExprID {
-        self.expression(function, TypedExprKind::Identifier(Identifier::new(binding)))
-    }
-
-    pub(crate) fn expression(
-        &mut self,
-        function: TypedFunctionID,
-        kind: TypedExprKind,
-    ) -> TypedExprID {
-        self.expression_of_type(function, kind, self.ty.clone())
-    }
-
-    pub(crate) fn expression_of_type(
-        &mut self,
-        function: TypedFunctionID,
-        kind: TypedExprKind,
-        ty: Interned<Ty>,
-    ) -> TypedExprID {
-        let span = self.span();
-        self.functions.insert_expression(function, TypedExpr::new(kind, span, ty))
-    }
-
-    pub(crate) fn thunk(&mut self) -> TypedFunctionID {
-        let span = self.span();
-        self.functions.insert_thunk(self.ty.clone(), self.effect.clone(), span)
-    }
-
-    pub(crate) fn operation_handler(&mut self, operation: GlobalSymbolID) -> TypedFunctionID {
-        let span = self.span();
-        self.functions.insert_operation_handler(
-            operation,
-            self.ty.clone(),
-            self.effect.clone(),
-            span,
-            span,
-        )
-    }
-
-    /// Returns the effect row that every function of the map performs in.
-    pub(crate) const fn effect(&self) -> &Interned<Ty> { &self.effect }
-
-    pub(crate) fn closure(&mut self) -> TypedFunctionID {
-        let body = self.span();
-        self.functions.insert_closure(self.ty.clone(), self.effect.clone(), body, body)
-    }
-
-    pub(crate) fn statement(&mut self, function: TypedFunctionID, expression: TypedExprID) {
-        // Capture analysis never inspects the discard's Drop dictionary.
-        let drop_instance =
-            Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Instance, 1)));
-        self.functions.extend_statements(function, [Statement::Expression(
-            ExpressionStatement::new(expression, drop_instance),
-        )]);
-    }
-
-    pub(crate) fn closure_expression(
-        &mut self,
-        parent: TypedFunctionID,
-        child: TypedFunctionID,
-    ) -> TypedExprID {
-        self.expression(parent, TypedExprKind::Closure(Closure::new(child)))
+impl CopyOracle for Oracle {
+    async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
+        if self.copy.as_ref() == Some(ty) { Some(true) } else { self.others }
     }
 }
 
-/// Treats every test value as `Copy`, so plain reads only borrow.
-struct AllCopy;
-
-impl CopyOracle for AllCopy {
-    async fn is_copy(&mut self, _: &Interned<Ty>) -> bool { true }
+/// Returns the plans of `map`, where every type is `Copy` or none is.
+async fn materialize(map: &TestMap, copy: bool) -> CapturePlanBuilder {
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    builder.try_materialize(&map.functions, &mut Oracle::new(Some(copy))).await;
+    builder
 }
 
-/// Treats every test value as not `Copy`, so plain reads move.
-struct NoneCopy;
+fn assert_captures(
+    builder: &CapturePlanBuilder,
+    function: TypedFunctionID,
+    expected: impl IntoIterator<Item = (NameBindingID, CaptureMode)>,
+) {
+    let plan = builder.capture_plan_of_function_id(function);
+    assert_eq!(plan.captures, expected.into_iter().collect::<Vec<_>>());
+}
 
-impl CopyOracle for NoneCopy {
-    async fn is_copy(&mut self, _: &Interned<Ty>) -> bool { false }
+#[tokio::test]
+async fn reading_a_copy_field_borrows_its_non_copy_owner() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let owner = map.variable(root, "owner");
+    let child = map.closure();
+    let copy = Interned::new_duplicating(Ty::Inference(Inference::new(TyKind::Star, 7)));
+
+    let operand = map.identifier(child, owner);
+    let field = TypedExprKind::TupleIndex(TupleIndex::new(operand, 0));
+    let field = map.expression_of_type(child, field, copy.clone());
+    map.statement(child, field);
+    let closure = map.closure_expression(root, child);
+    map.statement(root, closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    let mut oracle = Oracle { copy: Some(copy), others: Some(false) };
+    builder.try_materialize(&map.functions, &mut oracle).await;
+
+    assert_captures(&builder, child, [(owner, READ)]);
+}
+
+#[tokio::test]
+async fn reading_and_assigning_a_copy_binding_borrows_it_mutably() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let count = map.variable(root, "count");
+    let child = map.closure();
+
+    let write = map.identifier(child, count);
+    let read = map.identifier(child, count);
+    let assignment =
+        map.expression(child, TypedExprKind::Binary(Binary::new(write, BinaryOp::Assign, read)));
+    map.statement(child, assignment);
+    let closure = map.closure_expression(root, child);
+    map.statement(root, closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    builder.try_materialize(&map.functions, &mut Oracle::new(Some(true))).await;
+
+    assert_captures(&builder, child, [(count, WRITE)]);
+}
+
+#[tokio::test]
+async fn nested_captures_reach_the_parent_unless_it_owns_them() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let ancestor = map.variable(root, "ancestor");
+    let outer = map.closure();
+    let local = map.variable(outer, "local");
+    let inner = map.closure();
+
+    for binding in [ancestor, local] {
+        let read = map.identifier(inner, binding);
+        map.statement(inner, read);
+    }
+    let inner_closure = map.closure_expression(outer, inner);
+    map.statement(outer, inner_closure);
+    let outer_closure = map.closure_expression(root, outer);
+    map.statement(root, outer_closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    let unlocked = builder.try_materialize(&map.functions, &mut Oracle::new(Some(false))).await;
+
+    assert_eq!(unlocked, [inner, outer]);
+    assert_captures(&builder, inner, [(ancestor, MOVE), (local, MOVE)]);
+    assert_captures(&builder, outer, [(ancestor, MOVE)]);
+}
+
+#[tokio::test]
+async fn plans_wait_until_every_copy_answer_is_known() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let binding = map.variable(root, "binding");
+    let child = map.closure();
+
+    let read = map.identifier(child, binding);
+    map.statement(child, read);
+    let closure = map.closure_expression(root, child);
+    map.statement(root, closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    let undecided = builder.try_materialize(&map.functions, &mut Oracle::new(None)).await;
+    let decided = builder.try_materialize(&map.functions, &mut Oracle::new(Some(true))).await;
+
+    assert_eq!(undecided, []);
+    assert_eq!(decided, [child]);
+    assert_captures(&builder, child, [(binding, READ)]);
+}
+
+#[tokio::test]
+async fn forcing_a_plan_moves_values_not_known_to_be_copy() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let binding = map.variable(root, "binding");
+    let child = map.closure();
+
+    let read = map.identifier(child, binding);
+    map.statement(child, read);
+    let closure = map.closure_expression(root, child);
+    map.statement(root, closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    let forced = builder.force_materialize(&map.functions, &mut Oracle::new(None)).await;
+
+    assert_eq!(forced, [child]);
+    assert_captures(&builder, child, [(binding, MOVE)]);
+}
+
+#[tokio::test]
+async fn operation_handlers_share_a_plan_apart_from_the_handled_body() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let in_body = map.variable(root, "in_body");
+    let in_first = map.variable(root, "in_first");
+    let in_second = map.variable(root, "in_second");
+
+    let operations = [SymbolID::from_u128(1), SymbolID::from_u128(2)];
+    let body = map.thunk();
+    let [first, second] =
+        operations.map(|id| map.operation_handler(TargetID::TEST.make_global(id)));
+    for (function, binding) in [(body, in_body), (first, in_first), (second, in_second)] {
+        let read = map.identifier(function, binding);
+        map.statement(function, read);
+    }
+
+    let run_with = RunWith::new(
+        TargetID::TEST.make_global(SymbolID::from_u128(0)),
+        Subst::default(),
+        body,
+        operations.into_iter().zip([first, second]).collect(),
+        map.effect().clone(),
+    );
+    let in_handlers = run_with
+        .operation_handlers()
+        .map(|handler| (if handler == first { in_first } else { in_second }, READ))
+        .collect::<Vec<_>>();
+    let run_with = map.expression(root, TypedExprKind::RunWith(run_with));
+    map.statement(root, run_with);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    builder.try_materialize(&map.functions, &mut Oracle::new(Some(true))).await;
+
+    assert_captures(&builder, body, [(in_body, READ)]);
+    assert_eq!(builder.plan_id(first), builder.plan_id(second));
+    assert_ne!(builder.plan_id(first), builder.plan_id(body));
+    for handler in [first, second] {
+        assert_captures(&builder, handler, in_handlers.iter().copied());
+    }
 }
 
 #[tokio::test]
@@ -203,14 +234,14 @@ async fn bindings_owned_by_the_current_function_are_not_captured() {
     let closure = map.closure_expression(root, child);
     map.statement(root, closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut AllCopy).await;
+    let plans = materialize(&map, true).await;
 
-    assert_eq!(analysis.plan(child).captures().len(), 0);
-    assert_eq!(analysis.plan(root).captures().len(), 0);
+    assert_captures(&plans, child, []);
+    assert_eq!(plans.plan_id(root), None);
 }
 
 #[tokio::test]
-async fn repeated_uses_keep_first_encounter_order_and_upgrade_mutability_in_place() {
+async fn repeated_uses_keep_first_use_order_and_upgrade_mutability_in_place() {
     let engine = rayc_qbice::create_minimal_engine().await;
     let mut map = TestMap::new(&engine);
     let root = map.functions.root_id();
@@ -232,16 +263,16 @@ async fn repeated_uses_keep_first_encounter_order_and_upgrade_mutability_in_plac
     let closure = map.closure_expression(root, child);
     map.statement(root, closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut AllCopy).await;
-    let captures: Vec<_> = analysis.plan(child).captures().collect();
+    let plans = materialize(&map, true).await;
+    assert_captures(&plans, child, [(first, WRITE), (second, READ)]);
 
-    assert_eq!(captures.len(), 2);
-    assert_eq!(captures[0].1.name_binding_id(), first);
-    assert_eq!(captures[0].1.binding_ty(), &map.ty);
-    assert_eq!(captures[0].1.span(), *map.functions.get_name_binding(first).span());
-    assert_eq!(captures[0].1.mode(), CaptureMode::Reference(Mutability::Mutable));
-    assert_eq!(captures[1].1.name_binding_id(), second);
-    assert_eq!(captures[1].1.mode(), CaptureMode::Reference(Mutability::Immutable));
+    let capture = plans
+        .capture_plan_of_function_id(child)
+        .captures(&map.functions)
+        .next()
+        .expect("`first` is captured");
+    assert_eq!(capture.binding_ty(), &map.ty);
+    assert_eq!(capture.span(), *map.functions.get_name_binding(first).span());
 }
 
 #[tokio::test]
@@ -279,18 +310,9 @@ async fn address_modes_follow_projections_references_and_dereferences() {
     let closure = map.closure_expression(root, child);
     map.statement(root, closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut AllCopy).await;
-    let captures: Vec<_> = analysis
-        .plan(child)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
+    let plans = materialize(&map, true).await;
 
-    assert_eq!(captures, vec![
-        (projected, CaptureMode::Reference(Mutability::Mutable)),
-        (referenced, CaptureMode::Reference(Mutability::Mutable)),
-        (pointer, CaptureMode::Reference(Mutability::Immutable)),
-    ]);
+    assert_captures(&plans, child, [(projected, WRITE), (referenced, WRITE), (pointer, READ)]);
 }
 
 #[tokio::test]
@@ -329,30 +351,11 @@ async fn nested_children_propagate_only_ancestor_captures_with_joined_mutability
     let outer_closure = map.closure_expression(root, outer);
     map.statement(root, outer_closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut AllCopy).await;
-    let reader_captures: Vec<_> = analysis
-        .plan(reader)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
-    let writer_captures: Vec<_> = analysis
-        .plan(writer)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
-    let outer_captures: Vec<_> = analysis
-        .plan(outer)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
+    let plans = materialize(&map, true).await;
 
-    assert_eq!(reader_captures, vec![
-        (ancestor, CaptureMode::Reference(Mutability::Immutable)),
-        (parent_local, CaptureMode::Reference(Mutability::Mutable))
-    ]);
-    assert_eq!(writer_captures, vec![(ancestor, CaptureMode::Reference(Mutability::Mutable))]);
-    assert_eq!(outer_captures, vec![(ancestor, CaptureMode::Reference(Mutability::Mutable))]);
-    assert_eq!(analysis.plan(root).captures().len(), 0);
+    assert_captures(&plans, reader, [(ancestor, READ), (parent_local, WRITE)]);
+    assert_captures(&plans, writer, [(ancestor, WRITE)]);
+    assert_captures(&plans, outer, [(ancestor, WRITE)]);
 }
 
 #[tokio::test]
@@ -376,14 +379,9 @@ async fn moving_a_value_wins_over_borrowing_it() {
     let closure = map.closure_expression(root, child);
     map.statement(root, closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut NoneCopy).await;
-    let captures: Vec<_> = analysis
-        .plan(child)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
+    let plans = materialize(&map, false).await;
 
-    assert_eq!(captures, vec![(owned, CaptureMode::Value(LoadKind::Implicit))]);
+    assert_captures(&plans, child, [(owned, MOVE)]);
 }
 
 #[tokio::test]
@@ -402,12 +400,7 @@ async fn explicit_move_captures_a_copy_value_by_value() {
     let closure = map.closure_expression(root, child);
     map.statement(root, closure);
 
-    let analysis = CapturePlan::analyze(&map.functions, &mut AllCopy).await;
-    let captures: Vec<_> = analysis
-        .plan(child)
-        .captures()
-        .map(|(_, capture)| (capture.name_binding_id(), capture.mode()))
-        .collect();
+    let plans = materialize(&map, true).await;
 
-    assert_eq!(captures, vec![(copied, CaptureMode::Value(LoadKind::Move))]);
+    assert_captures(&plans, child, [(copied, CaptureMode::Value(LoadKind::Move))]);
 }

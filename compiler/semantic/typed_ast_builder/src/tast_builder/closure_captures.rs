@@ -2,7 +2,7 @@ use qbice::storage::intern::Interned;
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::Ty;
-use rayc_typed_ast::{capture_plan2, typed_function::TypedFunctionID};
+use rayc_typed_ast::{capture_plan, typed_function::TypedFunctionID};
 
 use crate::tast_builder::TAstBuilder;
 
@@ -23,7 +23,7 @@ impl TAstBuilder {
     pub(super) async fn assign_closure_capture_tuple(
         &mut self,
         function_id: TypedFunctionID,
-        capture_plan: &capture_plan2::FunctionCapturePlan,
+        capture_plan: &capture_plan::FunctionCapturePlan,
     ) -> bool {
         let Some((infer_var, span)) = self.closure_captures.closure_captures.remove(&function_id)
         else {

@@ -27,7 +27,7 @@ use rayc_type::{
     },
     where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate, PredicateKind},
 };
-use rayc_typed_ast::capture_plan2;
+use rayc_typed_ast::capture_plan;
 
 use crate::tast_builder::{TAstBuilder, constraint_solver::ConstraintSolver};
 
@@ -174,11 +174,6 @@ impl ConstraintSolver {
         self.infer_ctx.solver.explain_linear_effect(predicate, required_by, span).await
     }
 
-    pub(super) async fn is_type_copy(&mut self, ty: Interned<Ty>) -> bool {
-        let copy = self.infer_ctx.solver.engine().get_core_item(CoreItem::Copy).await;
-        self.infer_ctx.solver.entails_marker_predicate(MarkerPredicate::new(copy, ty)).await.holds()
-    }
-
     /// Takes every numeric literal inference generated for this definition so
     /// far.
     pub(super) fn take_recorded_numeric_inferences(&mut self) -> Vec<Inference> {
@@ -292,7 +287,7 @@ impl TAstBuilder {
     }
 }
 
-impl capture_plan2::CopyOracle for ConstraintSolver {
+impl capture_plan::CopyOracle for ConstraintSolver {
     async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
         // FIXME: We should avoid "forcing" here :(
         let ty = self.force_latest_head(ty).await;
