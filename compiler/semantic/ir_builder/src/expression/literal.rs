@@ -2,12 +2,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, literal::Literal as IrLiteral};
 use rayc_typed_ast::typed_expr::literal::Literal;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Literal>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Literal>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

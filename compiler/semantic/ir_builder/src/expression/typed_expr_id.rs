@@ -2,13 +2,13 @@ use rayc_ir::cfg::Terminator;
 use rayc_typed_ast::typed_expr::{TypedExprID, TypedExprKind};
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression},
 };
 
-/// An expression with its ID, which only [`Builder::lower_by_id`] creates, so
-/// that every expression is lowered through it.
+/// An expression with its ID, which only [`BodyBuilder::lower_by_id`] creates,
+/// so that every expression is lowered through it.
 #[derive(Debug, Clone, Copy)]
 pub struct TypedExprWithID<E> {
     node: E,
@@ -28,7 +28,7 @@ impl<E> TypedExprWithID<E> {
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     /// Every expression is lowered through here, which boxes the recursion
     /// and leaves dead code after an expression of type `!`.
     pub async fn lower_by_id(

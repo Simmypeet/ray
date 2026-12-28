@@ -1,12 +1,12 @@
 use rayc_typed_ast::typed_expr::identifier::Identifier;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Identifier>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Identifier>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

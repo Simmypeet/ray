@@ -1,12 +1,12 @@
 use rayc_typed_ast::typed_expr::tuple_index::TupleIndex;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a TupleIndex>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a TupleIndex>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

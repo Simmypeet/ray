@@ -1,12 +1,12 @@
 use rayc_typed_ast::statement::Statement;
 
 use crate::{
-    builder::{Builder, function_build_state::scope_tracker::ScopeKind},
+    builder::{BodyBuilder, function_build_state::scope_tracker::ScopeKind},
     context::LoweringContext,
     expression::LoweredExpression,
 };
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub async fn lower_statements(&mut self, context: &LoweringContext<'_>) {
         self.lower_statement_list(context, context.statements()).await;
     }

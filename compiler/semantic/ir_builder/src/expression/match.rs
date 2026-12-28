@@ -9,7 +9,7 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_typed_ast::typed_expr::r#match::{DecisionTree, Match, MatchArm};
 
 use crate::{
-    builder::{Builder, function_build_state::scope_tracker::ScopeKind},
+    builder::{BodyBuilder, function_build_state::scope_tracker::ScopeKind},
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
@@ -21,7 +21,7 @@ struct Scrutinee<'a> {
     span: RelativeSpan,
 }
 
-impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Match>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
@@ -52,7 +52,7 @@ impl<'a> Lower<TypedExprWithID<&'a Match>> for Builder {
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     async fn lower_arms(
         &mut self,
         context: &LoweringContext<'_>,
@@ -85,20 +85,37 @@ impl Builder {
         scope_id: ScopeID,
         merge_block: BlockID,
     ) -> BlockID {
-        let (entry, ()) = self
-            .in_new_block(async move |builder| {
-                let value = builder
-                    .in_existing_scope(scope_id, ScopeKind::Lexical, async move |builder| {
-                        builder.register_name_binding_group(context, arm.name_binding_group_id());
-                        builder.lower_rvalue_by_id(context, arm.arm()).await
-                    })
-                    .await;
+        let enclosing = self.current_block();
+        let entry = self.create_block();
+        self.select_block(entry);
 
-                builder.jump_with(merge_block, value);
-            })
-            .await;
+        self.enter_existing_scope(scope_id, ScopeKind::Lexical);
+        self.register_name_binding_group(context, arm.name_binding_group_id());
+        let value = self.lower_rvalue_by_id(context, arm.arm()).await;
+        self.exit_scope();
+
+        self.jump_with(merge_block, value);
+        self.select_block(enclosing);
 
         entry
+    }
+
+    /// Lowers `decision_tree` into a new block, which is returned.
+    async fn lower_decision_subtree(
+        &mut self,
+        context: &LoweringContext<'_>,
+        scrutinee: Scrutinee<'_>,
+        arm_entries: &FxHashMap<ID<MatchArm>, BlockID>,
+        decision_tree: &DecisionTree,
+    ) -> BlockID {
+        let enclosing = self.current_block();
+        let block = self.create_block();
+
+        self.select_block(block);
+        Box::pin(self.lower_decision_tree(context, scrutinee, arm_entries, decision_tree)).await;
+        self.select_block(enclosing);
+
+        block
     }
 
     async fn lower_decision_tree(
@@ -117,36 +134,18 @@ impl Builder {
                 let mut cases = FxHashMap::default();
 
                 for (variant_id, inner_decision) in variant_switch.cases() {
-                    let (id, ()) = self
-                        .in_new_block(async move |builder| {
-                            Box::pin(builder.lower_decision_tree(
-                                context,
-                                scrutinee,
-                                arm_entries,
-                                inner_decision,
-                            ))
-                            .await;
-                        })
+                    let block = self
+                        .lower_decision_subtree(context, scrutinee, arm_entries, inner_decision)
                         .await;
-                    cases.insert(variant_id, id);
+                    cases.insert(variant_id, block);
                 }
 
-                let otherwise = if let Some(otherwise) = variant_switch.otherwise() {
-                    let (id, ()) = self
-                        .in_new_block(async move |builder| {
-                            Box::pin(builder.lower_decision_tree(
-                                context,
-                                scrutinee,
-                                arm_entries,
-                                otherwise,
-                            ))
-                            .await;
-                        })
-                        .await;
-
-                    Some(id)
-                } else {
-                    None
+                let otherwise = match variant_switch.otherwise() {
+                    Some(otherwise) => Some(
+                        self.lower_decision_subtree(context, scrutinee, arm_entries, otherwise)
+                            .await,
+                    ),
+                    None => None,
                 };
 
                 let test_place = scrutinee

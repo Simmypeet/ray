@@ -2,12 +2,12 @@ use rayc_typed_ast::typed_expr::r#break::Break;
 
 use super::LoopTarget;
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Break>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Break>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

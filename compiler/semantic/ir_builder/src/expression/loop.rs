@@ -1,6 +1,6 @@
 use rayc_ir::cfg::{BlockID, Jump, Terminator};
 
-use crate::builder::Builder;
+use crate::builder::BodyBuilder;
 
 mod r#break;
 mod r#continue;
@@ -27,7 +27,7 @@ impl LoopTarget {
     const fn continue_target(self) -> BlockID { self.continue_target }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     /// Unwinds to the innermost loop and jumps to the block `target` picks.
     fn exit_loop(&mut self, target: fn(LoopTarget) -> BlockID) -> Terminator {
         // outside a loop, binding has already reported an error

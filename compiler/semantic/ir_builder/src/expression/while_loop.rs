@@ -5,12 +5,12 @@ use rayc_ir::{
 use rayc_typed_ast::typed_expr::while_loop::While;
 
 use crate::{
-    builder::{Builder, function_build_state::scope_tracker::ScopeKind},
+    builder::{BodyBuilder, function_build_state::scope_tracker::ScopeKind},
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID, r#loop::LoopTarget},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a While>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a While>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

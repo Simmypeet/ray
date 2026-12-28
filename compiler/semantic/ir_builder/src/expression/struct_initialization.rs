@@ -3,12 +3,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, struct_initialization::StructInitiali
 use rayc_typed_ast::typed_expr::struct_initialization::StructInitialization as TypedStructInitialization;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a TypedStructInitialization>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a TypedStructInitialization>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

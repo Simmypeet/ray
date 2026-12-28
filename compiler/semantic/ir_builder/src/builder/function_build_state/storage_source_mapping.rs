@@ -25,7 +25,7 @@ use rayc_typed_ast::{
     typed_variable::TypedVariableID,
 };
 
-use crate::{builder::Builder, context::LoweringContext};
+use crate::{builder::BodyBuilder, context::LoweringContext};
 
 #[derive(Default, Clone)]
 pub(crate) struct SourceCaptureMapping {
@@ -37,7 +37,7 @@ impl SourceCaptureMapping {
         self.captures[&name_binding_id]
     }
 
-    pub(super) fn insert_from_capture_plan(
+    pub(crate) fn insert_from_capture_plan(
         &mut self,
         ir_functions: &mut IRFunctionMap,
         capture_plan: &FunctionCapturePlan,
@@ -85,10 +85,10 @@ fn lower_capture_mode(mode: CaptureMode, engine: &TrackedEngine) -> IrCaptureMod
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub(crate) fn register_match_scrutinee(&mut self, typed_id: TypedExprID, local: Address) {
         assert!(
-            self.building_function
+            self.state
                 .storage_source_mapping
                 .match_scrutinee_mapping
                 .insert(typed_id, local)
@@ -100,22 +100,22 @@ impl Builder {
         &self,
         name_binding_id: NameBindingID,
     ) -> CaptureID {
-        self.building_function.storage_source_mapping.captures.captures[&name_binding_id]
+        self.state.storage_source_mapping.captures.captures[&name_binding_id]
     }
 
     pub(super) fn local_source_to_local(&self, source: Source) -> Address {
-        let mapping = &self.building_function.storage_source_mapping;
+        let mapping = &self.state.storage_source_mapping;
         match source {
-            Source::Variable(id) => Address::new_variable(mapping.variables[&id], &self.engine),
-            Source::Parameter(id) => Address::new_parameter(id, &self.engine),
+            Source::Variable(id) => Address::new_variable(mapping.variables[&id], &self.ir.engine),
+            Source::Parameter(id) => Address::new_parameter(id, &self.ir.engine),
             Source::ClosureParameter(typed_function_local_id) => Address::new_closure_parameter(
                 mapping.closure_parameters[&typed_function_local_id],
-                &self.engine,
+                &self.ir.engine,
             ),
             Source::OperationHandlerParameter(typed_function_local_id) => {
                 Address::new_operation_handler_parameter(
                     mapping.operation_handler_parameters[&typed_function_local_id],
-                    &self.engine,
+                    &self.ir.engine,
                 )
             }
 
@@ -181,15 +181,15 @@ impl StorageSourceMapping {
     pub(super) fn into_capture_mapping(self) -> SourceCaptureMapping { self.captures }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub(super) fn create_variable_in_scope(
         &mut self,
         ty: Interned<Ty>,
         span: RelativeSpan,
     ) -> IRVariableID {
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current_lexical();
-        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
+        let function_id = self.state.ir_function_id;
+        let scope_id = self.state.scopes.current_lexical();
+        self.ir.functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
     pub(crate) fn register_source_variable(
@@ -198,9 +198,9 @@ impl Builder {
         typed_id: TypedVariableID,
     ) -> IRVariableID {
         let variable = context.variable(typed_id);
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current_lexical();
-        let ir_id = self.ir_functions.create_variable_in_scope(
+        let function_id = self.state.ir_function_id;
+        let scope_id = self.state.scopes.current_lexical();
+        let ir_id = self.ir.functions.create_variable_in_scope(
             function_id,
             scope_id,
             variable.ty().clone(),
@@ -208,13 +208,7 @@ impl Builder {
             variable.explicit_type_annotation().cloned(),
         );
 
-        assert!(
-            self.building_function
-                .storage_source_mapping
-                .variables
-                .insert(typed_id, ir_id)
-                .is_none()
-        );
+        assert!(self.state.storage_source_mapping.variables.insert(typed_id, ir_id).is_none());
 
         ir_id
     }

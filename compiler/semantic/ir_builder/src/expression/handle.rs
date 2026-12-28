@@ -18,7 +18,7 @@ use rayc_typed_ast::{
 };
 
 use crate::{
-    builder::{Builder, function_build_state::scope_tracker::ScopeKind},
+    builder::{BodyBuilder, function_build_state::scope_tracker::ScopeKind},
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
@@ -54,7 +54,7 @@ struct ReturnedValue {
     ty: Interned<Ty>,
 }
 
-impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Handle>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
@@ -134,7 +134,7 @@ impl<'a> Lower<TypedExprWithID<&'a Handle>> for Builder {
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     fn create_clauses<'a>(
         &mut self,
         context: &LoweringContext<'_>,

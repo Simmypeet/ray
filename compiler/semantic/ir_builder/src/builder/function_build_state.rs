@@ -1,5 +1,3 @@
-use std::mem;
-
 use qbice::storage::intern::Interned;
 use rayc_ir::{
     self,
@@ -13,20 +11,18 @@ use rayc_ir::{
 };
 use rayc_lexical::tree::RelativeSpan;
 use rayc_qbice::TrackedEngine;
-use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
-use rayc_symbol::GlobalSymbolID;
 use rayc_type::{capture::CaptureMode, ty::Ty};
 use rayc_typed_ast::{name_binding::NameBindingID, typed_function::TypedFunctionID};
 
 use self::scope_tracker::ScopeTracker;
-use super::Builder;
+use super::{BodyBuilder, LoweredBody};
 use crate::{
     builder::function_build_state::{
         name_binding_mapping::NameBindingMapping, scope_tracker::ScopeKind,
         storage_source_mapping::StorageSourceMapping,
     },
     context::LoweringContext,
-    diagnostic::{Diagnostic, NotAllPathsReturnValue},
+    diagnostic::NotAllPathsReturnValue,
     expression::r#loop::LoopTarget,
 };
 
@@ -51,7 +47,7 @@ pub(super) struct FunctionBuildState {
 }
 
 impl FunctionBuildState {
-    fn new_def(
+    pub(super) fn new_def(
         context: &LoweringContext<'_>,
         ir_functions: &mut IRFunctionMap,
         return_ty: Interned<Ty>,
@@ -87,16 +83,16 @@ impl FunctionBuildState {
         }
     }
 
-    fn new_closure(
+    pub(super) fn new_closure(
         context: &LoweringContext<'_>,
         ir_functions: &mut IRFunctionMap,
-        return_ty: Interned<Ty>,
-        diagnostic_span: RelativeSpan,
         engine: &TrackedEngine,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
         let capture_plan = context.capture_plan(typed_function_id);
         let closure_context = context.typed_function_context().assert_as_closure_context();
+        let return_ty =
+            context.creating_expression().ty().unwrap_as_closure_view().return_type().clone();
         assert_ne!(
             typed_function_id,
             context.root_typed_function_id(),
@@ -127,17 +123,16 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(diagnostic_span),
+            diagnostic_span: Some(context.creating_expression().span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
         }
     }
 
-    fn new_thunk(
+    pub(super) fn new_thunk(
         context: &LoweringContext<'_>,
         ir_functions: &mut IRFunctionMap,
-        diagnostic_span: RelativeSpan,
         engine: &TrackedEngine,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
@@ -163,17 +158,16 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(diagnostic_span),
+            diagnostic_span: Some(context.creating_expression().span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
         }
     }
 
-    fn new_operation_handler(
+    pub(super) fn new_operation_handler(
         context: &LoweringContext<'_>,
         ir_functions: &mut IRFunctionMap,
-        diagnostic_span: RelativeSpan,
         capture_map: CaptureMapID,
         capture_mapping: SourceCaptureMapping,
         engine: &TrackedEngine,
@@ -206,10 +200,17 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(diagnostic_span),
+            diagnostic_span: Some(context.creating_expression().span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
+        }
+    }
+
+    pub(super) fn into_lowered_body(self) -> LoweredBody {
+        LoweredBody {
+            function_id: self.ir_function_id,
+            captures: self.storage_source_mapping.into_capture_mapping(),
         }
     }
 
@@ -236,148 +237,42 @@ impl FunctionBuildState {
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub(crate) fn enter_scope(&mut self, kind: ScopeKind) {
-        let function_id = self.building_function.ir_function_id;
-        let parent = self.building_function.scopes.current();
-        let scope_id = self.ir_functions.insert_scope(function_id, parent);
+        let function_id = self.state.ir_function_id;
+        let parent = self.state.scopes.current();
+        let scope_id = self.ir.functions.insert_scope(function_id, parent);
         self.enter_existing_scope(scope_id, kind);
     }
 
     pub(crate) fn create_scope_branch(&mut self, branch_count: usize) -> Vec<ScopeID> {
-        let function_id = self.building_function.ir_function_id;
-        let parent = self.building_function.scopes.current();
-        self.ir_functions.insert_scope_branch(function_id, parent, branch_count)
+        let function_id = self.state.ir_function_id;
+        let parent = self.state.scopes.current();
+        self.ir.functions.insert_scope_branch(function_id, parent, branch_count)
     }
 
     pub(crate) fn enter_existing_scope(&mut self, scope_id: ScopeID, kind: ScopeKind) {
-        self.building_function.scopes.push(scope_id, kind);
-        self.ir_functions.push_scope_push_instruction(
-            self.building_function.ir_function_id,
-            self.building_function.current_block,
+        self.state.scopes.push(scope_id, kind);
+        self.ir.functions.push_scope_push_instruction(
+            self.state.ir_function_id,
+            self.state.current_block,
             scope_id,
         );
     }
 
     pub(crate) fn exit_scope(&mut self) {
-        let scope_id = self.building_function.scopes.pop();
+        let scope_id = self.state.scopes.pop();
         self.emit_scope_pop(scope_id);
     }
 
-    pub(crate) const fn scope_depth(&self) -> usize { self.building_function.scopes.depth() }
+    pub(crate) const fn scope_depth(&self) -> usize { self.state.scopes.depth() }
 
     fn emit_scope_pop(&mut self, scope_id: ScopeID) {
-        self.ir_functions.push_scope_pop_instruction(
-            self.building_function.ir_function_id,
-            self.building_function.current_block,
+        self.ir.functions.push_scope_pop_instruction(
+            self.state.ir_function_id,
+            self.state.current_block,
             scope_id,
         );
-    }
-
-    pub async fn new(
-        engine: TrackedEngine,
-        def_id: GlobalSymbolID,
-        context: &LoweringContext<'_>,
-        return_ty: Interned<Ty>,
-        diagnostic_span: Option<RelativeSpan>,
-    ) -> Self {
-        let mut ir_functions = IRFunctionMap::new(def_id, context.function_span());
-        let building_function =
-            FunctionBuildState::new_def(context, &mut ir_functions, return_ty, diagnostic_span);
-
-        Self {
-            solver: Solver::builder()
-                .engine(engine.clone())
-                .site(def_id)
-                .coroutine_visiblity(CoroutineSavedLocalsVisibility::Hidden)
-                .build()
-                .await,
-            engine,
-            ir_functions,
-            building_function,
-            suspended_functions: Vec::new(),
-            diagnostics: Vec::new(),
-        }
-    }
-
-    pub async fn lower(
-        mut self,
-        context: &LoweringContext<'_>,
-    ) -> (IRFunctionMap, Vec<Diagnostic>) {
-        self.lower_current_function(context).await;
-        assert!(
-            self.suspended_functions.is_empty(),
-            "all suspended IR functions should be restored before finishing lowering"
-        );
-        assert_eq!(
-            self.building_function.typed_function_id,
-            context.root_typed_function_id(),
-            "root IR function should be active when lowering finishes"
-        );
-        (self.ir_functions, self.diagnostics)
-    }
-
-    /// Lowers a closure body, and returns it with the capture that holds each
-    /// captured source.
-    pub async fn lower_closure_function(
-        &mut self,
-        context: &LoweringContext<'_>,
-        typed_function_id: TypedFunctionID,
-        return_ty: Interned<Ty>,
-        diagnostic_span: RelativeSpan,
-    ) -> (IrFunctionID, SourceCaptureMapping) {
-        let closure_context = context.for_function(typed_function_id);
-        self.start_closure(&closure_context, return_ty, diagnostic_span);
-        self.lower_current_function(&closure_context).await;
-        self.finish_nested_function()
-    }
-
-    /// Lowers the body of a `run ... with`, and returns it with the capture
-    /// that holds each captured source.
-    pub async fn lower_thunk_function(
-        &mut self,
-        context: &LoweringContext<'_>,
-        typed_function_id: TypedFunctionID,
-        diagnostic_span: RelativeSpan,
-    ) -> (IrFunctionID, SourceCaptureMapping) {
-        let thunk_context = context.for_function(typed_function_id);
-        self.start_thunk(&thunk_context, diagnostic_span);
-        self.lower_current_function(&thunk_context).await;
-        self.finish_nested_function()
-    }
-
-    pub async fn lower_operation_handler_function(
-        &mut self,
-        context: &LoweringContext<'_>,
-        typed_function_id: TypedFunctionID,
-        diagnostic_span: RelativeSpan,
-        capture_map: CaptureMapID,
-        capture_mapping: SourceCaptureMapping,
-    ) -> IrFunctionID {
-        let handler_context = context.for_function(typed_function_id);
-        self.start_operation_handler(
-            &handler_context,
-            diagnostic_span,
-            capture_map,
-            capture_mapping,
-        );
-        self.lower_current_function(&handler_context).await;
-        self.finish_nested_function().0
-    }
-
-    pub fn lower_capture_map(
-        &mut self,
-        context: &LoweringContext<'_>,
-        typed_function_id: TypedFunctionID,
-    ) -> (CaptureMapID, SourceCaptureMapping) {
-        let mut capturee_mapping = SourceCaptureMapping::default();
-        let capture_map_id = capturee_mapping.insert_from_capture_plan(
-            &mut self.ir_functions,
-            context.capture_plan(typed_function_id),
-            &self.engine,
-        );
-
-        (capture_map_id, capturee_mapping)
     }
 
     fn lower_parameter_name_bindings(&mut self, context: &LoweringContext<'_>) {
@@ -390,81 +285,22 @@ impl Builder {
         self.register_name_binding_group(context, name_binding_group_id);
     }
 
-    async fn lower_current_function(&mut self, context: &LoweringContext<'_>) {
+    pub(super) async fn lower_current_function(&mut self, context: &LoweringContext<'_>) {
         self.lower_parameter_name_bindings(context);
         self.lower_statements(context).await;
         self.finish_current_function();
-    }
-
-    fn start_closure(
-        &mut self,
-        context: &LoweringContext<'_>,
-        return_ty: Interned<Ty>,
-        diagnostic_span: RelativeSpan,
-    ) {
-        let closure = FunctionBuildState::new_closure(
-            context,
-            &mut self.ir_functions,
-            return_ty,
-            diagnostic_span,
-            &self.engine,
-        );
-        let enclosing = mem::replace(&mut self.building_function, closure);
-        self.suspended_functions.push(enclosing);
-    }
-
-    fn start_thunk(&mut self, context: &LoweringContext<'_>, diagnostic_span: RelativeSpan) {
-        let thunk = FunctionBuildState::new_thunk(
-            context,
-            &mut self.ir_functions,
-            diagnostic_span,
-            &self.engine,
-        );
-        let enclosing = mem::replace(&mut self.building_function, thunk);
-        self.suspended_functions.push(enclosing);
-    }
-
-    fn start_operation_handler(
-        &mut self,
-        context: &LoweringContext<'_>,
-        diagnostic_span: RelativeSpan,
-        capture_map: CaptureMapID,
-        capture_mapping: SourceCaptureMapping,
-    ) {
-        let handler = FunctionBuildState::new_operation_handler(
-            context,
-            &mut self.ir_functions,
-            diagnostic_span,
-            capture_map,
-            capture_mapping,
-            &self.engine,
-        );
-        let enclosing = mem::replace(&mut self.building_function, handler);
-        self.suspended_functions.push(enclosing);
-    }
-
-    /// Resumes the enclosing function, and returns the finished nested one
-    /// with the capture that holds each captured source.
-    fn finish_nested_function(&mut self) -> (IrFunctionID, SourceCaptureMapping) {
-        let enclosing = self
-            .suspended_functions
-            .pop()
-            .expect("a closure should suspend its enclosing IR function");
-        let nested = mem::replace(&mut self.building_function, enclosing);
-        (nested.ir_function_id, nested.storage_source_mapping.into_capture_mapping())
     }
 
     pub fn lower_capture_operands(
         &mut self,
         context: &LoweringContext<'_>,
         typed_function_id: TypedFunctionID,
-        capture_mapping: &SourceCaptureMapping,
     ) -> CaptureOperands {
         context
             .capture_plan(typed_function_id)
             .captures()
             .map(|(_, requirement)| {
-                let capture = capture_mapping.get(requirement.name_binding_id());
+                let capture = self.ir.capture_of(typed_function_id, requirement.name_binding_id());
                 let address = self.name_binding_to_address(context, requirement.name_binding_id());
 
                 let (kind, ty) = match requirement.mode() {
@@ -476,7 +312,7 @@ impl Builder {
                     ),
                     CaptureMode::Reference(_) => (
                         IRExprKind::RefOf(rayc_ir::ir_expr::ref_of::RefOf::new(address)),
-                        requirement.storage_ty(&self.engine),
+                        requirement.storage_ty(&self.ir.engine),
                     ),
                 };
 
@@ -486,42 +322,39 @@ impl Builder {
     }
 
     fn finish_current_function(&mut self) {
-        let function_id = self.building_function.ir_function_id;
+        let function_id = self.state.ir_function_id;
 
         // The function requires a return value (non-unit type) but control can
         // fall off its end. Unreachable unterminated blocks, like the merge
         // block of an `if` whose arms all return, are not such a path.
         let reaches_end = self
-            .ir_functions
+            .ir
+            .functions
             .get_function(function_id)
             .traverse()
             .any(|(_, block)| block.terminator().is_none());
 
         if reaches_end
-            && !self.building_function.return_ty.is_unit_type()
-            && let Some(span) = self.building_function.diagnostic_span
+            && !self.state.return_ty.is_unit_type()
+            && let Some(span) = self.state.diagnostic_span
         {
-            self.diagnostics.push(NotAllPathsReturnValue::builder().span(span).build().into());
+            self.ir.diagnostics.push(NotAllPathsReturnValue::builder().span(span).build().into());
         }
 
         // Every implicit return closes the function root scope first.
-        let root_scope = self.ir_functions.root_scope_id(function_id);
+        let root_scope = self.ir.functions.root_scope_id(function_id);
         let unterminated: Vec<_> =
-            self.ir_functions.get_function(function_id).unterminated_blocks().collect();
+            self.ir.functions.get_function(function_id).unterminated_blocks().collect();
         for block_id in unterminated {
-            self.ir_functions.push_scope_pop_instruction(function_id, block_id, root_scope);
+            self.ir.functions.push_scope_pop_instruction(function_id, block_id, root_scope);
         }
-        self.ir_functions.fill_return_on_unterminated_blocks(function_id);
+        self.ir.functions.fill_return_on_unterminated_blocks(function_id);
     }
 
     pub fn emit_expression(&mut self, expression: IRExpr) -> IRExprID {
-        let function_id = self.building_function.ir_function_id;
-        let expression_id = self.ir_functions.insert_expression(function_id, expression);
-        self.ir_functions.push_expression(
-            function_id,
-            self.building_function.current_block,
-            expression_id,
-        );
+        let function_id = self.state.ir_function_id;
+        let expression_id = self.ir.functions.insert_expression(function_id, expression);
+        self.ir.functions.push_expression(function_id, self.state.current_block, expression_id);
         expression_id
     }
 
@@ -537,7 +370,7 @@ impl Builder {
         ty: Interned<Ty>,
     ) -> IRExprID {
         let (resume_block, value) = self.create_block_with_param(span, ty);
-        let suspension = invocation.suspension(&self.engine).await;
+        let suspension = invocation.suspension(&self.ir.engine).await;
         let abandon_block = if self.may_suspend(&suspension).await {
             Some(self.create_abandon_block())
         } else {
@@ -556,7 +389,7 @@ impl Builder {
     }
 
     pub fn create_abandon_block(&mut self) -> BlockID {
-        let current_block = self.building_function.current_block;
+        let current_block = self.state.current_block;
         let abandon_block = self.create_block();
 
         self.select_block(abandon_block);
@@ -568,7 +401,7 @@ impl Builder {
     }
 
     pub async fn may_suspend(&self, suspension: &Suspension) -> bool {
-        !self.solver.entails_linear_effect(suspension.ruled_out_by()).await.holds()
+        !self.ir.solver.entails_linear_effect(suspension.ruled_out_by()).await.holds()
     }
 
     /// Emits the unit value `()`.
@@ -578,18 +411,18 @@ impl Builder {
     }
 
     pub fn emit_expr_discard(&mut self, expression: IRExprID, drop_instance: Interned<Ty>) {
-        self.ir_functions.push_expr_discard(
-            self.building_function.ir_function_id,
-            self.building_function.current_block,
+        self.ir.functions.push_expr_discard(
+            self.state.ir_function_id,
+            self.state.current_block,
             expression,
             drop_instance,
         );
     }
 
     pub fn emit_store(&mut self, address: Address, value: IRExprID, span: RelativeSpan) {
-        self.ir_functions.push_store(
-            self.building_function.ir_function_id,
-            self.building_function.current_block,
+        self.ir.functions.push_store(
+            self.state.ir_function_id,
+            self.state.current_block,
             address,
             value,
             span,
@@ -597,9 +430,9 @@ impl Builder {
     }
 
     pub fn create_temporary(&mut self, ty: Interned<Ty>, span: RelativeSpan) -> IRVariableID {
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current();
-        self.ir_functions.create_temporary_in_scope(function_id, scope_id, ty, span)
+        let function_id = self.state.ir_function_id;
+        let scope_id = self.state.scopes.current();
+        self.ir.functions.create_temporary_in_scope(function_id, scope_id, ty, span)
     }
 
     /// Declares the hidden variable that stores the coroutine of a `coro`,
@@ -613,9 +446,9 @@ impl Builder {
         ty: Interned<Ty>,
         span: RelativeSpan,
     ) -> IRVariableID {
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current_lexical();
-        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
+        let function_id = self.state.ir_function_id;
+        let scope_id = self.state.scopes.current_lexical();
+        self.ir.functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
     /// Declares a variable of type `ty` that no name refers to, in the
@@ -625,15 +458,15 @@ impl Builder {
         ty: Interned<Ty>,
         span: RelativeSpan,
     ) -> IRVariableID {
-        let function_id = self.building_function.ir_function_id;
-        let scope_id = self.building_function.scopes.current_lexical();
-        self.ir_functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
+        let function_id = self.state.ir_function_id;
+        let scope_id = self.state.scopes.current_lexical();
+        self.ir.functions.create_variable_in_scope(function_id, scope_id, ty, span, None)
     }
 
     pub fn terminate(&mut self, terminator: Terminator) {
-        self.ir_functions.set_terminator(
-            self.building_function.ir_function_id,
-            self.building_function.current_block,
+        self.ir.functions.set_terminator(
+            self.state.ir_function_id,
+            self.state.current_block,
             terminator,
         );
     }
@@ -668,7 +501,7 @@ impl Builder {
     }
 
     pub fn create_block(&mut self) -> BlockID {
-        self.ir_functions.create_block(self.building_function.ir_function_id)
+        self.ir.functions.create_block(self.state.ir_function_id)
     }
 
     /// Creates a block with one parameter of type `ty`, the value control
@@ -690,13 +523,13 @@ impl Builder {
         span: RelativeSpan,
         ty: Interned<Ty>,
     ) -> IRExprID {
-        let function_id = self.building_function.ir_function_id;
-        self.ir_functions.push_block_param(function_id, block, span, ty)
+        let function_id = self.state.ir_function_id;
+        self.ir.functions.push_block_param(function_id, block, span, ty)
     }
 
-    pub const fn select_block(&mut self, block: BlockID) {
-        self.building_function.current_block = block;
-    }
+    pub const fn current_block(&self) -> BlockID { self.state.current_block }
+
+    pub const fn select_block(&mut self, block: BlockID) { self.state.current_block = block; }
 
     pub fn name_binding_to_address(
         &mut self,
@@ -706,7 +539,7 @@ impl Builder {
         let name_binding = lowering_ctx.get_name_binding(name_binding_id);
 
         // easy case, the name binding is local to the function being built
-        if name_binding.originating_function_id() == self.building_function.typed_function_id {
+        if name_binding.originating_function_id() == self.state.typed_function_id {
             return self.local_name_binding_to_address(name_binding_id);
         }
 
@@ -715,45 +548,12 @@ impl Builder {
 
         // Value captures are already stored directly in the environment, while
         // reference captures store a reference to the captured place.
-        let projection = match self
-            .ir_functions
-            .get_capture(self.building_function.ir_function_id, capture_id)
-            .mode()
-        {
-            IrCaptureMode::Value(_) => Vec::new(),
-            IrCaptureMode::Reference { .. } => vec![Projection::Deref],
-        };
+        let projection =
+            match self.ir.functions.get_capture(self.state.ir_function_id, capture_id).mode() {
+                IrCaptureMode::Value(_) => Vec::new(),
+                IrCaptureMode::Reference { .. } => vec![Projection::Deref],
+            };
 
         Address::new(capture_id.into(), self.engine().intern_unsized(projection))
-    }
-}
-
-impl Builder {
-    pub(crate) async fn in_new_block<R>(
-        &mut self,
-        f: impl AsyncFnOnce(&mut Self) -> R,
-    ) -> (BlockID, R) {
-        let current_block = self.building_function.current_block;
-
-        let new_block = self.create_block();
-        self.select_block(new_block);
-
-        let result = f(self).await;
-
-        self.select_block(current_block);
-
-        (new_block, result)
-    }
-
-    pub(crate) async fn in_existing_scope<R>(
-        &mut self,
-        scope_id: ScopeID,
-        kind: ScopeKind,
-        f: impl AsyncFnOnce(&mut Self) -> R,
-    ) -> R {
-        self.enter_existing_scope(scope_id, kind);
-        let result = f(self).await;
-        self.exit_scope();
-        result
     }
 }

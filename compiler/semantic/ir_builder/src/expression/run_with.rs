@@ -6,12 +6,12 @@ use rayc_ir::{
 use rayc_typed_ast::typed_expr::run_with::RunWith;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a RunWith>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
@@ -19,16 +19,14 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
     ) -> LoweredExpression {
         let typed_expression = context.expression(expression.id());
         let run_with = expression.node();
-        let (body_function, body_captures) =
-            self.lower_thunk_function(context, run_with.body(), typed_expression.span()).await;
         let body = HandledFunction::new(
-            body_function,
-            self.lower_capture_operands(context, run_with.body(), &body_captures),
+            self.ir.lowered_function(run_with.body()),
+            self.lower_capture_operands(context, run_with.body()),
         );
 
-        // Materialize one capture layout and one operand list for the complete
-        // operation-handler group.
-        let (handler_captures, handler_capture_drops, handler_capture_map, handler_bindings) =
+        // The handlers share one capture layout, so one operand list serves
+        // them all.
+        let (handler_captures, handler_capture_drops, handler_capture_map) =
             match run_with.operation_handler_entries().next() {
                 Some((_, function_id)) => {
                     assert!(
@@ -37,39 +35,25 @@ impl<'a> Lower<TypedExprWithID<&'a RunWith>> for Builder {
                             .all(|handler| context.shares_capture_plan(handler, function_id)),
                         "operation handlers in one run-with expression should share a capture plan"
                     );
-                    let (capture_map, bindings) = self.lower_capture_map(context, function_id);
-                    let operands = self.lower_capture_operands(context, function_id, &bindings);
-                    let drops = self.handler_capture_drops(context, function_id, &bindings).await;
+                    let operands = self.lower_capture_operands(context, function_id);
+                    let drops = self.handler_capture_drops(context, function_id).await;
 
-                    (operands, drops, Some(capture_map), Some(bindings))
+                    (operands, drops, Some(self.ir.capture_map_of(function_id)))
                 }
 
-                None => (CaptureOperands::default(), FxHashMap::default(), None, None),
+                None => (CaptureOperands::default(), FxHashMap::default(), None),
             };
 
-        let mut handlers = Vec::new();
-        for (operation, typed_function_id) in run_with.operation_handler_entries() {
-            let capture_map_id =
-                handler_capture_map.expect("an operation handler should have a shared capture map");
-            let bindings = handler_bindings
-                .as_ref()
-                .expect("an operation handler should have shared bindings");
-
-            let function_id = self
-                .lower_operation_handler_function(
-                    context,
-                    typed_function_id,
-                    typed_expression.span(),
-                    capture_map_id,
-                    bindings.clone(),
+        let handlers = run_with
+            .operation_handler_entries()
+            .map(|(operation, typed_function_id)| {
+                OperationHandler::new(
+                    run_with.effect().target_id.make_global(operation),
+                    self.ir.lowered_function(typed_function_id),
+                    context.for_function(typed_function_id).function_effect().clone(),
                 )
-                .await;
-            handlers.push(OperationHandler::new(
-                run_with.effect().target_id.make_global(operation),
-                function_id,
-                context.for_function(typed_function_id).function_effect().clone(),
-            ));
-        }
+            })
+            .collect();
 
         let ir_run_with = IRRunWith::new(
             run_with.effect(),

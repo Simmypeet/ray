@@ -2,12 +2,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, tuple::Tuple};
 use rayc_typed_ast::typed_expr::statement_block::StatementBlock;
 
 use crate::{
-    builder::{Builder, function_build_state::scope_tracker::ScopeKind},
+    builder::{BodyBuilder, function_build_state::scope_tracker::ScopeKind},
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a StatementBlock>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a StatementBlock>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

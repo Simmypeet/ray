@@ -2,12 +2,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, hole::Hole as IrHole};
 use rayc_typed_ast::typed_expr::hole::Hole;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Hole>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Hole>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

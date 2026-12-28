@@ -2,12 +2,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, closure::Closure as IrClosure};
 use rayc_typed_ast::typed_expr::closure::Closure;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Closure>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Closure>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
@@ -22,18 +22,9 @@ impl<'a> Lower<TypedExprWithID<&'a Closure>> for Builder {
             Some(closure.function_id())
         );
 
-        // Keep the source identity even when lowering assigns a different
-        // function ID.
-        let (function_id, captures) = self
-            .lower_closure_function(
-                context,
-                closure.function_id(),
-                closure_view.return_type().clone(),
-                typed_expression.span(),
-            )
-            .await;
-        self.register_closure(closure_view.local_closure_id(), function_id);
-        let captures = self.lower_capture_operands(context, closure.function_id(), &captures);
+        let function_id = self.ir.lowered_function(closure.function_id());
+        self.ir.register_closure(closure_view.local_closure_id(), function_id);
+        let captures = self.lower_capture_operands(context, closure.function_id());
 
         LoweredExpression::RValue(self.emit_expression(IRExpr::new(
             IRExprKind::Closure(IrClosure::new(function_id, captures)),

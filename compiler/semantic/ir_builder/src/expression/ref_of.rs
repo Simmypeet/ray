@@ -2,12 +2,12 @@ use rayc_ir::ir_expr::{IRExpr, IRExprKind, ref_of::RefOf as IrRefOf};
 use rayc_typed_ast::typed_expr::ref_of::RefOf;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a RefOf>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a RefOf>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

@@ -5,12 +5,12 @@ use rayc_ir::{
 use rayc_typed_ast::typed_expr::call::{Call, CallTarget};
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl Builder {
+impl BodyBuilder<'_> {
     async fn lower_call_arguments(
         &mut self,
         context: &LoweringContext<'_>,
@@ -24,7 +24,7 @@ impl Builder {
     }
 }
 
-impl<'a> Lower<TypedExprWithID<&'a Call>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Call>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

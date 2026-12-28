@@ -70,7 +70,8 @@ impl CapturePlan {
         self.plan_id(first) == self.plan_id(second)
     }
 
-    fn plan_id(&self, function_id: TypedFunctionID) -> FunctionCapturePlanID {
+    #[must_use]
+    pub fn plan_id(&self, function_id: TypedFunctionID) -> FunctionCapturePlanID {
         *self
             .function_plans
             .get(&function_id)

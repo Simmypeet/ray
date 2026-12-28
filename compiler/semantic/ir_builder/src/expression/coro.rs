@@ -7,12 +7,12 @@ use rayc_semantic_element::struct_body::get_struct_body;
 use rayc_typed_ast::typed_expr::coro::Coro;
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Coro>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Coro>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,

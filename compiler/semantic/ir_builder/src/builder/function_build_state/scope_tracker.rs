@@ -1,6 +1,6 @@
 use rayc_ir::scope::ScopeID;
 
-use super::super::Builder;
+use super::super::BodyBuilder;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ScopeKind {
@@ -54,12 +54,12 @@ impl ScopeTracker {
     }
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub(crate) fn unwind_scopes_from(&mut self, depth: usize) {
-        let function_id = self.building_function.ir_function_id;
-        let block_id = self.building_function.current_block;
-        let scopes = self.building_function.scopes.scopes_from(depth).rev();
-        let ir_functions = &mut self.ir_functions;
+        let function_id = self.state.ir_function_id;
+        let block_id = self.state.current_block;
+        let scopes = self.state.scopes.scopes_from(depth).rev();
+        let ir_functions = &mut self.ir.functions;
 
         for scope_id in scopes {
             ir_functions.push_scope_pop_instruction(function_id, block_id, scope_id);

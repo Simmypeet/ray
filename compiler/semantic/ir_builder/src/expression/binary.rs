@@ -12,12 +12,12 @@ use rayc_type::ty::Ty;
 use rayc_typed_ast::typed_expr::binary::{Binary, BinaryOp};
 
 use crate::{
-    builder::Builder,
+    builder::BodyBuilder,
     context::LoweringContext,
     expression::{Lower, LoweredExpression, TypedExprWithID},
 };
 
-impl<'a> Lower<TypedExprWithID<&'a Binary>> for Builder {
+impl<'a> Lower<TypedExprWithID<&'a Binary>> for BodyBuilder<'_> {
     async fn lower(
         &mut self,
         context: &LoweringContext<'_>,
@@ -64,7 +64,7 @@ impl<'a> Lower<TypedExprWithID<&'a Binary>> for Builder {
 /// Stores the right operand into the left place. The assignment itself
 /// evaluates to unit, so the stored value has a single owner.
 async fn lower_assignment(
-    builder: &mut Builder,
+    builder: &mut BodyBuilder<'_>,
     context: &LoweringContext<'_>,
     binary: &Binary,
     span: RelativeSpan,
@@ -76,7 +76,7 @@ async fn lower_assignment(
 }
 
 async fn lower_binary(
-    builder: &mut Builder,
+    builder: &mut BodyBuilder<'_>,
     context: &LoweringContext<'_>,
     binary: &Binary,
     operator: IrBinaryOp,
@@ -93,7 +93,7 @@ async fn lower_binary(
 }
 
 async fn lower_logical(
-    builder: &mut Builder,
+    builder: &mut BodyBuilder<'_>,
     context: &LoweringContext<'_>,
     binary: &Binary,
     short_circuit_value: bool,

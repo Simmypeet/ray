@@ -4,7 +4,7 @@ use rayc_ir::{
 };
 use rayc_typed_ast::typed_expr::TypedExprID;
 
-use crate::{builder::Builder, context::LoweringContext};
+use crate::{builder::BodyBuilder, context::LoweringContext};
 
 mod binary;
 mod call;
@@ -44,8 +44,8 @@ pub enum LoweredExpression {
 }
 
 /// A trait for lowering typed expressions into IR expressions. Typically, this
-/// is implemented for the [`Builder`] struct with [`TypedExprWithID`] as the
-/// type parameter.
+/// is implemented for the [`BodyBuilder`] struct with [`TypedExprWithID`] as
+/// the type parameter.
 ///
 /// # L-Value vs R-Value Lowering Policy
 ///
@@ -56,7 +56,7 @@ pub trait Lower<S> {
     async fn lower(&mut self, context: &LoweringContext<'_>, expression: S) -> LoweredExpression;
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     /// Lowers an expression into an R-Value. If the expression is an L-Value,
     /// the address will be loaded, generating an R-Value.
     pub async fn lower_rvalue_by_id(

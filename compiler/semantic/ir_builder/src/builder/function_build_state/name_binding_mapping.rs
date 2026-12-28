@@ -6,19 +6,19 @@ use rayc_ir::{
 };
 use rayc_typed_ast::name_binding::{BindingMode, NameBindingGroupID, NameBindingID};
 
-use crate::{builder::Builder, context::LoweringContext};
+use crate::{builder::BodyBuilder, context::LoweringContext};
 
 #[derive(Default)]
 pub(super) struct NameBindingMapping {
     variable_ids_by_name_binding_id: HashMap<NameBindingID, Local>,
 }
 
-impl Builder {
+impl BodyBuilder<'_> {
     pub(super) fn local_name_binding_to_address(&self, name_binding_id: NameBindingID) -> Address {
-        let local = self.building_function.name_binding_mapping.variable_ids_by_name_binding_id
-            [&name_binding_id];
+        let local =
+            self.state.name_binding_mapping.variable_ids_by_name_binding_id[&name_binding_id];
 
-        Address::new_root(local.into(), &self.engine)
+        Address::new_root(local.into(), &self.ir.engine)
     }
 
     pub(crate) fn register_name_binding_group(
@@ -35,7 +35,7 @@ impl Builder {
             if name_binding.pattern_binding().is_canonical()
                 && let Some(local) = address.as_bare_local()
             {
-                self.building_function
+                self.state
                     .name_binding_mapping
                     .variable_ids_by_name_binding_id
                     .insert(name_binding_id, local);
@@ -46,7 +46,7 @@ impl Builder {
 
                 let expr = {
                     let address =
-                        address.extend_with_pattern_projections(projections, &self.engine);
+                        address.extend_with_pattern_projections(projections, &self.ir.engine);
 
                     let expr = match name_binding.pattern_binding().binding_mode() {
                         BindingMode::Value => IRExprKind::Load(Load::new(address)),
@@ -59,11 +59,11 @@ impl Builder {
                 let new_variable =
                     self.create_variable_in_scope(name_binding.ty().clone(), *name_binding.span());
                 self.emit_store(
-                    Address::new_variable(new_variable, &self.engine),
+                    Address::new_variable(new_variable, &self.ir.engine),
                     expr_id,
                     *name_binding.span(),
                 );
-                self.building_function
+                self.state
                     .name_binding_mapping
                     .variable_ids_by_name_binding_id
                     .insert(name_binding_id, Local::Variable(new_variable));
