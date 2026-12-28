@@ -13,6 +13,10 @@ use rayc_typed_ast_builder::diagnostic::Diagnostic as TypeDiagnostic;
 use crate::builder::DefBodyBuilder;
 
 pub mod builder;
+pub mod diagnostic;
+
+/// Keeps this crate linked so its distributed query registration is retained.
+pub const fn black_box() {}
 
 /// The typed AST and the IR of a def, which are built together.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
@@ -66,3 +70,26 @@ async fn def_body_executor(
 
 #[distributed_slice(RAY_PROGRAM)]
 static DEF_BODY_EXECUTOR: Registration<Config> = Registration::new::<DefBodyKey, DefBodyExecutor>();
+
+#[executor(config = Config)]
+async fn typed_ast_executor(
+    &rayc_typed_ast::Key { def_id }: &rayc_typed_ast::Key,
+    engine: &TrackedEngine,
+) -> Interned<TypedAst> {
+    engine.query(&DefBodyKey { symbol_id: def_id }).await.typed_ast
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static TYPED_AST_EXECUTOR: Registration<Config> =
+    Registration::new::<rayc_typed_ast::Key, TypedAstExecutor>();
+
+#[executor(config = Config)]
+async fn ir_executor(
+    &rayc_ir::Key { def_id }: &rayc_ir::Key,
+    engine: &TrackedEngine,
+) -> Interned<IRFunctionMap> {
+    engine.query(&DefBodyKey { symbol_id: def_id }).await.ir
+}
+
+#[distributed_slice(RAY_PROGRAM)]
+static IR_EXECUTOR: Registration<Config> = Registration::new::<rayc_ir::Key, IrExecutor>();

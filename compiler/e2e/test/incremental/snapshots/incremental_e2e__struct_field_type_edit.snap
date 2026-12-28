@@ -29,16 +29,11 @@ along users [2, 4, 6, 8]:
         query::BorrowCheck       linear in recomputed unchanged, dirtied edges
         query::RenderedKey       linear in dirtied edges
         query::SingleRenderedKey linear in dirtied edges
+      rayc_def_body:
+        DefBodyKey                    linear in recomputed changed, dirtied edges
+        diagnostic::SingleRenderedKey linear in recomputed unchanged, dirtied edges
+        diagnostic::RenderedKey       linear in dirtied edges
       rayc_ir:
         Key linear in recomputed changed, dirtied edges
       rayc_ir_builder:
-        query::BuildIR                           linear in recomputed changed, dirtied edges
         coroutine_marker::EntailCoroutineMarkers linear in recomputed unchanged, dirtied edges
-        query::SingleRenderedKey                 linear in recomputed unchanged, dirtied edges
-        query::RenderedKey                       linear in dirtied edges
-      rayc_typed_ast:
-        Key linear in recomputed changed, dirtied edges
-      rayc_typed_ast_builder:
-        query::BuildTAst         linear in recomputed changed, dirtied edges
-        query::SingleRenderedKey linear in recomputed unchanged, dirtied edges
-        query::RenderedKey       linear in dirtied edges

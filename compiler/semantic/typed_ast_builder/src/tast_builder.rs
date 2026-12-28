@@ -37,6 +37,7 @@ use crate::{
     },
 };
 
+mod build;
 pub mod closure_captures;
 pub mod coercion;
 pub mod constraint_solver;
@@ -508,25 +509,9 @@ impl TAstBuilder {
 }
 
 impl TAstBuilder {
-    /// Solves every constraint that can be, returning the capture plans.
-    pub async fn solve(&mut self) -> CapturePlanBuilder {
-        let mut captures = self.create_capture_plan_builder();
-
-        loop {
-            self.try_progress_constraints(&mut captures).await;
-
-            if !self.default_numerics().await {
-                break;
-            }
-        }
-
-        self.solve_remaining(&mut captures).await;
-        captures
-    }
-
     /// Finishes a def whose constraints are solved.
     #[must_use]
-    pub async fn finish(mut self, captures: CapturePlanBuilder) -> (TypedAst, Vec<Diagnostic>) {
+    pub async fn finish(mut self) -> (TypedAst, Vec<Diagnostic>) {
         assert!(
             self.suspended_functions.is_empty(),
             "all suspended functions should be restored before finishing the typed AST"
@@ -538,8 +523,7 @@ impl TAstBuilder {
         let solved = self.constraint_solver.finish_constraint_solver().await;
 
         self.diagnostics.extend(solved.diagnostics);
-        let mut ast =
-            TypedAst::builder().functions(self.function_map).captures(captures.finish()).build();
+        let mut ast = TypedAst::builder().functions(self.function_map).build();
         ast.apply_mut_subst(&solved.subst, &self.engine).await;
 
         let (annotations, undetermined) =

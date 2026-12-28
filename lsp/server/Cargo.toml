@@ -32,7 +32,7 @@ rayc_parser.path = "../../compiler/syntax/parser"
 rayc_lexical.path = "../../compiler/syntax/lexical"
 rayc_syntax.path = "../../compiler/syntax/syntax"
 rayc_semantic_element_impl.path = "../../compiler/semantic/semantic_element_impl"
-rayc_ir_builder.path = "../../compiler/semantic/ir_builder"
+rayc_def_body.path = "../../compiler/semantic/def_body"
 rayc_lexical_impl.path = "../../compiler/syntax/lexical_impl"
 rayc_syntax_impl.path = "../../compiler/syntax/syntax_impl"
 

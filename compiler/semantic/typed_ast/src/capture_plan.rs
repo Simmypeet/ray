@@ -1,4 +1,4 @@
-use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
+use qbice::storage::intern::Interned;
 use rayc_arena::{Arena, ID, VecArena};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
@@ -494,7 +494,7 @@ impl CapturedBinding<'_> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+#[derive(Debug)]
 pub struct FunctionCapturePlan {
     /// In the order of their first use.
     captures: Vec<(NameBindingID, CaptureMode)>,
@@ -531,7 +531,7 @@ impl FunctionCapturePlan {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
+#[derive(Debug, Default)]
 pub struct CapturePlan {
     capture_plans: VecArena<FunctionCapturePlan>,
     capture_plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,

@@ -4,14 +4,12 @@ use linkme::distributed_slice;
 use qbice::{
     Decode, Encode, Query, StableHash, executor, program::Registration, storage::intern::Interned,
 };
+use rayc_ir::get_ir;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_solver::Solver;
 use rayc_type::where_clause::PredicateKind;
 
-use crate::{
-    diagnostic::{Diagnostic, UnsatisfiedCoroutineMarker},
-    query::BuildIR,
-};
+use crate::diagnostic::{Diagnostic, UnsatisfiedCoroutineMarker};
 
 /// Proves the marker predicates left unproved while building the IR of a
 /// definition, now that the saved locals of its coroutines can be computed.
@@ -19,8 +17,8 @@ use crate::{
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Encode, Decode, StableHash, Query,
 )]
 #[value(Interned<[Diagnostic]>)]
-pub(crate) struct EntailCoroutineMarkers {
-    pub(crate) def_id: rayc_symbol::GlobalSymbolID,
+pub struct EntailCoroutineMarkers {
+    pub def_id: rayc_symbol::GlobalSymbolID,
 }
 
 #[executor(config = Config)]
@@ -28,7 +26,7 @@ async fn entail_coroutine_markers_executor(
     &EntailCoroutineMarkers { def_id }: &EntailCoroutineMarkers,
     engine: &TrackedEngine,
 ) -> Interned<[Diagnostic]> {
-    let (function, _) = engine.query(&BuildIR { def_id }).await;
+    let function = engine.get_ir(def_id).await;
 
     // The saved locals of IR with errors may be incomplete, so a marker
     // proved over them could fail spuriously.

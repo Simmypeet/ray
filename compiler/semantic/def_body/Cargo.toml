@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 qbice.workspace = true
 linkme.workspace = true
+rayc_diagnostic.path = "../../base/diagnostic"
 rayc_qbice.path = "../../base/qbice"
 rayc_target.path = "../../base/target"
 rayc_symbol.path = "../symbol"

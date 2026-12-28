@@ -47,13 +47,14 @@ impl DefBodyBuilder {
     pub async fn finish(self) -> DefBody {
         let Self { mut typed_ast, mut captures, mut ir, graph } = self;
         typed_ast.solve_remaining(&mut captures).await;
+        let captures = captures.finish();
 
         let engine = typed_ast.engine().clone();
-        let (typed_ast, type_diagnostics) = typed_ast.finish(captures).await;
+        let (typed_ast, type_diagnostics) = typed_ast.finish().await;
 
         for function_id in graph.innermost_first() {
             if !ir.is_lowered(function_id) {
-                ir.lower_body(typed_ast.functions(), typed_ast.captures(), function_id).await;
+                ir.lower_body(typed_ast.functions(), &captures, function_id).await;
                 ir.analyze_body(function_id).await;
             }
         }

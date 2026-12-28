@@ -10,7 +10,7 @@ use rayc_type::{
     ty::application::ClosureID,
 };
 
-use crate::{capture_plan::CapturePlan, typed_function::TypedFunctionMap};
+use crate::typed_function::TypedFunctionMap;
 
 pub mod block;
 pub mod body_dependency_graph;
@@ -29,11 +29,9 @@ pub mod typed_operation_handler;
 pub mod typed_thunk;
 pub mod typed_variable;
 
-/// A typed AST and the capture layouts inferred for its nested functions.
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable, Builder)]
 pub struct TypedAst {
     functions: TypedFunctionMap,
-    captures: CapturePlan,
     /// Whether building this typed AST reported no error.
     #[builder(default = false)]
     no_error: bool,
@@ -61,9 +59,6 @@ impl TypedAst {
 
     #[must_use]
     pub const fn functions(&self) -> &TypedFunctionMap { &self.functions }
-
-    #[must_use]
-    pub const fn captures(&self) -> &CapturePlan { &self.captures }
 
     #[must_use]
     pub fn closure_function(

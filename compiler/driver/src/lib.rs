@@ -140,7 +140,7 @@ impl Session {
         rayc_lexical_impl::black_box();
         rayc_syntax_impl::black_box();
         rayc_semantic_element_impl::black_box();
-        rayc_ir_builder::black_box();
+        rayc_def_body::black_box();
         rayc_mono_ir_builder::black_box();
 
         engine.register_program(rayc_qbice::RAY_PROGRAM);
