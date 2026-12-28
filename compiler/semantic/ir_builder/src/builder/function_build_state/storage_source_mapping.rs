@@ -27,7 +27,7 @@ use rayc_typed_ast::{
 
 use crate::{builder::BodyBuilder, context::LoweringContext};
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct SourceCaptureMapping {
     captures: FxHashMap<NameBindingID, CaptureID>,
 }

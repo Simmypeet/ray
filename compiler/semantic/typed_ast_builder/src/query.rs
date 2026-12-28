@@ -32,12 +32,9 @@ pub async fn build_tast_executor(
     &BuildTAst { def_id }: &BuildTAst,
     engine: &TrackedEngine,
 ) -> (Interned<TypedAst>, Interned<[Diagnostic]>) {
-    let mut tast_builder = TAstBuilder::new(engine.clone(), def_id).await;
-
-    tast_builder.build_parameter_pattern().await;
-    tast_builder.build_body().await;
-
-    let (func, diags) = tast_builder.finish().await;
+    let mut tast_builder = TAstBuilder::build(engine, def_id).await;
+    let captures = tast_builder.solve().await;
+    let (func, diags) = tast_builder.finish(captures).await;
 
     (engine.intern(func), engine.intern_unsized(diags))
 }

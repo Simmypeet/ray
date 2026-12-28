@@ -673,6 +673,10 @@ impl CapturePlanBuilder {
         self.capture_plans.plan_id(function_id)
     }
 
+    /// Returns the plans materialized so far.
+    #[must_use]
+    pub const fn plans(&self) -> &CapturePlan { &self.capture_plans }
+
     #[must_use]
     pub fn capture_plan_of_function_id(
         &self,

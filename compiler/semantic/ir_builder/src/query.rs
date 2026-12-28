@@ -4,20 +4,12 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_ir::ir_function::IRFunctionMap;
-use rayc_memory::verify_drops;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
-use rayc_source_file::SourceElement;
-use rayc_symbol::{
-    span::get_span, symbol_kind::get_all_def_with_body_ids, syntax::get_def_body_syntax,
-};
-use rayc_target::{TargetID, get_ir_verification};
-use rayc_type::signature::get_return_type;
+use rayc_symbol::{symbol_kind::get_all_def_with_body_ids, syntax::get_def_body_syntax};
+use rayc_target::TargetID;
 use rayc_typed_ast::get_typed_ast;
 
-use crate::{
-    coroutine_marker::EntailCoroutineMarkers, diagnostic::Diagnostic, lower_function,
-    verification::verify,
-};
+use crate::{coroutine_marker::EntailCoroutineMarkers, diagnostic::Diagnostic, lower_function};
 
 /// Lowers a definition to IR and runs memory analysis on it.
 ///
@@ -36,24 +28,7 @@ async fn build_ir_executor(
     engine: &TrackedEngine,
 ) -> (Interned<IRFunctionMap>, Interned<[Diagnostic]>) {
     let typed_function = engine.get_typed_ast(def_id).await;
-    let return_ty = engine.get_return_type(def_id).await;
-    let span = if let Some(span) = engine.get_span(def_id).await {
-        Some(span)
-    } else {
-        engine.get_def_body_syntax(def_id).await.map(|body| body.span())
-    };
-    let (mut function, diagnostics) =
-        lower_function(engine, def_id, &typed_function, return_ty, span).await;
-    function.extend_coroutine_markers(typed_function.coroutine_markers().iter().cloned());
-
-    if engine.get_ir_verification(def_id.target_id).await {
-        verify(&function).await;
-
-        // Drops are only complete when memory analysis found no error.
-        if function.no_error() {
-            verify_drops(engine, def_id, &function).await;
-        }
-    }
+    let (function, diagnostics) = lower_function(engine, def_id, &typed_function).await;
 
     (engine.intern(function), engine.intern_unsized(diagnostics))
 }

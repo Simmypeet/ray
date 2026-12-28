@@ -154,6 +154,9 @@ impl TAstBuilder {
     }
 
     #[must_use]
+    pub const fn functions(&self) -> &TypedFunctionMap { &self.function_map }
+
+    #[must_use]
     pub fn create_capture_plan_builder(&self) -> CapturePlanBuilder {
         CapturePlanBuilder::new(&self.function_map)
     }
@@ -505,32 +508,38 @@ impl TAstBuilder {
 }
 
 impl TAstBuilder {
+    /// Solves every constraint that can be, returning the capture plans.
+    pub async fn solve(&mut self) -> CapturePlanBuilder {
+        let mut captures = self.create_capture_plan_builder();
+
+        loop {
+            self.try_progress_constraints(&mut captures).await;
+
+            if !self.default_numerics().await {
+                break;
+            }
+        }
+
+        self.solve_remaining(&mut captures).await;
+        captures
+    }
+
+    /// Finishes a def whose constraints are solved.
     #[must_use]
-    pub async fn finish(mut self) -> (TypedAst, Vec<Diagnostic>) {
+    pub async fn finish(mut self, captures: CapturePlanBuilder) -> (TypedAst, Vec<Diagnostic>) {
         assert!(
             self.suspended_functions.is_empty(),
             "all suspended functions should be restored before finishing the typed AST"
         );
 
-        // Capture layouts are structural, so their binding types may still
-        // contain inference variables. Each binding wakes constraints
-        // waiting on a closure.
-        let mut captures = self.create_capture_plan_builder();
-        captures.force_materialize(&self.function_map, &mut self.constraint_solver).await;
-        let captures = captures.finish();
-        for (function_id, (inference, span)) in self.closure_captures.take_all_closure_captures() {
-            let tuple = self.capture_tuple(captures.plan(function_id));
-            self.push_capture_constraint(&inference, &tuple, span).await;
-        }
-
         self.validate_lvalue_requirements().await;
-        self.finish_constraints().await;
         self.validate_numeric_literal_ranges().await;
 
         let solved = self.constraint_solver.finish_constraint_solver().await;
 
         self.diagnostics.extend(solved.diagnostics);
-        let mut ast = TypedAst::builder().functions(self.function_map).captures(captures).build();
+        let mut ast =
+            TypedAst::builder().functions(self.function_map).captures(captures.finish()).build();
         ast.apply_mut_subst(&solved.subst, &self.engine).await;
 
         let (annotations, undetermined) =

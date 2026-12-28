@@ -1,35 +1,68 @@
 use linkme::distributed_slice;
-use qbice::{Decode, Encode, Query, StableHash, executor, program::Registration};
+use qbice::{
+    Decode, Encode, Identifiable, Query, StableHash, executor, program::Registration,
+    storage::intern::Interned,
+};
 use rayc_ir::ir_function::IRFunctionMap;
+use rayc_ir_builder::diagnostic::Diagnostic as IrDiagnostic;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine};
 use rayc_symbol::GlobalSymbolID;
-use rayc_typed_ast::typed_function::TypedFunctionMap;
-use rayc_typed_ast_builder::tast_builder::TAstBuilder;
+use rayc_typed_ast::TypedAst;
+use rayc_typed_ast_builder::diagnostic::Diagnostic as TypeDiagnostic;
+
+use crate::builder::DefBodyBuilder;
+
+pub mod builder;
+
+/// The typed AST and the IR of a def, which are built together.
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
+pub struct DefBody {
+    typed_ast: Interned<TypedAst>,
+    ir: Interned<IRFunctionMap>,
+    type_diagnostics: Interned<[TypeDiagnostic]>,
+    ir_diagnostics: Interned<[IrDiagnostic]>,
+}
+
+impl DefBody {
+    pub(crate) const fn new(
+        typed_ast: Interned<TypedAst>,
+        ir: Interned<IRFunctionMap>,
+        type_diagnostics: Interned<[TypeDiagnostic]>,
+        ir_diagnostics: Interned<[IrDiagnostic]>,
+    ) -> Self {
+        Self { typed_ast, ir, type_diagnostics, ir_diagnostics }
+    }
+
+    #[must_use]
+    pub const fn typed_ast(&self) -> &Interned<TypedAst> { &self.typed_ast }
+
+    #[must_use]
+    pub const fn ir(&self) -> &Interned<IRFunctionMap> { &self.ir }
+
+    #[must_use]
+    pub const fn type_diagnostics(&self) -> &Interned<[TypeDiagnostic]> { &self.type_diagnostics }
+
+    #[must_use]
+    pub const fn ir_diagnostics(&self) -> &Interned<[IrDiagnostic]> { &self.ir_diagnostics }
+}
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode, Query,
 )]
-#[value((TypedFunctionMap, IRFunctionMap))]
+#[value(DefBody)]
 pub struct DefBodyKey {
-    symbol_id: GlobalSymbolID,
+    pub symbol_id: GlobalSymbolID,
 }
 
 #[executor(config = Config)]
-async fn def_body(
+async fn def_body_executor(
     &DefBodyKey { symbol_id }: &DefBodyKey,
     engine: &TrackedEngine,
-) -> (TypedFunctionMap, IRFunctionMap) {
-    let mut typed_ast_builder = TAstBuilder::build(engine, symbol_id).await;
-    let body_dependency_graph = typed_ast_builder.create_body_dependency_graph();
-
-    let mut capture_plan_builder = typed_ast_builder.create_capture_plan_builder();
-
-    loop {
-        typed_ast_builder.try_progress_constraints(&mut capture_plan_builder).await;
-    }
-
-    todo!()
+) -> DefBody {
+    let mut builder = DefBodyBuilder::new(engine, symbol_id).await;
+    builder.progress().await;
+    Box::pin(builder.finish()).await
 }
 
 #[distributed_slice(RAY_PROGRAM)]
-static PARSE_EXECUTOR: Registration<Config> = Registration::new::<DefBodyKey, DefBody>();
+static DEF_BODY_EXECUTOR: Registration<Config> = Registration::new::<DefBodyKey, DefBodyExecutor>();

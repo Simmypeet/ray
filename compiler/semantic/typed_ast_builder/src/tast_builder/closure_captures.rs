@@ -11,14 +11,6 @@ pub struct ClosureCaptures {
     closure_captures: FxHashMap<TypedFunctionID, (Interned<Ty>, RelativeSpan)>,
 }
 
-impl ClosureCaptures {
-    pub(crate) fn take_all_closure_captures(
-        &mut self,
-    ) -> FxHashMap<TypedFunctionID, (Interned<Ty>, RelativeSpan)> {
-        std::mem::take(&mut self.closure_captures)
-    }
-}
-
 impl TAstBuilder {
     pub(super) async fn assign_closure_capture_tuple(
         &mut self,

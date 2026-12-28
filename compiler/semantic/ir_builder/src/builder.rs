@@ -10,14 +10,21 @@ use rayc_lexical::tree::RelativeSpan;
 use rayc_memory::{
     analyze_function,
     drop_resolution::{DroppedValue, resolve_drop_instance},
+    verify_drops,
 };
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::struct_body::FieldID;
 use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
-use rayc_symbol::GlobalSymbolID;
-use rayc_type::ty::{Ty, TyKind, application::ClosureID};
+use rayc_source_file::SourceElement;
+use rayc_symbol::{GlobalSymbolID, span::get_span, syntax::get_def_body_syntax};
+use rayc_target::get_ir_verification;
+use rayc_type::{
+    signature::get_return_type,
+    ty::{Ty, TyKind, application::ClosureID},
+};
 use rayc_typed_ast::{
-    capture_plan::FunctionCapturePlanID,
+    TypedAst,
+    capture_plan::{CapturePlan, FunctionCapturePlanID},
     name_binding::NameBindingID,
     typed_function::{TypedContext, TypedFunctionID, TypedFunctionMap},
 };
@@ -25,13 +32,14 @@ use rayc_typed_ast::{
 use self::function_build_state::FunctionBuildState;
 use crate::{
     builder::function_build_state::SourceCaptureMapping, context::LoweringContext,
-    diagnostic::Diagnostic, expression::r#loop::LoopTarget,
+    diagnostic::Diagnostic, expression::r#loop::LoopTarget, verification::verify,
 };
 
 pub mod function_build_state;
 
 /// Builds the IR of one def, a body at a time.
-pub(crate) struct IrBuilder {
+#[derive(Debug)]
+pub struct IrBuilder {
     engine: TrackedEngine,
 
     /// Resolves the dictionaries the IR selects, in the environment of the
@@ -49,21 +57,23 @@ pub(crate) struct IrBuilder {
     handler_captures: FxHashMap<FunctionCapturePlanID, (CaptureMapID, SourceCaptureMapping)>,
 }
 
+#[derive(Debug)]
 struct LoweredBody {
     function_id: IRFunctionID,
     captures: SourceCaptureMapping,
 }
 
 impl IrBuilder {
-    /// Creates a builder for `def_id`, which returns `return_ty` and is
-    /// reported at `span`.
     pub async fn new(
         engine: TrackedEngine,
         def_id: GlobalSymbolID,
         functions: &TypedFunctionMap,
-        return_ty: Interned<Ty>,
-        span: Option<RelativeSpan>,
     ) -> Self {
+        let span = match engine.get_span(def_id).await {
+            Some(span) => Some(span),
+            None => engine.get_def_body_syntax(def_id).await.map(|body| body.span()),
+        };
+
         Self {
             solver: Solver::builder()
                 .engine(engine.clone())
@@ -71,10 +81,10 @@ impl IrBuilder {
                 .coroutine_visiblity(CoroutineSavedLocalsVisibility::Hidden)
                 .build()
                 .await,
-            engine,
             functions: IRFunctionMap::new(def_id, functions.root().span()),
             diagnostics: Vec::new(),
-            return_ty,
+            return_ty: engine.get_return_type(def_id).await,
+            engine,
             span,
             lowered: FxHashMap::default(),
             handler_captures: FxHashMap::default(),
@@ -82,12 +92,13 @@ impl IrBuilder {
     }
 
     /// Lowers `function_id`, whose nested bodies must already be lowered.
-    pub(crate) async fn lower_body(
+    pub async fn lower_body(
         &mut self,
-        context: &LoweringContext<'_>,
+        functions: &TypedFunctionMap,
+        captures: &CapturePlan,
         function_id: TypedFunctionID,
     ) {
-        let context = context.for_function(function_id);
+        let context = LoweringContext::new(functions, captures).for_function(function_id);
         let state = self.start_body(&context);
 
         let mut builder = BodyBuilder { ir: self, state };
@@ -100,8 +111,13 @@ impl IrBuilder {
         );
     }
 
+    #[must_use]
+    pub fn is_lowered(&self, function_id: TypedFunctionID) -> bool {
+        self.lowered.contains_key(&function_id)
+    }
+
     /// Checks the moves of a lowered body and inserts its drops.
-    pub(crate) async fn analyze_body(&mut self, function_id: TypedFunctionID) {
+    pub async fn analyze_body(&mut self, function_id: TypedFunctionID) {
         let function_id = self.lowered_function(function_id);
         let def_id = self.functions.def_id();
         let (diagnostics, coroutine_markers) =
@@ -113,9 +129,22 @@ impl IrBuilder {
         self.functions.extend_coroutine_markers(coroutine_markers);
     }
 
-    pub fn finish(mut self, well_typed: bool) -> (IRFunctionMap, Vec<Diagnostic>) {
+    /// Finishes the IR of `typed_ast`, whose every body must be lowered.
+    #[must_use]
+    pub async fn finish(mut self, typed_ast: &TypedAst) -> (IRFunctionMap, Vec<Diagnostic>) {
         // Later phases would only check placeholder nodes after an error.
-        self.functions.set_no_error(well_typed && self.diagnostics.is_empty());
+        self.functions.set_no_error(typed_ast.no_error() && self.diagnostics.is_empty());
+        self.functions.extend_coroutine_markers(typed_ast.coroutine_markers().iter().cloned());
+
+        let def_id = self.functions.def_id();
+        if self.engine.get_ir_verification(def_id.target_id).await {
+            verify(&self.functions).await;
+
+            // Drops are only complete when memory analysis found no error.
+            if self.functions.no_error() {
+                verify_drops(&self.engine, def_id, &self.functions).await;
+            }
+        }
 
         (self.functions, self.diagnostics)
     }

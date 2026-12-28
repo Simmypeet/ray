@@ -17,7 +17,7 @@ use rayc_type::{
     },
     where_clause::{AgreementPredicate, LinearEffectPredicate, MarkerPredicate},
 };
-use rayc_typed_ast::capture_plan::CapturePlanBuilder;
+use rayc_typed_ast::{capture_plan::CapturePlanBuilder, typed_function::TypedFunctionID};
 
 use super::{CauseID, ConstraintSolver};
 use crate::tast_builder::{
@@ -383,15 +383,17 @@ impl ConstraintSolver {
     }
 
     /// Takes the flows that still wait, to be reported, then closes every row
-    /// left.
-    async fn close_remaining_rows(&mut self) {
+    /// left. Returns whether it closed any.
+    async fn close_remaining_rows(&mut self) -> bool {
+        let mut closed_any = false;
         loop {
             self.flow_solver.retire_waiting();
             let closed = self.flow_solver.close_all(&self.infer_ctx).await;
 
             if closed.is_empty() {
-                return;
+                return closed_any;
             }
+            closed_any = true;
 
             self.compose_subst(&closed).await;
             self.retry_residual_constraints().await;
@@ -457,11 +459,47 @@ impl TAstBuilder {
         self.apply_subst_to_body().await;
     }
 
+    /// Defaults the numeric types that solving left open. Returns whether there
+    /// was any.
+    pub async fn default_numerics(&mut self) -> bool {
+        self.constraint_solver.default_numerics().await
+    }
+
+    /// Solves what is left by assuming that undecided types are not `Copy` and
+    /// that open rows are closed.
+    pub async fn solve_remaining(&mut self, capture_plan: &mut CapturePlanBuilder) {
+        // Unification must be over before rows close, as a row can't grow
+        // anymore after that.
+        while self.force_capture_plan(capture_plan).await
+            || self.default_numerics().await
+            || self.constraint_solver.close_remaining_rows().await
+        {
+            self.try_progress_constraints(capture_plan).await;
+        }
+    }
+
+    async fn force_capture_plan(&mut self, capture_plan: &mut CapturePlanBuilder) -> bool {
+        let unlocked_functions =
+            capture_plan.force_materialize(&self.function_map, &mut self.constraint_solver).await;
+        let forced = !unlocked_functions.is_empty();
+
+        self.assign_unlocked_captures(capture_plan, unlocked_functions).await;
+        forced
+    }
+
     async fn materialize_capture_plan(&mut self, capture_plan: &mut CapturePlanBuilder) -> bool {
-        let mut progressed = false;
         let unlocked_functions =
             capture_plan.try_materialize(&self.function_map, &mut self.constraint_solver).await;
 
+        self.assign_unlocked_captures(capture_plan, unlocked_functions).await
+    }
+
+    async fn assign_unlocked_captures(
+        &mut self,
+        capture_plan: &CapturePlanBuilder,
+        unlocked_functions: Vec<TypedFunctionID>,
+    ) -> bool {
+        let mut progressed = false;
         for unlocked_function in unlocked_functions {
             progressed |= self
                 .assign_closure_capture_tuple(
@@ -472,27 +510,6 @@ impl TAstBuilder {
         }
 
         progressed
-    }
-
-    pub async fn finish_constraints(&mut self) {
-        // Unification is done, and flows never bind an instance, so
-        // implicits resolve first; closing rows may ground more of them.
-        loop {
-            self.constraint_solver.resolve_implicit_instances().await;
-            if self.constraint_solver.solve_flows().await {
-                continue;
-            }
-            if !self.constraint_solver.default_numerics().await {
-                break;
-            }
-        }
-
-        loop {
-            self.constraint_solver.close_remaining_rows().await;
-            if !self.constraint_solver.resolve_implicit_instances().await {
-                break;
-            }
-        }
     }
 
     /// Returns the latest `ty` where its shape is needed now, resolving the
