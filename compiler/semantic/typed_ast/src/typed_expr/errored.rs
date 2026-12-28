@@ -3,6 +3,7 @@ use rayc_qbice::TrackedEngine;
 use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
+    is_solved::IsSolved,
     statement::Statement,
     typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
@@ -65,6 +66,15 @@ impl MutSubstitutable for Errored {
                 }
             }
         }
+    }
+}
+
+impl IsSolved for Errored {
+    fn is_solved(&self) -> bool {
+        self.children.iter().all(|child| match child {
+            ErroredChild::Expression(_) => true,
+            ErroredChild::Statement(statement) => statement.is_solved(),
+        })
     }
 }
 

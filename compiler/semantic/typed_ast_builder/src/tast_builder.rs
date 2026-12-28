@@ -164,6 +164,32 @@ impl TAstBuilder {
         BodyDependencyGraph::new(&self.function_map)
     }
 
+    /// Returns whether everything that lowering reads for `function_id` is free
+    /// of inference variables, other than of lifetimes.
+    #[must_use]
+    pub fn is_fully_solved(
+        &self,
+        function_id: TypedFunctionID,
+        captures: &CapturePlanBuilder,
+    ) -> bool {
+        if !self.function_map.is_function_solved(function_id) {
+            return false;
+        }
+
+        // the root captures nothing, so it has no plan
+        if function_id == self.function_map.root_id() {
+            return true;
+        }
+        if captures.plan_id(function_id).is_none() {
+            return false;
+        }
+
+        captures
+            .capture_plan_of_function_id(function_id)
+            .captures(&self.function_map)
+            .all(|capture| !capture.binding_ty().contains_non_lifetime_inference())
+    }
+
     pub async fn apply_subst_to_body(&mut self) {
         self.constraint_solver.apply_mut_subst(&mut self.function_map).await;
     }
@@ -224,9 +250,11 @@ impl TAstBuilder {
         &mut self,
         span: RelativeSpan,
         body_span: RelativeSpan,
-    ) -> TypedFunctionID {
+    ) -> (TypedFunctionID, Interned<Ty>) {
+        let return_type = self.new_type_inference();
         let effect = self.new_effect_inference();
-        let function_id = self.function_map.insert_closure(effect, span, body_span);
+        let function_id =
+            self.function_map.insert_closure(return_type.clone(), effect, span, body_span);
         let parameter_name_binding_group_id =
             self.function_map.parameter_name_binding_group_id_of(function_id);
 
@@ -236,7 +264,7 @@ impl TAstBuilder {
         self.loop_depth = 0;
         self.name_env.enter_scope(body_span, parameter_name_binding_group_id);
 
-        function_id
+        (function_id, return_type)
     }
 
     pub(crate) fn register_closure(&mut self, function_id: TypedFunctionID) -> ClosureID {
@@ -449,9 +477,7 @@ impl TAstBuilder {
     pub async fn return_type_of_current_function(&self) -> Interned<Ty> {
         match self.function_map.get_function(self.building_function).context() {
             TypedContext::Def(_) => self.engine.get_return_type(self.current_def_id).await,
-            TypedContext::Closure(_) => {
-                panic!("a closure expression body should not bind return statements")
-            }
+            TypedContext::Closure(context) => context.return_type().clone(),
             TypedContext::OperationHandler(context) => context.return_type().clone(),
             TypedContext::Thunk(context) => context.return_type().clone(),
         }

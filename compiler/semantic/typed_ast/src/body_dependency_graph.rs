@@ -2,8 +2,8 @@ use rayc_arena::{ID, VecArena};
 use rayc_hash::FxHashMap;
 
 use crate::{
-    typed_expr::{SubExpr, SubExprs, TypedExprID, TypedExprKind},
-    typed_function::{TypedFunctionID, TypedFunctionLocalID, TypedFunctionMap},
+    typed_expr::{SubExpr, SubExprs, TypedExprKind},
+    typed_function::{TypedFunctionID, TypedFunctionMap},
 };
 
 #[derive(Debug)]
@@ -17,9 +17,6 @@ struct Node {
     typed_function_id: TypedFunctionID,
     parent: Option<ID<Self>>,
     children: Vec<ID<Self>>,
-
-    /// The expression that creates this body, `None` for the root.
-    created_by: Option<TypedFunctionLocalID<TypedExprID>>,
 }
 
 impl BodyDependencyGraph {
@@ -56,21 +53,11 @@ impl BodyDependencyGraph {
             }
 
             for child in expression.created_typed_function_id() {
-                self.add_node(child, Some(TypedFunctionLocalID::new(function_id, expression_id)));
+                self.add_node(child, Some(function_id));
                 self.walk(f, child);
             }
             pending.extend(expression.kind().sub_exprs().map(SubExpr::id));
         }
-    }
-
-    /// Returns the expression of the parent that creates `function_id`, or
-    /// `None` for the root.
-    #[must_use]
-    pub fn created_by(
-        &self,
-        function_id: TypedFunctionID,
-    ) -> Option<TypedFunctionLocalID<TypedExprID>> {
-        self.nodes[self.nodes_by_function_id[&function_id]].created_by
     }
 
     /// Returns every body after the bodies nested in it.
@@ -86,22 +73,17 @@ impl BodyDependencyGraph {
             .map(|node| node.1.typed_function_id)
     }
 
-    fn add_node(
-        &mut self,
-        function_id: TypedFunctionID,
-        created_by: Option<TypedFunctionLocalID<TypedExprID>>,
-    ) {
+    fn add_node(&mut self, function_id: TypedFunctionID, parent: Option<TypedFunctionID>) {
         let id = self.nodes.insert(Node {
             parent: None, /* Will be properly linked later */
             typed_function_id: function_id,
             children: Vec::new(),
-            created_by,
         });
 
         // duplicated function IDs are not allowed
         assert!(self.nodes_by_function_id.insert(function_id, id).is_none());
 
-        let Some(parent) = created_by.map(|expression| expression.function_id()) else {
+        let Some(parent) = parent else {
             return;
         };
 

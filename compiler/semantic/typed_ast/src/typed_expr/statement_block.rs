@@ -3,6 +3,7 @@ use rayc_qbice::TrackedEngine;
 use rayc_type::subst::{MutSubstitutable, Subst};
 
 use crate::{
+    is_solved::IsSolved,
     statement::Statement,
     typed_expr::{SubExpr, SubExprs, TypedExprID},
 };
@@ -33,6 +34,10 @@ impl MutSubstitutable for StatementBlock {
             statement.apply_mut_subst(subst, engine).await;
         }
     }
+}
+
+impl IsSolved for StatementBlock {
+    fn is_solved(&self) -> bool { self.statements.iter().all(IsSolved::is_solved) }
 }
 
 impl SubExprs for StatementBlock {

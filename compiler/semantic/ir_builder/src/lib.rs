@@ -35,7 +35,7 @@ pub async fn lower_function(
 ) -> (IrFunctionMap, Vec<Diagnostic>) {
     let functions = typed_ast.functions();
     let graph = BodyDependencyGraph::new(functions);
-    let context = LoweringContext::new(functions, typed_ast.captures(), &graph);
+    let context = LoweringContext::new(functions, typed_ast.captures());
     let mut builder = IrBuilder::new(engine.clone(), def_id, functions, return_ty, span).await;
 
     for function_id in graph.innermost_first() {

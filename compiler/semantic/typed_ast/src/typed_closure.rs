@@ -7,17 +7,25 @@ use rayc_type::{
     ty::Ty,
 };
 
-use crate::name_binding::NameBindingGroupID;
+use crate::{is_solved::IsSolved, name_binding::NameBindingGroupID};
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct TypedClosureContext {
     parameters: TypedClosureParameterMap,
     parameter_name_binding_group_id: NameBindingGroupID,
+    return_type: Interned<Ty>,
 }
 
 impl TypedClosureContext {
-    pub(crate) fn new(parameter_name_binding_group_id: NameBindingGroupID) -> Self {
-        Self { parameters: TypedClosureParameterMap::new(), parameter_name_binding_group_id }
+    pub(crate) fn new(
+        parameter_name_binding_group_id: NameBindingGroupID,
+        return_type: Interned<Ty>,
+    ) -> Self {
+        Self {
+            parameters: TypedClosureParameterMap::new(),
+            parameter_name_binding_group_id,
+            return_type,
+        }
     }
 
     #[must_use]
@@ -36,6 +44,9 @@ impl TypedClosureContext {
         self.parameters.get_parameter(id)
     }
 
+    #[must_use]
+    pub const fn return_type(&self) -> &Interned<Ty> { &self.return_type }
+
     pub(crate) fn insert_parameter(
         &mut self,
         parameter: TypedClosureParameter,
@@ -47,7 +58,12 @@ impl TypedClosureContext {
 impl MutSubstitutable for TypedClosureContext {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.parameters.apply_mut_subst(subst, engine).await;
+        self.return_type.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for TypedClosureContext {
+    fn is_solved(&self) -> bool { self.parameters.is_solved() && self.return_type.is_solved() }
 }
 
 #[derive(
@@ -73,6 +89,10 @@ impl MutSubstitutable for TypedClosureParameter {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.ty.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for TypedClosureParameter {
+    fn is_solved(&self) -> bool { self.ty.is_solved() }
 }
 
 pub type TypedClosureParameterID = ID<TypedClosureParameter>;
@@ -110,5 +130,11 @@ impl MutSubstitutable for TypedClosureParameterMap {
         for (_, parameter) in self.parameters.iter_mut_unordered() {
             parameter.apply_mut_subst(subst, engine).await;
         }
+    }
+}
+
+impl IsSolved for TypedClosureParameterMap {
+    fn is_solved(&self) -> bool {
+        self.parameters.iter().all(|(_, parameter)| parameter.is_solved())
     }
 }

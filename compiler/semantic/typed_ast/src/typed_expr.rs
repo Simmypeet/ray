@@ -9,6 +9,7 @@ use rayc_type::{
 };
 
 use crate::{
+    is_solved::IsSolved,
     name_binding::NameBindingID,
     typed_expr::{
         binary::Binary, r#break::Break, call::Call, closure::Closure, r#continue::Continue,
@@ -433,6 +434,42 @@ impl MutSubstitutable for TypedExpr {
     }
 }
 
+impl IsSolved for TypedExpr {
+    fn is_solved(&self) -> bool {
+        self.ty.is_solved()
+            && match &self.kind {
+                TypedExprKind::Call(call) => call.is_solved(),
+                TypedExprKind::Coro(coro) => coro.is_solved(),
+                TypedExprKind::RunWith(run_with) => run_with.is_solved(),
+                TypedExprKind::Handle(handle) => handle.is_solved(),
+                TypedExprKind::While(while_loop) => while_loop.is_solved(),
+                TypedExprKind::StatementBlock(block) => block.is_solved(),
+                TypedExprKind::Errored(errored) => errored.is_solved(),
+                TypedExprKind::IfElse(_)
+                | TypedExprKind::Match(_)
+                | TypedExprKind::Identifier(_)
+                | TypedExprKind::Literal(_)
+                | TypedExprKind::TupleIndex(_)
+                | TypedExprKind::FieldAccess(_)
+                | TypedExprKind::Tuple(_)
+                | TypedExprKind::Closure(_)
+                | TypedExprKind::Binary(_)
+                | TypedExprKind::RefOf(_)
+                | TypedExprKind::Deref(_)
+                | TypedExprKind::Move(_)
+                | TypedExprKind::Paren(_)
+                | TypedExprKind::StructInitialization(_)
+                | TypedExprKind::Panic(_)
+                | TypedExprKind::NeverToAny(_)
+                | TypedExprKind::Hole(_)
+                | TypedExprKind::Return(_)
+                | TypedExprKind::Break(_)
+                | TypedExprKind::Continue(_)
+                | TypedExprKind::Variant(_) => true,
+            }
+    }
+}
+
 pub type TypedExprID = ID<TypedExpr>;
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
@@ -545,4 +582,8 @@ impl MutSubstitutable for TypedExprMap {
             expression.apply_mut_subst(subst, engine).await;
         }
     }
+}
+
+impl IsSolved for TypedExprMap {
+    fn is_solved(&self) -> bool { self.typed_exprs.items().all(IsSolved::is_solved) }
 }

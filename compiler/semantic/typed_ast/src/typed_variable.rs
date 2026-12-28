@@ -8,6 +8,8 @@ use rayc_type::{
     ty::Ty,
 };
 
+use crate::is_solved::IsSolved;
+
 /// Stores the type and obligations of the explicit type annotation of a
 /// variable, with inference holes still intact.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
@@ -66,6 +68,10 @@ impl MutSubstitutable for TypedVariable {
     }
 }
 
+impl IsSolved for TypedVariable {
+    fn is_solved(&self) -> bool { self.ty.is_solved() }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
 pub struct TypedVariableMap {
     variables: Arena<TypedVariable>,
@@ -89,4 +95,8 @@ impl MutSubstitutable for TypedVariableMap {
             variable.apply_mut_subst(subst, engine).await;
         }
     }
+}
+
+impl IsSolved for TypedVariableMap {
+    fn is_solved(&self) -> bool { self.variables.items().all(IsSolved::is_solved) }
 }

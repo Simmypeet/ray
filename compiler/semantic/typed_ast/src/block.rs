@@ -5,7 +5,7 @@ use rayc_type::{
     ty::Ty,
 };
 
-use crate::statement::Statement;
+use crate::{is_solved::IsSolved, statement::Statement};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub struct Block {
@@ -35,5 +35,11 @@ impl MutSubstitutable for Block {
         for statement in &mut self.statements {
             statement.apply_mut_subst(subst, engine).await;
         }
+    }
+}
+
+impl IsSolved for Block {
+    fn is_solved(&self) -> bool {
+        self.effect.is_solved() && self.statements.iter().all(IsSolved::is_solved)
     }
 }

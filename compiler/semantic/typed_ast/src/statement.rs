@@ -8,6 +8,7 @@ use rayc_type::{
 };
 
 use crate::{
+    is_solved::IsSolved,
     name_binding::NameBindingGroupID,
     typed_expr::{SubExpr, SubExprs, TypedExprID},
     typed_variable::TypedVariableID,
@@ -72,6 +73,15 @@ impl MutSubstitutable for Statement {
                 statement.drop_instance.apply_in_place(subst, engine).await;
             }
             Self::Let(_) => {}
+        }
+    }
+}
+
+impl IsSolved for Statement {
+    fn is_solved(&self) -> bool {
+        match self {
+            Self::Expression(statement) => statement.drop_instance.is_solved(),
+            Self::Let(_) => true,
         }
     }
 }

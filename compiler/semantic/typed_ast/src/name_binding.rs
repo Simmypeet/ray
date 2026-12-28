@@ -15,7 +15,7 @@ use rayc_type::{
 };
 
 use crate::{
-    typed_closure::TypedClosureParameterID, typed_expr::TypedExprID,
+    is_solved::IsSolved, typed_closure::TypedClosureParameterID, typed_expr::TypedExprID,
     typed_function::TypedFunctionID, typed_operation_handler::TypedOperationHandlerParameterID,
     typed_variable::TypedVariableID,
 };
@@ -134,6 +134,10 @@ impl MutSubstitutable for NameBinding {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.ty.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for NameBinding {
+    fn is_solved(&self) -> bool { self.ty.is_solved() }
 }
 
 pub type NameBindingID = ID<NameBinding>;

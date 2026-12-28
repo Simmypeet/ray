@@ -5,7 +5,10 @@ use rayc_type::{
     ty::{Ty, application::CoroutineView},
 };
 
-use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
+use crate::{
+    is_solved::IsSolved,
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
+};
 
 /// Suspends a call before it runs: `coro f(args)`.
 ///
@@ -50,6 +53,10 @@ impl MutSubstitutable for Coro {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.coroutine_ty.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for Coro {
+    fn is_solved(&self) -> bool { self.coroutine_ty.is_solved() }
 }
 
 impl SubExprs for Coro {

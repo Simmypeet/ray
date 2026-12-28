@@ -6,7 +6,10 @@ use rayc_type::{
     ty::Ty,
 };
 
-use crate::typed_expr::{SubExpr, SubExprs, TypedExprID};
+use crate::{
+    is_solved::IsSolved,
+    typed_expr::{SubExpr, SubExprs, TypedExprID},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, StableHash, Encode, Decode)]
 pub enum CallTarget {
@@ -136,6 +139,20 @@ impl MutSubstitutable for Call {
                 trait_def_subst.apply_mut_subst(subst, engine).await;
             }
         }
+    }
+}
+
+impl IsSolved for Call {
+    fn is_solved(&self) -> bool {
+        self.effect.is_solved()
+            && match &self.target {
+                CallTarget::Direct { subst, .. } | CallTarget::EffectOperation { subst, .. } => {
+                    subst.is_solved()
+                }
+                CallTarget::UnresolvedInstanceAssociated { instance, trait_def_subst, .. } => {
+                    instance.is_solved() && trait_def_subst.is_solved()
+                }
+            }
     }
 }
 

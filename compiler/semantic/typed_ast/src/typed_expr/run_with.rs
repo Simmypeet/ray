@@ -8,6 +8,7 @@ use rayc_type::{
 };
 
 use crate::{
+    is_solved::IsSolved,
     typed_expr::{SubExpr, SubExprs},
     typed_function::TypedFunctionID,
 };
@@ -69,5 +70,11 @@ impl MutSubstitutable for RunWith {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.effect_substitution.apply_mut_subst(subst, engine).await;
         self.residual_effect.apply_in_place(subst, engine).await;
+    }
+}
+
+impl IsSolved for RunWith {
+    fn is_solved(&self) -> bool {
+        self.effect_substitution.is_solved() && self.residual_effect.is_solved()
     }
 }

@@ -145,6 +145,26 @@ async fn plans_wait_until_every_copy_answer_is_known() {
 }
 
 #[tokio::test]
+async fn forcing_a_plan_moves_values_not_known_to_be_copy() {
+    let engine = rayc_qbice::create_minimal_engine().await;
+    let mut map = TestMap::new(&engine);
+    let root = map.functions.root_id();
+    let binding = map.variable(root, "binding");
+    let child = map.closure();
+
+    let read = map.identifier(child, binding);
+    map.statement(child, read);
+    let closure = map.closure_expression(root, child);
+    map.statement(root, closure);
+
+    let mut builder = CapturePlanBuilder::new(&map.functions);
+    let forced = builder.force_materialize(&map.functions, &mut Oracle::new(None)).await;
+
+    assert_eq!(forced, [child]);
+    assert_captures(&builder, child, [(binding, MOVE)]);
+}
+
+#[tokio::test]
 async fn operation_handlers_share_a_plan_apart_from_the_handled_body() {
     let engine = rayc_qbice::create_minimal_engine().await;
     let mut map = TestMap::new(&engine);
@@ -176,6 +196,8 @@ async fn operation_handlers_share_a_plan_apart_from_the_handled_body() {
     builder.try_materialize(&map.functions, &mut Oracle::new(Some(true))).await;
 
     assert_captures(&builder, body, [(in_body, READ)]);
+    assert_eq!(builder.plan_id(first), builder.plan_id(second));
+    assert_ne!(builder.plan_id(first), builder.plan_id(body));
     for handler in [first, second] {
         assert_captures(&builder, handler, [(in_first, READ), (in_second, READ)]);
     }

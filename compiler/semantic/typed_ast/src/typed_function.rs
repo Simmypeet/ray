@@ -12,6 +12,7 @@ use rayc_type::{
 
 use crate::{
     block::Block,
+    is_solved::IsSolved,
     member_access::{MemberAccess, MethodName},
     name_binding::{
         NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID, NameBindingMap,
@@ -155,6 +156,7 @@ impl TypedFunctionMap {
     #[must_use]
     pub fn insert_closure(
         &mut self,
+        return_type: Interned<Ty>,
         effect: Interned<Ty>,
         span: RelativeSpan,
         parameter_visibility: RelativeSpan,
@@ -163,7 +165,10 @@ impl TypedFunctionMap {
             self.name_binding_map.new_name_binding_group(parameter_visibility);
 
         self.functions.insert(TypedFunction::new(
-            TypedContext::Closure(TypedClosureContext::new(parameter_name_binding_group_id)),
+            TypedContext::Closure(TypedClosureContext::new(
+                parameter_name_binding_group_id,
+                return_type,
+            )),
             effect,
             span,
         ))
@@ -414,6 +419,18 @@ impl TypedFunctionMap {
     }
 }
 
+impl TypedFunctionMap {
+    /// Returns whether `function_id` and the bindings it declares hold no
+    /// inference variable, other than of a lifetime.
+    #[must_use]
+    pub fn is_function_solved(&self, function_id: TypedFunctionID) -> bool {
+        self.get_function(function_id).is_solved()
+            && self.name_bindings().all(|(_, name_binding)| {
+                name_binding.originating_function_id() != function_id || name_binding.is_solved()
+            })
+    }
+}
+
 impl MutSubstitutable for TypedFunctionMap {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.name_binding_map.apply_mut_subst(subst, engine).await;
@@ -519,6 +536,20 @@ impl MutSubstitutable for TypedFunction {
             TypedContext::OperationHandler(context) => context.apply_mut_subst(subst, engine).await,
             TypedContext::Thunk(context) => context.apply_mut_subst(subst, engine).await,
         }
+    }
+}
+
+impl IsSolved for TypedFunction {
+    fn is_solved(&self) -> bool {
+        self.variable_map.is_solved()
+            && self.typed_expr_map.is_solved()
+            && self.block.is_solved()
+            && match &self.context {
+                TypedContext::Def(_) => true,
+                TypedContext::Closure(context) => context.is_solved(),
+                TypedContext::OperationHandler(context) => context.is_solved(),
+                TypedContext::Thunk(context) => context.is_solved(),
+            }
     }
 }
 

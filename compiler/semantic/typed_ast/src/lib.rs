@@ -17,6 +17,7 @@ pub mod body_dependency_graph;
 pub mod capture_plan;
 pub mod capture_plan2;
 pub mod irrefutable_pattern;
+mod is_solved;
 pub mod member_access;
 pub mod name_binding;
 pub mod statement;

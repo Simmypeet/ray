@@ -1,13 +1,15 @@
 use qbice::storage::intern::Interned;
 use rayc_arena::{Arena, ID, VecArena};
 use rayc_hash::FxHashMap;
+use rayc_lexical::tree::RelativeSpan;
+use rayc_qbice::TrackedEngine;
 use rayc_type::{
     capture::{CaptureMode, LoadKind},
     ty::{Mutability, Ty},
 };
 
 use crate::{
-    name_binding::NameBindingID,
+    name_binding::{NameBinding, NameBindingID},
     statement::Statement,
     typed_expr::{
         self, TypedExpr, TypedExprID, TypedExprKind,
@@ -23,6 +25,14 @@ use crate::{
 pub trait CopyOracle {
     /// Returns whether a value of `ty` is `Copy`.
     fn is_copy(&mut self, ty: &Interned<Ty>) -> impl Future<Output = Option<bool>> + Send;
+}
+
+struct UndecidedIsNotCopy<'x, O>(&'x mut O);
+
+impl<O: CopyOracle + Send> CopyOracle for UndecidedIsNotCopy<'_, O> {
+    async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
+        Some(self.0.is_copy(ty).await.unwrap_or(false))
+    }
 }
 
 #[derive(Debug)]
@@ -430,60 +440,97 @@ impl Drafts {
     }
 }
 
+/// A captured binding and how it is captured.
+#[derive(Debug, Clone, Copy)]
+pub struct CapturedBinding<'a> {
+    id: NameBindingID,
+    binding: &'a NameBinding,
+    mode: CaptureMode,
+}
+
+impl CapturedBinding<'_> {
+    #[must_use]
+    pub const fn name_binding_id(&self) -> NameBindingID { self.id }
+
+    #[must_use]
+    pub const fn binding_ty(&self) -> &Interned<Ty> { self.binding.ty() }
+
+    #[must_use]
+    pub const fn mode(&self) -> CaptureMode { self.mode }
+
+    #[must_use]
+    pub const fn span(&self) -> RelativeSpan { *self.binding.span() }
+
+    /// Returns the type of the environment field that holds the capture.
+    #[must_use]
+    pub fn storage_ty(&self, engine: &TrackedEngine) -> Interned<Ty> {
+        let ty = self.binding_ty().clone();
+        match self.mode {
+            CaptureMode::Value(_) => ty,
+            CaptureMode::Reference(mutability) => Ty::new_erased_reference(ty, mutability, engine),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct FunctionCapturePlan {
     captures: FxHashMap<NameBindingID, CaptureMode>,
     designated_function_ids: Vec<TypedFunctionID>,
 }
 
+pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
+
 impl FunctionCapturePlan {
     fn merge_for_child(&mut self, typed_function_map: &TypedFunctionMap, child: &Self) {
-        for (name_binding_id, capture_mode) in &child.captures {
+        for (name_binding_id, mode) in &child.captures {
             let owning_function_id =
                 typed_function_map.get_name_binding(*name_binding_id).originating_function_id();
 
             // a binding this function owns is not captured from outside
             if !self.designated_function_ids.contains(&owning_function_id) {
-                join_capture(&mut self.captures, *name_binding_id, *capture_mode);
+                join_capture(&mut self.captures, *name_binding_id, *mode);
             }
         }
+    }
+
+    /// Returns the captures in the order of the environment's fields.
+    pub fn captures<'a>(
+        &'a self,
+        function_map: &'a TypedFunctionMap,
+    ) -> impl ExactSizeIterator<Item = CapturedBinding<'a>> {
+        self.captures.iter().map(|(&id, &mode)| CapturedBinding {
+            id,
+            binding: function_map.get_name_binding(id),
+            mode,
+        })
     }
 
     #[must_use]
     pub fn capture_tuple(
         &self,
         function_map: &TypedFunctionMap,
-        engine: &rayc_qbice::TrackedEngine,
+        engine: &TrackedEngine,
     ) -> Interned<Ty> {
-        let mut capture_types = Vec::new();
+        let fields = self
+            .captures(function_map)
+            .map(|capture| capture.storage_ty(engine))
+            .collect::<Vec<_>>();
 
-        for (&name_binding_id, capture_mode) in &self.captures {
-            let ty = function_map.get_name_binding(name_binding_id).ty().clone();
-            let ty = match capture_mode {
-                CaptureMode::Value(_) => ty,
-                CaptureMode::Reference(mutability) => {
-                    Ty::new_erased_reference(ty, *mutability, engine)
-                }
-            };
-
-            capture_types.push(ty);
-        }
-
-        Ty::new_tuple(engine.intern_unsized(capture_types), engine)
+        Ty::new_tuple(engine.intern_unsized(fields), engine)
     }
 }
 
 #[derive(Debug, Default)]
 pub struct CapturePlan {
     capture_plans: VecArena<FunctionCapturePlan>,
-    capture_plans_by_function_id: FxHashMap<TypedFunctionID, ID<FunctionCapturePlan>>,
+    capture_plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
 }
 
 #[derive(Debug)]
 pub struct CapturePlanBuilder {
     capture_plans: CapturePlan,
 
-    drafts_to_capture_plan: FxHashMap<ID<FunctionCapturePlanDraft>, ID<FunctionCapturePlan>>,
+    drafts_to_capture_plan: FxHashMap<ID<FunctionCapturePlanDraft>, FunctionCapturePlanID>,
 
     drafts: Drafts,
 }
@@ -555,6 +602,16 @@ impl CapturePlanBuilder {
         unlocked_functions
     }
 
+    /// Materializes every remaining draft, treating a type as not `Copy` when
+    /// that is undecided.
+    pub async fn force_materialize(
+        &mut self,
+        typed_function_map: &TypedFunctionMap,
+        copy_oracle: &mut (impl CopyOracle + Send),
+    ) -> Vec<TypedFunctionID> {
+        self.try_materialize(typed_function_map, &mut UndecidedIsNotCopy(copy_oracle)).await
+    }
+
     fn can_materialize(&self, draft_id: ID<FunctionCapturePlanDraft>) -> bool {
         if self.drafts_to_capture_plan.contains_key(&draft_id) {
             // already materialized
@@ -579,6 +636,13 @@ impl CapturePlanBuilder {
         for draft in self.drafts.drafts.items_mut() {
             draft.refine_pending_uses(copy_oracle).await;
         }
+    }
+
+    /// Returns the plan of `function_id`, or `None` until it is materialized.
+    /// The handlers of one `run ... with` share a plan.
+    #[must_use]
+    pub fn plan_id(&self, function_id: TypedFunctionID) -> Option<FunctionCapturePlanID> {
+        self.capture_plans.capture_plans_by_function_id.get(&function_id).copied()
     }
 
     #[must_use]

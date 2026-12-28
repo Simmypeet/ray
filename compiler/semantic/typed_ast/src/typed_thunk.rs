@@ -5,6 +5,8 @@ use rayc_type::{
     ty::Ty,
 };
 
+use crate::is_solved::IsSolved;
+
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct TypedThunkContext {
     return_type: Interned<Ty>,
@@ -21,4 +23,8 @@ impl MutSubstitutable for TypedThunkContext {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.return_type.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for TypedThunkContext {
+    fn is_solved(&self) -> bool { self.return_type.is_solved() }
 }

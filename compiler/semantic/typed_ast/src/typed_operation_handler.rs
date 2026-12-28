@@ -8,7 +8,7 @@ use rayc_type::{
     ty::Ty,
 };
 
-use crate::name_binding::NameBindingGroupID;
+use crate::{is_solved::IsSolved, name_binding::NameBindingGroupID};
 
 #[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode)]
 pub struct TypedOperationHandlerContext {
@@ -65,6 +65,10 @@ impl MutSubstitutable for TypedOperationHandlerContext {
     }
 }
 
+impl IsSolved for TypedOperationHandlerContext {
+    fn is_solved(&self) -> bool { self.parameters.is_solved() && self.return_type.is_solved() }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, StableHash, Encode, Decode)]
 pub struct TypedOperationHandlerParameter {
     ty: Interned<Ty>,
@@ -86,6 +90,10 @@ impl MutSubstitutable for TypedOperationHandlerParameter {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.ty.apply_in_place(subst, engine).await;
     }
+}
+
+impl IsSolved for TypedOperationHandlerParameter {
+    fn is_solved(&self) -> bool { self.ty.is_solved() }
 }
 
 pub type TypedOperationHandlerParameterID = ID<TypedOperationHandlerParameter>;
@@ -118,5 +126,11 @@ impl MutSubstitutable for TypedOperationHandlerParameterMap {
         for (_, parameter) in self.parameters.iter_mut_unordered() {
             parameter.apply_mut_subst(subst, engine).await;
         }
+    }
+}
+
+impl IsSolved for TypedOperationHandlerParameterMap {
+    fn is_solved(&self) -> bool {
+        self.parameters.iter().all(|(_, parameter)| parameter.is_solved())
     }
 }

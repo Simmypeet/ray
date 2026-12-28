@@ -14,11 +14,11 @@ def consume(token: Token) -> int32:
 def besideMissingReturn() -> int32:
     let token = Token { value = 1 }
     run:
-#   ^^^^ ERROR[1] not all paths return a value
-#   ^^^^ [1] this function can reach its end without returning a value
         Ask.ask()
     with Ask:
         def ask():
+#       ^^^^^^^^^^ ERROR[4] not all paths return a value
+#       ^^^^^^^^^^ [4] this function can reach its end without returning a value
             pass
 
     return consume(move token) + consume(move token)

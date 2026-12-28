@@ -91,8 +91,7 @@ impl FunctionBuildState {
         let typed_function_id = context.typed_function_id();
         let capture_plan = context.capture_plan(typed_function_id);
         let closure_context = context.typed_function_context().assert_as_closure_context();
-        let return_ty =
-            context.creating_expression().ty().unwrap_as_closure_view().return_type().clone();
+        let return_ty = closure_context.return_type().clone();
         assert_ne!(
             typed_function_id,
             context.root_typed_function_id(),
@@ -123,7 +122,7 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(context.creating_expression().span()),
+            diagnostic_span: Some(context.function_span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
@@ -158,7 +157,7 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(context.creating_expression().span()),
+            diagnostic_span: Some(context.function_span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),
@@ -200,7 +199,7 @@ impl FunctionBuildState {
             scopes,
             typed_function_id,
             return_ty,
-            diagnostic_span: Some(context.creating_expression().span()),
+            diagnostic_span: Some(context.function_span()),
             storage_source_mapping,
             name_binding_mapping: NameBindingMapping::default(),
             loop_targets: Vec::new(),

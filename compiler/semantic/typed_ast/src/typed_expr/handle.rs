@@ -12,6 +12,7 @@ use rayc_type::{
 };
 
 use crate::{
+    is_solved::IsSolved,
     name_binding::NameBindingGroupID,
     typed_expr::{SubExpr, SubExprs, TypedExprID},
     typed_variable::TypedVariableID,
@@ -207,6 +208,17 @@ impl MutSubstitutable for Handle {
                 clause.continuation_ty.apply_in_place(subst, engine).await;
             }
         }
+    }
+}
+
+impl IsSolved for Handle {
+    fn is_solved(&self) -> bool {
+        self.coroutine_instance.is_solved()
+            && self.forwarded_effect.is_solved()
+            && self.handled_effects.values().all(|effect| {
+                effect.effect_substitution.is_solved()
+                    && effect.clauses.iter().all(|clause| clause.continuation_ty.is_solved())
+            })
     }
 }
 
