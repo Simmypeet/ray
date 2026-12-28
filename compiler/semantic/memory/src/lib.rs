@@ -10,7 +10,7 @@ mod place_state;
 mod problem;
 mod stack_state;
 
-pub use analysis::analyze;
+pub use analysis::analyze_function;
 pub use diagnostic::Diagnostic;
 pub use drop_verification::verify_drops;
 pub use place_state::{MoveHistory, PlaceState, PossibleStates};

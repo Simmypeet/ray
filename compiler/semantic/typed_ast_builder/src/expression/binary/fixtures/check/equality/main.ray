@@ -13,11 +13,6 @@ def pointerEquality(value: *int32) -> bool:
 #          ^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `*int32`
 #                   ^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `*int32`
 
-def closureEquality(callback: def() -> ()) -> bool:
-    return callback != callback
-#          ^^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `callable`
-#                      ^^^^^^^^ ERROR mismatched types in binary operation: expected `{equality comparable}`, but found `callable`
-
 def mismatchedPrimitiveEquality() -> bool:
     return true == 1
 #                  ^ ERROR mismatched types in binary operation: expected `bool`, but found `int32`

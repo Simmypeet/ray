@@ -1,0 +1,42 @@
+struct Token:
+    value: int32
+
+
+eff Ask:
+    def ask() -> int32
+
+
+def consume(token: Token) -> int32:
+    return token.value
+
+
+# ERROR: a missing return doesn't hide a double move in another function body.
+def besideMissingReturn() -> int32:
+    let token = Token { value = 1 }
+    run:
+#   ^^^^ ERROR[1] not all paths return a value
+#   ^^^^ [1] this function can reach its end without returning a value
+        Ask.ask()
+    with Ask:
+        def ask():
+            pass
+
+    return consume(move token) + consume(move token)
+#                                        ^^^^^^^^^^ ERROR[2] use of moved value
+#                                        ^^^^^^^^^^ [2] value used here after it was moved
+#                  ---------- [2] value moved here
+
+
+# ERROR: a type error doesn't hide a double move.
+def besideTypeError() -> int32:
+    let token = Token { value = 1 }
+    let flag: bool = 1
+#                    ^ ERROR mismatched types in variable assignment: expected `bool`, but found `int32`
+    return consume(move token) + consume(move token)
+#                                        ^^^^^^^^^^ ERROR[3] use of moved value
+#                                        ^^^^^^^^^^ [3] value used here after it was moved
+#                  ---------- [3] value moved here
+
+
+def main() -> int32:
+    return 0

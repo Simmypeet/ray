@@ -48,7 +48,7 @@ def unitBody():
     number()
 
 
-def discardPoly(c: bool, value: a):
+def discardPoly(c: bool, value: a): #~ ERROR no implicit instance found: `core.Drop[a]`
     if c:
         identity(value) #~ ERROR no implicit instance found: `core.Drop[a]`
     else:

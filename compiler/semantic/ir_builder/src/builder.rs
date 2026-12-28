@@ -7,7 +7,10 @@ use rayc_ir::{
     ir_variable::IRVariableID,
 };
 use rayc_lexical::tree::RelativeSpan;
-use rayc_memory::drop_resolution::{DroppedValue, resolve_drop_instance};
+use rayc_memory::{
+    analyze_function,
+    drop_resolution::{DroppedValue, resolve_drop_instance},
+};
 use rayc_qbice::TrackedEngine;
 use rayc_semantic_element::struct_body::FieldID;
 use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
@@ -97,7 +100,25 @@ impl IrBuilder {
         );
     }
 
-    pub fn finish(self) -> (IRFunctionMap, Vec<Diagnostic>) { (self.functions, self.diagnostics) }
+    /// Checks the moves of a lowered body and inserts its drops.
+    pub(crate) async fn analyze_body(&mut self, function_id: TypedFunctionID) {
+        let function_id = self.lowered_function(function_id);
+        let def_id = self.functions.def_id();
+        let (diagnostics, coroutine_markers) =
+            analyze_function(&self.engine, def_id, &mut self.functions, function_id)
+                .await
+                .into_parts();
+
+        self.diagnostics.extend(diagnostics.into_iter().map(Diagnostic::from));
+        self.functions.extend_coroutine_markers(coroutine_markers);
+    }
+
+    pub fn finish(mut self, well_typed: bool) -> (IRFunctionMap, Vec<Diagnostic>) {
+        // Later phases would only check placeholder nodes after an error.
+        self.functions.set_no_error(well_typed && self.diagnostics.is_empty());
+
+        (self.functions, self.diagnostics)
+    }
 
     fn start_body(&mut self, context: &LoweringContext<'_>) -> FunctionBuildState {
         match context.typed_function_context() {

@@ -4,7 +4,7 @@ use qbice::{
 };
 use rayc_diagnostic::{ByteIndex, Rendered, Report};
 use rayc_ir::ir_function::IRFunctionMap;
-use rayc_memory::{analyze, verify_drops};
+use rayc_memory::verify_drops;
 use rayc_qbice::{Config, RAY_PROGRAM, TrackedEngine, unordered::query_all};
 use rayc_source_file::SourceElement;
 use rayc_symbol::{
@@ -42,45 +42,8 @@ async fn build_ir_executor(
     } else {
         engine.get_def_body_syntax(def_id).await.map(|body| body.span())
     };
-    let (mut function, mut diagnostics) = lower_function(
-        engine,
-        def_id,
-        typed_function.functions(),
-        typed_function.captures(),
-        return_ty,
-        span,
-    )
-    .await;
-
-    // Resolving a dictionary for a type left erroneous or undetermined by
-    // type checking would only repeat that error, so dictionary failures are
-    // reported only for a well-typed definition.
-    let well_typed = typed_function.no_error();
-
-    if !well_typed {
-        diagnostics.retain(|diagnostic| !matches!(diagnostic, Diagnostic::Memory(_)));
-    }
-
-    // Memory checking relies on valid typed and control-flow IR. Keep it out
-    // of recovery paths so an earlier error cannot produce misleading move or
-    // initialization diagnostics from placeholder nodes. Such IR is never
-    // lowered further, so it needs no drops either. A missing dictionary
-    // leaves the IR valid, so it does not prevent the check.
-    let control_flow_valid = !diagnostics
-        .iter()
-        .any(|diagnostic| matches!(diagnostic, Diagnostic::NotAllPathsReturnValue(_)));
-
-    if control_flow_valid && well_typed {
-        let (memory_diagnostics, coroutine_markers) =
-            analyze(engine, def_id, &mut function).await.into_parts();
-
-        diagnostics.extend(memory_diagnostics.into_iter().map(Diagnostic::from));
-        function.extend_coroutine_markers(coroutine_markers);
-    }
-
-    // Later phases, like borrow checking, run only when nothing went wrong up
-    // to here: an earlier error would leave them checking placeholder nodes.
-    function.set_no_error(well_typed && diagnostics.is_empty());
+    let (mut function, diagnostics) =
+        lower_function(engine, def_id, &typed_function, return_ty, span).await;
     function.extend_coroutine_markers(typed_function.coroutine_markers().iter().cloned());
 
     if engine.get_ir_verification(def_id.target_id).await {

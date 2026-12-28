@@ -24,5 +24,5 @@ def anonymousByName() -> bool:
     return underscores[given _ = EqInt]()
 
 # ERROR: nor of a value.
-def anonymousIsNotAName[given Eq[a]](value: a) -> bool:
+def anonymousIsNotAName[given Eq[a], core.Drop[a]](value: a) -> bool:
     return _.equals(value, value)

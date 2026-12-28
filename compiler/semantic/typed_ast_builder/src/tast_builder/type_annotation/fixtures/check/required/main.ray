@@ -34,6 +34,8 @@ def uninitializedVariableThroughCalls() -> ():
     let copy = identity(identity(value))
 #                       ^^^^^^^^^^^^^^^ ERROR[4] type annotation required
 #                       ^^^^^^^^^^^^^^^ [4] cannot infer the type parameter `a` of `main.identity`
+#                                ^^^^^ ERROR[7] use of value before initialization
+#                                ^^^^^ [7] value may be uninitialized here
 
 # The type parameter flows into no value, so it is reported at the call.
 def unusedTypeParameter() -> int32:

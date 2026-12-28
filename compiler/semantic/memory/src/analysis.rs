@@ -21,29 +21,24 @@ use crate::{
     drop_elaboration::DropElaborator,
 };
 
-pub async fn analyze(
+/// Checks the moves of `function_id` and inserts its drops.
+pub async fn analyze_function(
     engine: &TrackedEngine,
     def_id: GlobalSymbolID,
     functions: &mut IRFunctionMap,
+    function_id: IRFunctionID,
 ) -> AnalyzeResult {
-    let mut analyze_result = AnalyzeResult::default();
+    let mut result = AnalyzeResult::default();
 
-    // Nested functions use the enclosing definition's predicates and target,
-    // but each function owns an independent CFG and stack state.
-    let function_ids =
-        functions.functions().map(|(function_id, _)| function_id).collect::<Vec<_>>();
-    for function_id in function_ids {
-        let mut elaborator =
-            DropElaborator::new(functions.get_function(function_id), &mut analyze_result);
-        analyze_function(engine, def_id, functions, function_id, &mut elaborator).await;
-        elaborator.insert_drops(functions, function_id);
-    }
+    let mut elaborator = DropElaborator::new(functions.get_function(function_id), &mut result);
+    check_function(engine, def_id, functions, function_id, &mut elaborator).await;
+    elaborator.insert_drops(functions, function_id);
 
-    analyze_result
+    result
 }
 
 #[expect(clippy::too_many_lines)]
-async fn analyze_function(
+async fn check_function(
     engine: &TrackedEngine,
     def_id: GlobalSymbolID,
     functions: &IRFunctionMap,

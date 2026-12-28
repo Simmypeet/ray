@@ -35,7 +35,7 @@ expression: snapshot
    ┆
 25 │
 26 │ # ERROR: nor of a value.
-27 │ def anonymousIsNotAName[given Eq[a]](value: a) -> bool:
+27 │ def anonymousIsNotAName[given Eq[a], core.Drop[a]](value: a) -> bool:
 28 │     return _.equals(value, value)
    │            ^
    ┆ [error][resolution::path_segment_not_found]: symbol `_` is not found

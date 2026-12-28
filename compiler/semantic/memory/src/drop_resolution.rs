@@ -63,39 +63,24 @@ impl DroppedValue {
     pub const fn new_simple(span: RelativeSpan) -> Self { Self { span, suspension: None } }
 }
 
-/// Resolves the `Drop` dictionary for `ty` in the solver's environment and
-/// verifies the predicates required by the selected instances.
-///
-/// Returns `None` when no usable dictionary exists, after reporting why
-/// against `dropped` into `diagnostics`. A type containing an error is not
-/// reported, since the erroneous type was already reported where it was
-/// written.
-///
-/// A marker predicate which depends on what a coroutine holds, while the
-/// solver cannot see it, does not fail the resolution. It is returned with
-/// the dictionary, to be proved once the coroutine's saved locals are known.
 pub async fn resolve_drop_instance(
     solver: &mut Solver,
     ty: Interned<Ty>,
     dropped: DroppedValue,
     diagnostics: &mut impl Handler2<Diagnostic>,
 ) -> Option<DropInstance> {
+    if ty.contains_non_lifetime_inference() {
+        return None;
+    }
+
     let engine = solver.engine();
     let drop_trait = engine.get_core_item(CoreItem::DropTrait).await;
     let trait_ref = TraitRef::new(drop_trait, Args::new([ty.clone()], engine));
 
-    // The requirement is ground after type checking, so any failure is final
-    // and the drop cannot be emitted.
-    // Lifetimes are checked by the borrow checker, so the outlives
-    // constraints of the selection are not needed here.
     let (instance, obligations, _) = match solver.resolve_instance(trait_ref.clone()).await {
         Ok(resolved) => resolved.into_parts(),
         Err(error) => {
-            // A failure that involves the error type has no explanation,
-            // since the error was already reported.
             if let Some(failure) = solver.explain_instance(trait_ref, &error).await {
-                // The `Drop` dictionary of a coroutine is assembled from one
-                // dictionary per argument, which the programmer acts on.
                 let required_by = if ty.as_coroutine_view().is_some() {
                     RequiredBy::CoroutineArguments { suspension: dropped.suspension }
                 } else {
