@@ -17,7 +17,6 @@ use rayc_type::{
 use rayc_typed_ast::{
     TypedAst,
     body_dependency_graph::BodyDependencyGraph,
-    capture_plan::CapturePlan,
     capture_plan2::{self, CapturePlanBuilder},
     member_access::{MemberAccess, MethodName},
     name_binding::{NameBindingGroupID, NameBindingID},
@@ -516,9 +515,11 @@ impl TAstBuilder {
         // Capture layouts are structural, so their binding types may still
         // contain inference variables. Each binding wakes constraints
         // waiting on a closure.
-        let captures = CapturePlan::analyze(&self.function_map, &mut self.constraint_solver).await;
+        let mut captures = self.create_capture_plan_builder();
+        captures.force_materialize(&self.function_map, &mut self.constraint_solver).await;
+        let captures = captures.finish();
         for (function_id, (inference, span)) in self.closure_captures.take_all_closure_captures() {
-            let tuple = captures.plan(function_id).captured_tuple(&self.engine);
+            let tuple = self.capture_tuple(captures.plan(function_id));
             self.push_capture_constraint(&inference, &tuple, span).await;
         }
 

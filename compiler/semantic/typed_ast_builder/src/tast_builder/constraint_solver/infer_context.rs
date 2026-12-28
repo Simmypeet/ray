@@ -294,7 +294,8 @@ impl TAstBuilder {
 
 impl capture_plan2::CopyOracle for ConstraintSolver {
     async fn is_copy(&mut self, ty: &Interned<Ty>) -> Option<bool> {
-        let ty = self.latest_type(ty).await;
+        // FIXME: We should avoid "forcing" here :(
+        let ty = self.force_latest_head(ty).await;
         let copy_marker = self.engine().get_core_item(CoreItem::Copy).await;
         let marker_predicate = MarkerPredicate::new(copy_marker, ty);
 

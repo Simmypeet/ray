@@ -47,7 +47,8 @@ fn assert_captures(
     expected: impl IntoIterator<Item = (NameBindingID, CaptureMode)>,
 ) {
     let plan = builder.capture_plan_of_function_id(function);
-    assert_eq!(plan.captures, expected.into_iter().collect::<FxHashMap<_, _>>());
+    let captures = plan.captures.iter().copied().collect::<FxHashMap<_, _>>();
+    assert_eq!(captures, expected.into_iter().collect());
 }
 
 #[tokio::test]

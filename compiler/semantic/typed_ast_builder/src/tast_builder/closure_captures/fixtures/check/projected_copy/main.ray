@@ -1,0 +1,15 @@
+def apply(fn: def(a) -> b \ e, value: a) -> b \ e:
+    return fn(value)
+
+
+# ERROR: `value` is borrowed, since its type is `int32`. Nothing before the
+# capture is decided asks for that type, which waits on the call of `apply`.
+def main() -> int32:
+    let mut value = apply((x) -> x + 1, 0)
+    let read = () -> 1 + value
+#             ---------------- [1] immutable borrow occurs here, by a capture
+    let exclusive = value.&mut
+#                   ^^^^^^^^^^ ERROR[1] cannot borrow a place as mutable because it is also borrowed as immutable
+#                   ^^^^^^^^^^ [1] mutable borrow occurs here
+    return read()
+#          ---- [1] borrow later used here

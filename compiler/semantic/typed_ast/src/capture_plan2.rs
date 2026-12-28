@@ -1,4 +1,4 @@
-use qbice::storage::intern::Interned;
+use qbice::{Decode, Encode, Identifiable, StableHash, storage::intern::Interned};
 use rayc_arena::{Arena, ID, VecArena};
 use rayc_hash::FxHashMap;
 use rayc_lexical::tree::RelativeSpan;
@@ -39,6 +39,10 @@ impl<O: CopyOracle + Send> CopyOracle for UndecidedIsNotCopy<'_, O> {
 struct FunctionCapturePlanDraft {
     parent_draft: Option<ID<Self>>,
     captures: FxHashMap<NameBindingID, CaptureMode>,
+
+    /// The captured bindings by first use, which decides their drop order.
+    use_order: Vec<NameBindingID>,
+
     child_drafts: Vec<ID<Self>>,
     designated_function_ids: Vec<TypedFunctionID>,
 
@@ -85,6 +89,19 @@ impl FunctionCapturePlanDraft {
                 self.pending_uses.push(PendingUse { name_binding_id, used_ty });
             }
             UseMode::Known(mode) => join_capture(&mut self.captures, name_binding_id, mode),
+        }
+    }
+
+    /// Propagates the captures of a nested body.
+    fn merge_child(&mut self, function_map: &TypedFunctionMap, child: &FunctionCapturePlan) {
+        for &(name_binding_id, mode) in &child.captures {
+            let owning_function_id =
+                function_map.get_name_binding(name_binding_id).originating_function_id();
+
+            // a binding this function owns is not captured from outside
+            if !self.designated_function_ids.contains(&owning_function_id) {
+                join_capture(&mut self.captures, name_binding_id, mode);
+            }
         }
     }
 
@@ -308,8 +325,9 @@ impl Drafts {
             return;
         }
 
-        self.drafts[current_function.capture_plan_draft_id.unwrap()]
-            .add_use(name_binding_id, use_mode);
+        let draft_id = current_function.capture_plan_draft_id.unwrap();
+        self.record_use_order(current_function.function_map, draft_id, name_binding_id);
+        self.drafts[draft_id].add_use(name_binding_id, use_mode);
     }
 
     fn visit_errored(&mut self, current_function: &CurrentFunction<'_>, errored: &Errored) {
@@ -399,24 +417,27 @@ struct Drafts {
 }
 
 impl Drafts {
-    fn materialize_draft(
+    /// Records the use in every body it is captured through.
+    fn record_use_order(
         &mut self,
-        id: ID<FunctionCapturePlanDraft>,
-    ) -> (
-        FunctionCapturePlan,
-        Vec<ID<FunctionCapturePlanDraft>>,
-        Option<ID<FunctionCapturePlanDraft>>,
+        function_map: &TypedFunctionMap,
+        draft_id: ID<FunctionCapturePlanDraft>,
+        name_binding_id: NameBindingID,
     ) {
-        let pop = self.drafts.remove(id).unwrap();
+        let owner = function_map.get_name_binding(name_binding_id).originating_function_id();
+        let mut next = Some(draft_id);
 
-        (
-            FunctionCapturePlan {
-                captures: pop.captures,
-                designated_function_ids: pop.designated_function_ids,
-            },
-            pop.child_drafts,
-            pop.parent_draft,
-        )
+        while let Some(draft_id) = next {
+            let draft = &mut self.drafts[draft_id];
+            if draft.designated_function_ids.contains(&owner) {
+                break;
+            }
+
+            if !draft.use_order.contains(&name_binding_id) {
+                draft.use_order.push(name_binding_id);
+            }
+            next = draft.parent_draft;
+        }
     }
 
     fn new_draft(
@@ -427,6 +448,7 @@ impl Drafts {
         let draft = self.drafts.insert(FunctionCapturePlanDraft {
             parent_draft,
             captures: FxHashMap::default(),
+            use_order: Vec::new(),
             pending_uses: Vec::new(),
             designated_function_ids: designated_funcction_ids.into_iter().collect(),
             child_drafts: Vec::new(),
@@ -472,33 +494,22 @@ impl CapturedBinding<'_> {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Identifiable)]
 pub struct FunctionCapturePlan {
-    captures: FxHashMap<NameBindingID, CaptureMode>,
+    /// In the order of their first use.
+    captures: Vec<(NameBindingID, CaptureMode)>,
     designated_function_ids: Vec<TypedFunctionID>,
 }
 
 pub type FunctionCapturePlanID = ID<FunctionCapturePlan>;
 
 impl FunctionCapturePlan {
-    fn merge_for_child(&mut self, typed_function_map: &TypedFunctionMap, child: &Self) {
-        for (name_binding_id, mode) in &child.captures {
-            let owning_function_id =
-                typed_function_map.get_name_binding(*name_binding_id).originating_function_id();
-
-            // a binding this function owns is not captured from outside
-            if !self.designated_function_ids.contains(&owning_function_id) {
-                join_capture(&mut self.captures, *name_binding_id, *mode);
-            }
-        }
-    }
-
     /// Returns the captures in the order of the environment's fields.
     pub fn captures<'a>(
         &'a self,
         function_map: &'a TypedFunctionMap,
     ) -> impl ExactSizeIterator<Item = CapturedBinding<'a>> {
-        self.captures.iter().map(|(&id, &mode)| CapturedBinding {
+        self.captures.iter().map(|&(id, mode)| CapturedBinding {
             id,
             binding: function_map.get_name_binding(id),
             mode,
@@ -520,10 +531,24 @@ impl FunctionCapturePlan {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, StableHash, Encode, Decode, Default)]
 pub struct CapturePlan {
     capture_plans: VecArena<FunctionCapturePlan>,
     capture_plans_by_function_id: FxHashMap<TypedFunctionID, FunctionCapturePlanID>,
+}
+
+impl CapturePlan {
+    /// Returns the plan of `function_id`, or `None` if it has none, as the root
+    /// does. The handlers of one `run ... with` share a plan.
+    #[must_use]
+    pub fn plan_id(&self, function_id: TypedFunctionID) -> Option<FunctionCapturePlanID> {
+        self.capture_plans_by_function_id.get(&function_id).copied()
+    }
+
+    #[must_use]
+    pub fn plan(&self, function_id: TypedFunctionID) -> &FunctionCapturePlan {
+        &self.capture_plans[self.capture_plans_by_function_id[&function_id]]
+    }
 }
 
 #[derive(Debug)]
@@ -565,19 +590,22 @@ impl CapturePlanBuilder {
             self.drafts.drafts.ids().filter(|x| self.can_materialize(*x)).collect::<Vec<_>>();
 
         while let Some(draft_id) = works.pop() {
-            let (mut plan, child_draft_ids, parent_draft_id) =
-                self.drafts.materialize_draft(draft_id);
+            let mut draft = self.drafts.drafts.remove(draft_id).unwrap();
 
             // propagate the captures of the child to the parent
-            for child_draft_id in child_draft_ids {
+            for child_draft_id in std::mem::take(&mut draft.child_drafts) {
                 let child_plan_id = self.drafts_to_capture_plan[&child_draft_id];
-                plan.merge_for_child(
+                draft.merge_child(
                     typed_function_map,
                     &self.capture_plans.capture_plans[child_plan_id],
                 );
             }
 
-            let plan_id = self.capture_plans.capture_plans.insert(plan);
+            let parent_draft_id = draft.parent_draft;
+            let plan_id = self.capture_plans.capture_plans.insert(FunctionCapturePlan {
+                captures: draft.use_order.into_iter().map(|id| (id, draft.captures[&id])).collect(),
+                designated_function_ids: draft.designated_function_ids,
+            });
             self.drafts_to_capture_plan.insert(draft_id, plan_id);
             for designated_functino_id in
                 self.capture_plans.capture_plans[plan_id].designated_function_ids.iter().copied()
@@ -642,7 +670,7 @@ impl CapturePlanBuilder {
     /// The handlers of one `run ... with` share a plan.
     #[must_use]
     pub fn plan_id(&self, function_id: TypedFunctionID) -> Option<FunctionCapturePlanID> {
-        self.capture_plans.capture_plans_by_function_id.get(&function_id).copied()
+        self.capture_plans.plan_id(function_id)
     }
 
     #[must_use]
@@ -650,8 +678,14 @@ impl CapturePlanBuilder {
         &self,
         function_id: TypedFunctionID,
     ) -> &FunctionCapturePlan {
-        let plan_id = self.capture_plans.capture_plans_by_function_id[&function_id];
-        &self.capture_plans.capture_plans[plan_id]
+        self.capture_plans.plan(function_id)
+    }
+
+    /// Returns the plans, all of which must be materialized.
+    #[must_use]
+    pub fn finish(self) -> CapturePlan {
+        assert!(self.drafts.drafts.is_empty(), "every capture plan should be materialized");
+        self.capture_plans
     }
 }
 

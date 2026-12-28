@@ -2,7 +2,7 @@ use qbice::storage::intern::Interned;
 use rayc_lexical::tree::RelativeSpan;
 use rayc_type::ty::{Ty, application::ClosureID};
 use rayc_typed_ast::{
-    capture_plan::{CapturePlan, FunctionCapturePlan, FunctionCapturePlanID},
+    capture_plan2::{CapturePlan, CapturedBinding, FunctionCapturePlanID},
     name_binding::{NameBinding, NameBindingGroup, NameBindingGroupID, NameBindingID},
     statement::Statement,
     typed_expr::{TypedExpr, TypedExprID},
@@ -73,16 +73,21 @@ impl<'a> LoweringContext<'a> {
         self.typed_function.get_variable(id)
     }
 
-    pub fn capture_plan(&self, id: TypedFunctionID) -> &FunctionCapturePlan {
-        self.analysis.plan(id)
+    /// Returns what the nested body `id` captures, in the order of the fields
+    /// of its environment.
+    pub fn captures_of(
+        &self,
+        id: TypedFunctionID,
+    ) -> impl ExactSizeIterator<Item = CapturedBinding<'a>> + use<'a> {
+        self.analysis.plan(id).captures(self.typed_functions)
     }
 
     pub fn capture_plan_id(&self, id: TypedFunctionID) -> FunctionCapturePlanID {
-        self.analysis.plan_id(id)
+        self.analysis.plan_id(id).expect("only a nested body has a capture plan")
     }
 
     pub fn shares_capture_plan(&self, first: TypedFunctionID, second: TypedFunctionID) -> bool {
-        self.analysis.shares_plan(first, second)
+        self.capture_plan_id(first) == self.capture_plan_id(second)
     }
 
     pub fn get_name_binding(&self, id: NameBindingID) -> &NameBinding {

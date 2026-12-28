@@ -10,7 +10,7 @@ use rayc_type::{
     ty::application::ClosureID,
 };
 
-use crate::{capture_plan::CapturePlan, typed_function::TypedFunctionMap};
+use crate::{capture_plan2::CapturePlan, typed_function::TypedFunctionMap};
 
 pub mod block;
 pub mod body_dependency_graph;
@@ -76,7 +76,6 @@ impl TypedAst {
 impl MutSubstitutable for TypedAst {
     async fn apply_mut_subst(&mut self, subst: &Subst, engine: &TrackedEngine) {
         self.functions.apply_mut_subst(subst, engine).await;
-        self.captures.apply_mut_subst(subst, engine).await;
     }
 }
 

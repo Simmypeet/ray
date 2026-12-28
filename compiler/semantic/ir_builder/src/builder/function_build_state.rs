@@ -54,17 +54,11 @@ impl FunctionBuildState {
         diagnostic_span: Option<RelativeSpan>,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
-        let capture_plan = context.capture_plan(typed_function_id);
         let _def_context = context.typed_function_context().assert_as_def_context();
         assert_eq!(
             typed_function_id,
             context.root_typed_function_id(),
             "only the root TypedAST function should be a def"
-        );
-        assert_eq!(
-            capture_plan.captures().len(),
-            0,
-            "root TypedAST function should not capture a source"
         );
         let ir_function_id = ir_functions.root_id();
         let current_block = ir_functions.entry_block(ir_function_id);
@@ -89,7 +83,6 @@ impl FunctionBuildState {
         engine: &TrackedEngine,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
-        let capture_plan = context.capture_plan(typed_function_id);
         let closure_context = context.typed_function_context().assert_as_closure_context();
         let return_ty = closure_context.return_type().clone();
         assert_ne!(
@@ -98,8 +91,11 @@ impl FunctionBuildState {
             "root TypedAST function should not be a closure"
         );
         let mut storage_source_mapping = StorageSourceMapping::default();
-        let capture_map_id =
-            storage_source_mapping.insert_from_capture_plan(ir_functions, capture_plan, engine);
+        let capture_map_id = storage_source_mapping.insert_captures(
+            ir_functions,
+            context.captures_of(typed_function_id),
+            engine,
+        );
 
         let ir_function_id = ir_functions.insert_closure(
             return_ty.clone(),
@@ -135,13 +131,15 @@ impl FunctionBuildState {
         engine: &TrackedEngine,
     ) -> Self {
         let typed_function_id = context.typed_function_id();
-        let capture_plan = context.capture_plan(typed_function_id);
         let thunk_context = context.typed_function_context().assert_as_thunk_context();
         let return_ty = thunk_context.return_type().clone();
 
         let mut storage_source_mapping = StorageSourceMapping::default();
-        let capture_map_id =
-            storage_source_mapping.insert_from_capture_plan(ir_functions, capture_plan, engine);
+        let capture_map_id = storage_source_mapping.insert_captures(
+            ir_functions,
+            context.captures_of(typed_function_id),
+            engine,
+        );
 
         let ir_function_id = ir_functions.insert_thunk(
             return_ty.clone(),
@@ -296,9 +294,8 @@ impl BodyBuilder<'_> {
         typed_function_id: TypedFunctionID,
     ) -> CaptureOperands {
         context
-            .capture_plan(typed_function_id)
-            .captures()
-            .map(|(_, requirement)| {
+            .captures_of(typed_function_id)
+            .map(|requirement| {
                 let capture = self.ir.capture_of(typed_function_id, requirement.name_binding_id());
                 let address = self.name_binding_to_address(context, requirement.name_binding_id());
 

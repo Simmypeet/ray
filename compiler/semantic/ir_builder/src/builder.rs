@@ -17,7 +17,7 @@ use rayc_solver::{Solver, solver::CoroutineSavedLocalsVisibility};
 use rayc_symbol::GlobalSymbolID;
 use rayc_type::ty::{Ty, TyKind, application::ClosureID};
 use rayc_typed_ast::{
-    capture_plan::FunctionCapturePlanID,
+    capture_plan2::FunctionCapturePlanID,
     name_binding::NameBindingID,
     typed_function::{TypedContext, TypedFunctionID, TypedFunctionMap},
 };
@@ -157,9 +157,9 @@ impl IrBuilder {
             .entry(context.capture_plan_id(function_id))
             .or_insert_with(|| {
                 let mut captures = SourceCaptureMapping::default();
-                let capture_map = captures.insert_from_capture_plan(
+                let capture_map = captures.insert_captures(
                     &mut self.functions,
-                    context.capture_plan(function_id),
+                    context.captures_of(function_id),
                     &self.engine,
                 );
                 (capture_map, captures)
@@ -239,7 +239,7 @@ impl BodyBuilder<'_> {
     ) -> FxHashMap<CaptureID, Interned<Ty>> {
         let mut drops = FxHashMap::default();
 
-        for (_, requirement) in context.capture_plan(handler).captures() {
+        for requirement in context.captures_of(handler) {
             let capture = self.ir.capture_of(handler, requirement.name_binding_id());
             let ty = requirement.storage_ty(&self.ir.engine);
             let dropped = DroppedValue::new_simple(requirement.span());

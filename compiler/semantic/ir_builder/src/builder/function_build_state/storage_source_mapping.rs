@@ -17,7 +17,7 @@ use rayc_type::{
     ty::{Ty, lifetime::Lifetime},
 };
 use rayc_typed_ast::{
-    capture_plan::FunctionCapturePlan,
+    capture_plan2::CapturedBinding,
     name_binding::{NameBindingID, Source},
     typed_closure::{TypedClosureContext, TypedClosureParameterID},
     typed_expr::TypedExprID,
@@ -37,15 +37,15 @@ impl SourceCaptureMapping {
         self.captures[&name_binding_id]
     }
 
-    pub(crate) fn insert_from_capture_plan(
+    pub(crate) fn insert_captures<'a>(
         &mut self,
         ir_functions: &mut IRFunctionMap,
-        capture_plan: &FunctionCapturePlan,
+        captures: impl Iterator<Item = CapturedBinding<'a>>,
         engine: &TrackedEngine,
     ) -> CaptureMapID {
         let capture_map_id = ir_functions.new_capture_map();
 
-        for (_, requirement) in capture_plan.captures() {
+        for requirement in captures {
             let ir_id = ir_functions.insert_capture(
                 capture_map_id,
                 Capture::new(
@@ -134,13 +134,13 @@ impl StorageSourceMapping {
         }
     }
 
-    pub(super) fn insert_from_capture_plan(
+    pub(super) fn insert_captures<'a>(
         &mut self,
         ir_functions: &mut IRFunctionMap,
-        capture_plan: &FunctionCapturePlan,
+        captures: impl Iterator<Item = CapturedBinding<'a>>,
         engine: &TrackedEngine,
     ) -> CaptureMapID {
-        self.captures.insert_from_capture_plan(ir_functions, capture_plan, engine)
+        self.captures.insert_captures(ir_functions, captures, engine)
     }
 
     pub(super) fn insert_closure_parameter(
