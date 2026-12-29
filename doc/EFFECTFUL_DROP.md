@@ -3,9 +3,9 @@
 The drop trait can now be implemented with additional effects. Yay!!
 
 ```ray
-pub trait Drop[a]:
+pub trait Drop[a] where (@linear(this.Effect)):
   type Effect: Effect
-  fn drop(self: a) \ this.Effect where(@linear(this.Effect))
+  fn drop(self: a) \ this.Effect 
 ```
 
 The main restriction is that the effect the Drop performs must be linear. 
@@ -227,7 +227,8 @@ parent.
 
 ## Coroutine Will Have Two Effect Rows
 
-Currently, we can retrieve the effect row of a coroutine through the `Coroutine[c].Effect` associated effect, which essentially represents the effect of the
+Currently, we can retrieve the effect row of a coroutine through the 
+`Coroutine[c].Effect` associated effect, which essentially represents the effect of the
 function body. Now, with effectful drop, we will also have to compute the 
 effect row of `Drop[c].Effect`, which represents the effect that is performed
 when the coroutine is dropped.
@@ -285,3 +286,27 @@ def twisted():
 
 Here, the closure `f` captures `h` that has a type of `HoldEff[?h]`, where the
 effect `?h` has the effect of the `f` itself flowing into it. 
+
+## Drop Instance Requires Agreement Predicates
+
+Since `Drop` can performs multiple effects, it will inevitably require that the
+effects agree with each other. For instance, consider this example:
+
+```ray
+pub struct Emit[a]:
+  value: a
+
+
+inst DropEmit[a] for Drop[Emit[a]]:
+  type Effect = Say[a]
+
+  fn drop(self: Emit[a]) \ this.Effect:
+    Say.say(self.value)
+    core.NoDrop { value = move self }
+```
+
+Interestingly, if we have a tuple of `(Emit[a], Emit[b])`, then the drop of the
+tuple will perform `Say[a] + Say[b]`, which inherently requires 
+`Say[a] ~ Say[b]`.
+
+### Generated ADT Drop Instance
