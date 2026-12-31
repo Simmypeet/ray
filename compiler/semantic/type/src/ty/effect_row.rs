@@ -533,4 +533,6 @@ impl EffectRow {
 }
 
 #[cfg(test)]
+mod property;
+#[cfg(test)]
 mod test;

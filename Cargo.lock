@@ -2513,6 +2513,7 @@ dependencies = [
  "enum-as-inner",
  "im",
  "linkme",
+ "proptest",
  "qbice",
  "rayc_arena",
  "rayc_extend",

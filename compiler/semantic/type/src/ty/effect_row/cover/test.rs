@@ -1,23 +1,16 @@
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::borrow::Cow;
 
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
 use super::Coverage;
-use crate::{
-    refined::Refined,
-    ty::{
-        Ty,
-        effect_row::{
-            EffectLabel, EffectRow, Family, Generator, Guard, LabelOrType,
-            normalize::key_of,
-            test::{atom, fixture, int32, int32_ref, label, poly, row},
-        },
-        lifetime::Lifetime,
+use crate::ty::{
+    Ty,
+    effect_row::{
+        EffectLabel, EffectRow, Generator, LabelOrType,
+        test::{atom, fixture, int32, int32_ref, label, poly, row},
     },
+    lifetime::Lifetime,
 };
 
 const E: u128 = 1;
@@ -66,41 +59,6 @@ async fn coverage<'g>(
 /// Coverage by the family whose representative is `generator`.
 fn covered_by(generator: Generator) -> Coverage<'static> {
     Coverage::Covered(Cow::Owned(generator))
-}
-
-/// The row `(ty - guard) + ...` as one family, which the smart constructor
-/// would join.
-async fn unjoined(
-    ty: Interned<Ty>,
-    guards: impl IntoIterator<Item = Vec<EffectLabel>>,
-    engine: &TrackedEngine,
-) -> Interned<Ty> {
-    raw([(atom(ty), guards.into_iter().collect())], engine).await
-}
-
-/// The row of `(generator, guards)` families as given, skipping the smart
-/// constructor's normalization.
-async fn raw(
-    families: impl IntoIterator<Item = (Generator, Vec<Vec<EffectLabel>>)>,
-    engine: &TrackedEngine,
-) -> Interned<Ty> {
-    let mut built = BTreeMap::new();
-    for (generator, guards) in families {
-        let key = key_of(&generator, engine).await;
-
-        let mut family = Family { representative: generator, guards: BTreeSet::new() };
-        for guard in guards {
-            let mut exclusions = Guard::new();
-            for label in guard {
-                exclusions.insert(Refined::new(label).erase_lifetimes(engine).await);
-            }
-            family.guards.insert(engine.intern(exclusions));
-        }
-
-        built.insert(key, engine.intern(family));
-    }
-
-    engine.intern(Ty::EffectRow(EffectRow { families: engine.intern(built) }))
 }
 
 // input: {} <= r
@@ -357,11 +315,10 @@ async fn covered_gives_the_greater_representative() {
 
 // input: {Yield[int32]} <= ({Yield[int32]} - Yield[a]) +
 //        ({Yield[a]} - Yield[&int32])
-// premise: the fill asks for every Yield[a], not only at a = int32 where
-//          Yield[&int32] can't be left out
-// output: not covered, though it is; the fill is conservative
+// premise: Yield[a] is missing only at a = &int32, not at a = int32
+// output: covered by Yield[int32]
 #[tokio::test]
-async fn fill_asks_for_more_than_the_hole_needs() {
+async fn guarded_label_fills_the_hole_where_it_matters() {
     let (engine, f) = fixture().await;
     let yield_int = yield_of(int32(&engine), &engine);
     let yield_a = yield_of(poly(f.a, &engine), &engine);
@@ -369,28 +326,14 @@ async fn fill_asks_for_more_than_the_hole_needs() {
     let wanted = closed(yield_int.clone(), &engine).await;
     let greater = row(
         [
-            (LabelOrType::Label(yield_int), vec![yield_a.clone()]),
+            (LabelOrType::Label(yield_int.clone()), vec![yield_a.clone()]),
             (LabelOrType::Label(yield_a), vec![yield_ref]),
         ],
         &engine,
     )
     .await;
 
-    assert_eq!(coverage(&wanted, &greater, &engine).await, Coverage::NotCovered);
-}
-
-// input: r <= (r - E) + (r - F), unjoined
-// premise: no label is left out by both entries
-// output: covered by r
-#[tokio::test]
-async fn entries_of_a_family_cover_together() {
-    let (engine, f) = fixture().await;
-    let r = poly(f.r, &engine);
-    let greater =
-        unjoined(r.clone(), [vec![label(E, [], &engine)], vec![label(F, [], &engine)]], &engine)
-            .await;
-
-    assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
+    assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(Generator::Label(yield_int)));
 }
 
 // input: r - Yield[a] <= (r - Yield[a] - E) + (r - Yield[b] - F)
@@ -416,8 +359,7 @@ async fn wanted_guard_lets_unjoined_entries_cover_together() {
     assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(atom(r)));
 }
 
-// input: r <= (r - Yield[a]) + (r - Yield[int32]) + (r - Yield[&int32]),
-//        unjoined
+// input: r <= (r - Yield[a]) + (r - Yield[int32]) + (r - Yield[&int32])
 // premise: Yield[a] may meet either, but Yield[int32] and Yield[&int32] are
 //          apart
 // output: covered by r
@@ -425,12 +367,14 @@ async fn wanted_guard_lets_unjoined_entries_cover_together() {
 async fn exclusions_that_cannot_all_coincide_leave_nothing_out() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
-    let greater = unjoined(
-        r.clone(),
+    let greater = row(
         [
-            vec![yield_of(poly(f.a, &engine), &engine)],
-            vec![yield_of(int32(&engine), &engine)],
-            vec![yield_of(int32_ref(Lifetime::Static, &engine), &engine)],
+            (LabelOrType::Type(r.clone()), vec![yield_of(poly(f.a, &engine), &engine)]),
+            (LabelOrType::Type(r.clone()), vec![yield_of(int32(&engine), &engine)]),
+            (LabelOrType::Type(r.clone()), vec![yield_of(
+                int32_ref(Lifetime::Static, &engine),
+                &engine,
+            )]),
         ],
         &engine,
     )
@@ -439,24 +383,9 @@ async fn exclusions_that_cannot_all_coincide_leave_nothing_out() {
     assert_eq!(coverage(&r, &greater, &engine).await, covered_by(atom(r)));
 }
 
-// input: {Yield[int32]} <= {Yield[int32]} - Yield[&int32], unnormalized
-// premise: the guard keeps an exclusion apart from its own label
-// output: covered by Yield[int32]
-#[tokio::test]
-async fn exclusion_apart_from_the_label_is_no_hole() {
-    let (engine, _) = fixture().await;
-    let yield_int = yield_of(int32(&engine), &engine);
-    let yield_ref = yield_of(int32_ref(Lifetime::Static, &engine), &engine);
-    let greater =
-        raw([(Generator::Label(yield_int.clone()), vec![vec![yield_ref]])], &engine).await;
-    let wanted = closed(yield_int.clone(), &engine).await;
-
-    assert_eq!(coverage(&wanted, &greater, &engine).await, covered_by(Generator::Label(yield_int)));
-}
-
 // input: r <= (r - Yield[int32]) + (Yield[int32] - Yield[a]) +
 //        (Yield[a] - Yield[int32] - Yield[b]) + (Yield[a] - Yield[&int32]) +
-//        Yield[b], unnormalized
+//        Yield[b]
 // premise: filling Yield[int32] needs Yield[a], whose first entry leaves out
 //          Yield[int32] again, which its sibling has
 // output: covered by r
@@ -468,12 +397,13 @@ async fn hole_filled_further_up_may_still_be_in_a_sibling() {
     let yield_ref = yield_of(int32_ref(Lifetime::Static, &engine), &engine);
     let yield_a = yield_of(poly(f.a, &engine), &engine);
     let yield_b = yield_of(poly(f.b, &engine), &engine);
-    let greater = raw(
+    let greater = row(
         [
-            (atom(r.clone()), vec![vec![yield_int.clone()]]),
-            (Generator::Label(yield_int.clone()), vec![vec![yield_a.clone()]]),
-            (Generator::Label(yield_a), vec![vec![yield_int, yield_b.clone()], vec![yield_ref]]),
-            (Generator::Label(yield_b), vec![vec![]]),
+            (LabelOrType::Type(r.clone()), vec![yield_int.clone()]),
+            (LabelOrType::Label(yield_int.clone()), vec![yield_a.clone()]),
+            (LabelOrType::Label(yield_a.clone()), vec![yield_int, yield_b.clone()]),
+            (LabelOrType::Label(yield_a), vec![yield_ref]),
+            (LabelOrType::Label(yield_b), vec![]),
         ],
         &engine,
     )

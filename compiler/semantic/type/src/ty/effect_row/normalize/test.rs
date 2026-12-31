@@ -418,9 +418,9 @@ async fn label_that_may_differ_is_not_absorbed() {
 
 // input: {E[a] \ {E[int32]}, r \ {E[a]}}
 // premise: E[a] vanishes if a := int32
-// output: the row is unchanged; a guarded label isn't absorbed
+// output: r \ {E[a]} is kept, and r \ {E[int32]} is added, which it implies
 #[tokio::test]
-async fn guarded_label_is_not_absorbed() {
+async fn guarded_label_passes_its_guard_on() {
     let (engine, f) = fixture().await;
     let r = poly(f.r, &engine);
     let e_a = label(1, [poly(f.a, &engine)], &engine);
@@ -435,7 +435,11 @@ async fn guarded_label_is_not_absorbed() {
     )
     .await;
 
-    assert_entries(&result, [(Generator::Label(e_a.clone()), vec![e_int]), (atom(r), vec![e_a])]);
+    assert_entries(&result, [
+        (Generator::Label(e_a.clone()), vec![e_int.clone()]),
+        (atom(r.clone()), vec![e_a]),
+        (atom(r), vec![e_int]),
+    ]);
 }
 
 // input: {E[int32], E[a] \ {E[int32]}, r \ {E[a]}}

@@ -1,18 +1,12 @@
-//! Cover: whether a row has every label another row may have.
-
 use std::borrow::Cow;
 
 use qbice::storage::intern::Interned;
-use rayc_hash::FxHashSet;
 use rayc_qbice::TrackedEngine;
 
-use super::LoneAtomOrEffectRow;
-use crate::{
-    refined::LifetimeErasable,
-    ty::{
-        Ty,
-        effect_row::{Comparison, EffectRow, EntryView, ErasedLabel, Family, Generator, Guard},
-    },
+use super::{LoneAtomOrEffectRow, normalize::key_of};
+use crate::ty::{
+    Ty,
+    effect_row::{EffectRow, EntryView, Generator},
 };
 
 /// How a greater row covers one entry.
@@ -54,13 +48,6 @@ impl EffectRow {
     }
 }
 
-/// Whether something keeps an entry from being covered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fit {
-    Fits,
-    Fails,
-}
-
 impl EntryView<'_> {
     /// How `greater` covers this entry.
     pub async fn is_covered_by<'g>(
@@ -68,179 +55,21 @@ impl EntryView<'_> {
         greater: &'g Interned<Ty>,
         engine: &TrackedEngine,
     ) -> Coverage<'g> {
-        self.is_covered_with_seen(greater, &FxHashSet::default(), engine).await
-    }
+        let key = key_of(&self.generator, engine).await;
 
-    /// `seen` are the holes being filled further up, which can't fill each
-    /// other.
-    async fn is_covered_with_seen<'g>(
-        &self,
-        greater: &'g Interned<Ty>,
-        seen: &FxHashSet<ErasedLabel>,
-        engine: &TrackedEngine,
-    ) -> Coverage<'g> {
-        match EffectRow::lone_atom_or_row(greater) {
-            LoneAtomOrEffectRow::LoneAtom(gt_atom) => {
-                match gt_atom.compare(&self.generator, engine).await {
-                    Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
-                        Coverage::NotCovered
-                    }
-                    Comparison::SameShape => Coverage::Covered(Cow::Owned(gt_atom)),
-                }
+        let representative = match EffectRow::lone_atom_or_row(greater) {
+            LoneAtomOrEffectRow::LoneAtom(atom) => {
+                (key_of(&atom, engine).await == key).then_some(Cow::Owned(atom))
             }
 
-            LoneAtomOrEffectRow::EffectRow(row) => {
-                let key = self.generator.erase_lifetime(engine).await;
+            LoneAtomOrEffectRow::EffectRow(row) => row
+                .families
+                .get(&key)
+                .filter(|family| family.guards().any(|guard| guard.is_subset(&self.guard)))
+                .map(|family| Cow::Borrowed(&family.representative)),
+        };
 
-                // iterate through each family and find a candidate
-                for (family_key, family) in row.families() {
-                    match key.compare(family_key, engine).await {
-                        Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
-                            continue;
-                        }
-                        Comparison::SameShape => {}
-                    }
-
-                    match self.is_covered_by_family(family, greater, seen, engine).await {
-                        Fit::Fits => {
-                            return Coverage::Covered(Cow::Borrowed(&family.representative));
-                        }
-                        Fit::Fails => {}
-                    }
-                }
-
-                Coverage::NotCovered
-            }
-        }
-    }
-
-    async fn is_covered_by_family(
-        &self,
-        family: &Family,
-        greater: &Interned<Ty>,
-        seen: &FxHashSet<ErasedLabel>,
-        engine: &TrackedEngine,
-    ) -> Fit {
-        for greater_guard in &family.guards {
-            match self.is_covered_by_entry(greater_guard, greater, seen, engine).await {
-                Fit::Fits => return Fit::Fits,
-                // some other entry may cover this one
-                Fit::Fails => {}
-            }
-        }
-
-        Fit::Fails
-    }
-
-    async fn is_covered_by_entry(
-        &self,
-        greater_guard: &Guard,
-        greater: &Interned<Ty>,
-        seen: &FxHashSet<ErasedLabel>,
-        engine: &TrackedEngine,
-    ) -> Fit {
-        for greater_exclusion in greater_guard.exclusions() {
-            // if it's already in the lesser side, it's not a hole
-            if self.guard.contains(greater_exclusion) {
-                continue;
-            }
-
-            // nor if this entry's own label is apart from it
-            if let Generator::Label(own) = &*self.generator
-                && own.compare(greater_exclusion, engine).await == Comparison::Apart
-            {
-                continue;
-            }
-
-            match self.cover_hole(greater_exclusion, greater, seen, engine).await {
-                Fit::Fits => {}
-                Fit::Fails => return Fit::Fails,
-            }
-        }
-
-        Fit::Fits
-    }
-
-    async fn cover_hole(
-        &self,
-        hole: &ErasedLabel,
-        greater: &Interned<Ty>,
-        seen: &FxHashSet<ErasedLabel>,
-        engine: &TrackedEngine,
-    ) -> Fit {
-        // by label first; a hole being filled further up can't fill itself
-        if !seen.contains(hole) {
-            let entry = EntryView {
-                generator: Cow::Owned(Generator::Label(hole.clone().into_inner())),
-                guard: Cow::Borrowed(&self.guard),
-            };
-
-            let mut seen_cloned = seen.clone();
-            seen_cloned.insert(hole.clone());
-
-            match Box::pin(entry.is_covered_with_seen(greater, &seen_cloned, engine)).await {
-                Coverage::Covered(_) => return Fit::Fits,
-                Coverage::NotCovered => {}
-            }
-        }
-
-        // by siblings next
-        match EffectRow::lone_atom_or_row(greater) {
-            LoneAtomOrEffectRow::LoneAtom(generator) => {
-                match generator.compare(&self.generator, engine).await {
-                    Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
-                        Fit::Fails
-                    }
-                    Comparison::SameShape => Fit::Fits,
-                }
-            }
-
-            LoneAtomOrEffectRow::EffectRow(row) => {
-                let key = self.generator.erase_lifetime(engine).await;
-
-                for (family_key, family) in row.families() {
-                    match key.compare(family_key, engine).await {
-                        Comparison::Blocked | Comparison::Apart | Comparison::WaitForInference => {
-                            continue;
-                        }
-                        Comparison::SameShape => {}
-                    }
-
-                    match self.sibling_cover_hole(hole, family, engine).await {
-                        Fit::Fits => return Fit::Fits,
-                        Fit::Fails => {}
-                    }
-                }
-
-                Fit::Fails
-            }
-        }
-    }
-
-    async fn sibling_cover_hole(
-        &self,
-        hole: &ErasedLabel,
-        family: &Family,
-        engine: &TrackedEngine,
-    ) -> Fit {
-        'next_entry: for guard in &family.guards {
-            // all exclusion in a single entry must be apart
-            for exclusion in guard.exclusions() {
-                match hole.compare(exclusion, engine).await {
-                    Comparison::Apart => {}
-
-                    // this sibling couldn't provide the hole for sure
-                    Comparison::Blocked | Comparison::WaitForInference | Comparison::SameShape => {
-                        continue 'next_entry;
-                    }
-                }
-            }
-
-            // all is apart
-            return Fit::Fits;
-        }
-
-        Fit::Fails
+        representative.map_or(Coverage::NotCovered, Coverage::Covered)
     }
 }
 

@@ -44,9 +44,6 @@ impl Guard {
     #[must_use]
     pub fn is_subset(&self, other: &Self) -> bool { self.0.is_subset(&other.0) }
 
-    #[must_use]
-    pub fn is_disjoint(&self, other: &Self) -> bool { self.0.is_disjoint(&other.0) }
-
     /// The exclusions of `self` that `other` lacks.
     pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a ErasedLabel> {
         self.0.difference(&other.0)
@@ -54,7 +51,13 @@ impl Guard {
 
     pub fn insert(&mut self, label: ErasedLabel) -> bool { self.0.insert(label) }
 
-    pub fn retain(&mut self, keep: impl FnMut(&ErasedLabel) -> bool) { self.0.retain(keep); }
+    /// The guard with `label` no longer excluded.
+    pub fn without<'a>(
+        &'a self,
+        label: &'a ErasedLabel,
+    ) -> impl Iterator<Item = &'a ErasedLabel> + 'a {
+        self.0.iter().filter(move |exclusion| *exclusion != label)
+    }
 
     #[must_use]
     pub fn contains_non_lifetime_inference(&self) -> bool {

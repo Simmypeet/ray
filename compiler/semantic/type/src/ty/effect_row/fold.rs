@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use qbice::storage::intern::Interned;
 use rayc_qbice::TrackedEngine;
 
 use super::{
     EffectAtom, EffectRow, ErasedGenerator, Family, Generator, Guard, LabelOrType,
-    normalize::key_of,
+    normalize::{Draft, Saturator, key_of},
 };
 use crate::{
     fold::{TyFoldable, TyFolder},
@@ -27,124 +25,119 @@ impl TyFoldable for Generator {
     }
 }
 
-/// What folding one [`Family`] did to it.
-enum FamilyFold {
-    Unchanged,
+/// A [`Family`] after a fold that changed it.
+struct FoldedFamily {
+    /// The entries the fold left alone, up to lifetimes.
+    untouched: Draft,
 
-    /// Only the representative's lifetimes changed.
-    LifetimesOnly(Generator),
-
-    /// The family needs normalizing again.
-    Dirty {
-        term: LabelOrType,
-        guards: Vec<FoldedGuard>,
-    },
+    /// The other entries, to add again.
+    touched: Vec<TouchedEntry>,
 }
 
-/// A guard after a fold: exclusions it left alone stay decided, the ones it
-/// changed are decided again.
-struct FoldedGuard {
+/// An entry a fold changed: `decided` still matters to its generator.
+struct TouchedEntry {
+    term: LabelOrType,
     decided: Guard,
     changed: Guard,
 }
 
 impl EffectRow {
-    /// Folds the row, normalizing only the families the fold affects.
+    /// Folds the row, saturating again only with the entries the fold touches.
     pub(crate) async fn fold_with(
         &self,
         folder: &mut impl TyFolder,
         engine: &TrackedEngine,
     ) -> Option<Interned<Ty>> {
-        let mut changed = false;
-        let mut families = BTreeMap::new();
-        let mut drafts = BTreeMap::new();
+        let mut saturator = Saturator::new(Some(self), engine);
+        let mut all_touched = Vec::new();
+        let mut is_changed = false;
 
         for (key, family) in self.families.iter() {
-            match Self::fold_family(key, family, folder, engine).await {
-                FamilyFold::Unchanged => {
-                    families.insert(key.clone(), family.clone());
-                }
-
-                FamilyFold::LifetimesOnly(representative) => {
-                    changed = true;
-                    families.insert(
-                        key.clone(),
-                        engine.intern(Family { representative, guards: family.guards.clone() }),
-                    );
-                }
-
-                FamilyFold::Dirty { term, guards } => {
-                    changed = true;
-                    for FoldedGuard { decided, changed } in guards {
-                        Self::add_term(&mut drafts, term.clone(), &decided, changed, engine).await;
-                    }
-                }
+            let outcome = Self::fold_family(key, family, folder, engine).await;
+            if let Some(FoldedFamily { untouched, touched }) = outcome {
+                is_changed = true;
+                saturator.replace_family(key.clone(), untouched);
+                all_touched.extend(touched);
             }
         }
 
-        if !changed {
+        if !is_changed {
             return None;
         }
 
-        Some(Self::finish(families, drafts, engine).await)
+        // only now, since they may land on any family
+        for TouchedEntry { term, decided, changed } in all_touched {
+            saturator.add_term(term, &decided, changed).await;
+        }
+
+        Some(saturator.finish().await)
     }
 
+    /// Returns `None` if the fold leaves the family alone.
     async fn fold_family(
         key: &ErasedGenerator,
         family: &Family,
         folder: &mut impl TyFolder,
         engine: &TrackedEngine,
-    ) -> FamilyFold {
+    ) -> Option<FoldedFamily> {
         let new_representative = family.representative.fold_with(folder, engine).await;
+        let is_same_lifetimes = new_representative.is_none();
+        let representative = new_representative.unwrap_or_else(|| family.representative.clone());
 
-        let mut labels_changed = false;
-        let mut guards = Vec::with_capacity(family.guards.len());
+        // not by comparing entries: `r := r - E` maps `r - E` to itself, but
+        // not the rest of the family
+        let is_same_shape = is_same_lifetimes || key_of(&representative, engine).await == *key;
+
+        let mut untouched = Vec::new();
+        let mut touched = Vec::new();
         for guard in &family.guards {
-            let mut new_guard = FoldedGuard { decided: Guard::new(), changed: Guard::new() };
+            let (kept, changed) = Self::fold_guard(guard, folder, engine).await;
 
-            for label in guard.exclusions() {
-                match label.fold_with(folder, engine).await {
-                    Some(new_label) => {
-                        new_guard.changed.insert(erase_label(new_label, engine).await);
-                    }
-                    None => {
-                        new_guard.decided.insert(label.clone());
-                    }
-                }
+            if is_same_shape && changed.is_empty() {
+                untouched.push(guard.clone());
+                continue;
             }
 
-            labels_changed |= !new_guard.changed.is_empty();
-            guards.push(new_guard);
+            // a new shape decides every label again
+            let (decided, changed) = if is_same_shape {
+                (kept, changed)
+            } else {
+                (Guard::new(), kept.into_iter().chain(changed).collect())
+            };
+            let term = representative.clone().into_label_or_type();
+            touched.push(TouchedEntry { term, decided, changed });
         }
 
-        let Some(representative) = new_representative else {
-            if !labels_changed {
-                return FamilyFold::Unchanged;
-            }
-
-            let term = family.representative.clone().into_label_or_type();
-            return FamilyFold::Dirty { term, guards };
-        };
-
-        // decisions ignore lifetimes, so the same key keeps them
-        if key_of(&representative, engine).await == *key {
-            if !labels_changed {
-                return FamilyFold::LifetimesOnly(representative);
-            }
-
-            FamilyFold::Dirty { term: representative.into_label_or_type(), guards }
-        } else {
-            // rekeyed: decide every label again
-            let guards = guards
-                .into_iter()
-                .map(|guard| FoldedGuard {
-                    decided: Guard::new(),
-                    changed: guard.decided.into_iter().chain(guard.changed).collect(),
-                })
-                .collect();
-
-            FamilyFold::Dirty { term: representative.into_label_or_type(), guards }
+        if is_same_lifetimes && touched.is_empty() {
+            return None;
         }
+
+        Some(FoldedFamily { untouched: Draft::new(representative, untouched), touched })
+    }
+
+    /// The labels of `guard` the fold keeps, and those it changes.
+    async fn fold_guard(
+        guard: &Guard,
+        folder: &mut impl TyFolder,
+        engine: &TrackedEngine,
+    ) -> (Guard, Guard) {
+        let mut kept = Guard::new();
+        let mut changed = Guard::new();
+
+        for label in guard.exclusions() {
+            let new_label = match label.fold_with(folder, engine).await {
+                Some(new_label) => erase_label(new_label, engine).await,
+                None => label.clone(),
+            };
+
+            if new_label == *label {
+                kept.insert(new_label);
+            } else {
+                changed.insert(new_label);
+            }
+        }
+
+        (kept, changed)
     }
 }
 

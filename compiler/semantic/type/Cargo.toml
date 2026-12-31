@@ -20,6 +20,7 @@ im.workspace = true
 linkme.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 rayc_source_file.path = "../../base/source_file"
 rayc_target.path = "../../base/target"
 tokio.workspace = true
